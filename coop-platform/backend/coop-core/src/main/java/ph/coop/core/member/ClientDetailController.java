@@ -104,7 +104,8 @@ class ClientDetailController {
         groups.put("Groups", List.of(
             l("Group", "Grouping", "grouping"), l("Area", "Geographical", "geo"), l("Sector", "Sectoral", "sector"),
             t("Occupation code", "Occupational"), l("Department", "ClientDEPT", "department"), l("Office", "RestrikID", "restrik"),
-            t("Collector no.", "Collector"), t("Recruiter no.", "RecruiterID"), l("Health care", "IsIncludeHealthCare", "yesNo")));
+            t("Collector no.", "Collector"), t("Recruiter no.", "RecruiterID"), l("Health care", "IsIncludeHealthCare", "yesNo"),
+            l("DOSRI type", "DOSRITag", "dosriTag")));
         tabs.put("groups", groups);
 
         var closed = new LinkedHashMap<String, List<Spec>>();

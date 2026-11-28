@@ -1,33 +1,56 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
-import { useState } from 'react'
-import { MembershipTab } from './InfoTabs'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { describe, expect, it, vi } from 'vitest'
+import { useState, type ReactNode } from 'react'
+import { DetailsTab, MembershipTab } from './InfoTabs'
 import { EditCtx } from './editing'
 import { BLANK_MEMBER } from './constants'
-import type { Lookups, Member } from '../api'
+import type { Lookups, Member, MemberDetails } from '../api'
 import { AppThemeProvider } from '../theme'
 
 const lk: Lookups = { dosriTag: { '1': 'Directors', '2': 'Officers', '3': 'Staff', '4': 'Related Interests' } }
-const member = (dosriTag: number | null) => ({ ...BLANK_MEMBER, id: { branchCode: 1, clientId: 5 }, dosriTag }) as Member
+const id = { branchCode: 1, clientId: 5 }
+let tag: string | null = '2'
 
-function Editing({ m, seen }: { m: Member; seen: (d: Record<string, string>) => void }) {
-  const [draft, setDraft] = useState<Record<string, string>>({})
-  const set = (col: string, v: string) => setDraft((d) => { const n = { ...d, [col]: v }; seen(n); return n })
-  return <EditCtx.Provider value={{ editing: true, draft, set }}><MembershipTab m={m} lk={lk} /></EditCtx.Provider>
+// The Groups tab as the server sends it: DOSRI type is one of its fields, a lookup the person may edit.
+vi.mock('../api', async (orig) => ({
+  ...(await orig<typeof import('../api')>()),
+  getMemberDetails: vi.fn(async (): Promise<MemberDetails> => ({
+    groups: [{ title: 'Groups', fields: [{ label: 'DOSRI type', value: tag ? lk.dosriTag![tag] : null, kind: 'text', lookup: 'dosriTag', code: tag, key: 'DOSRITag', editable: true }] }],
+  })),
+}))
+
+function wrap(children: ReactNode) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return <QueryClientProvider client={qc}><AppThemeProvider>{children}</AppThemeProvider></QueryClientProvider>
 }
 
-describe('DOSRI tag on the Membership section', () => {
-  it('shows the type the member is tagged with', () => {
-    render(<AppThemeProvider><MembershipTab m={member(2)} lk={lk} /></AppThemeProvider>)
-    expect(screen.getByRole('group', { name: 'DOSRI' })).toHaveTextContent('Officers')
+function Editing({ seen }: { seen: (d: Record<string, string>) => void }) {
+  const [draft, setDraft] = useState<Record<string, string>>({})
+  const set = (col: string, v: string) => setDraft((d) => { const n = { ...d, [col]: v }; seen(n); return n })
+  return <EditCtx.Provider value={{ editing: true, draft, set }}><DetailsTab id={id} tab="groups" title="Groups" lk={lk} /></EditCtx.Provider>
+}
+
+describe('DOSRI tag on Other > Groups', () => {
+  it('is no longer on the Membership section', () => {
+    render(wrap(<MembershipTab m={{ ...BLANK_MEMBER, id, dosriTag: 2 } as Member} lk={lk} />))
+    expect(screen.queryByText(/DOSRI/)).not.toBeInTheDocument()
+  })
+
+  it('shows the type the member is tagged with', async () => {
+    tag = '2'
+    render(wrap(<DetailsTab id={id} tab="groups" title="Groups" lk={lk} />))
+    expect(await screen.findByRole('group', { name: 'Groups' })).toHaveTextContent('Officers')
   })
 
   it('is chosen from the cooperative’s DOSRI list while editing', async () => {
+    tag = null
     let draft: Record<string, string> = {}
-    render(<AppThemeProvider><Editing m={member(null)} seen={(d) => { draft = d }} /></AppThemeProvider>)
+    render(wrap(<Editing seen={(d) => { draft = d }} />))
     const u = userEvent.setup()
-    await u.click(within(screen.getByRole('group', { name: 'DOSRI' })).getByRole('combobox'))
+    const section = await screen.findByRole('group', { name: 'Groups' })
+    await u.click(within(section).getByRole('combobox'))
     const options = screen.getAllByRole('option').map((o) => o.textContent)
     expect(options).toEqual(['—', 'Directors', 'Officers', 'Staff', 'Related Interests'])
     await u.click(screen.getByRole('option', { name: 'Related Interests' }))
