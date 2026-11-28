@@ -33,7 +33,7 @@ export function BrandBlock({ name, tagline, logo, custom, size = 104, scale = 1 
       <Typography component="h1" sx={{ fontSize: { xs: 36 * scale * fit, lg: 48 * scale * fit }, fontWeight: 700, letterSpacing: '-0.035em', lineHeight: 1.1, overflowWrap: 'anywhere' }}>{name}</Typography>
       {tagline
         ? <Typography sx={{ mt: 1.5 * scale, fontSize: 19 * scale, lineHeight: 1.4, maxWidth: 440, mx: 'auto' }} color="text.secondary">{tagline}</Typography>
-        : !custom && <Typography sx={{ mt: 1.25, fontSize: 14 * scale, letterSpacing: '0.14em', textTransform: 'uppercase', fontWeight: 600 }} color="text.secondary">{brand.coop}</Typography>}
+        : !custom && <Typography sx={{ mt: 1.25, fontSize: 14 * scale, fontWeight: 600 }} color="text.secondary">{brand.coop}</Typography>}
     </Box>
   )
 }
