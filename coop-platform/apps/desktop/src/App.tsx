@@ -53,6 +53,7 @@ import KycReviewPage from './KycReviewPage'
 import { TABS } from './profile/constants'
 import SideNav from './nav/SideNav'
 import { listenForEscape, pushed } from './nav/back'
+import { menuKey } from './nav/menuKey'
 import { SessionGate } from './session'
 import { ToolbarSlotProvider } from './toolbarSlot'
 
@@ -131,14 +132,10 @@ function Signed() {
   const menuRef = useRef(menuOpen)
   menuRef.current = menuOpen
   useEffect(() => listenForEscape(() => backRef.current(), () => menuRef.current), [])
-  // M opens and closes the menu of screens (the logo does the same). Like H, it is ignored while typing, with a modifier key held, or while a dialog is open.
+  // M opens and closes the menu of screens (the logo does the same). Rules in nav/menuKey.ts: ignored while typing or with a modifier key held; opening also waits for any open dialog.
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 'm' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return
-      const t = e.target as HTMLElement | null
-      if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return
-      if (document.querySelector('[role="dialog"], [role="listbox"]')) return
-      setMenuOpen((o) => !o)
+      if (menuKey(e, menuRef.current, () => !!document.querySelector('[role="dialog"], [role="listbox"]')) === 'toggle') setMenuOpen((o) => !o)
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
