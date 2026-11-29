@@ -39,7 +39,8 @@ class OfficeVisibilityTest {
     @BeforeEach
     void ready() {
         assumeTrue(db.allTablesExist("ecis_setting", "ecis_audit_log"), "a database with the settings table");
-        jdbc.update("DELETE FROM ecis_setting WHERE setting_key = ?", OfficeVisibility.KEY);
+        // The app's database user may not delete settings; off is any value but "true" (rolled back after each test).
+        jdbc.update("UPDATE ecis_setting SET setting_value = 'false' WHERE setting_key = ?", OfficeVisibility.KEY);
     }
 
     @Test
