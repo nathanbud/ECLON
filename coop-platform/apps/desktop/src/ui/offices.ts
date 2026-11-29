@@ -1,18 +1,20 @@
-import { useQuery } from '@tanstack/react-query'
-import { getLookups, type Lookups } from '../api'
+import { useContext } from 'react'
+import type { Me } from '../api'
+import { SessionCtx } from '../sessionContext'
 
 /**
- * Offices (the old `restrik` table) only matter once a cooperative has more than one. With exactly one, every member and user is in it (a new member is given office 1),
- * so the office choices are hidden: the Office field of the member profile and of a user's settings, and the Offices card of Settings (the screen stays reachable from
- * Departments and the search, to add a second one). They come back by themselves once a second office is added. With none, nothing is hidden, so the missing office is seen.
+ * Offices (the old `restrik` table) are shown to a super administrator always, and to administrators and staff only when a super administrator switches it on
+ * (Settings > Organization > Offices, setting `organization.offices_shown`, carried by `/api/me` as `officesShown`; off by default). Hidden, that means: the Offices card of
+ * Settings and the screen in the menus, the Office field of the member profile and of a new member, and the Offices setting of a user. A new member still gets office 1.
  */
-export const singleOffice = (lk: Lookups | undefined) => !!lk?.restrik && Object.keys(lk.restrik).length === 1
+export const officesVisible = (me: Pick<Me, 'roles' | 'officesShown'> | null | undefined) =>
+  !!me && (me.roles.some((r) => r.replace(/^ROLE_/, '') === 'SUPERADMIN') || !!me.officesShown)
 
-/** The same, read from the lookups the screens already share. False until they have loaded, so nothing is hidden on a guess. */
-export function useSingleOffice(): boolean {
-  const { data } = useQuery({ queryKey: ['lookups'], queryFn: getLookups, staleTime: 300_000 })
-  return singleOffice(data)
+/** The same for the signed-in person. Outside a session (a test of one section) offices are shown, as they were before the switch. */
+export function useOfficesVisible(): boolean {
+  const me = useContext(SessionCtx)
+  return me ? officesVisible(me) : true
 }
 
-/** A user's Offices setting (`access.AccessRestrik`) when there is only one office to choose. */
-export const isOnlyOfficeChoice = (f: { key: string; options?: unknown[] }) => f.key === 'AccessRestrik' && (f.options?.length ?? 0) === 1
+/** The office fields that the switch hides: the member's office (lookup `restrik`) and a user's offices (`access.AccessRestrik`). */
+export const isOfficeField = (f: { key?: string; lookup?: string | null }) => f.lookup === 'restrik' || f.key === 'AccessRestrik' || f.key === 'RestrikID'

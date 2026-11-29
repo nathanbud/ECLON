@@ -1,15 +1,53 @@
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography } from '@mui/material'
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography } from '@mui/material'
 import { DatabaseChangeNotice } from './DatabaseChangeNotice'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { FiEdit2, FiPlus, FiTrash2 } from 'react-icons/fi'
-import { addOffice, deleteOffice, getOffices, renameOffice, type OfficeRow, type Offices } from './api/offices'
+import { addOffice, deleteOffice, getOffices, getOfficeVisibility, renameOffice, setOfficeVisibility, type OfficeRow, type Offices } from './api/offices'
 import { appBackground, glass } from './glass'
 import { LoadingRow } from './ui/Loading'
 import { notifyError } from './ui/notices'
-import { Hinted, ScreenTitle } from './appleUi'
+import { Hinted, ReasonDialog, ScreenTitle } from './appleUi'
+import { useMe } from './session'
 
 const KEY = ['offices']
+const VIS = ['offices', 'visibility']
+
+/**
+ * Whether administrators and staff see offices. A super administrator always does and is the only one who can switch it (with a reason, audited); an administrator
+ * who can open this screen sees the setting read only.
+ */
+function VisibilitySwitch() {
+  const me = useMe()
+  const superadmin = me.roles.some((r) => r.replace(/^ROLE_/, '') === 'SUPERADMIN')
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: VIS, queryFn: getOfficeVisibility })
+  const [asking, setAsking] = useState<boolean | null>(null)
+  const save = useMutation({
+    mutationFn: ({ shown, reason }: { shown: boolean; reason: string }) => setOfficeVisibility(shown, reason),
+    meta: { done: (r: unknown) => ((r as { shown: boolean }).shown ? 'Administrators and staff now see offices.' : 'Offices are now hidden from administrators and staff.') },
+    onSuccess: (v) => { qc.setQueryData(VIS, v); setAsking(null) },
+  })
+  if (!q.data) return null
+  return (
+    <Box sx={(t) => ({ ...glass(t), px: 2, py: 1.25, mb: 2 })}>
+      <FormControlLabel
+        control={<Switch checked={q.data.shown} disabled={!superadmin || save.isPending} onChange={(_, on) => setAsking(on)} />}
+        label={<Typography variant="subtitle2" component="span">Show offices to administrators and staff</Typography>}
+      />
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+        {q.data.shown
+          ? 'They see this screen, the Office field on the member profile and the Offices setting of each user.'
+          : 'Only a super administrator sees offices now. Every new member is still given office 1.'}
+        {!superadmin && ' Only a super administrator can change this.'}
+      </Typography>
+      <ReasonDialog open={asking != null} title={asking ? 'Show offices to administrators and staff?' : 'Hide offices from administrators and staff?'}
+        confirm={asking ? 'Show them' : 'Hide them'} busy={save.isPending} error={save.error ? (save.error as Error).message : null}
+        onCancel={() => setAsking(null)} onConfirm={(reason) => asking != null && save.mutate({ shown: asking, reason })}
+        intro={asking ? 'They will see offices after they next sign in or reload the window.' : 'They will stop seeing offices after they next sign in or reload the window. Nothing about the offices themselves changes.'} />
+    </Box>
+  )
+}
 const MIN_REASON = 3
 
 /** Why an office cannot be deleted, or null when it can (the server checks the same). */
@@ -41,15 +79,17 @@ export default function OfficesPage() {
           <Box>
             <ScreenTitle title="Offices">
               Where members are served, and which of those places each user works at (Settings &gt; Users). Offices are not separate books: the books are kept by
-              department. A new member is given office 1 when none is chosen. While there is only one office it is not asked for anywhere; once a second is added,
-              the Office field appears on the member profile and in each user&apos;s settings. An office keeps its number for good; it can be renamed, and deleted only
-              while no member or user belongs to it.
+              department. A new member is given office 1 when none is chosen. A super administrator always sees offices and decides whether administrators and staff
+              do: while it is off, this screen, the Office field of the member profile and the Offices setting of each user are hidden from them. An office keeps its
+              number for good; it can be renamed, and deleted only while no member or user belongs to it.
             </ScreenTitle>
           </Box>
           {editable && (
             <Button variant="contained" startIcon={<FiPlus />} onClick={() => setOpen({ kind: 'add' })} sx={{ flexShrink: 0 }}>Add office</Button>
           )}
         </Stack>
+
+        <VisibilitySwitch />
 
         {data && !editable && (
           <DatabaseChangeNotice>This database does not let the application add, rename or delete offices yet, so the list can only be read for now.</DatabaseChangeNotice>

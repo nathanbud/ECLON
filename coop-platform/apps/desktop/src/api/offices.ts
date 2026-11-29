@@ -21,4 +21,8 @@ export interface Offices {
 export const getOffices = () => getJson<Offices>('/api/admin/offices')
 export const addOffice = (id: number, name: string, reason: string) => send<Offices>('POST', '/api/admin/offices', { id, name, reason })
 export const renameOffice = (id: number, name: string, reason: string) => send<Offices>('PUT', `/api/admin/offices/${id}`, { name, reason })
+/** Whether administrators and staff see offices; a super administrator always does and alone switches it (with a reason, audited office.visibility). */
+export interface OfficeVisibility { shown: boolean }
+export const getOfficeVisibility = () => getJson<OfficeVisibility>('/api/admin/offices/visibility')
+export const setOfficeVisibility = (shown: boolean, reason: string) => send<OfficeVisibility>('PUT', '/api/admin/offices/visibility', { shown, reason })
 export const deleteOffice = (id: number, reason: string) => send<Offices>('DELETE', `/api/admin/offices/${id}`, { reason })

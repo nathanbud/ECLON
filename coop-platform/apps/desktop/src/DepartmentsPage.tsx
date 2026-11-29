@@ -10,6 +10,7 @@ import { notifyError } from './ui/notices'
 import { Hinted, ReasonDialog, ScreenTitle } from './appleUi'
 import { getLookups } from './api'
 import type { View } from './Dashboard'
+import { useOfficesVisible } from './ui/offices'
 
 const KEY = ['departments']
 const MIN_REASON = 3
@@ -35,7 +36,8 @@ type Open = { kind: 'add' } | { kind: 'change' | 'switch' | 'delete'; dept: Depa
 export default function DepartmentsPage({ onOpen }: { onOpen?: (v: View) => void }) {
   const q = useQuery({ queryKey: KEY, queryFn: getDepartments })
   const { data: lk } = useQuery({ queryKey: ['lookups'], queryFn: getLookups, staleTime: 300_000 })
-  const offices = lk?.restrik ? Object.values(lk.restrik) : null
+  const seeOffices = useOfficesVisible()
+  const offices = seeOffices && lk?.restrik ? Object.values(lk.restrik) : null
   const [open, setOpen] = useState<Open>(null)
   const data = q.data
   const editable = !!data?.editable
@@ -137,12 +139,12 @@ export default function DepartmentsPage({ onOpen }: { onOpen?: (v: View) => void
           </Box>
         </Box>
 
-        {/* Offices are hidden elsewhere while there is only one (ui/offices.ts), so this is where a second one is added. */}
+        {/* For those who see offices (ui/offices.ts): how many there are, and the way to them. */}
         {offices && onOpen && (
           <Stack direction="row" sx={{ alignItems: 'center', gap: 1, mt: 1.5, px: 0.5, flexWrap: 'wrap' }}>
             <Typography variant="body2" color="text.secondary">
               {offices.length === 0 ? 'No office yet: a member cannot be registered until office 1 is added.'
-                : offices.length === 1 ? `One office, ${offices[0]}: every member and user is in it, so it is not asked for anywhere.`
+                : offices.length === 1 ? `One office, ${offices[0]}, where every member is served.`
                   : `${offices.length} offices where members are served.`}
             </Typography>
             <Button size="small" onClick={() => onOpen('offices')}>{offices.length > 1 ? 'Manage offices' : 'Add or rename offices'}</Button>

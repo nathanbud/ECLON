@@ -8,7 +8,7 @@ import { useEdit } from './editing'
 import { PhAddressFields, StreetField } from './PhAddress'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { FiInfo } from 'react-icons/fi'
-import { singleOffice } from '../ui/offices'
+import { isOfficeField, useOfficesVisible } from '../ui/offices'
 import { Loading } from '../ui/Loading'
 
 /**
@@ -148,6 +148,8 @@ export function PersonalTab({ m, lk }: { m: Member; lk?: Lookups }) {
 /** A tab made of labelled sections, read from the details endpoint. Sections with nothing recorded are left out. */
 export function DetailsTab({ id, tab, title, lk }: { id: Id; tab: string; title: string; lk?: Lookups }) {
   const { editing } = useEdit()
+  // The Office field shows only to those a super administrator lets see offices (ui/offices.ts).
+  const hideOffice = !useOfficesVisible()
   const { data, error, isLoading } = useQuery({
     queryKey: ['member-details', id],
     queryFn: () => (id.clientId === 0 ? getMemberTemplate() : getMemberDetails(id.branchCode, id.clientId)),
@@ -156,10 +158,8 @@ export function DetailsTab({ id, tab, title, lk }: { id: Id; tab: string; title:
   if (error) return <Alert severity="error">{(error as Error).message}</Alert>
   if (isLoading) return <Loading what="the details" />
   // While editing, empty fields are shown too so a value can be added where there is none yet.
-  // With only one office, its field is left out (ui/offices.ts): every member is in it.
-  const oneOffice = singleOffice(lk)
   const sections = (data?.[tab] ?? [])
-    .map((s) => (oneOffice ? { ...s, fields: s.fields.filter((f) => f.lookup !== 'restrik') } : s))
+    .map((s) => (hideOffice ? { ...s, fields: s.fields.filter((f) => !isOfficeField(f)) } : s))
     .filter((s) => s.fields.length > 0 && (editing || s.fields.some((f) => f.value != null)))
   if (sections.length === 0) {
     return <EmptyState icon={<FiInfo />} title="Nothing recorded" hint={`There is no ${title.toLowerCase()} information for this member.`} />

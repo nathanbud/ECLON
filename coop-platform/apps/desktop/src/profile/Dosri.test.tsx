@@ -6,8 +6,9 @@ import { useState, type ReactNode } from 'react'
 import { DetailsTab, MembershipTab } from './InfoTabs'
 import { EditCtx } from './editing'
 import { BLANK_MEMBER } from './constants'
-import type { Lookups, Member, MemberDetails } from '../api'
+import type { Lookups, Me, Member, MemberDetails } from '../api'
 import { AppThemeProvider } from '../theme'
+import { SessionCtx } from '../sessionContext'
 
 const lk: Lookups = { dosriTag: { '1': 'Directors', '2': 'Officers', '3': 'Staff', '4': 'Related Interests' } }
 const id = { branchCode: 1, clientId: 5 }
@@ -21,25 +22,32 @@ vi.mock('../api', async (orig) => ({
   })),
 }))
 
-function wrap(children: ReactNode) {
+// An administrator whom the super administrator has not let see offices, unless a test says otherwise.
+const admin = (officesShown = false) => ({ username: 'a', name: 'A', roles: ['ADMIN'], canEdit: true, canApprove: false, admin: true, mustChangePassword: false, officesShown }) as Me
+
+function wrap(children: ReactNode, me: Me = admin()) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return <QueryClientProvider client={qc}><AppThemeProvider>{children}</AppThemeProvider></QueryClientProvider>
+  return <SessionCtx.Provider value={me}><QueryClientProvider client={qc}><AppThemeProvider>{children}</AppThemeProvider></QueryClientProvider></SessionCtx.Provider>
 }
 
 function Editing({ seen }: { seen: (d: Record<string, string>) => void }) {
   const [draft, setDraft] = useState<Record<string, string>>({})
   const set = (col: string, v: string) => setDraft((d) => { const n = { ...d, [col]: v }; seen(n); return n })
-  return <EditCtx.Provider value={{ editing: true, draft, set }}><DetailsTab id={id} tab="groups" title="Groups" lk={{ ...lk, restrik: { '1': 'MAIN OFFICE' } }} /></EditCtx.Provider>
+  return <EditCtx.Provider value={{ editing: true, draft, set }}><DetailsTab id={id} tab="groups" title="Groups" lk={lk} /></EditCtx.Provider>
 }
 
 describe('the Office field on Other > Groups', () => {
-  it('is left out while there is only one office', async () => {
-    render(wrap(<DetailsTab id={id} tab="groups" title="Groups" lk={{ ...lk, restrik: { '1': 'MAIN OFFICE' } }} />))
+  it('is left out for an administrator the super administrator has not let see offices', async () => {
+    render(wrap(<DetailsTab id={id} tab="groups" title="Groups" lk={lk} />))
     await screen.findByRole('group', { name: 'Groups' })
     expect(screen.queryByText('Office')).not.toBeInTheDocument()
   })
-  it('is shown when there are two offices', async () => {
-    render(wrap(<DetailsTab id={id} tab="groups" title="Groups" lk={{ ...lk, restrik: { '1': 'MAIN OFFICE', '2': 'BRANCH' } }} />))
+  it('is shown once the super administrator lets them', async () => {
+    render(wrap(<DetailsTab id={id} tab="groups" title="Groups" lk={lk} />, admin(true)))
+    expect((await screen.findAllByText('Office')).length).toBeGreaterThan(0)
+  })
+  it('is shown to a super administrator', async () => {
+    render(wrap(<DetailsTab id={id} tab="groups" title="Groups" lk={lk} />, { ...admin(), roles: ['ADMIN', 'SUPERADMIN'] }))
     expect((await screen.findAllByText('Office')).length).toBeGreaterThan(0)
   })
 })

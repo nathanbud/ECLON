@@ -1,17 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { isOnlyOfficeChoice, singleOffice } from './offices'
+import { isOfficeField, officesVisible } from './offices'
 
-describe('offices are hidden while there is only one', () => {
-  it('counts the offices in the lookups', () => {
-    expect(singleOffice({ restrik: { 1: 'MAIN OFFICE' } })).toBe(true)
-    expect(singleOffice({ restrik: { 1: 'MAIN OFFICE', 2: 'BAUKO SATELLITE' } })).toBe(false)
-    // none: the missing office must be seen, and nothing is hidden before the lookups load
-    expect(singleOffice({ restrik: {} })).toBe(false)
-    expect(singleOffice(undefined)).toBe(false)
+describe('who sees offices', () => {
+  it('shows them to a super administrator always', () => {
+    expect(officesVisible({ roles: ['ADMIN', 'SUPERADMIN'], officesShown: false })).toBe(true)
+    expect(officesVisible({ roles: ['ROLE_SUPERADMIN'] })).toBe(true)
   })
-  it('hides a user’s Offices setting only when there is one office to choose', () => {
-    expect(isOnlyOfficeChoice({ key: 'AccessRestrik', options: [{}] })).toBe(true)
-    expect(isOnlyOfficeChoice({ key: 'AccessRestrik', options: [{}, {}] })).toBe(false)
-    expect(isOnlyOfficeChoice({ key: 'AccessDepartment', options: [{}] })).toBe(false)
+  it('shows them to administrators and staff only when a super administrator switched it on', () => {
+    expect(officesVisible({ roles: ['ADMIN'], officesShown: false })).toBe(false)
+    expect(officesVisible({ roles: ['ADMIN'] })).toBe(false)
+    expect(officesVisible({ roles: ['ADMIN'], officesShown: true })).toBe(true)
+    expect(officesVisible({ roles: [], officesShown: true })).toBe(true)
+    expect(officesVisible(null)).toBe(false)
+  })
+  it('knows the office fields', () => {
+    expect(isOfficeField({ key: 'RestrikID', lookup: 'restrik' })).toBe(true)
+    expect(isOfficeField({ key: 'AccessRestrik' })).toBe(true)
+    expect(isOfficeField({ key: 'ClientDEPT', lookup: 'department' })).toBe(false)
   })
 })

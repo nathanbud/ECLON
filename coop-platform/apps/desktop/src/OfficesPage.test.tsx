@@ -2,9 +2,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Me } from './api'
 import type { Offices } from './api/offices'
 import OfficesPage, { cannotDelete } from './OfficesPage'
 import { AppThemeProvider } from './theme'
+
+let roles: string[] = ['ROLE_ADMIN', 'ROLE_SUPERADMIN']
+vi.mock('./session', () => ({ useMe: () => ({ username: 'chief', name: 'Chief', roles, admin: true, branchCode: 1 }) as unknown as Me }))
+let shown = false
+const setShown = vi.fn()
 
 const add = vi.fn()
 const rename = vi.fn()
@@ -16,6 +22,8 @@ vi.mock('./api/offices', async (orig) => ({
   addOffice: (id: number, name: string, reason: string) => add(id, name, reason),
   renameOffice: (id: number, name: string, reason: string) => rename(id, name, reason),
   deleteOffice: (id: number, reason: string) => remove(id, reason),
+  getOfficeVisibility: async () => ({ shown }),
+  setOfficeVisibility: (on: boolean, reason: string) => setShown(on, reason),
 }))
 
 const coop: Offices = {
@@ -34,6 +42,9 @@ function show() {
 describe('Offices', () => {
   beforeEach(() => {
     data = coop
+    roles = ['ROLE_ADMIN', 'ROLE_SUPERADMIN']
+    shown = false
+    setShown.mockReset().mockImplementation(async (on: boolean) => ({ shown: on }))
     add.mockReset().mockImplementation(async () => data)
     rename.mockReset().mockImplementation(async () => data)
     remove.mockReset().mockImplementation(async () => data)
@@ -101,5 +112,32 @@ describe('Offices', () => {
     expect(await screen.findByText(/can only be read/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add office' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Rename/ })).toBeNull()
+  })
+})
+
+describe('who sees offices', () => {
+  beforeEach(() => { data = coop; shown = false; setShown.mockReset().mockImplementation(async (on: boolean) => ({ shown: on })) })
+
+  it('lets a super administrator show offices to administrators and staff, with a reason', async () => {
+    roles = ['ROLE_ADMIN', 'ROLE_SUPERADMIN']
+    show()
+    const user = userEvent.setup()
+    const sw = await screen.findByRole('switch', { name: 'Show offices to administrators and staff' })
+    expect(sw).not.toBeChecked()
+    await user.click(sw)
+    const dialog = await screen.findByRole('dialog', { name: 'Show offices to administrators and staff?' })
+    await user.type(within(dialog).getByRole('textbox'), 'A second office opens')
+    await user.click(within(dialog).getByRole('button', { name: 'Show them' }))
+    expect(setShown).toHaveBeenCalledWith(true, 'A second office opens')
+  })
+
+  it('shows an administrator the setting but does not let them change it', async () => {
+    roles = ['ROLE_ADMIN']
+    shown = true
+    show()
+    const sw = await screen.findByRole('switch', { name: 'Show offices to administrators and staff' })
+    expect(sw).toBeChecked()
+    expect(sw).toBeDisabled()
+    expect(screen.getByText(/Only a super administrator can change this/)).toBeInTheDocument()
   })
 })

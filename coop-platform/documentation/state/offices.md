@@ -7,9 +7,9 @@ What points to an office:
 - `client.RestrikID` and `client_temp.RestrikID` (a member's office; foreign key `fk_client_fk_client_restrikid` on PostgreSQL). The column defaults to 1.
 - `access.AccessRestrik`, a user's office list as zero-padded codes (`003,002,004,001`), edited in Settings > Users ("Offices").
 
-## One office or several
+## Who sees offices
 
-Offices are where members are served; they are not separate books (those are departments, and a future branch is a department of kind Branch under a consolidation unit). While a database has exactly one office, the application does not ask for it anywhere (`apps/desktop/src/ui/offices.ts`): the Office field of the member profile's Groups section and of a new member, the Offices setting of Settings > Users and the Offices card of Settings are hidden. The Offices screen stays reachable from the search and from Settings > Organization > Departments, which shows how many offices there are with a button to add one. Once a second office exists, everything shows again. With no office at all nothing is hidden, so the missing office is seen.
+Offices are where members are served; they are not separate books (those are departments, and a future branch is a department of kind Branch under a consolidation unit). A super administrator always sees offices and alone decides whether administrators and staff do: the switch **Show offices to administrators and staff** at the top of the Offices screen (`OfficeVisibility`, setting `organization.offices_shown` in `ecis_setting`, off by default; `GET /api/admin/offices/visibility` for administrators, `PUT` for super administrators only, with a reason, audited `office.visibility`). `/api/me` carries it as `officesShown`, and `apps/desktop/src/ui/offices.ts` decides from it. While it is off, administrators and staff do not see the Offices card of Settings or the screen in the menus and search (`who: 'offices'`), the Office field of the member profile's Groups section and of a new member, or the Offices setting of Settings > Users; Departments shows the count of offices with a button to the screen only to those who see offices. It only decides what the screens show: a new member is still given office 1, and the server's own rules for offices are unchanged. A change reaches the others when they next sign in or reload the window.
 
 ## The screen
 
