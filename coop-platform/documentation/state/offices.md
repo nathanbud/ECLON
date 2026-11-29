@@ -7,6 +7,10 @@ What points to an office:
 - `client.RestrikID` and `client_temp.RestrikID` (a member's office; foreign key `fk_client_fk_client_restrikid` on PostgreSQL). The column defaults to 1.
 - `access.AccessRestrik`, a user's office list as zero-padded codes (`003,002,004,001`), edited in Settings > Users ("Offices").
 
+## One office or several
+
+Offices are where members are served; they are not separate books (those are departments, and a future branch is a department of kind Branch under a consolidation unit). While a database has exactly one office, the application does not ask for it anywhere (`apps/desktop/src/ui/offices.ts`): the Office field of the member profile's Groups section and of a new member, the Offices setting of Settings > Users and the Offices card of Settings are hidden. The Offices screen stays reachable from the search and from Settings > Organization > Departments, which shows how many offices there are with a button to add one. Once a second office exists, everything shows again. With no office at all nothing is hidden, so the missing office is seen.
+
 ## The screen
 
 `OfficesPage` (view `offices`, administrators; Settings > Organization and the search), `api/offices.ts`, server `ph.coop.core.organization.OfficeController` with the pure rules in `OfficeRules`:

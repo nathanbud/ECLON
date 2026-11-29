@@ -8,6 +8,7 @@ import { useEdit } from './editing'
 import { PhAddressFields, StreetField } from './PhAddress'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { FiInfo } from 'react-icons/fi'
+import { singleOffice } from '../ui/offices'
 import { Loading } from '../ui/Loading'
 
 /**
@@ -155,7 +156,11 @@ export function DetailsTab({ id, tab, title, lk }: { id: Id; tab: string; title:
   if (error) return <Alert severity="error">{(error as Error).message}</Alert>
   if (isLoading) return <Loading what="the details" />
   // While editing, empty fields are shown too so a value can be added where there is none yet.
-  const sections = (data?.[tab] ?? []).filter((s) => editing || s.fields.some((f) => f.value != null))
+  // With only one office, its field is left out (ui/offices.ts): every member is in it.
+  const oneOffice = singleOffice(lk)
+  const sections = (data?.[tab] ?? [])
+    .map((s) => (oneOffice ? { ...s, fields: s.fields.filter((f) => f.lookup !== 'restrik') } : s))
+    .filter((s) => s.fields.length > 0 && (editing || s.fields.some((f) => f.value != null)))
   if (sections.length === 0) {
     return <EmptyState icon={<FiInfo />} title="Nothing recorded" hint={`There is no ${title.toLowerCase()} information for this member.`} />
   }

@@ -208,7 +208,7 @@ function Signed() {
             {view === 'documentation' && <DocumentationPage />}
             {view === 'branding' && <BrandingPage />}
             {view === 'offices' && <OfficesPage />}
-            {view === 'departments' && <DepartmentsPage />}
+            {view === 'departments' && <DepartmentsPage onOpen={(v) => navigate(v, undefined, cameFromSettings)} />}
             {view === 'memberdefaults' && <MemberDefaultsPage />}
             {view === 'features' && <FeaturesPage />}
             {view === 'connections' && <DatabaseConnectionsPage />}

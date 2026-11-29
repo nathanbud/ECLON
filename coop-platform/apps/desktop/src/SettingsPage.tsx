@@ -8,6 +8,7 @@ import { useMe } from './session'
 import { nameCase } from './ui/format'
 import { SchemaStatusNotice } from './SchemaStatusNotice'
 import { can, featureAllows, screenFor, type Who } from './nav/screens'
+import { useSingleOffice } from './ui/offices'
 
 /**
  * An item opens a screen (view, and tab where the screen has several); who may open it comes from the screen list, not from here. An item without a
@@ -36,8 +37,8 @@ const categories: Category[] = [
     id: 'organization', label: 'Organization', icon: <FiImage />, color: tint.indigo[0],
     items: [
       { label: 'Sign-in screen and branding', note: 'The cooperative’s logo, name and tagline shown on the sign-in screen', icon: <FiImage />, color: tint.indigo[0], view: 'branding', who: 'superadmin' },
-      { label: 'Offices', note: 'The cooperative’s offices: the main office and its satellites, which members and users belong to', icon: <FiMapPin />, color: tint.indigo[0], view: 'offices', who: 'admin' },
-      { label: 'Departments', note: 'The main office, satellites and buildings that members, users and the books are kept by', icon: <FiLayers />, color: tint.indigo[0], view: 'departments', who: 'admin' },
+      { label: 'Offices', note: 'Where members are served, and which of those places each user works at; shown once there is more than one office', icon: <FiMapPin />, color: tint.indigo[0], view: 'offices', who: 'admin' },
+      { label: 'Departments', note: 'The cooperative’s units for the books: the main office now, and each branch later, with statements per unit and consolidated', icon: <FiLayers />, color: tint.indigo[0], view: 'departments', who: 'admin' },
       { label: 'Branches, calendar and preferences', note: 'Branch details, holidays and system preferences', icon: <FiShield />, color: tint.gray[0], who: 'admin' },
     ],
   },
@@ -165,6 +166,9 @@ export default function SettingsPage({ onOpen }: { onOpen: (v: View, tab?: strin
   const query = q.trim().toLowerCase()
 
   const category = categories.find((c) => c.id === pick) ?? categories[0]
+  // With only one office the Offices card is left out of the list (still found by the search, and from Departments), ui/offices.ts.
+  const oneOffice = useSingleOffice()
+  const listed = category.items.filter((i) => !(oneOffice && i.view === 'offices'))
   const hits = useMemo(() => {
     if (!query) return []
     return categories.flatMap((c) => c.items.filter((i) => `${i.label} ${i.note} ${c.label}`.toLowerCase().includes(query)))
@@ -241,7 +245,7 @@ export default function SettingsPage({ onOpen }: { onOpen: (v: View, tab?: strin
               <Typography color="text.secondary" sx={{ px: 0.5 }}>Nothing matches “{q.trim()}”.</Typography>
             )
           ) : (
-            <Group>{category.items.map((i) => <Row key={i.label} item={i} allowed={allowed(i)} onOpen={onOpen} />)}</Group>
+            <Group>{listed.map((i) => <Row key={i.label} item={i} allowed={allowed(i)} onOpen={onOpen} />)}</Group>
           )}
         </Box>
       </Box>

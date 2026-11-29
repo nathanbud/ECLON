@@ -16,6 +16,7 @@ import PasswordChip from './PasswordChip'
 import { nameCase } from './ui/format'
 import { notifyError } from './ui/notices'
 import { LoadingBlock } from './ui/Loading'
+import { isOnlyOfficeChoice } from './ui/offices'
 import { tileFill } from './theme'
 
 const TABS = [
@@ -162,7 +163,9 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function Sections({ sections }: { sections: UserSection[] }) {
+function Sections({ sections: all }: { sections: UserSection[] }) {
+  // With only one office there is nothing to choose, so the Offices setting is left out (ui/offices.ts).
+  const sections = all.map((s) => ({ ...s, fields: s.fields.filter((f) => !isOnlyOfficeChoice(f)) })).filter((s) => s.fields.length > 0)
   return (
     <Box sx={{ columns: '340px', columnGap: '12px' }}>
       {sections.map((sec) => {

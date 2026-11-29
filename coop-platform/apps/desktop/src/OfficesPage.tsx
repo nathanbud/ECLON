@@ -40,8 +40,10 @@ export default function OfficesPage() {
         <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 1, alignItems: { sm: 'flex-start' }, justifyContent: 'space-between', mb: 2 }}>
           <Box>
             <ScreenTitle title="Offices">
-              The cooperative&apos;s offices. Every member belongs to one, and a new member is given office 1 when none is chosen. Each user is given the offices
-              they work for in Settings &gt; Users. An office keeps its number for good; it can be renamed, and deleted only while no member or user belongs to it.
+              Where members are served, and which of those places each user works at (Settings &gt; Users). Offices are not separate books: the books are kept by
+              department. A new member is given office 1 when none is chosen. While there is only one office it is not asked for anywhere; once a second is added,
+              the Office field appears on the member profile and in each user&apos;s settings. An office keeps its number for good; it can be renamed, and deleted only
+              while no member or user belongs to it.
             </ScreenTitle>
           </Box>
           {editable && (

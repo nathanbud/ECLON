@@ -8,6 +8,8 @@ import { appBackground, glass } from './glass'
 import { LoadingRow } from './ui/Loading'
 import { notifyError } from './ui/notices'
 import { Hinted, ReasonDialog, ScreenTitle } from './appleUi'
+import { getLookups } from './api'
+import type { View } from './Dashboard'
 
 const KEY = ['departments']
 const MIN_REASON = 3
@@ -30,8 +32,10 @@ type Open = { kind: 'add' } | { kind: 'change' | 'switch' | 'delete'; dept: Depa
  * buildings, optionally under a consolidating one. Members, users and the books point to them; a new member is given department 2 when none is chosen.
  * Add, change, switch off or on, and delete one nothing has used. Every change asks for a reason, kept in the audit log.
  */
-export default function DepartmentsPage() {
+export default function DepartmentsPage({ onOpen }: { onOpen?: (v: View) => void }) {
   const q = useQuery({ queryKey: KEY, queryFn: getDepartments })
+  const { data: lk } = useQuery({ queryKey: ['lookups'], queryFn: getLookups, staleTime: 300_000 })
+  const offices = lk?.restrik ? Object.values(lk.restrik) : null
   const [open, setOpen] = useState<Open>(null)
   const data = q.data
   const editable = !!data?.editable
@@ -45,9 +49,10 @@ export default function DepartmentsPage() {
         <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 1, alignItems: { sm: 'flex-start' }, justifyContent: 'space-between', mb: 2 }}>
           <Box>
             <ScreenTitle title="Departments">
-              The cooperative&apos;s departments: the main office, satellite offices and the like, each optionally under a consolidating one. Members, users and the
-              books are kept by department, and a new member is given department {data?.defaultForMembers ?? 2} when none is chosen. A department keeps its number for
-              good; one that was used is switched off rather than deleted.
+              The cooperative&apos;s units for the books. With one office that is just the main office. When a branch opens, add it here as a Branch and put the
+              main office and the branch under a consolidation unit: each then has its own statements, and the consolidation adds them up. Every member, user and
+              entry belongs to a department, and a new member is given department {data?.defaultForMembers ?? 2} when none is chosen. A department keeps its number
+              for good; one that was used is switched off rather than deleted. Offices are different: they are where members are served, not separate books.
             </ScreenTitle>
           </Box>
           {editable && <Button variant="contained" startIcon={<FiPlus />} onClick={() => setOpen({ kind: 'add' })} sx={{ flexShrink: 0 }}>Add department</Button>}
@@ -131,6 +136,18 @@ export default function DepartmentsPage() {
             </Table>
           </Box>
         </Box>
+
+        {/* Offices are hidden elsewhere while there is only one (ui/offices.ts), so this is where a second one is added. */}
+        {offices && onOpen && (
+          <Stack direction="row" sx={{ alignItems: 'center', gap: 1, mt: 1.5, px: 0.5, flexWrap: 'wrap' }}>
+            <Typography variant="body2" color="text.secondary">
+              {offices.length === 0 ? 'No office yet: a member cannot be registered until office 1 is added.'
+                : offices.length === 1 ? `One office, ${offices[0]}: every member and user is in it, so it is not asked for anywhere.`
+                  : `${offices.length} offices where members are served.`}
+            </Typography>
+            <Button size="small" onClick={() => onOpen('offices')}>{offices.length > 1 ? 'Manage offices' : 'Add or rename offices'}</Button>
+          </Stack>
+        )}
       </Box>
       {open && data && <DepartmentDialog open={open} data={data} onClose={() => setOpen(null)} />}
       {kindOf && data && <KindDialog dept={kindOf} kinds={data.kinds} onClose={() => setKindOf(null)} />}
