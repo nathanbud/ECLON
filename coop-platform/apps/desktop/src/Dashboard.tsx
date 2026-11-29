@@ -180,7 +180,7 @@ function Roles({ titles }: { titles: string[] }) {
   const action = open ? 'Show fewer roles' : `Show all ${titles.length} roles`
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: { xs: 'flex-start', sm: 'flex-end' }, gap: 0.5, minWidth: 0 }}>
-      <Typography id="dashboard-roles" variant="h6" component="p" color="text.secondary" sx={{ lineHeight: 1.35, overflowWrap: 'anywhere' }}>
+      <Typography id="dashboard-roles" variant="body1" component="p" color="text.secondary" sx={{ fontWeight: 400, lineHeight: 1.35, overflowWrap: 'anywhere' }}>
         {shown.join(' · ')}{!open && hidden > 0 && ` +${hidden}`}
       </Typography>
       {hidden > 0 && (
