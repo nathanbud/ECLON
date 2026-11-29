@@ -77,12 +77,13 @@ function AreaLabel({ children }: { children: string }) {
 const when = (at: string | null) => (at ? new Date(at.replace(' ', 'T')).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '')
 
 /**
- * The waiting area's footprint: three tiles wide and two high, whatever it shows, so the areas after it never move when its answer comes or changes. Inside, the waiting work
- * is a list of thin rows, five of them (the rest under See all), each in the colour of its area of work (`inboxFamily`), the same colour as that area's tiles.
+ * The waiting area's footprint: three tiles wide and exactly as high as one row of areas (two small tiles), whatever it shows, so the areas after it never move when its answer
+ * comes or changes, and the second row of areas starts below it at the full width instead of being squeezed beside it. Inside, the waiting work is a list of thin rows, four
+ * of them (the rest under See all), each in the colour of its area of work (`inboxFamily`), the same colour as that area's tiles.
  */
 const WIDE = 3 * TILE + 2 * GAP
-const TALL = ROWS * TILE + (ROWS - 1) * GAP
-const SHOWN = 5
+const TALL = ROWS * SMALL + (ROWS - 1) * GAP
+const SHOWN = 4
 const ROW_GAP = 4
 
 /** A plain panel filling the waiting area, for a message instead of items. */
@@ -129,7 +130,7 @@ function WaitingRow({ item, onOpen }: { item: InboxItem; onOpen: () => void }) {
 }
 
 /**
- * What is waiting on this person: the first five items as thin colour-coded rows, each one a link to the screen that decides it. It is drawn from the first frame at its full
+ * What is waiting on this person: the first four items as thin colour-coded rows, each one a link to the screen that decides it. It is drawn from the first frame at its full
  * size (placeholder rows while the inbox is asked), because it is the first area on the board: arriving late, or changing height, used to push every area after it along.
  */
 function WaitingArea({ onOpen }: { onOpen: (v: View, tab?: string) => void }) {

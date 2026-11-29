@@ -129,7 +129,7 @@ describe('the home page', () => {
     expect(open).toHaveBeenCalledWith('approvals')
   })
 
-  it('shows five waiting items as thin rows, each naming its area of work, and the rest under See all', async () => {
+  it('shows four waiting items as thin rows, each naming its area of work, and the rest under See all', async () => {
     const item = (kind: string, label: string, summary: string) => ({ kind, label, summary, by: 'maker', at: '2026-10-31T09:00:00', view: 'approvals', tab: null })
     inbox = {
       total: 7, byKind: {},
@@ -146,13 +146,14 @@ describe('the home page', () => {
     renderHome()
     const card = await screen.findByRole('region', { name: 'Waiting for you' })
     expect(await within(card).findByRole('button', { name: /^Loans: Loan: approve\. Dela Cruz, Juan/ })).toBeInTheDocument()
-    for (const [area, label] of [['Teller', 'Post cash voucher'], ['Accounting', 'Journal to review'], ['Members', 'Profile change'], ['Business day', 'End the business day']]) {
+    for (const [area, label] of [['Teller', 'Post cash voucher'], ['Accounting', 'Journal to review'], ['Members', 'Profile change']]) {
       expect(within(card).getByRole('button', { name: new RegExp(`^${area}: ${label}`) })).toBeInTheDocument()
     }
-    // the sixth and seventh wait under See all
+    // the fifth to seventh wait under See all
+    expect(within(card).queryByText('End the business day')).not.toBeInTheDocument()
     expect(within(card).queryByText('Purchase order')).not.toBeInTheDocument()
-    expect(within(card).getAllByRole('button').filter((b) => !/^See all/.test(b.textContent ?? ''))).toHaveLength(5)
-    expect(within(card).getByRole('button', { name: 'See all (2 more)' })).toBeInTheDocument()
+    expect(within(card).getAllByRole('button').filter((b) => !/^See all/.test(b.textContent ?? ''))).toHaveLength(4)
+    expect(within(card).getByRole('button', { name: 'See all (3 more)' })).toBeInTheDocument()
     // the area is written on the row too, not shown by colour alone
     expect(within(card).getByText('Loans')).toBeInTheDocument()
   })
