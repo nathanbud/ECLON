@@ -1,4 +1,4 @@
-import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
 import { DatabaseChangeNotice } from './DatabaseChangeNotice'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -92,6 +92,9 @@ function EndPanel({ s }: { s: BusinessDayState }) {
     onSuccess: (r) => { qc.setQueryData(['business-day'], r); setReason(''); void qc.invalidateQueries({ queryKey: ['business-day-status'] }) },
   })
   const ready = failing.length === 0 || reason.trim().length >= MIN_REASON
+  // Ending the day while it is still that day on the calendar shuts the window early, so it is asked twice; a day left open from before is asked once.
+  const sameDay = s.open?.date === s.calendarDate
+  const [second, setSecond] = useState(false)
   return (
     <Box sx={{ p: 2 }}>
       {failing.length === 0
@@ -108,9 +111,24 @@ function EndPanel({ s }: { s: BusinessDayState }) {
         )}
       <ConfirmButton variant="contained" color={failing.length > 0 ? 'warning' : 'primary'} disabled={!ready || end.isPending} title="End the business day"
         message={<>Close <b>{s.open?.words}</b>. Nothing more can be posted on it, and nothing can be posted at all until the next day is started. Only an administrator can reopen it.{failing.length > 0 && <> It closes with {failing.length === 1 ? 'a check' : 'checks'} failing, for the reason given.</>}</>}
-        onConfirm={() => end.mutate()}>
+        onConfirm={() => (sameDay ? setSecond(true) : end.mutate())}>
         {end.isPending ? 'Running the jobs and ending…' : 'End Day'}
       </ConfirmButton>
+      {second && (
+        <Dialog open onClose={() => setSecond(false)} maxWidth="xs" fullWidth>
+          <DialogTitle>End today’s business day now?</DialogTitle>
+          <DialogContent>
+            <Typography component="div">
+              <b>{s.open?.words}</b> is still today on the calendar. Once it is ended, no deposit, withdrawal, payment or voucher can be posted for the rest of the day
+              unless an administrator reopens it. End it only when the branch is done for today.
+            </Typography>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setSecond(false)}>Keep it open</Button>
+            <Button variant="contained" color="warning" onClick={() => { setSecond(false); end.mutate() }}>Yes, end today</Button>
+          </DialogActions>
+        </Dialog>
+      )}
     </Box>
   )
 }

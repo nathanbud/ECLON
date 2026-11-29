@@ -81,3 +81,4 @@ Nothing can be posted while no day is open.
 - Point of sale's own day (`SemPOSStartDay`), back-dating as a right with limits.
 - The jobs run inside the End Day request (a minute or two the first time); they are not moved to the background.
 - The signed-in browser tests (`npm run e2e`) that post need a day started first.
+- **End Day asks twice on the same day**: when the open business day is the calendar day, End Day's confirmation is followed by a second one (End today's business day now?, Yes, end today / Keep it open), since ending it shuts posting for the rest of the day; a day left open from an earlier date asks once. Screen only (`EndPanel` in `BusinessDayPage.tsx`), tested by `BusinessDayPage.test.tsx`.
