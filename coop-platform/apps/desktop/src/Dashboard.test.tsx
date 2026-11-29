@@ -72,18 +72,33 @@ describe('the home page', () => {
     expect(await screen.findByRole('button', { name: 'Front Office, 2 waiting' })).toBeInTheDocument()
   })
 
-  it('says All caught up only when the inbox answered with nothing', async () => {
+  it('shows the person’s roles under the greeting, not a count of what is waiting', async () => {
+    roles = ['ROLE_USER', 'ROLE_ACCOUNTANT']
     renderHome()
-    expect(await screen.findByText('All caught up')).toBeInTheDocument()
+    expect(await screen.findByText('Accountant')).toBeInTheDocument()
+    expect(screen.queryByText(/waiting for you$/)).not.toBeInTheDocument()
+    expect(screen.queryByText('All caught up')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Show all/ })).not.toBeInTheDocument()
   })
 
-  it('says it could not check, not All caught up, when the inbox does not answer', async () => {
+  it('folds more than two roles behind a button that opens and closes the full list', async () => {
+    roles = ['ROLE_USER', 'ROLE_ADMIN', 'ROLE_MEMBERSHIP_OFFICER', 'ROLE_ACCOUNTANT', 'ROLE_AUDITOR']
+    renderHome()
+    expect(screen.getByText('Administrator · Membership Officer +2')).toBeInTheDocument()
+    const user = userEvent.setup()
+    const more = screen.getByRole('button', { name: 'Show all 4 roles' })
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    await user.click(more)
+    expect(screen.getByText('Administrator · Membership Officer · Accountant · Auditor')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Show fewer roles' }))
+    expect(screen.getByText('Administrator · Membership Officer +2')).toBeInTheDocument()
+  })
+
+  it('says in the waiting area that it could not check, never that nothing waits, when the inbox does not answer', async () => {
     inboxFails = true
     renderHome()
-    expect(await screen.findByText("Couldn't check what's waiting")).toBeInTheDocument()
-    expect(screen.queryByText('All caught up')).not.toBeInTheDocument()
     const card = screen.getByRole('region', { name: 'Waiting for you' })
-    expect(card).toHaveTextContent("Couldn't check what is waiting for you")
+    expect(await within(card).findByText(/Couldn't check what is waiting for you/)).toBeInTheDocument()
     expect(within(card).queryByText('Nothing is waiting for you.')).not.toBeInTheDocument()
   })
 

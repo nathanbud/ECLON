@@ -1,4 +1,4 @@
-import { Box, Button, ButtonBase, Skeleton, Typography, alpha } from '@mui/material'
+import { Box, Button, ButtonBase, IconButton, Skeleton, Tooltip, Typography, alpha } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { getInbox, getTdMaturityCount } from './api'
@@ -9,6 +9,8 @@ import { byDomain, type Screen } from './nav/screens'
 import { useMe } from './session'
 import { SURFACE_RADIUS, tileFill, tint, type Tint } from './theme'
 import { nameCase } from './ui/format'
+import { roleTitles } from './ui/roleTitles'
+import { FiChevronDown } from 'react-icons/fi'
 
 export type View = 'home' | 'productroles' | 'members' | 'accounts' | 'accounting' | 'backoffice' | 'approvals' | 'users' | 'audit' | 'loansetup' | 'amortization' | 'settings' | 'frontoffice' | 'loanapp' | 'loans' | 'procurement' | 'inventory' | 'pos' | 'assets' | 'reports' | 'documents' | 'workflows' | 'membershippolicy' | 'documentation' | 'branding' | 'connections' | 'backup' | 'privacy' | 'cic' | 'dividends' | 'kycreview' | 'accounttypes' | 'dormancy' | 'businessday' | 'slcontrols' | 'errors' | 'startersetup' | 'offices' | 'departments' | 'memberdefaults' | 'features'
 
@@ -164,6 +166,34 @@ function WaitingArea({ onOpen }: { onOpen: (v: View, tab?: string) => void }) {
   )
 }
 
+/** How many roles show under the greeting before the rest fold behind the expand button. */
+const ROLES_SHOWN = 2
+
+/**
+ * The signed-in person's roles under the greeting, in words. Up to two show; more fold behind a chevron that opens the full list (and closes it again), so a person with
+ * many roles keeps a short line.
+ */
+function Roles({ titles }: { titles: string[] }) {
+  const [open, setOpen] = useState(false)
+  const hidden = titles.length - ROLES_SHOWN
+  const shown = open || hidden <= 0 ? titles : titles.slice(0, ROLES_SHOWN)
+  const action = open ? 'Show fewer roles' : `Show all ${titles.length} roles`
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: { xs: 'flex-start', sm: 'flex-end' }, gap: 0.5, minWidth: 0 }}>
+      <Typography id="dashboard-roles" variant="h6" component="p" color="text.secondary" sx={{ lineHeight: 1.35, overflowWrap: 'anywhere' }}>
+        {shown.join(' · ')}{!open && hidden > 0 && ` +${hidden}`}
+      </Typography>
+      {hidden > 0 && (
+        <Tooltip title={action}>
+          <IconButton size="small" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls="dashboard-roles" aria-label={action}>
+            <FiChevronDown style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 160ms' }} />
+          </IconButton>
+        </Tooltip>
+      )}
+    </Box>
+  )
+}
+
 export default function Dashboard({ onOpen }: { onOpen: (v: View, tab?: string) => void }) {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
@@ -173,9 +203,6 @@ export default function Dashboard({ onOpen }: { onOpen: (v: View, tab?: string) 
   const hour = now.getHours()
   const me = useMe()
   const { data: tdCount } = useQuery({ queryKey: ['td-maturity-count'], queryFn: getTdMaturityCount, refetchInterval: 60_000, retry: false })
-  const { data: inbox, error: inboxError } = useQuery({ queryKey: ['inbox'], queryFn: getInbox, refetchInterval: 30_000, retry: false })
-  // "All caught up" only when the inbox answered with nothing; nothing while it is being asked, and a plain word when it could not be asked
-  const waiting = inbox ? (inbox.total ? `${inbox.total} waiting for you` : 'All caught up') : inboxError ? "Couldn't check what's waiting" : '\u00a0'
   // What waits is its own area at the start of the board, so its tile is not repeated
   const groups = byDomain(me, (s) => !!s.tile).map((g) => ({ ...g, screens: g.screens.filter((s) => s.id !== 'waiting') })).filter((g) => g.screens.length > 0)
   const [clock, half] = now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).split(/\s+/)
@@ -198,9 +225,7 @@ export default function Dashboard({ onOpen }: { onOpen: (v: View, tab?: string) 
             <Typography component="h1" sx={{ fontSize: 20, fontWeight: 600, letterSpacing: '-0.01em', lineHeight: 1.3, overflowWrap: 'anywhere' }}>
               Good {hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}, {nameCase(me.name)}
             </Typography>
-            <Typography variant="h6" component="p" color="text.secondary" sx={{ lineHeight: 1.35 }}>
-              {waiting}
-            </Typography>
+            <Roles titles={roleTitles(me.roles)} />
           </Box>
         </Box>
 
