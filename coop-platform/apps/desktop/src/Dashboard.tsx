@@ -26,7 +26,7 @@ const boardIn = {
 }
 
 /**
- * The board (arrangement after `pics/dashboard.png`): the time and date at the top left, the greeting at the top right, then the areas of work side by side on the left and what is waiting on the right. Each area is a light
+ * The board (arrangement after `pics/dashboard.png`): the time and date at the top left, the greeting at the top right, then the areas of work side by side, with what is waiting at the top right and the areas flowing beside it and on below it. Each area is a light
  * label over square tiles in its colour, filled top to bottom, at most two to a column, so an area with one screen is one tile wide and a larger one grows sideways.
  * The tiles are a quarter smaller than the full size (84 px against 112), except the ones in LARGE (Client Profile, the screen used most), which keep the full size and stand
  * first in their area. The waiting area's rows are sized from the full tile, so five stay readable.
@@ -203,11 +203,10 @@ export default function Dashboard({ onOpen }: { onOpen: (v: View, tab?: string) 
           </Box>
         </Box>
 
-        {/* Two columns: the areas of work on the left, wrapping as the window narrows, and what is waiting on the right. It stays first in reading and Tab order,
-            and on a narrow window it stands above the areas. */}
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: `minmax(0, 1fr) ${WIDE}px` }, alignItems: 'start', columnGap: 4, rowGap: 3 }}>
-          <Box sx={{ gridColumn: { md: 2 }, gridRow: { md: 1 }, minWidth: 0 }}><WaitingArea onOpen={onOpen} /></Box>
-          <Box sx={{ gridColumn: { md: 1 }, gridRow: { md: 1 }, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: 4, rowGap: 3, minWidth: 0 }}>
+        {/* What is waiting stands at the top right (floated), and the areas of work flow beside it and then on below it, using the full width once past it.
+            It stays first in reading and Tab order; on a narrow window it stands above the areas. */}
+        <Box sx={{ display: 'flow-root' }}>
+          <Box sx={{ float: { md: 'right' }, ml: { md: 4 }, mb: 3, maxWidth: '100%' }}><WaitingArea onOpen={onOpen} /></Box>
           {groups.map((g) => {
             const large = g.screens.filter((s) => LARGE.has(s.id))
             const small = g.screens.filter((s) => !LARGE.has(s.id))
@@ -215,7 +214,7 @@ export default function Dashboard({ onOpen }: { onOpen: (v: View, tab?: string) 
               <Tile key={s.id} screen={s} color={g.color} large={big} onOpen={() => onOpen(s.view, s.tab)} badge={s.view === 'frontoffice' ? tdCount?.[0] : undefined} />
             )
             return (
-              <Box key={g.id} component="section" aria-label={g.label} sx={{ maxWidth: '100%' }}>
+              <Box key={g.id} component="section" aria-label={g.label} sx={{ display: 'inline-block', verticalAlign: 'top', mr: 4, mb: 3, maxWidth: '100%' }}>
                 <AreaLabel>{g.label}</AreaLabel>
                 <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: `${GAP}px` }}>
                   {large.map((s) => tile(s, true))}
@@ -228,7 +227,6 @@ export default function Dashboard({ onOpen }: { onOpen: (v: View, tab?: string) 
               </Box>
             )
           })}
-          </Box>
         </Box>
       </Box>
     </Box>
