@@ -79,8 +79,6 @@ class ClientDetailController {
             t("TIN", "TINNum"), t("SSS / GSIS", "SSSGSISNum"), t("GSIS", "GSISNum"), t("PhilHealth", "PhilHealthNum"),
             t("Pag-IBIG", "PagibigNum"), t("Driver's licence", "DriverLicenseNum"), t("Voter's ID", "VotersID"),
             t("NSO", "NSONum"), t("Other ID", "OtherIDNum")));
-        contacts.put("Community tax certificate", List.of(
-            t("CTC number", "CTCNumber"), d("Date issued", "CTCDateIssued"), t("Place issued", "CTCPlaceIssued")));
         contacts.put("Bank and training", List.of(
             t("ATM bank", "ATMBank"), mask("ATM number", "ATMNum"), t("PMES batch", "PMESBatchNum"), d("PMES date", "PMESDate")));
         tabs.put("contacts", contacts);
@@ -139,7 +137,7 @@ class ClientDetailController {
         return tabs;
     }
 
-    private static final Map<String, LinkedHashMap<String, List<Spec>>> TABS = tabs();
+    static final Map<String, LinkedHashMap<String, List<Spec>>> TABS = tabs();
 
     // ---- what can be edited -------------------------------------------------------------------------------------
 

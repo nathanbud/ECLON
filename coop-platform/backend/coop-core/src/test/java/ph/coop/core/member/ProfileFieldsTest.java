@@ -1,0 +1,20 @@
+package ph.coop.core.member;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+/** Fields taken off the member profile stay off: neither shown in a section nor changeable through a profile edit. */
+class ProfileFieldsTest {
+
+    @Test
+    void theCommunityTaxCertificateIsNotOnTheProfile() {
+        assertFalse(ClientDetailController.TABS.get("contacts").containsKey("Community tax certificate"));
+        ClientDetailController.TABS.values().forEach((sections) -> sections.values().forEach((specs) ->
+            specs.forEach((s) -> assertFalse(s.column().startsWith("CTC"), s.column() + " is still on the profile"))));
+        for (String c : new String[] {"CTCNumber", "CTCDateIssued", "CTCPlaceIssued"})
+            assertFalse(ClientDetailController.EDITABLE.containsKey(c), c + " can still be changed");
+        assertTrue(ClientDetailController.TABS.get("contacts").containsKey("Government IDs"), "the rest of Contacts is still there");
+    }
+}
