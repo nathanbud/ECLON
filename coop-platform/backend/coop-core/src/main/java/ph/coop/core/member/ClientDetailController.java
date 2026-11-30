@@ -142,7 +142,7 @@ class ClientDetailController {
     private static final Set<String> READ_ONLY_TABS = Set.of("closed", "pledges", "others");
 
     /** Coded or masked columns whose meaning is not fully known, so they stay read-only. */
-    private static final Set<String> READ_ONLY_COLUMNS = Set.of("Occupational", "Collector", "RecruiterID", "ATMNum", "EMPNO", "EmpCode");
+    private static final Set<String> READ_ONLY_COLUMNS = Set.of("Occupational", "Collector", "RecruiterID", "EMPNO", "EmpCode");
 
     private static List<Spec> personal() {
         return List.of(
