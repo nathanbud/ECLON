@@ -130,7 +130,7 @@ class UserProfileController {
             b("Transact for members with a warning", "AccessCanTransactClientWARNING"), b("Transact for closed members", "AccessCanTransactClosedClient"),
             b("Ask for member ID by default", "AccessIsClientIDDefaultPrompt")));
         client.put("Member details", List.of(
-            b("Edit SMS number", "AccessCanEditClientSMSNumber"), b("Edit email address", "AccessCanEditClientEmailAddress"),
+            b("Edit email address", "AccessCanEditClientEmailAddress"),
             b("Edit sources of income", "AccessCanEditClientSourcesOfIncome"), m("Max sources of income", "AccessMaxClientSourcesOfIncome"),
             b("Edit credit limit", "AccessCanEditClientCreditLimit"), m("Max credit limit", "AccessMaxClientCreditLimit")));
         client.put("Approval and holds", List.of(
