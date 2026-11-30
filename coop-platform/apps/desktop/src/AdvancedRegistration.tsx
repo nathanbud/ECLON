@@ -64,7 +64,7 @@ export default function AdvancedRegistration({ onClose, onDone }: { onClose: () 
         <Typography sx={{ mb: 1 }}>
           Upload a CSV or Excel (.xlsx) file with one member per row and the column names in the first row. Required for each member: <strong>LName, FName, DateOfBirth, Gender, CivilStatus</strong>.
           Gender and CivilStatus may be written as their names (for example Female, Single) or codes; MemberType is Regular or Associate (Regular if left out); dates are written 2026-04-24 or are Excel dates.
-          Any other column named like a profile field (CellNum, EmailAddress, ResAddCity, Profession and so on) is filled in too; columns it does not know are ignored.
+          Any other column named like a profile field (CellNum, EmailAddress, ResAddCity and so on) is filled in too; columns it does not know are ignored.
           Photos and fingerprints are not part of a list: add them on each member afterwards. Up to 5,000 rows and 5 MB.
         </Typography>
         <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>

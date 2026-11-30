@@ -18,7 +18,7 @@ export const FRESH_ID: Id = { branchCode: 1, clientId: 0 }
 export const BLANK_MEMBER = {
   id: FRESH_ID, firstName: null, lastName: null, accountName: null, dateOpened: null, accountStatus: null, cellNumber: null, city: null, closedDate: null, updatedAt: null,
   middleName: null, suffix: null, clientType: null, dateOfBirth: null, gender: null, civilStatus: null, email: null, street: null, barangay: null, province: null, referenceId: null,
-  accountType: null, alertLevel: null, department: null, profession: null, religion: null, mailingAddress: null, dosriTag: null, pmesDate: null, includeHealthCare: null, monthlyIncome: null,
+  accountType: null, alertLevel: null, department: null, religion: null, mailingAddress: null, dosriTag: null, pmesDate: null, includeHealthCare: null, monthlyIncome: null,
   zipCode: null, residenceSince: null, residenceType: null, provStreet: null, provBarangay: null, provCity: null, provProvince: null, provZipCode: null, houseNo: null, subdivision: null, provHouseNo: null, provSubdivision: null,
 } as Member
 export const GROUPS: { label: string; tabs: number[] }[] = [

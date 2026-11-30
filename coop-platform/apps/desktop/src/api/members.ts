@@ -25,7 +25,6 @@ export interface Member {
   accountType: number | null
   alertLevel: number | null
   department: number | null
-  profession: string | null
   religion: number | null
   mailingAddress: number | null
   dosriTag: number | null

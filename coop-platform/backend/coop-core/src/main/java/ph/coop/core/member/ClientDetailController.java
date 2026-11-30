@@ -159,7 +159,6 @@ class ClientDetailController {
             t("Provincial house / unit / block & lot no.", "ProvAddHouseNo"), t("Provincial street", "ProvAddStreet"),
             t("Provincial subdivision / village / building", "ProvAddSubdivision"), t("Provincial barangay", "ProvAddBarangay"),
             t("Provincial city", "ProvAddCity"), t("Provincial province", "ProvAddProvince"), t("Provincial zip code", "ProvAddZipCode"),
-            t("Profession", "Profession"),
             m("Monthly income", "BusinessIncome"), l("Health care", "IsIncludeHealthCare", "yesNo"),
             l("Member type", "ClientType", "clientType"), l("Account type", "AccountType", "accountType"),
             l("Department", "ClientDEPT", "department"), l("DOSRI tag", "DOSRITag", "dosriTag"),

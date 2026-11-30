@@ -45,7 +45,6 @@ public class Member {
     @Column(name = "AccountType") private Integer accountType;
     @Column(name = "AlertLevel") private Integer alertLevel;
     @Column(name = "ClientDEPT") private Integer department;
-    @Column(name = "Profession") private String profession;
     @Column(name = "ReligionID") private Integer religion;
     @Column(name = "MailingAddress") private Integer mailingAddress;
     @Column(name = "DOSRITag") private Integer dosriTag;
@@ -91,7 +90,6 @@ public class Member {
     public Integer getAccountType() { return accountType; }
     public Integer getAlertLevel() { return alertLevel; }
     public Integer getDepartment() { return department; }
-    public String getProfession() { return profession; }
     public Integer getReligion() { return religion; }
     public Integer getMailingAddress() { return mailingAddress; }
     public Integer getDosriTag() { return dosriTag; }
