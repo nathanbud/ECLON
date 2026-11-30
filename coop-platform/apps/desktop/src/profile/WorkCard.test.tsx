@@ -18,6 +18,7 @@ vi.mock('../api', async (orig) => ({
   getMemberDetails: vi.fn(async (): Promise<MemberDetails> => ({
     business: [
       { title: 'Employment', fields: [f('Employer', 'BusName', employer), f('Job title', 'BusJobTitle', employer ? 'TEACHER' : null)] },
+      { title: 'Salary', fields: [{ ...f('Monthly income', 'BusinessIncome', employer ? '25000' : null), kind: 'money' }] },
       { title: 'Employer address', fields: [f('Street', 'BusAddStreet'), f('Employer phone', 'EmpBusTelNum')] },
       { title: 'Business', fields: [f('Business name', 'BizName', 'CRUZ SARI-SARI'), f('Nature of business', 'BizNature', 'RETAIL')] },
       { title: 'Business address', fields: [f('Street', 'BizAddStreet', 'RIZAL ST'), f('Business phone', 'BizTelNum')] },
@@ -45,6 +46,8 @@ describe('Business / Employment', () => {
     const card = await workCard()
     expect(within(card).getByLabelText('Employer')).toHaveValue('DEPED')
     expect(within(card).queryByLabelText('Business name')).toBeNull()
+    expect(within(card).getByText('Salary')).toBeInTheDocument()
+    expect(within(card).getByLabelText('Monthly income')).toBeInTheDocument()
     expect(screen.getByRole('group', { name: 'Profession' })).toBeInTheDocument()
 
     await userEvent.click(within(card).getByRole('button', { name: 'Business' }))
@@ -52,6 +55,7 @@ describe('Business / Employment', () => {
     expect(within(biz).getByLabelText('Business name')).toHaveValue('CRUZ SARI-SARI')
     expect(within(biz).getByText('Business address')).toBeInTheDocument()
     expect(within(biz).queryByLabelText('Employer')).toBeNull()
+    expect(within(biz).queryByText('Salary')).toBeNull()
     expect(screen.getByRole('group', { name: 'Profession' })).toBeInTheDocument()
   })
 

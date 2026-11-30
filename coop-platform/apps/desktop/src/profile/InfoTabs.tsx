@@ -1,5 +1,5 @@
 import { HISTORY_PAGE, getMemberBilling, getMemberDetails, getMemberHistory, getMemberTemplate, type DetailField, type DetailSection, type Lookups, type Member } from '../api'
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { EmptyState, Field, Section, SelectField, TableCard } from './fields'
 import { Alert, Box, Button, MenuItem, Table, TextField, TableBody, TableCell, TableHead, TableRow, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 import { memberNo, statusOf, type Id } from '../clients'
@@ -234,8 +234,8 @@ function DetailFieldBox({ f, lk }: { f: DetailField; lk?: Lookups }) {
   )
 }
 
-/** The sections of Business / Employment that the toggle shows, by side: the details, then the address. */
-const WORK_SIDES = { employment: ['Employment', 'Employer address'], business: ['Business', 'Business address'] } as const
+/** The sections of Business / Employment that the toggle shows, by side: the details, then each part under its own heading (Salary, the address). */
+const WORK_SIDES = { employment: ['Employment', 'Salary', 'Employer address'], business: ['Business', 'Business address'] } as const
 const WORK_SECTIONS = new Set<string>([...WORK_SIDES.employment, ...WORK_SIDES.business])
 
 /**
@@ -248,7 +248,7 @@ function WorkCard({ sections, lk }: { sections: DetailSection[]; lk?: Lookups })
   const filled = (side: keyof typeof WORK_SIDES) => sections.some((s) => (WORK_SIDES[side] as readonly string[]).includes(s.title)
     && s.fields.some((f) => f.value != null || (draft[f.key] ?? '') !== ''))
   const [which, setWhich] = useState<keyof typeof WORK_SIDES>(() => (!filled('employment') && filled('business') ? 'business' : 'employment'))
-  const [main, address] = WORK_SIDES[which].map((t) => sections.find((s) => s.title === t))
+  const [main, ...parts] = WORK_SIDES[which].map((t) => sections.find((s) => s.title === t))
   const empty = !editing && !filled(which)
   return (
     <Section
@@ -268,12 +268,12 @@ function WorkCard({ sections, lk }: { sections: DetailSection[]; lk?: Lookups })
       ) : (
         <>
           {main?.fields.map((f) => <DetailFieldBox key={f.key} f={f} lk={lk} />)}
-          {address && (
-            <>
-              <Typography variant="overline" color="text.secondary" sx={{ gridColumn: '1 / -1', lineHeight: 1.6, mt: 0.5 }}>{address.title}</Typography>
-              {address.fields.map((f) => <DetailFieldBox key={f.key} f={f} lk={lk} />)}
-            </>
-          )}
+          {parts.map((part) => part && (
+            <Fragment key={part.title}>
+              <Typography variant="overline" color="text.secondary" sx={{ gridColumn: '1 / -1', lineHeight: 1.6, mt: 0.5 }}>{part.title}</Typography>
+              {part.fields.map((f) => <DetailFieldBox key={f.key} f={f} lk={lk} />)}
+            </Fragment>
+          ))}
         </>
       )}
     </Section>

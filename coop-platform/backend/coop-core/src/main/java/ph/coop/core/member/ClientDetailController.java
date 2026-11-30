@@ -51,20 +51,19 @@ class ClientDetailController {
     private static Map<String, LinkedHashMap<String, List<Spec>>> tabs() {
         var tabs = new LinkedHashMap<String, LinkedHashMap<String, List<Spec>>>();
 
-        // Business / Employment: the screen shows Employment and its address, or Business and its address, with a toggle (BUSINESS_SIDES); Profession
+        // Business / Employment: the screen shows Employment, its salary and address, or Business and its address, with a toggle (BUSINESS_SIDES); Profession
         // stays below. The old Bus* columns hold the employer; the member's own business has its own columns (V058).
         var business = new LinkedHashMap<String, List<Spec>>();
         business.put("Employment", List.of(
-            t("Employer", "BusName"), t("Job title", "BusJobTitle"), t("Occupation", "BusOccupation"),
+            t("Employer", "BusName"), t("Job title", "BusJobTitle"),
             l("Employment status", "BusStatus", "busStatus"), d("Date hired", "BusDateHired"),
-            t("Employee code", "EmpCode"), t("Employee no.", "EMPNO"), t("Employee ID", "BusEmpID"),
-            m("Monthly income", "BusinessIncome"), m("Meal allowance", "MealAllowance")));
+            t("Employee code", "EmpCode"), t("Employee no.", "EMPNO"), t("Employee ID", "BusEmpID")));
+        business.put("Salary", List.of(m("Monthly income", "BusinessIncome")));
         business.put("Employer address", List.of(
             t("Street", "BusAddStreet"), t("Barangay", "BusAddBarangay"), t("City / Municipality", "BusAddCity"),
             t("Province", "BusAddProvince"), t("Zip code", "BusAddZipCode"), t("Employer phone", "EmpBusTelNum")));
         business.put("Business", List.of(
-            t("Business name", "BizName"), t("Nature of business", "BizNature"), y("In business since", "BusSince"), t("Employees", "BusNumEmployees"),
-            t("Business profession", "BusProfession"), t("Other source of income", "BusOtherSourceOfIncome")));
+            t("Business name", "BizName"), t("Nature of business", "BizNature"), y("In business since", "BusSince"), t("Employees", "BusNumEmployees")));
         business.put("Business address", List.of(
             t("Street", "BizAddStreet"), t("Barangay", "BizAddBarangay"), t("City / Municipality", "BizAddCity"),
             t("Province", "BizAddProvince"), t("Zip code", "BizAddZipCode"), t("Business phone", "BizTelNum")));
