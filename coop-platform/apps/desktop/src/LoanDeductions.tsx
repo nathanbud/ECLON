@@ -47,6 +47,7 @@ export default function LoanDeductions({ code }: { code: number }) {
     setBusy(true)
     try {
       qc.setQueryData(key, await job())
+      void qc.invalidateQueries({ queryKey: ['loan-setup-types'] }) // the loan type's steps say whether its deductions are complete
       setDraft(null)
     } catch (e) { notifyError((e as Error).message) } finally { setBusy(false) }
   }

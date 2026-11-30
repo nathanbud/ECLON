@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import ph.coop.core.accounting.ProductRoles;
 import ph.coop.core.db.Db;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -53,11 +54,14 @@ public class LoanSetupController {
     private final Clock clock;
     private final Db db;
 
-    LoanSetupController(JdbcTemplate jdbc, Clock clock, Db db) {
+    LoanSetupController(JdbcTemplate jdbc, Clock clock, Db db, ProductRoles roles) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.db = db;
+        this.roles = roles;
     }
+
+    private final ProductRoles roles;
 
     /** What an administrator sets on a loan type. Every other column of the type is left as it is. */
     public record TypeForm(String name, String fullName, Integer terms, Integer termUnit, Integer principalMode, Integer interestMode, Integer amortization,
@@ -74,7 +78,20 @@ public class LoanSetupController {
 
     public record TypeRow(int code, String name, String fullName, Integer terms, Integer termUnit, Integer principalMode, Integer interestMode, Integer amortization,
                           BigDecimal interestRate, BigDecimal penaltyRate, BigDecimal serviceFeeRate, Integer minCoMakers, boolean requireCollateral,
-                          Integer priority, Integer yearDays, boolean disabled, long loans, long applications, String unavailable, Integer dayCount) {}
+                          Integer priority, Integer yearDays, boolean disabled, long loans, long applications, String unavailable, Integer dayCount,
+                          List<String> missingLinks, boolean netProceeds) {}
+
+    /**
+     * The ledger links a loan type cannot post without (principal while current, interest paid, service fee, penalty), with the words Loan Setup shows for
+     * each: a type missing any is not ready, and Loan Setup leads its administrator to COA Links.
+     */
+    static final Map<String, String> NEEDED_LINKS = new LinkedHashMap<>();
+    static {
+        NEEDED_LINKS.put("11/11", "Principal · Current");
+        NEEDED_LINKS.put("23", "Interest paid");
+        NEEDED_LINKS.put("31", "Service fee");
+        NEEDED_LINKS.put("41", "Penalty");
+    }
 
     public record Option(int id, String name) {}
 
@@ -113,7 +130,17 @@ public class LoanSetupController {
                    s.SLTypeIsDisabled,
                    (SELECT COUNT(*) FROM loan l WHERE l.LoanBR_CODE = s.SLTypeBR_CODE AND l.LoanSLC_CODE = s.SLTypeSLC_CODE AND l.LoanSLT_CODE = s.SLTypeSLT_CODE),
                    (SELECT COUNT(*) FROM loanapp a WHERE a.BR_CODE = s.SLTypeBR_CODE AND a.SLC_CODE = s.SLTypeSLC_CODE AND a.SLT_CODE = s.SLTypeSLT_CODE),
-                   s.SLTypeND_FLAG
+                   s.SLTypeND_FLAG,
+                   (SELECT COUNT(*) FROM glcontrol g WHERE g.GLControlBR_CODE = s.SLTypeBR_CODE AND g.GLControlSLC_CODE = s.SLTypeSLC_CODE AND g.GLControlSLT_CODE = s.SLTypeSLT_CODE
+                      AND g.GLControlSLE_CODE = 11 AND g.GLControlCTS_NUM = 11),
+                   (SELECT COUNT(*) FROM glcontrol g WHERE g.GLControlBR_CODE = s.SLTypeBR_CODE AND g.GLControlSLC_CODE = s.SLTypeSLC_CODE AND g.GLControlSLT_CODE = s.SLTypeSLT_CODE
+                      AND g.GLControlSLE_CODE = 23),
+                   (SELECT COUNT(*) FROM glcontrol g WHERE g.GLControlBR_CODE = s.SLTypeBR_CODE AND g.GLControlSLC_CODE = s.SLTypeSLC_CODE AND g.GLControlSLT_CODE = s.SLTypeSLT_CODE
+                      AND g.GLControlSLE_CODE = 31),
+                   (SELECT COUNT(*) FROM glcontrol g WHERE g.GLControlBR_CODE = s.SLTypeBR_CODE AND g.GLControlSLC_CODE = s.SLTypeSLC_CODE AND g.GLControlSLT_CODE = s.SLTypeSLT_CODE
+                      AND g.GLControlSLE_CODE = 41),
+                   (SELECT COUNT(*) FROM loansldeduc d WHERE d.BR_CODE = s.SLTypeBR_CODE AND d.SLC_CODE = s.SLTypeSLC_CODE AND d.SLT_CODE = s.SLTypeSLT_CODE
+                      AND d.SLBEHAVIOR = 6)
             FROM sltype s WHERE s.SLTypeBR_CODE = ? AND s.SLTypeSLC_CODE = ?""";
 
     private static Integer intOf(java.sql.ResultSet rs, int col) throws java.sql.SQLException {
@@ -127,7 +154,16 @@ public class LoanSetupController {
         d.put("SLTypeAMORTYPE", rs.getObject(8)); d.put("SLTypeINT_RATE", rs.getBigDecimal(9));
         return new TypeRow(rs.getInt(1), rs.getString(2), rs.getString(3), intOf(rs, 4), intOf(rs, 5), intOf(rs, 6), intOf(rs, 7), intOf(rs, 8), rs.getBigDecimal(9),
             rs.getBigDecimal(10), rs.getBigDecimal(11), intOf(rs, 12), rs.getInt(13) != 0, intOf(rs, 14), intOf(rs, 15), rs.getInt(16) != 0, rs.getLong(17), rs.getLong(18),
-            LoanApplicationController.unsupported(d), intOf(rs, 19));
+            LoanApplicationController.unsupported(d), intOf(rs, 19), missingLinks(rs.getLong(20), rs.getLong(21), rs.getLong(22), rs.getLong(23)), rs.getLong(24) > 0);
+    }
+
+    /** The needed links a type lacks, in Loan Setup's words, from the counts of principal (current), interest paid, service fee and penalty links. */
+    static List<String> missingLinks(long principal, long interest, long serviceFee, long penalty) {
+        List<String> out = new ArrayList<>();
+        long[] have = {principal, interest, serviceFee, penalty};
+        int i = 0;
+        for (String label : NEEDED_LINKS.values()) if (have[i++] == 0) out.add(label);
+        return out;
     }
 
     /** Every loan type of the branch, disabled ones included, with how many loans and applications use it and whether the application screen can use it yet. */
@@ -423,10 +459,41 @@ public class LoanSetupController {
         row.put("SLTypeUpdUser", userId(auth));
         insert("sltype", row);
         if (copyFrom != null) copyLinks(branch, copyFrom, next);
+        // A type made from scratch gets the line every type's deductions end with, when the cooperative has chosen where vouchers payable are kept;
+        // otherwise Loan Setup shows it missing, with where to choose that and a button to add it then.
+        else if (roles.vouchersPayableOrNull(branch) != null) addNetProceeds(branch, next, roles.vouchersPayableOrNull(branch));
         Map<String, Object> shown = new LinkedHashMap<>(cols);
         shown.put("copiedFrom", copyFrom == null ? "nothing (started from scratch)" : copyFrom);
         audit(auth, "loan.type.create", "loan_type", branch + "/" + LOAN_CLASS + "/" + next, null, shown, why);
         return find(branch, next);
+    }
+
+    /**
+     * Adds the net proceeds line to a loan type that has none (a type made from scratch before the cooperative chose where vouchers payable are kept): what
+     * the member receives, credited to their vouchers payable, last in the list. Audited; refused when the type already has one or vouchers payable are not chosen.
+     */
+    @PostMapping("/types/{code}/net-proceeds")
+    @Transactional
+    public TypeRow addNetProceedsLine(@PathVariable int code, Authentication auth) {
+        int branch = branch(auth);
+        TypeRow t = find(branch, code);
+        if (t.netProceeds()) throw new ResponseStatusException(HttpStatus.CONFLICT, "This loan type already has its net proceeds line, so another was not added. It is the last line on its Deductions step.");
+        int vp = roles.vouchersPayable(branch, "the net proceeds line of " + t.name());
+        addNetProceeds(branch, code, vp);
+        audit(auth, "loan.deduction.add", "loan_type", branch + "/" + LOAN_CLASS + "/" + code, null, Map.of("line", "Net proceeds", "creditedTo", ProductRoles.PAYABLE_CLASS + "/" + vp),
+            "Net proceeds line added for a loan type that had none");
+        return find(branch, code);
+    }
+
+    /** The old system's net proceeds row, as every type of the first cooperative has it: behaviour 6, order 99, credited to the member's vouchers payable. */
+    private void addNetProceeds(int branch, int code, int vouchersPayable) {
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("BR_CODE", branch); d.put("SLC_CODE", LOAN_CLASS); d.put("SLT_CODE", code);
+        d.put("DESCR", "Net proceeds"); d.put("FORMULA", "1");
+        d.put("DSLC_CODE", ProductRoles.PAYABLE_CLASS); d.put("DSLT_CODE", vouchersPayable); d.put("DSLE_CODE", 11);
+        d.put("SLBEHAVIOR", LoanDeductionRules.BEHAVIOR_NET); d.put("ISAUTOLOAD", 1); d.put("DEDUCGROUP", 3); d.put("DEDUCORDER", LoanDeductionRules.NET_ORDER);
+        d.put("ISTRANSITORYDEDUCITEM", 0); d.put("ISHIDEPRINTING", 0); d.put("ISINCLUDEEFFECTIVEINTRATE", 1);
+        insert("loansldeduc", d);
     }
 
     /** A copied type's ledger accounts (glcontrol) and deductions (loansldeduc), from {@code copyFrom} to the new type {@code next}. */

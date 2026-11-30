@@ -58,6 +58,7 @@ class LoanSetupTest {
         long srcGl = jdbc.queryForObject("SELECT COUNT(*) FROM glcontrol WHERE GLControlSLC_CODE = 12 AND GLControlSLT_CODE = ?", Long.class, source);
         long newGl = jdbc.queryForObject("SELECT COUNT(*) FROM glcontrol WHERE GLControlSLC_CODE = 12 AND GLControlSLT_CODE = ?", Long.class, made.code());
         assertEquals(srcGl, newGl);
+        assertEquals(setup.types(me()).stream().filter((t) -> t.code() == source).findFirst().orElseThrow().missingLinks(), made.missingLinks(), "a copy is as complete as its source");
         long srcDed = jdbc.queryForObject("SELECT COUNT(*) FROM loansldeduc WHERE SLC_CODE = 12 AND SLT_CODE = ?", Long.class, source);
         assertEquals(srcDed, jdbc.queryForObject("SELECT COUNT(*) FROM loansldeduc WHERE SLC_CODE = 12 AND SLT_CODE = ?", Long.class, made.code()));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'loan.type.create' AND entity = 'loan_type' AND reason = 'pilot product' AND username = 'tester'", Integer.class));
@@ -71,6 +72,12 @@ class LoanSetupTest {
         assertEquals(0, new BigDecimal("12.00").compareTo(made.interestRate()));
         assertEquals(360, jdbc.queryForObject("SELECT SLTypeNDAYS_1YEAR_INTLOAN FROM sltype WHERE SLTypeSLC_CODE = 12 AND SLTypeSLT_CODE = ?", Integer.class, made.code()), "the table's default");
         assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM glcontrol WHERE GLControlSLC_CODE = 12 AND GLControlSLT_CODE = ?", Long.class, made.code()), "its accounts are set on COA Links");
+        assertEquals(java.util.List.of("Principal · Current", "Interest paid", "Service fee", "Penalty"), made.missingLinks(), "Loan Setup leads to COA Links for these");
+        // coop keeps members' vouchers payable on 29/1 (V043), so the type gets the line every type's deductions end with
+        assertTrue(made.netProceeds());
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM loansldeduc WHERE SLC_CODE = 12 AND SLT_CODE = ? AND SLBEHAVIOR = 6 AND DEDUCORDER = 99 AND DSLC_CODE = 29", Long.class, made.code()));
+        ResponseStatusException twice = assertThrows(ResponseStatusException.class, () -> setup.addNetProceedsLine(made.code(), me()));
+        assertTrue(twice.getReason().contains("already has its net proceeds line"));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'loan.type.create' AND reason = 'first loan type' AND new_value LIKE '%started from scratch%'", Integer.class));
     }
 

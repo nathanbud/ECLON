@@ -134,6 +134,10 @@ export interface LoanSetupType {
   requireCollateral: boolean; priority: number | null; yearDays: number | null; disabled: boolean; loans: number; applications: number; unavailable: string | null
   /** 1 = interest on 30 days a month, 2 = on the real days (matters for annuity). */
   dayCount: number | null
+  /** The ledger links it cannot post without that it lacks (Principal · Current, Interest paid, Service fee, Penalty); empty when all are set. */
+  missingLinks: string[]
+  /** Whether its deductions have the net proceeds line every type ends with. */
+  netProceeds: boolean
 }
 export type LoanSetupForm = Omit<LoanSetupType, 'code' | 'loans' | 'applications' | 'unavailable'> & { reason: string }
 export interface SetupOption { id: number; name: string }
@@ -143,6 +147,8 @@ export interface SetupNamed { id: number; name: string; loanClass: number | null
 const SETUP = '/api/admin/loan-setup'
 export const getLoanSetupTypes = () => getJson<LoanSetupType[]>(`${SETUP}/types`)
 export const getLoanSetupLists = () => getJson<LoanSetupLists>(`${SETUP}/lists`)
+/** Adds the net proceeds line to a loan type that has none (credited to the vouchers payable type chosen in Product roles). */
+export const addNetProceedsLine = (code: number) => send<LoanSetupType>('POST', `${SETUP}/types/${code}/net-proceeds`)
 /** A new loan type: a copy of `copyFrom` (its settings, ledger accounts and deductions) with the form on top, or from the form alone when null. */
 export const createLoanType = (copyFrom: number | null, f: LoanSetupForm) => send<LoanSetupType>('POST', copyFrom == null ? `${SETUP}/types` : `${SETUP}/types?copyFrom=${copyFrom}`, f)
 export interface WiredAccount { event: number; what: string; status: number | null; statusName: string | null; account: string; accountName: string | null; accountActive: boolean; remarks: string | null; removable: boolean }
