@@ -204,8 +204,8 @@ function TypeDialog({ editing, creating, types, lists, onClose, onDone }: {
             </Typography>
           )}
           {!editing && (
-            // As wide as the left half of the form below (its two columns are 4 spacing units apart), so it lines up with Name.
-            <Box sx={{ width: { xs: '100%', md: 'calc(50% - 16px)' }, mb: 1.75 }}>
+            // As wide as the left half of the form below (its two columns are 4 spacing units apart), so it lines up with Name; set apart from the title.
+            <Box sx={{ width: { xs: '100%', md: 'calc(50% - 16px)' }, mt: 2, mb: 1.75 }}>
               <Hinted tip="Brings that type's ledger accounts and deductions. Set the rest below."><TextField select fullWidth required size="small" label="Start from a copy of" value={copyFrom} onChange={(e) => copyChosen(e.target.value === '' ? '' : Number(e.target.value))}
                >
                 {types.map((t) => <MenuItem key={t.code} value={t.code}>{t.name}{t.disabled ? ' (disabled)' : ''}</MenuItem>)}
