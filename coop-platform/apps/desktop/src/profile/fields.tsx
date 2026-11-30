@@ -2,6 +2,7 @@ import { fieldSx, type Bind, type Value, useBound } from './editing'
 import { Box, Button, MenuItem, TextField, Typography } from '@mui/material'
 import { type ReactNode, useEffect, useId, useRef } from 'react'
 import { LIGHT, glass } from '../glass'
+import { SURFACE_RADIUS } from '../theme'
 import { type Lookups } from '../api'
 
 export function Field({ label, value, col, raw, kind = 'text' }: { label: string; value?: Value } & Bind) {
@@ -44,7 +45,12 @@ export function InlineField({ label, value }: { label: string; value?: Value }) 
  */
 export function Section({ title, children, action, columns }: { title: string; children: ReactNode; action?: ReactNode; columns?: number }) {
   return (
-    <Box component="fieldset" sx={(t) => ({ m: 0, mb: 1, px: 1.25, pt: 'calc(10px + 2pt)', pb: 1, minInlineSize: 0, breakInside: 'avoid', ...glass(t) })}>
+    // A plain card, not glass: the fields are content, which DESIGN.md keeps flat (no blur, no shadow; the owner found the glass too strong here).
+    <Box component="fieldset" sx={(t) => ({
+      m: 0, mb: 1, px: 1.25, pt: 'calc(10px + 2pt)', pb: 1, minInlineSize: 0, breakInside: 'avoid',
+      backgroundColor: t.palette.mode === 'dark' ? 'rgba(255,255,255,0.04)' : LIGHT.paper,
+      border: `1px solid ${t.palette.mode === 'dark' ? 'rgba(255,255,255,0.12)' : LIGHT.hairline}`, borderRadius: `${SURFACE_RADIUS}px`, boxShadow: 'none',
+    })}>
       <Box component="legend" sx={{ float: 'none', width: '100%', p: 0, lineHeight: 1.2 }}>
         <Box sx={{ display: 'flex', alignItems: 'center' }}>
           <Typography variant="body2" component="span" sx={{ px: 0.75, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', whiteSpace: 'nowrap' }} color="text.secondary">
