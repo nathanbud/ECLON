@@ -60,6 +60,9 @@ public class MemberLifecycleController {
     /** A request to add, change or remove one beneficiary. {@code action} is ADD, EDIT or REMOVE; {@code benefId} names the row for the last two; {@code note} is the reason for a removal. */
     public record BeneficiaryRequest(int branchCode, int clientId, String action, Long benefId, String name, Integer relation, String dateOfBirth, String occupation, Integer type, String note) {}
 
+    /** A request to add or remove one additional contact. {@code action} is ADD or REMOVE; {@code contactId} names the contact to remove; {@code note} is the reason for a removal. */
+    public record ContactRequest(int branchCode, int clientId, String action, Long contactId, String kind, String value, String label, String note) {}
+
     private static final String SELECT = "SELECT id, branch_code, kind, client_id, summary, status, requested_by, requested_at, decided_by, decided_at, decision_note, payload FROM ecis_member_request";
 
     private final JdbcTemplate jdbc;
@@ -72,10 +75,12 @@ public class MemberLifecycleController {
     private final ClientDetailController details;
     private final BiometricStaging staging;
     private final BeneficiaryChanges beneficiaries;
+    private final MemberContacts contacts;
     private final SlControlController slControls;
     private final MemberDefaults defaults;
 
     MemberLifecycleController(JdbcTemplate jdbc, Db db, LookupController lookups, ObjectMapper json, PlatformTransactionManager txManager, MembershipPolicyController policy, ClientDetailController details, BiometricStaging staging, BeneficiaryChanges beneficiaries,
+                              MemberContacts contacts,
                               SlControlController slControls, MemberDefaults defaults,
                               @Value("${coop.edit.enabled:false}") boolean enabled) {
         this.jdbc = jdbc;
@@ -88,6 +93,7 @@ public class MemberLifecycleController {
         this.details = details;
         this.staging = staging;
         this.beneficiaries = beneficiaries;
+        this.contacts = contacts;
         this.slControls = slControls;
         this.defaults = defaults;
     }
@@ -215,6 +221,20 @@ public class MemberLifecycleController {
         });
     }
 
+    /** Asks to add or remove one of a member's additional contacts. A Membership Officer other than the requester decides; nothing is added or removed until then. */
+    @PostMapping("/contacts")
+    @PreAuthorize("hasAuthority('PERM_MEMBER_EDIT')")
+    public Request contact(@RequestBody ContactRequest req, Authentication auth) {
+        requireAvailable();
+        return tx.execute((s) -> {
+            var prepared = contacts.prepare(new MemberContacts.Change(req.branchCode(), req.clientId(), req.action(), req.contactId(), req.kind(), req.value(), req.label(), req.note()));
+            long id = db.insertReturningId("INSERT INTO ecis_member_request (branch_code, kind, client_id, summary, payload, status, requested_by, requested_at) VALUES (?, 'CONTACT', ?, ?, ?, 'PENDING', ?, NOW())", "id",
+                req.branchCode(), req.clientId(), prepared.summary().length() > 160 ? prepared.summary().substring(0, 160) : prepared.summary(), write(prepared.payload()), auth.getName());
+            audit(auth.getName(), "MEMBER_CONTACT_REQUESTED", req.branchCode() + "-" + req.clientId(), null, prepared.summary(), "Request #" + id);
+            return load(id);
+        });
+    }
+
     @PostMapping("/reactivations")
     @PreAuthorize("hasAuthority('PERM_MEMBER_EDIT')")
     public Request reactivate(@RequestBody Reactivate req, Authentication auth) {
@@ -263,6 +283,8 @@ public class MemberLifecycleController {
                 done = "Member " + clientId + " opened";
             } else if (r.kind().equals("BENEF")) {
                 done = beneficiaries.apply(r.branchCode(), r.clientId(), r.payload(), id, r.requestedBy(), auth.getName());
+            } else if (r.kind().equals("CONTACT")) {
+                done = contacts.apply(r.branchCode(), r.clientId(), r.payload(), id, r.requestedBy(), auth.getName());
             } else if (r.kind().equals("REACTIVATE")) {
                 reactivateMember(r, auth.getName());
                 done = "Member " + r.clientId() + " reactivated";

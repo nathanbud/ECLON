@@ -292,6 +292,7 @@ class InboxController implements ph.coop.core.connection.OnConnectionSwitch {
             case "CLOSE" -> "Close membership";
             case "REACTIVATE" -> "Reactivate membership";
             case "BENEF" -> "Beneficiary change";
+            case "CONTACT" -> "Contact change";
             default -> "Member request";
         };
     }

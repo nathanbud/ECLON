@@ -10,6 +10,9 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { FiInfo } from 'react-icons/fi'
 import { isOfficeField, useOfficesVisible } from '../ui/offices'
 import { Loading } from '../ui/Loading'
+import { PhoneAndOnline } from './AdditionalContacts'
+
+const PHONE_AND_ONLINE = 'Phone and online'
 
 /**
  * The address, laid out as it is written on an envelope, one line each: house, unit, block and lot number beside the street name; subdivision, village or building; barangay;
@@ -192,11 +195,13 @@ export function DetailsTab({ id, tab, title, lk }: { id: Id; tab: string; title:
   // While editing, empty fields are shown too so a value can be added where there is none yet.
   const sections = (data?.[tab] ?? [])
     .map((s) => (hideOffice ? { ...s, fields: s.fields.filter((f) => !isOfficeField(f)) } : s))
-    .filter((s) => s.fields.length > 0 && (editing || s.fields.some((f) => f.value != null)))
+    // Phone and online always shows, since its + adds a contact even when the member has none on the profile.
+    .filter((s) => s.fields.length > 0 && (editing || (tab === 'contacts' && s.title === PHONE_AND_ONLINE) || s.fields.some((f) => f.value != null)))
   if (sections.length === 0) {
     return <EmptyState icon={<FiInfo />} title="Nothing recorded" hint={`There is no ${title.toLowerCase()} information for this member.`} />
   }
-  const card = (sec: (typeof sections)[number]) => tab === 'contacts' && sec.title === 'Government IDs' ? <GovernmentIds key={sec.title} sec={sec} /> : (
+  const card = (sec: (typeof sections)[number]) => tab === 'contacts' && sec.title === 'Government IDs' ? <GovernmentIds key={sec.title} sec={sec} />
+    : tab === 'contacts' && sec.title === PHONE_AND_ONLINE ? <PhoneAndOnline key={sec.title} id={id} sec={sec} /> : (
     <Section key={sec.title} title={sec.title}>
       {sec.fields.map((f) => {
         const v = formatField(f)
