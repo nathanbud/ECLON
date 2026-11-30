@@ -62,11 +62,13 @@ class EditRulesTest {
         assertNull(EditRules.stamp(null));
     }
 
-    @Test void theTinIsNineDigitsWrittenXxxXxxXxx() {
+    @Test void theTinIsNineDigitsOrTwelveWithTheBranchCode() {
         assertEquals("123-456-789", EditRules.check("TINNum", "TIN", "text", null, 20, "123456789"));
         assertEquals("123-456-789", EditRules.check("TINNum", "TIN", "text", null, 20, " 123 456 789 "));
         assertEquals("123-456-789", EditRules.check("TINNum", "TIN", "text", null, 20, "123-456-789"));
-        for (String bad : new String[] {"123-456-78", "12345678", "123-456-789-000", "12a-456-789"}) {
+        assertEquals("123-456-789-000", EditRules.check("TINNum", "TIN", "text", null, 20, "123456789000"));
+        assertEquals("123-456-789-001", EditRules.check("TINNum", "TIN", "text", null, 20, "123-456-789-001"));
+        for (String bad : new String[] {"123-456-78", "12345678", "123-456-789-0", "123-456-789-0000", "12a-456-789"}) {
             IllegalArgumentException e = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> EditRules.check("TINNum", "TIN", "text", null, 20, bad), bad);
             org.junit.jupiter.api.Assertions.assertTrue(e.getMessage().contains("XXX-XXX-XXX"));
         }

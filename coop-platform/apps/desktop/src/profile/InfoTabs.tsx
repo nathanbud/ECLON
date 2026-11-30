@@ -152,28 +152,31 @@ export function PersonalTab({ m, lk }: { m: Member; lk?: Lookups }) {
 /** The IDs Government IDs always shows; the others show once they hold a number or are added from the list. */
 const GOV_ID_ALWAYS = ['TINNum', 'GSISNum']
 
-/** Digits typed into a TIN, written XXX-XXX-XXX as far as they go (at most 9). */
+/** Digits typed into a TIN, written XXX-XXX-XXX-XXX as far as they go (at most 12: the TIN and the 3-digit branch code). */
 const formatTin = (typed: string) => {
-  const d = typed.replace(/\D/g, '').slice(0, 9)
-  return [d.slice(0, 3), d.slice(3, 6), d.slice(6, 9)].filter((p) => p !== '').join('-')
+  const d = typed.replace(/\D/g, '').slice(0, 12)
+  return [d.slice(0, 3), d.slice(3, 6), d.slice(6, 9), d.slice(9, 12)].filter((p) => p !== '').join('-')
 }
 
+/** What a TIN still lacks: nothing at 9 digits (XXX-XXX-XXX) or 12 with the branch code (XXX-XXX-XXX-XXX), otherwise how many more. */
+const tinProblem = (digits: number) =>
+  digits === 0 || digits === 9 || digits === 12 ? null
+    : digits < 9 ? `Type all 9 digits, XXX-XXX-XXX (${9 - digits} more).`
+    : `The branch code has 3 digits, XXX-XXX-XXX-XXX (${12 - digits} more), or remove it.`
+
 /**
- * The TIN: while editing it takes digits only and writes the hyphens itself, XXX-XXX-XXX, never more than 9 digits; fewer than 9 shows what is missing (the
- * server refuses it too, EditRules.tin). A TIN stored in another form shows as stored until it is changed.
+ * The TIN: while editing it takes digits only and writes the hyphens itself, XXX-XXX-XXX, or XXX-XXX-XXX-XXX with the 3-digit branch code, never more than
+ * 12 digits; anything in between shows what is missing (the server refuses it too, EditRules.tin). A TIN stored in another form shows as stored until changed.
  */
 function TinField({ f }: { f: DetailField }) {
   const { live, current, change } = useBound({ col: f.editable ? f.key : undefined, raw: f.value, kind: 'text' })
   const { draft } = useEdit()
   if (!live) return <Field label={f.label} value={formatField(f)} />
-  const typed = draft[f.key] !== undefined
-  const digits = current.replace(/\D/g, '').length
-  const short = typed && digits > 0 && digits < 9
+  const problem = draft[f.key] !== undefined ? tinProblem(current.replace(/\D/g, '').length) : null
   return (
-    <TextField label={f.label} value={current} placeholder="XXX-XXX-XXX" fullWidth error={short}
-      helperText={short ? `Type all 9 digits, XXX-XXX-XXX (${9 - digits} more).` : undefined}
+    <TextField label={f.label} value={current} placeholder="XXX-XXX-XXX" fullWidth error={problem != null} helperText={problem ?? undefined}
       onChange={(e) => change(formatTin(e.target.value))}
-      slotProps={{ inputLabel: { shrink: true }, htmlInput: { inputMode: 'numeric', maxLength: 11, 'aria-label': f.label } }}
+      slotProps={{ inputLabel: { shrink: true }, htmlInput: { inputMode: 'numeric', maxLength: 15, 'aria-label': f.label } }}
       sx={fieldSx(true)} />
   )
 }

@@ -71,22 +71,23 @@ final class EditRules {
         }
     }
 
-    /** The TIN as it is kept: 9 digits written XXX-XXX-XXX. */
+    /** The TIN as it is kept: 9 digits written XXX-XXX-XXX, or with the 3-digit branch code, XXX-XXX-XXX-XXX. */
     static final String TIN_COLUMN = "TINNum";
 
-    /** {@link #normalize}, then what a particular column needs on top (the TIN's 9 digits). Profile edits, registrations and imports all go through this. */
+    /** {@link #normalize}, then what a particular column needs on top (the TIN's form). Profile edits, registrations and imports all go through this. */
     static String check(String column, String label, String kind, Map<Integer, String> lookup, Integer maxLength, String raw) {
         String v = normalize(label, kind, lookup, maxLength, raw);
         if (v != null && TIN_COLUMN.equals(column)) return tin(v);
         return v;
     }
 
-    /** A TIN in the XXX-XXX-XXX form, from 9 digits typed with or without hyphens or spaces; anything else is refused with how to write it. */
+    /** A TIN from 9 digits (XXX-XXX-XXX) or 12 with the branch code (XXX-XXX-XXX-XXX), typed with or without hyphens or spaces; anything else is refused with how to write it. */
     static String tin(String raw) {
         String d = raw.replaceAll("[\\s\\-]", "");
-        if (!d.matches("\\d{9}"))
-            throw new IllegalArgumentException("The TIN must have exactly 9 digits, written XXX-XXX-XXX (such as 123-456-789); \"" + raw.trim() + "\" does not. Correct it and save again; nothing was saved.");
-        return d.substring(0, 3) + "-" + d.substring(3, 6) + "-" + d.substring(6);
+        if (!d.matches("\\d{9}|\\d{12}"))
+            throw new IllegalArgumentException("The TIN must be 9 digits written XXX-XXX-XXX (such as 123-456-789), or 12 with the 3-digit branch code, XXX-XXX-XXX-XXX (such as 123-456-789-000); \"" + raw.trim() + "\" is neither. Correct it and save again; nothing was saved.");
+        String t = d.substring(0, 3) + "-" + d.substring(3, 6) + "-" + d.substring(6, 9);
+        return d.length() == 12 ? t + "-" + d.substring(9) : t;
     }
 
     /** Whether the stored value and the new value are the same, so an unchanged field is not rewritten or audited. */
