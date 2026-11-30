@@ -73,7 +73,7 @@ class ClientDetailController {
         var contacts = new LinkedHashMap<String, List<Spec>>();
         contacts.put("Phone and online", List.of(
             t("Mobile", "CellNum"), t("Residence phone", "ResTelNum"),
-            t("Email", "EmailAddress"), t("Social media", "SocialMediaAcct")));
+            t("Email", "EmailAddress")));
         contacts.put("Government IDs", List.of(
             t("TIN", "TINNum"), t("SSS", "SSSGSISNum"), t("GSIS", "GSISNum"), t("PhilHealth", "PhilHealthNum"),
             t("Pag-IBIG", "PagibigNum"), t("Driver's licence", "DriverLicenseNum"), t("Voter's ID", "VotersID"),
