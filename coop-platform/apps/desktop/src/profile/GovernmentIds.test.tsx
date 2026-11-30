@@ -17,7 +17,7 @@ vi.mock('../api', async (orig) => ({
   ...(await orig<typeof import('../api')>()),
   getMemberDetails: vi.fn(async (): Promise<MemberDetails> => ({
     contacts: [{ title: 'Government IDs', fields: [
-      f('TIN', 'TINNum', '123-456-789'), f('SSS / GSIS', 'SSSGSISNum'), f('GSIS', 'GSISNum'), f('PhilHealth', 'PhilHealthNum', '12-0000'), f('Pag-IBIG', 'PagibigNum'),
+      f('TIN', 'TINNum', '123-456-789'), f('SSS', 'SSSGSISNum'), f('GSIS', 'GSISNum'), f('PhilHealth', 'PhilHealthNum', '12-0000'), f('Pag-IBIG', 'PagibigNum'),
     ] }],
   })),
 }))
@@ -43,7 +43,7 @@ describe('Contacts > Government IDs', () => {
     expect(within(sec).getByLabelText('GSIS')).toBeInTheDocument()
     expect(within(sec).getByLabelText('PhilHealth')).toHaveValue('12-0000')
     expect(within(sec).queryByLabelText('Pag-IBIG')).toBeNull()
-    expect(within(sec).queryByLabelText('SSS / GSIS')).toBeNull()
+    expect(within(sec).queryByLabelText('SSS')).toBeNull()
     expect(within(sec).queryByLabelText('Add another ID')).toBeNull()
   })
 
@@ -54,11 +54,11 @@ describe('Contacts > Government IDs', () => {
     expect(within(sec).queryByLabelText('Pag-IBIG')).toBeNull()
     await userEvent.click(within(sec).getByLabelText('Add another ID'))
     const options = screen.getAllByRole('option').map((o) => o.textContent)
-    expect(options).toEqual(['Choose an ID', 'SSS / GSIS', 'Pag-IBIG'])
+    expect(options).toEqual(['Choose an ID', 'SSS', 'Pag-IBIG'])
     await userEvent.click(screen.getByRole('option', { name: 'Pag-IBIG' }))
     await userEvent.type(within(sec).getByLabelText('Pag-IBIG'), '1212')
     expect(draft.PagibigNum).toBe('1212')
     await userEvent.click(within(sec).getByLabelText('Add another ID'))
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose an ID', 'SSS / GSIS'])
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose an ID', 'SSS'])
   })
 })
