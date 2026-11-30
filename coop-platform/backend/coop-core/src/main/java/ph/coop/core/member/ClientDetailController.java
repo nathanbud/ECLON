@@ -51,8 +51,8 @@ class ClientDetailController {
     private static Map<String, LinkedHashMap<String, List<Spec>>> tabs() {
         var tabs = new LinkedHashMap<String, LinkedHashMap<String, List<Spec>>>();
 
-        // Business / Employment: the screen shows Employment, its salary and address, or Business and its address, with a toggle (BUSINESS_SIDES); Profession
-        // stays below. The old Bus* columns hold the employer; the member's own business has its own columns (V058).
+        // Business / Employment: the screen shows Employment, its salary and address, or Business and its address, with a toggle (WORK_SIDES in InfoTabs.tsx).
+        // The old Bus* columns hold the employer; the member's own business has its own columns (V058).
         var business = new LinkedHashMap<String, List<Spec>>();
         business.put("Employment", List.of(
             t("Employer", "BusName"), t("Job title", "BusJobTitle"),
@@ -67,7 +67,6 @@ class ClientDetailController {
         business.put("Business address", List.of(
             t("Street", "BizAddStreet"), t("Barangay", "BizAddBarangay"), t("City / Municipality", "BizAddCity"),
             t("Province", "BizAddProvince"), t("Zip code", "BizAddZipCode"), t("Business phone", "BizTelNum")));
-        business.put("Profession", List.of(t("Profession", "Profession")));
         tabs.put("business", business);
 
         var education = new LinkedHashMap<String, List<Spec>>();

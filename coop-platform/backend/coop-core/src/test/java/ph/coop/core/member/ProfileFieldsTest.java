@@ -56,7 +56,7 @@ class ProfileFieldsTest {
     @Test
     void employmentAndTheMembersOwnBusinessAreKeptApart() {
         var business = ClientDetailController.TABS.get("business");
-        assertTrue(business.keySet().containsAll(java.util.List.of("Employment", "Salary", "Employer address", "Business", "Business address", "Profession")));
+        assertTrue(business.keySet().containsAll(java.util.List.of("Employment", "Salary", "Employer address", "Business", "Business address")));
         assertTrue(business.get("Employment").stream().anyMatch((s) -> s.column().equals("BusName")), "the old Bus* columns hold the employer");
         assertTrue(business.get("Business").stream().anyMatch((s) -> s.column().equals("BizName")), "the member's own business has its own columns");
         assertTrue(business.get("Business address").stream().allMatch((s) -> s.column().startsWith("Biz")));
@@ -70,5 +70,6 @@ class ProfileFieldsTest {
             assertTrue(!ClientDetailController.EDITABLE.containsKey(c), c + " can still be changed");
         }
         assertTrue(business.get("Salary").stream().anyMatch((s) -> s.column().equals("BusinessIncome")), "monthly income stays under Salary");
+        assertTrue(!business.containsKey("Profession"), "no Profession card on Business / Employment");
     }
 }

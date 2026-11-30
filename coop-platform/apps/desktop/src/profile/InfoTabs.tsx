@@ -307,7 +307,7 @@ export function DetailsTab({ id, tab, title, lk }: { id: Id; tab: string; title:
       {sec.fields.map((f) => <DetailFieldBox key={f.label} f={f} lk={lk} />)}
     </Section>
   )
-  // Business / Employment: one card with an Employment | Business toggle (like the address's Present | Provincial), then Profession below.
+  // Business / Employment: one card with an Employment | Business toggle (like the address's Present | Provincial).
   if (tab === 'business') {
     const all = data?.[tab] ?? []
     const rest = sections.filter((s) => !WORK_SECTIONS.has(s.title))

@@ -12,7 +12,7 @@ import { SessionCtx } from '../sessionContext'
 const f = (label: string, key: string, value: string | null = null): DetailField => ({ label, key, value, kind: 'text', editable: true })
 let employer: string | null = 'DEPED'
 
-// Business / Employment as the server sends it: the employer on the old Bus* columns, the member's own business on Biz*, then Profession.
+// Business / Employment as the server sends it: the employer on the old Bus* columns, the member's own business on Biz*.
 vi.mock('../api', async (orig) => ({
   ...(await orig<typeof import('../api')>()),
   getMemberDetails: vi.fn(async (): Promise<MemberDetails> => ({
@@ -22,7 +22,6 @@ vi.mock('../api', async (orig) => ({
       { title: 'Employer address', fields: [f('Street', 'BusAddStreet'), f('Employer phone', 'EmpBusTelNum')] },
       { title: 'Business', fields: [f('Business name', 'BizName', 'CRUZ SARI-SARI'), f('Nature of business', 'BizNature', 'RETAIL')] },
       { title: 'Business address', fields: [f('Street', 'BizAddStreet', 'RIZAL ST'), f('Business phone', 'BizTelNum')] },
-      { title: 'Profession', fields: [f('Profession', 'Profession', 'EDUCATOR')] },
     ],
   })),
 }))
@@ -40,7 +39,7 @@ const workCard = async () => (await screen.findByRole('group', { name: 'Employme
 const tab = <DetailsTab id={{ branchCode: 1, clientId: 5 }} tab="business" title="Business / Employment" />
 
 describe('Business / Employment', () => {
-  it('shows employment first and switches to the business with the toggle, Profession always below', async () => {
+  it('shows employment first and switches to the business with the toggle', async () => {
     employer = 'DEPED'
     render(wrap(tab))
     const card = await workCard()
@@ -48,7 +47,6 @@ describe('Business / Employment', () => {
     expect(within(card).queryByLabelText('Business name')).toBeNull()
     expect(within(card).getByText('Salary')).toBeInTheDocument()
     expect(within(card).getByLabelText('Monthly income')).toBeInTheDocument()
-    expect(screen.getByRole('group', { name: 'Profession' })).toBeInTheDocument()
 
     await userEvent.click(within(card).getByRole('button', { name: 'Business' }))
     const biz = await workCard()
@@ -56,7 +54,6 @@ describe('Business / Employment', () => {
     expect(within(biz).getByText('Business address')).toBeInTheDocument()
     expect(within(biz).queryByLabelText('Employer')).toBeNull()
     expect(within(biz).queryByText('Salary')).toBeNull()
-    expect(screen.getByRole('group', { name: 'Profession' })).toBeInTheDocument()
   })
 
   it('opens on Business when only a business is recorded, and says when a side is empty', async () => {
