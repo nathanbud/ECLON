@@ -4,7 +4,7 @@ import { EmptyState, Field, Section, SelectField, TableCard } from './fields'
 import { Alert, Box, Button, MenuItem, Table, TextField, TableBody, TableCell, TableHead, TableRow, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 import { memberNo, statusOf, type Id } from '../clients'
 import { fmtDate, formatField, when, yearsSince } from './format'
-import { useEdit } from './editing'
+import { fieldSx, useBound, useEdit } from './editing'
 import { PhAddressFields, StreetField } from './PhAddress'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { FiInfo } from 'react-icons/fi'
@@ -152,6 +152,32 @@ export function PersonalTab({ m, lk }: { m: Member; lk?: Lookups }) {
 /** The IDs Government IDs always shows; the others show once they hold a number or are added from the list. */
 const GOV_ID_ALWAYS = ['TINNum', 'GSISNum']
 
+/** Digits typed into a TIN, written XXX-XXX-XXX as far as they go (at most 9). */
+const formatTin = (typed: string) => {
+  const d = typed.replace(/\D/g, '').slice(0, 9)
+  return [d.slice(0, 3), d.slice(3, 6), d.slice(6, 9)].filter((p) => p !== '').join('-')
+}
+
+/**
+ * The TIN: while editing it takes digits only and writes the hyphens itself, XXX-XXX-XXX, never more than 9 digits; fewer than 9 shows what is missing (the
+ * server refuses it too, EditRules.tin). A TIN stored in another form shows as stored until it is changed.
+ */
+function TinField({ f }: { f: DetailField }) {
+  const { live, current, change } = useBound({ col: f.editable ? f.key : undefined, raw: f.value, kind: 'text' })
+  const { draft } = useEdit()
+  if (!live) return <Field label={f.label} value={formatField(f)} />
+  const typed = draft[f.key] !== undefined
+  const digits = current.replace(/\D/g, '').length
+  const short = typed && digits > 0 && digits < 9
+  return (
+    <TextField label={f.label} value={current} placeholder="XXX-XXX-XXX" fullWidth error={short}
+      helperText={short ? `Type all 9 digits, XXX-XXX-XXX (${9 - digits} more).` : undefined}
+      onChange={(e) => change(formatTin(e.target.value))}
+      slotProps={{ inputLabel: { shrink: true }, htmlInput: { inputMode: 'numeric', maxLength: 11, 'aria-label': f.label } }}
+      sx={fieldSx(true)} />
+  )
+}
+
 /**
  * Contacts > Government IDs: TIN and GSIS always; any other ID only when the member has one. While editing, Add another ID lists the IDs not shown yet, and the one
  * chosen gets its field to type the number in (it goes through the usual approval with the rest of the edit).
@@ -166,7 +192,7 @@ function GovernmentIds({ sec }: { sec: DetailSection }) {
     <Section title={sec.title}>
       {shown.map((f) => (
         <Box key={f.key} sx={{ minWidth: 0 }}>
-          <Field label={f.label} value={formatField(f)} col={f.editable ? f.key : undefined} raw={f.value} kind={f.kind} />
+          {f.key === 'TINNum' ? <TinField f={f} /> : <Field label={f.label} value={formatField(f)} col={f.editable ? f.key : undefined} raw={f.value} kind={f.kind} />}
         </Box>
       ))}
       {more.length > 0 && (

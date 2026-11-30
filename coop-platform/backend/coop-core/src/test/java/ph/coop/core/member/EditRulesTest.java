@@ -61,4 +61,16 @@ class EditRulesTest {
         assertEquals(EditRules.stamp("2023-09-12 10:15:00.0"), EditRules.stamp("2023-09-12T10:15:00"));
         assertNull(EditRules.stamp(null));
     }
+
+    @Test void theTinIsNineDigitsWrittenXxxXxxXxx() {
+        assertEquals("123-456-789", EditRules.check("TINNum", "TIN", "text", null, 20, "123456789"));
+        assertEquals("123-456-789", EditRules.check("TINNum", "TIN", "text", null, 20, " 123 456 789 "));
+        assertEquals("123-456-789", EditRules.check("TINNum", "TIN", "text", null, 20, "123-456-789"));
+        for (String bad : new String[] {"123-456-78", "12345678", "123-456-789-000", "12a-456-789"}) {
+            IllegalArgumentException e = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> EditRules.check("TINNum", "TIN", "text", null, 20, bad), bad);
+            org.junit.jupiter.api.Assertions.assertTrue(e.getMessage().contains("XXX-XXX-XXX"));
+        }
+        assertNull(EditRules.check("TINNum", "TIN", "text", null, 20, "  "), "a blank TIN clears it");
+        assertEquals("12345678", EditRules.check("SSSGSISNum", "SSS", "text", null, 20, "12345678"), "other IDs keep their own form");
+    }
 }

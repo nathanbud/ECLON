@@ -61,4 +61,18 @@ describe('Contacts > Government IDs', () => {
     await userEvent.click(within(sec).getByLabelText('Add another ID'))
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose an ID', 'SSS'])
   })
+  it('writes the TIN as XXX-XXX-XXX while it is typed, and says when digits are missing', async () => {
+    let draft: Record<string, string> = {}
+    render(wrap(<Editing seen={(d) => { draft = d }} />))
+    const sec = await screen.findByRole('group', { name: 'Government IDs' })
+    const tin = within(sec).getByLabelText('TIN')
+    await userEvent.clear(tin)
+    await userEvent.type(tin, '98765')
+    expect(tin).toHaveValue('987-65')
+    expect(within(sec).getByText('Type all 9 digits, XXX-XXX-XXX (4 more).')).toBeInTheDocument()
+    await userEvent.type(tin, 'ab43210999')
+    expect(tin).toHaveValue('987-654-321')
+    expect(draft.TINNum).toBe('987-654-321')
+    expect(within(sec).queryByText(/Type all 9 digits/)).toBeNull()
+  })
 })

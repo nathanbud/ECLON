@@ -531,7 +531,7 @@ public class MemberLifecycleController {
             if (spec == null || e.getKey().equals("ClientType") || e.getKey().equals("AccountType")) throw bad("The field '" + e.getKey() + "' cannot be given here.");
             Map<Integer, String> lookup = spec.how() == null ? null : lookups.all().get(spec.how());
             try {
-                String v = EditRules.normalize(spec.label(), spec.kind(), lookup, lengths.get(spec.column()), e.getValue());
+                String v = EditRules.check(spec.column(), spec.label(), spec.kind(), lookup, lengths.get(spec.column()), e.getValue());
                 if (v != null) out.put(spec.column(), v);
             } catch (IllegalArgumentException ex) {
                 problems.add(ex.getMessage());

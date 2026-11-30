@@ -230,7 +230,7 @@ class MemberChangeService {
             if (spec == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The field '" + e.getKey() + "' cannot be edited.");
             Map<Integer, String> lookup = spec.how() == null ? null : lookups.all().get(spec.how());
             try {
-                clean.put(spec.column(), EditRules.normalize(spec.label(), spec.kind(), lookup, columnLengths().get(spec.column()), e.getValue()));
+                clean.put(spec.column(), EditRules.check(spec.column(), spec.label(), spec.kind(), lookup, columnLengths().get(spec.column()), e.getValue()));
             } catch (IllegalArgumentException ex) {
                 problems.add(ex.getMessage());
             }
