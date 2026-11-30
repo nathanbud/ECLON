@@ -57,7 +57,7 @@ class ClientDetailController {
         business.put("Employment", List.of(
             t("Employer", "BusName"), t("Job title", "BusJobTitle"),
             l("Employment status", "BusStatus", "busStatus"), d("Date hired", "BusDateHired"),
-            t("Employee code", "EmpCode"), t("Employee no.", "EMPNO"), t("Employee ID", "BusEmpID")));
+            t("Employee ID", "BusEmpID")));
         business.put("Salary", List.of(m("Monthly income", "BusinessIncome")));
         business.put("Employer address", List.of(
             t("Street", "BusAddStreet"), t("Barangay", "BusAddBarangay"), t("City / Municipality", "BusAddCity"),
@@ -147,7 +147,7 @@ class ClientDetailController {
     private static final Set<String> READ_ONLY_TABS = Set.of("closed", "pledges", "others");
 
     /** Coded or masked columns whose meaning is not fully known, so they stay read-only. */
-    private static final Set<String> READ_ONLY_COLUMNS = Set.of("Occupational", "Collector", "RecruiterID", "EMPNO", "EmpCode");
+    private static final Set<String> READ_ONLY_COLUMNS = Set.of("Occupational", "Collector", "RecruiterID");
 
     private static List<Spec> personal() {
         return List.of(
