@@ -24,4 +24,13 @@ class ProfileFieldsTest {
         assertTrue(ClientDetailController.TABS.get("business").get("Business address").stream().anyMatch((s) -> s.column().equals("EmpBusTelNum")));
         assertTrue(ClientDetailController.EDITABLE.containsKey("EmpBusTelNum"), "still editable under Business");
     }
+
+    @Test
+    void phoneAndOnlineHasNoSmsNumberSpouseMobileOrProvincialPhone() {
+        var phones = ClientDetailController.TABS.get("contacts").get("Phone and online").stream().map(ClientDetailController.Spec::column).toList();
+        for (String c : new String[] {"SMSNumber", "SpCellNum", "ProvTelNum"}) assertFalse(phones.contains(c), c + " is still in Phone and online");
+        assertFalse(ClientDetailController.EDITABLE.containsKey("SMSNumber"));
+        assertFalse(ClientDetailController.EDITABLE.containsKey("ProvTelNum"));
+        assertTrue(ClientDetailController.TABS.get("spouse").get("Spouse").stream().anyMatch((s) -> s.column().equals("SpCellNum")), "the spouse's mobile stays on the Spouse tab");
+    }
 }
