@@ -61,5 +61,7 @@ class ProfileFieldsTest {
         assertTrue(business.get("Business").stream().anyMatch((s) -> s.column().equals("BizName")), "the member's own business has its own columns");
         assertTrue(business.get("Business address").stream().allMatch((s) -> s.column().startsWith("Biz")));
         for (String c : new String[] {"BizName", "BizNature", "BizAddStreet", "BizTelNum"}) assertTrue(ClientDetailController.EDITABLE.containsKey(c), c + " can be edited");
+        assertTrue(business.get("Employment").stream().noneMatch((s) -> s.column().equals("BusNature")), "nature of business is only under Business");
+        assertTrue(business.get("Business").stream().anyMatch((s) -> s.column().equals("BizNature")));
     }
 }

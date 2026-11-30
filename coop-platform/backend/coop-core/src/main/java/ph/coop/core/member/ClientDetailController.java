@@ -55,7 +55,7 @@ class ClientDetailController {
         // stays below. The old Bus* columns hold the employer; the member's own business has its own columns (V058).
         var business = new LinkedHashMap<String, List<Spec>>();
         business.put("Employment", List.of(
-            t("Employer", "BusName"), t("Employer type", "BusNature"), t("Job title", "BusJobTitle"), t("Occupation", "BusOccupation"),
+            t("Employer", "BusName"), t("Job title", "BusJobTitle"), t("Occupation", "BusOccupation"),
             l("Employment status", "BusStatus", "busStatus"), l("Level", "BusLevel", "busLevel"), d("Date hired", "BusDateHired"),
             t("Employee code", "EmpCode"), t("Employee no.", "EMPNO"), t("Employee ID", "BusEmpID"),
             m("Monthly income", "BusinessIncome"), m("Meal allowance", "MealAllowance")));
