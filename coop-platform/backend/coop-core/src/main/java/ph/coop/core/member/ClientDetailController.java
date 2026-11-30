@@ -87,7 +87,7 @@ class ClientDetailController {
         var spouse = new LinkedHashMap<String, List<Spec>>();
         spouse.put("Spouse", List.of(
             t("Last name", "SpLName"), t("First name", "SpFName"), t("Middle name", "SpMName"), t("Suffix", "SpSName"),
-            l("Gender", "SpGender", "gender"), d("Date of birth", "SpDateofBirth"), t("Mobile", "SpCellNum")));
+            l("Gender", "SpGender", "gender"), d("Date of birth", "SpDateofBirth"), t("Mobile", "SpCellNum"), t("Email", "SpEmailAddress")));
         spouse.put("Employment", List.of(
             t("Occupation", "SpOccupation"), t("Employer / business", "SpBusName"), t("Job title", "SpBusJobTitle"),
             l("Employment status", "SpBusStatus", "busStatus"), t("Nature of business", "SpBusNature"),
@@ -188,7 +188,7 @@ class ClientDetailController {
     private final Db db;
 
     /** Columns this application added to the old client table recently: left off the profile on a database whose changes are not applied yet. */
-    static final Set<String> ADDED_COLUMNS = Set.of("PhilSysNum", "BizName", "BizNature", "BizAddStreet", "BizAddBarangay", "BizAddCity", "BizAddProvince", "BizAddZipCode", "BizTelNum");
+    static final Set<String> ADDED_COLUMNS = Set.of("PhilSysNum", "SpEmailAddress", "BizName", "BizNature", "BizAddStreet", "BizAddBarangay", "BizAddCity", "BizAddProvince", "BizAddZipCode", "BizTelNum");
 
     ClientDetailController(JdbcTemplate jdbc, LookupController lookups, Db db) {
         this.jdbc = jdbc;

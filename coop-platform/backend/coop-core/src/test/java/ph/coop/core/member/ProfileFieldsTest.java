@@ -91,4 +91,12 @@ class ProfileFieldsTest {
         assertTrue(ClientDetailController.EDITABLE.containsKey("EmpCode"), "changed through the usual approval");
         assertTrue(ClientDetailController.TABS.get("business").values().stream().flatMap(java.util.List::stream).noneMatch((s) -> s.column().equals("EmpCode")));
     }
+
+    @Test
+    void theSpouseHasAnEmailAfterTheMobile() {
+        var cols = ClientDetailController.TABS.get("spouse").get("Spouse").stream().map(ClientDetailController.Spec::column).toList();
+        assertTrue(cols.indexOf("SpEmailAddress") == cols.indexOf("SpCellNum") + 1, "the spouse's email follows the mobile");
+        assertTrue(ClientDetailController.EDITABLE.containsKey("SpEmailAddress"));
+        assertTrue(ClientDetailController.ADDED_COLUMNS.contains("SpEmailAddress"), "left off on a database without the column");
+    }
 }

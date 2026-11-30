@@ -80,7 +80,19 @@ final class EditRules {
         boolean blank = raw == null || raw.isBlank();
         if (!blank && TIN_COLUMN.equals(column)) return normalize(label, kind, lookup, maxLength, tin(raw));
         if (!blank && PHILSYS_COLUMN.equals(column)) return normalize(label, kind, lookup, maxLength, philsys(raw));
+        if (!blank && SPOUSE_EMAIL_COLUMN.equals(column)) return normalize(label, kind, lookup, maxLength, email(label, raw));
         return normalize(label, kind, lookup, maxLength, raw);
+    }
+
+    /** The spouse's email address, kept in lower case. */
+    static final String SPOUSE_EMAIL_COLUMN = "SpEmailAddress";
+
+    /** An email address in lower case, or refused with how it should look. */
+    static String email(String label, String raw) {
+        String e = MemberContactRules.normalize("EMAIL", raw);
+        if (e == null)
+            throw new IllegalArgumentException("The " + label.toLowerCase() + " \"" + raw.trim() + "\" does not look like an email address; it should be like name@example.com. Correct it and save again; nothing was saved.");
+        return e;
     }
 
     /** The PhilSys Card Number printed on the PhilID (not the confidential 12-digit PSN): 16 digits kept as XXXX-XXXX-XXXX-XXXX. */

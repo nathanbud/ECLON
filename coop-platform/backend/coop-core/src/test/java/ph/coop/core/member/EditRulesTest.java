@@ -84,4 +84,11 @@ class EditRulesTest {
             org.junit.jupiter.api.Assertions.assertTrue(e.getMessage().contains("XXXX-XXXX-XXXX-XXXX"));
         }
     }
+
+    @Test void theSpouseEmailIsKeptInLowerCaseAndMustLookLikeOne() {
+        assertEquals("ana.cruz@example.ph", EditRules.check("SpEmailAddress", "Email", "text", null, 100, " Ana.Cruz@Example.PH "));
+        IllegalArgumentException e = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> EditRules.check("SpEmailAddress", "Email", "text", null, 100, "ana@example"));
+        org.junit.jupiter.api.Assertions.assertTrue(e.getMessage().contains("name@example.com"));
+        assertNull(EditRules.check("SpEmailAddress", "Email", "text", null, 100, ""), "a blank email clears it");
+    }
 }
