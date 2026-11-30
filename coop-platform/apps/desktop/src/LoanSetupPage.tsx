@@ -1,6 +1,6 @@
 import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, InputAdornment, MenuItem, Switch, Table, TableBody, TableCell,
-  Tab, TableHead, TableRow, Tabs, TextField, Tooltip, Typography, alpha,
+  Tab, TableHead, TableRow, Tabs, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography, alpha,
 } from '@mui/material'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
@@ -139,6 +139,47 @@ function WiredAccounts({ code }: { code: number }) {
   )
 }
 
+/**
+ * A loan type's term as one field: the number, and inside the field at its right end the unit it counts, Months | Years, as a compact pair set off by a
+ * thin line (the server refuses other units; a type already counted in another unit shows it as a third choice). Typing a term with no unit yet counts it
+ * in months; emptying it clears the unit too, as the server takes both or neither. Switching the unit does not convert the number: it says what it counts.
+ */
+function TermField({ terms, unit, units, onChange }: {
+  terms: number | null; unit: number | null; units?: { id: number; name: string }[]; onChange: (terms: number | null, unit: number | null) => void
+}) {
+  const choices = (units ?? [{ id: 4, name: 'Months' }, { id: 7, name: 'Years' }]).filter((u) => TERM_UNITS.includes(u.id) || u.id === unit)
+  const shown = unit ?? 4
+  return (
+    <TextField type="number" fullWidth size="small" label="Term" value={terms ?? ''}
+      onChange={(e) => { const n = e.target.value.trim() === '' ? null : Number(e.target.value); onChange(n, n == null ? null : unit ?? 4) }}
+      sx={{
+        // no up/down arrows: the term is typed
+        '& input[type=number]': { MozAppearance: 'textfield' },
+        '& input[type=number]::-webkit-outer-spin-button, & input[type=number]::-webkit-inner-spin-button': { WebkitAppearance: 'none', margin: 0 },
+      }}
+      slotProps={{
+        htmlInput: { min: 1, max: 600, 'aria-label': 'Term' },
+        input: {
+          endAdornment: (
+            <InputAdornment position="end" sx={{ ml: 0.5, mr: -0.75, height: 'auto', maxHeight: 'none' }}>
+              <ToggleButtonGroup exclusive size="small" value={shown} onChange={(_, v: number | null) => { if (v != null) onChange(terms, v) }} aria-label="Term counted in"
+                sx={(t) => ({
+                  flexWrap: 'nowrap', pl: 0.75, borderLeft: `1px solid ${t.palette.divider}`, gap: '2px',
+                  '& .MuiToggleButtonGroup-grouped': {
+                    border: 0, borderRadius: '4px !important', height: 22, px: 1, py: 0, fontSize: 12, fontWeight: 500, textTransform: 'none', whiteSpace: 'nowrap',
+                    color: t.palette.text.secondary,
+                  },
+                  '& .Mui-selected': { bgcolor: `${alpha(t.palette.primary.main, t.palette.mode === 'dark' ? 0.28 : 0.12)} !important`, color: `${t.palette.primary.main} !important` },
+                })}>
+                {choices.map((u) => <ToggleButton key={u.id} value={u.id} disableRipple>{u.name}</ToggleButton>)}
+              </ToggleButtonGroup>
+            </InputAdornment>
+          ),
+        },
+      }} />
+  )
+}
+
 /** Create or edit one loan type. A new type starts as a copy of an existing one, which also brings its ledger accounts and deductions. */
 function TypeDialog({ editing, creating, types, lists, onClose, onDone }: {
   editing: LoanSetupType | null; creating: boolean; types: LoanSetupType[]; lists: LoanSetupLists | undefined; onClose: () => void; onDone: (message: string) => void
@@ -247,27 +288,13 @@ function TypeDialog({ editing, creating, types, lists, onClose, onDone }: {
                 </Box>
               </FormSection>
               <FormSection title="Term">
-                {/* One field: the number, and inside it the unit it counts, Months | Years (the server refuses other units; a type already counted
-                    in another unit shows it as a third choice). Typing a term with no unit yet counts it in months; emptying it clears the unit too,
-                    as the server takes both or neither. Switching the unit does not convert the number: it says what the number counts. */}
+                {/* One field: the number, and inside it the unit it counts (see TermField). */}
                 <Box sx={{ gridColumn: '1 / -1', minWidth: 0 }}>
-                  <TextField type="number" fullWidth size="small" label="Term" value={form.terms ?? ''}
-                    onChange={(e) => { const n = numberOrNull(e.target.value); setForm((f) => ({ ...f, terms: n, termUnit: n == null ? null : f.termUnit ?? 4 })) }}
-                    slotProps={{
-                      htmlInput: { min: 1, max: 600, 'aria-label': 'Term' },
-                      input: {
-                        endAdornment: (
-                          <InputAdornment position="end" sx={{ mr: -1 }}>
-                            <Segmented label="Term counted in" value={form.termUnit ?? 4} onChange={(v) => set('termUnit', v)}
-                              options={(lists?.termUnits ?? [{ id: 4, name: 'Months' }, { id: 7, name: 'Years' }])
-                                .filter((u) => TERM_UNITS.includes(u.id) || u.id === form.termUnit).map((u) => ({ value: u.id, label: u.name }))} />
-                          </InputAdornment>
-                        ),
-                      },
-                    }} />
+                  <TermField terms={form.terms} unit={form.termUnit} units={lists?.termUnits}
+                    onChange={(terms, termUnit) => setForm((f) => ({ ...f, terms, termUnit }))} />
                 </Box>
                 {select('Amortization', 'amortization', lists?.amortizations)}
-                <Hinted tip="Annuity: 30 days a month, or the real days"><TextField select size="small" label="Interest days" value={form.dayCount ?? ''} onChange={(e) => set('dayCount', e.target.value === '' ? null : Number(e.target.value))}
+                <Hinted tip="Annuity: 30 days a month, or the real days"><TextField select fullWidth size="small" label="Interest days" value={form.dayCount ?? ''} onChange={(e) => set('dayCount', e.target.value === '' ? null : Number(e.target.value))}
                  >
                   <MenuItem value="">As it is</MenuItem><MenuItem value={1}>30 days a month</MenuItem><MenuItem value={2}>Real days</MenuItem>
                 </TextField></Hinted>
@@ -303,8 +330,10 @@ function TypeDialog({ editing, creating, types, lists, onClose, onDone }: {
           <DialogActions sx={{ px: 3, pb: 2, pt: 1 }}><Button onClick={onClose} color="inherit">Close</Button></DialogActions>
         ) : (
         <DialogActions sx={{ px: 3, pb: 2, pt: 1, gap: 1.5, alignItems: 'flex-start' }}>
-          <Hinted tip="Kept in the audit log with the values before and after"><TextField required fullWidth size="small" label="Reason for this change" value={form.reason} onChange={(e) => set('reason', e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }}
-            /></Hinted>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Hinted tip="Kept in the audit log with the values before and after"><TextField required fullWidth size="small" label="Reason for this change" value={form.reason} onChange={(e) => set('reason', e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }}
+              /></Hinted>
+          </Box>
           <Button onClick={onClose} disabled={busy} color="inherit" sx={{ mt: 0.25 }}>Cancel</Button>
           <Explained id="loan-type-why-not" why={whyNot}>
             <Button type="submit" variant="contained" disabled={busy || !ready} aria-describedby={whyNot ? 'loan-type-why-not' : undefined} sx={{ mt: 0.25 }}>{editing ? 'Save' : 'Create'}</Button>
