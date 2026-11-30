@@ -17,4 +17,11 @@ class ProfileFieldsTest {
             assertFalse(ClientDetailController.EDITABLE.containsKey(c), c + " can still be changed");
         assertTrue(ClientDetailController.TABS.get("contacts").containsKey("Government IDs"), "the rest of Contacts is still there");
     }
+
+    @Test
+    void theBusinessPhoneIsOnlyUnderBusiness() {
+        assertFalse(ClientDetailController.TABS.get("contacts").get("Phone and online").stream().anyMatch((s) -> s.column().equals("EmpBusTelNum")));
+        assertTrue(ClientDetailController.TABS.get("business").get("Business address").stream().anyMatch((s) -> s.column().equals("EmpBusTelNum")));
+        assertTrue(ClientDetailController.EDITABLE.containsKey("EmpBusTelNum"), "still editable under Business");
+    }
 }
