@@ -171,8 +171,10 @@ function TypeDialog({ editing, creating, types, lists, onClose, onDone }: {
   const submit = async () => {
     setBusy(true)
     try {
-      if (editing) { await updateLoanType(editing.code, form); onDone(`${form.name} was saved`) }
-      else { await createLoanType(first || copyFrom === 'none' ? null : Number(copyFrom), form); onDone(`${form.name} was created`) }
+      // a unit chosen with no term is not sent: the server takes both or neither
+      const out = form.terms == null ? { ...form, termUnit: null } : form
+      if (editing) { await updateLoanType(editing.code, out); onDone(`${form.name} was saved`) }
+      else { await createLoanType(first || copyFrom === 'none' ? null : Number(copyFrom), out); onDone(`${form.name} was created`) }
     } catch (e) {
       notifyError((e as Error).message)
     } finally {
@@ -245,9 +247,25 @@ function TypeDialog({ editing, creating, types, lists, onClose, onDone }: {
                 </Box>
               </FormSection>
               <FormSection title="Term">
-                <TextField type="number" size="small" label="Term" value={form.terms ?? ''} onChange={(e) => set('terms', numberOrNull(e.target.value))} slotProps={{ htmlInput: { min: 1, max: 600 } }} />
-                {/* Months or years only (the server refuses others); a type already counted in another unit keeps it on the list. */}
-                {select('Counted in', 'termUnit', (lists?.termUnits ?? []).filter((u) => TERM_UNITS.includes(u.id) || u.id === form.termUnit))}
+                {/* One field: the number, and inside it the unit it counts, Months | Years (the server refuses other units; a type already counted
+                    in another unit shows it as a third choice). Typing a term with no unit yet counts it in months; emptying it clears the unit too,
+                    as the server takes both or neither. Switching the unit does not convert the number: it says what the number counts. */}
+                <Box sx={{ gridColumn: '1 / -1', minWidth: 0 }}>
+                  <TextField type="number" fullWidth size="small" label="Term" value={form.terms ?? ''}
+                    onChange={(e) => { const n = numberOrNull(e.target.value); setForm((f) => ({ ...f, terms: n, termUnit: n == null ? null : f.termUnit ?? 4 })) }}
+                    slotProps={{
+                      htmlInput: { min: 1, max: 600, 'aria-label': 'Term' },
+                      input: {
+                        endAdornment: (
+                          <InputAdornment position="end" sx={{ mr: -1 }}>
+                            <Segmented label="Term counted in" value={form.termUnit ?? 4} onChange={(v) => set('termUnit', v)}
+                              options={(lists?.termUnits ?? [{ id: 4, name: 'Months' }, { id: 7, name: 'Years' }])
+                                .filter((u) => TERM_UNITS.includes(u.id) || u.id === form.termUnit).map((u) => ({ value: u.id, label: u.name }))} />
+                          </InputAdornment>
+                        ),
+                      },
+                    }} />
+                </Box>
                 {select('Amortization', 'amortization', lists?.amortizations)}
                 <Hinted tip="Annuity: 30 days a month, or the real days"><TextField select size="small" label="Interest days" value={form.dayCount ?? ''} onChange={(e) => set('dayCount', e.target.value === '' ? null : Number(e.target.value))}
                  >

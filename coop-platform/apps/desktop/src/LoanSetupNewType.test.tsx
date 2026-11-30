@@ -68,10 +68,30 @@ describe('Loan Setup > New loan type', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
     expect(made[0]).toMatchObject({ copyFrom: null, form: { name: 'REGULAR LOAN' } })
   })
-  it('counts the term in months or years only', async () => {
+  it('takes the term and its unit in one field, Months | Years, months unless switched', async () => {
     types = [salary]
     const dialog = await openNew()
-    await userEvent.click(within(dialog).getByLabelText('Counted in'))
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['—', 'Months', 'Years'])
+    const unit = within(dialog).getByRole('group', { name: 'Term counted in' })
+    expect(within(unit).getAllByRole('button').map((b) => b.textContent)).toEqual(['Months', 'Years'])
+    expect(within(dialog).queryByLabelText('Counted in')).toBeNull()
+    await userEvent.type(within(dialog).getByLabelText('Term'), '3')
+    await userEvent.click(within(unit).getByRole('button', { name: 'Years' }))
+    expect(within(unit).getByRole('button', { name: 'Years' })).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(within(dialog).getByLabelText(/Start from a copy of/))
+    await userEvent.click(screen.getByRole('option', { name: 'None, start from scratch' }))
+    await userEvent.type(within(dialog).getByLabelText(/^Name/), 'HOUSING LOAN')
+    await userEvent.type(within(dialog).getByLabelText(/Reason for this change/), 'new product')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+    expect(made[0].form).toMatchObject({ terms: 3, termUnit: 7 })
+  })
+
+  it('counts a typed term in months when no unit is chosen, and clears the unit with the term', async () => {
+    types = []
+    const dialog = await openNew()
+    await userEvent.type(within(dialog).getByLabelText('Term'), '12')
+    await userEvent.type(within(dialog).getByLabelText(/^Name/), 'SALARY LOAN')
+    await userEvent.type(within(dialog).getByLabelText(/Reason for this change/), 'first product')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+    expect(made[0].form).toMatchObject({ terms: 12, termUnit: 4 })
   })
 })
