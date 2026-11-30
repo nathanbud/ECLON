@@ -12,7 +12,7 @@ import {
 import AmortizationTab from './AmortizationTab'
 import LoanDeductions from './LoanDeductions'
 import { AboutNote, Dot, Hinted, listTable, PageTitle, ReasonDialog, SearchField, SectionLabel, Segmented, Surface } from './appleUi'
-import { appBackground } from './glass'
+import { LIGHT, appBackground } from './glass'
 import { useMe } from './session'
 import { notifyError, notify } from './ui/notices'
 import { Loading } from './ui/Loading'
@@ -161,16 +161,24 @@ function TermField({ terms, unit, units, onChange }: {
         htmlInput: { min: 1, max: 600, 'aria-label': 'Term' },
         input: {
           endAdornment: (
-            <InputAdornment position="end" sx={{ ml: 0.5, mr: -0.75, height: 'auto', maxHeight: 'none' }}>
+            <InputAdornment position="end" sx={{ ml: 0.5, mr: -0.5, height: 'auto', maxHeight: 'none' }}>
+              {/* A small segmented switch, as macOS draws one inside a field: a soft track, the chosen unit lifted on a light chip. */}
               <ToggleButtonGroup exclusive size="small" value={shown} onChange={(_, v: number | null) => { if (v != null) onChange(terms, v) }} aria-label="Term counted in"
-                sx={(t) => ({
-                  flexWrap: 'nowrap', pl: 0.75, borderLeft: `1px solid ${t.palette.divider}`, gap: '2px',
-                  '& .MuiToggleButtonGroup-grouped': {
-                    border: 0, borderRadius: '4px !important', height: 22, px: 1, py: 0, fontSize: 12, fontWeight: 500, textTransform: 'none', whiteSpace: 'nowrap',
-                    color: t.palette.text.secondary,
-                  },
-                  '& .Mui-selected': { bgcolor: `${alpha(t.palette.primary.main, t.palette.mode === 'dark' ? 0.28 : 0.12)} !important`, color: `${t.palette.primary.main} !important` },
-                })}>
+                sx={(t) => {
+                  const dark = t.palette.mode === 'dark'
+                  return {
+                    flexWrap: 'nowrap', p: '2px', gap: '2px', borderRadius: '6px', bgcolor: dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)',
+                    '& .MuiToggleButtonGroup-grouped': {
+                      border: 0, borderRadius: '4px !important', height: 20, minWidth: 0, px: 1, py: 0, fontSize: 11, fontWeight: 600, letterSpacing: '0.01em',
+                      textTransform: 'none', whiteSpace: 'nowrap', color: t.palette.text.secondary, transition: 'background-color 160ms ease, color 160ms ease, box-shadow 160ms ease',
+                      '&:hover': { bgcolor: 'transparent', color: t.palette.text.primary },
+                    },
+                    '& .Mui-selected': {
+                      bgcolor: `${dark ? 'rgba(255,255,255,0.18)' : LIGHT.paper} !important`, color: `${t.palette.text.primary} !important`,
+                      boxShadow: dark ? '0 1px 2px rgba(0,0,0,0.45)' : '0 1px 2px rgba(0,0,0,0.12), 0 0 0 0.5px rgba(0,0,0,0.06)',
+                    },
+                  }
+                }}>
                 {choices.map((u) => <ToggleButton key={u.id} value={u.id} disableRipple>{u.name}</ToggleButton>)}
               </ToggleButtonGroup>
             </InputAdornment>
@@ -288,8 +296,8 @@ function TypeDialog({ editing, creating, types, lists, onClose, onDone }: {
                 </Box>
               </FormSection>
               <FormSection title="Term">
-                {/* One field: the number, and inside it the unit it counts (see TermField). */}
-                <Box sx={{ gridColumn: '1 / -1', minWidth: 0 }}>
+                {/* One field, half the section's width: the number, and inside it the unit it counts (see TermField). */}
+                <Box sx={{ minWidth: 0 }}>
                   <TermField terms={form.terms} unit={form.termUnit} units={lists?.termUnits}
                     onChange={(terms, termUnit) => setForm((f) => ({ ...f, terms, termUnit }))} />
                 </Box>
