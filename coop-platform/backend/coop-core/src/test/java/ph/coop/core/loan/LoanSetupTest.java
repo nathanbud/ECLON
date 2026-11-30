@@ -158,6 +158,11 @@ class LoanSetupTest {
         assertThrows(ResponseStatusException.class, () -> setup.create(days, source, me()));
         var half = new LoanSetupController.TypeForm("ZZ Test Loan", null, 12, null, 4, 4, 1, new BigDecimal("5"), null, null, null, false, null, 365, false, "r");
         assertThrows(ResponseStatusException.class, () -> setup.create(half, source, me()), "a term needs its unit");
+        var weeks = new LoanSetupController.TypeForm("ZZ Test Loan", null, 12, 2, 4, 4, 1, new BigDecimal("5"), null, null, null, false, null, 365, false, "r");
+        ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> setup.create(weeks, source, me()), "a term counted in weeks");
+        assertTrue(e.getReason().contains("months or years"));
+        var years = new LoanSetupController.TypeForm("ZZ Years Loan", null, 3, 7, 4, 4, 1, new BigDecimal("5"), null, null, null, false, null, 365, false, "r");
+        assertEquals("ZZ Years Loan", setup.create(years, source, me()).name());
     }
 
     @Test void twoTypesCannotShareAName() {

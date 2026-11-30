@@ -46,6 +46,8 @@ public class LoanSetupController {
     static final int LOAN_CLASS = 12;
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<Integer> YEAR_DAYS = Set.of(360, 365);
+    /** A loan type's term is counted in months (4) or years (7) of the old term list; a type stored with another unit keeps it until its unit is changed. */
+    static final Set<Integer> TERM_UNITS = Set.of(4, 7);
 
     private final JdbcTemplate jdbc;
     private final Clock clock;
@@ -153,6 +155,12 @@ public class LoanSetupController {
         if (f.terms() != null && (f.terms() < 1 || f.terms() > 600)) throw bad("The term must be 1 to 600.");
         if ((f.terms() == null) != (f.termUnit() == null)) throw bad("Give both the term and its unit, or neither.");
         checkRef("term", "TermID", f.termUnit(), "term unit");
+        if (f.termUnit() != null && !TERM_UNITS.contains(f.termUnit())) {
+            Integer stored = exceptCode == null ? null : jdbc.queryForList("SELECT SLTypeTERM_PERD FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ? AND SLTypeSLT_CODE = ?",
+                Integer.class, branch, LOAN_CLASS, exceptCode).stream().findFirst().orElse(null);
+            if (!f.termUnit().equals(stored))
+                throw bad("A loan type's term is counted in months or years. Choose Months or Years under Counted in, and give the term in that unit; nothing was saved.");
+        }
         checkRef("paymentmode", "PaymentModeID", f.principalMode(), "principal payment mode");
         checkRef("paymentmode", "PaymentModeID", f.interestMode(), "interest payment mode");
         checkRef("amortype", "AmorTypeID", f.amortization(), "amortization");

@@ -34,6 +34,9 @@ const toForm = (t: LoanSetupType): LoanSetupForm => ({
   yearDays: t.yearDays, disabled: t.disabled, reason: '', dayCount: t.dayCount,
 })
 
+/** The units a loan type's term is counted in: Months and Years of the old term list (LoanSetupController.TERM_UNITS). */
+const TERM_UNITS = [4, 7]
+
 /** A titled group of fields inside the loan type form. Two columns of fields keep the whole form on one screen. */
 function FormSection({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -243,7 +246,8 @@ function TypeDialog({ editing, creating, types, lists, onClose, onDone }: {
               </FormSection>
               <FormSection title="Term">
                 <TextField type="number" size="small" label="Term" value={form.terms ?? ''} onChange={(e) => set('terms', numberOrNull(e.target.value))} slotProps={{ htmlInput: { min: 1, max: 600 } }} />
-                {select('Counted in', 'termUnit', lists?.termUnits)}
+                {/* Months or years only (the server refuses others); a type already counted in another unit keeps it on the list. */}
+                {select('Counted in', 'termUnit', (lists?.termUnits ?? []).filter((u) => TERM_UNITS.includes(u.id) || u.id === form.termUnit))}
                 {select('Amortization', 'amortization', lists?.amortizations)}
                 <Hinted tip="Annuity: 30 days a month, or the real days"><TextField select size="small" label="Interest days" value={form.dayCount ?? ''} onChange={(e) => set('dayCount', e.target.value === '' ? null : Number(e.target.value))}
                  >

@@ -13,7 +13,7 @@ const made: { copyFrom: number | null; form: LoanSetupForm }[] = []
 vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
   getLoanSetupTypes: vi.fn(async () => types),
-  getLoanSetupLists: vi.fn(async () => ({ termUnits: [], paymentModes: [], amortizations: [] })),
+  getLoanSetupLists: vi.fn(async () => ({ termUnits: [{ id: 1, name: 'Days' }, { id: 2, name: 'Weeks' }, { id: 4, name: 'Months' }, { id: 7, name: 'Years' }], paymentModes: [], amortizations: [], loanClasses: [] })),
   createLoanType: vi.fn(async (copyFrom: number | null, form: LoanSetupForm) => { made.push({ copyFrom, form }); return { ...types[0], name: form.name } }),
 }))
 
@@ -67,5 +67,11 @@ describe('Loan Setup > New loan type', () => {
     await userEvent.type(within(dialog).getByLabelText(/Reason for this change/), 'first product')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
     expect(made[0]).toMatchObject({ copyFrom: null, form: { name: 'REGULAR LOAN' } })
+  })
+  it('counts the term in months or years only', async () => {
+    types = [salary]
+    const dialog = await openNew()
+    await userEvent.click(within(dialog).getByLabelText('Counted in'))
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['—', 'Months', 'Years'])
   })
 })
