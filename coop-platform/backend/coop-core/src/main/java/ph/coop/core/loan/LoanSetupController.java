@@ -385,24 +385,44 @@ public class LoanSetupController {
         return find(branch, code);
     }
 
-    /** Creates a loan type as a copy of {@code copyFrom}, with the form's values on top. */
+    /**
+     * Creates a loan type: as a copy of {@code copyFrom} (its settings, ledger accounts and deductions) with the form's values on top, or, without
+     * {@code copyFrom}, from the form alone with the table's defaults for the rest (a cooperative's first loan type, when there is nothing to copy); its
+     * ledger accounts are then set on COA Links.
+     */
     @PostMapping("/types")
     @Transactional
-    public TypeRow create(@RequestBody TypeForm in, @org.springframework.web.bind.annotation.RequestParam int copyFrom, Authentication auth) {
+    public TypeRow create(@RequestBody TypeForm in, @org.springframework.web.bind.annotation.RequestParam(required = false) Integer copyFrom, Authentication auth) {
         int branch = branch(auth);
-        find(branch, copyFrom);
+        if (copyFrom != null) find(branch, copyFrom);
         String why = reason(in == null ? null : in.reason());
         Map<String, Object> cols = columns(in, branch, null);
         Integer next = jdbc.queryForObject("SELECT COALESCE(MAX(SLTypeSLT_CODE), 0) + 1 FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ?", Integer.class, branch, LOAN_CLASS);
         if (next == null || next > 255) throw new ResponseStatusException(HttpStatus.CONFLICT, "There is no loan type code left.");
         // case-insensitive copy: PostgreSQL names the columns in lowercase and the code puts them back in the legacy spelling
         Map<String, Object> row = new org.springframework.util.LinkedCaseInsensitiveMap<>();
-        row.putAll(jdbc.queryForMap("SELECT * FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ? AND SLTypeSLT_CODE = ?", branch, LOAN_CLASS, copyFrom));
-        row.putAll(cols);
+        if (copyFrom != null) {
+            row.putAll(jdbc.queryForMap("SELECT * FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ? AND SLTypeSLT_CODE = ?", branch, LOAN_CLASS, copyFrom));
+            row.putAll(cols);
+        } else {
+            // from scratch: only what the form gives, so every column it leaves empty takes the table's default (days in a year 360, and so on)
+            cols.forEach((k, v) -> { if (v != null) row.put(k, v); });
+            row.put("SLTypeBR_CODE", branch);
+            row.put("SLTypeSLC_CODE", LOAN_CLASS);
+        }
         row.put("SLTypeSLT_CODE", next);
         row.put("SLTypeUPDDATETIME", Timestamp.valueOf(LocalDateTime.now(clock).withNano(0)));
         row.put("SLTypeUpdUser", userId(auth));
         insert("sltype", row);
+        if (copyFrom != null) copyLinks(branch, copyFrom, next);
+        Map<String, Object> shown = new LinkedHashMap<>(cols);
+        shown.put("copiedFrom", copyFrom == null ? "nothing (started from scratch)" : copyFrom);
+        audit(auth, "loan.type.create", "loan_type", branch + "/" + LOAN_CLASS + "/" + next, null, shown, why);
+        return find(branch, next);
+    }
+
+    /** A copied type's ledger accounts (glcontrol) and deductions (loansldeduc), from {@code copyFrom} to the new type {@code next}. */
+    private void copyLinks(int branch, int copyFrom, int next) {
         jdbc.update("""
             INSERT INTO glcontrol (GLControlBR_CODE, GLControlSLC_CODE, GLControlSLT_CODE, GLControlSLE_CODE, GLControlCTS_NUM, GLControlACCT_CODE, Remarks, BAL_TYPE, LoanPayRepClass, PriorityRemittance)
             SELECT GLControlBR_CODE, GLControlSLC_CODE, ?, GLControlSLE_CODE, GLControlCTS_NUM, GLControlACCT_CODE, Remarks, BAL_TYPE, LoanPayRepClass, PriorityRemittance
@@ -414,10 +434,6 @@ public class LoanSetupController {
             copy.put("SLT_CODE", next);
             insert("loansldeduc", copy);
         }
-        Map<String, Object> shown = new LinkedHashMap<>(cols);
-        shown.put("copiedFrom", copyFrom);
-        audit(auth, "loan.type.create", "loan_type", branch + "/" + LOAN_CLASS + "/" + next, null, shown, why);
-        return find(branch, next);
     }
 
     private void insert(String table, Map<String, Object> row) {

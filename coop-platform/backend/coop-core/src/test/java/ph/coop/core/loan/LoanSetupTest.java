@@ -63,6 +63,17 @@ class LoanSetupTest {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'loan.type.create' AND entity = 'loan_type' AND reason = 'pilot product' AND username = 'tester'", Integer.class));
     }
 
+    @Test void aFirstTypeCanBeMadeFromScratchWithTheTablesDefaultsAndNoLinks() {
+        // only a name and the rates given: everything else takes the table's defaults (as on a new cooperative with no loan type to copy)
+        var f = new LoanSetupController.TypeForm("ZZ Scratch Loan", null, null, null, null, null, null, new BigDecimal("12.00"), null, null, null, false, null, null, false, "first loan type");
+        var made = setup.create(f, null, me());
+        assertEquals("ZZ Scratch Loan", made.name());
+        assertEquals(0, new BigDecimal("12.00").compareTo(made.interestRate()));
+        assertEquals(360, jdbc.queryForObject("SELECT SLTypeNDAYS_1YEAR_INTLOAN FROM sltype WHERE SLTypeSLC_CODE = 12 AND SLTypeSLT_CODE = ?", Integer.class, made.code()), "the table's default");
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM glcontrol WHERE GLControlSLC_CODE = 12 AND GLControlSLT_CODE = ?", Long.class, made.code()), "its accounts are set on COA Links");
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'loan.type.create' AND reason = 'first loan type' AND new_value LIKE '%started from scratch%'", Integer.class));
+    }
+
     @Test void aTypeShowsWhereItsPrincipalInterestAndPenaltyPostInTheChart() {
         var wired = setup.accounts(source, me());
         long expected = jdbc.queryForObject("SELECT COUNT(*) FROM glcontrol WHERE GLControlSLC_CODE = 12 AND GLControlSLT_CODE = ?", Long.class, source);
@@ -140,7 +151,7 @@ class LoanSetupTest {
     @Test void aReasonIsRequiredAndBadValuesAreRefused() {
         assertThrows(ResponseStatusException.class, () -> setup.create(form("ZZ Test Loan", " "), source, me()));
         assertThrows(ResponseStatusException.class, () -> setup.create(form("", "r"), source, me()));
-        assertThrows(ResponseStatusException.class, () -> setup.create(form("A name that is far too long for the field", "r"), source, me()));
+        assertThrows(ResponseStatusException.class, () -> setup.create(form("N".repeat(101), "r"), source, me()));
         var rate = new LoanSetupController.TypeForm("ZZ Test Loan", null, 12, 4, 4, 4, 1, new BigDecimal("150"), null, null, null, false, null, 365, false, "r");
         assertThrows(ResponseStatusException.class, () -> setup.create(rate, source, me()));
         var days = new LoanSetupController.TypeForm("ZZ Test Loan", null, 12, 4, 4, 4, 1, new BigDecimal("5"), null, null, null, false, null, 300, false, "r");

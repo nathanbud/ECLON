@@ -16,6 +16,7 @@ import { appBackground } from './glass'
 import { useMe } from './session'
 import { notifyError, notify } from './ui/notices'
 import { Loading } from './ui/Loading'
+import { Explained } from './ui/Explained'
 import { tabular } from './ui/format'
 
 const num = tabular
@@ -141,7 +142,8 @@ function TypeDialog({ editing, creating, types, lists, onClose, onDone }: {
 }) {
   const open = creating || editing != null
   const [form, setForm] = useState<LoanSetupForm>(blank)
-  const [copyFrom, setCopyFrom] = useState<number | ''>('')
+  // The type to copy, '' while none is chosen, or 'none' to start from scratch (also the only way on a cooperative with no loan type yet).
+  const [copyFrom, setCopyFrom] = useState<number | '' | 'none'>('')
   const [busy, setBusy] = useState(false)
   const [seeded, setSeeded] = useState<string>('')
   const [pane, setPane] = useState<'setup' | 'coa' | 'deductions'>('setup')
@@ -156,8 +158,10 @@ function TypeDialog({ editing, creating, types, lists, onClose, onDone }: {
   if (!open && seeded !== '') setSeeded('')
   const set = <K extends keyof LoanSetupForm>(k: K, v: LoanSetupForm[K]) => setForm((f) => ({ ...f, [k]: v }))
   const numberOrNull = (s: string) => (s.trim() === '' ? null : Number(s))
-  const copyChosen = (code: number | '') => {
+  const first = types.length === 0
+  const copyChosen = (code: number | '' | 'none') => {
     setCopyFrom(code)
+    if (code === 'none') return // the values on the form stay; nothing is copied, so the type gets no ledger accounts or deductions until set
     const src = types.find((t) => t.code === code)
     if (src) setForm({ ...toForm(src), name: '', fullName: '', disabled: false, reason: form.reason })
   }
@@ -165,14 +169,21 @@ function TypeDialog({ editing, creating, types, lists, onClose, onDone }: {
     setBusy(true)
     try {
       if (editing) { await updateLoanType(editing.code, form); onDone(`${form.name} was saved`) }
-      else { await createLoanType(Number(copyFrom), form); onDone(`${form.name} was created`) }
+      else { await createLoanType(first || copyFrom === 'none' ? null : Number(copyFrom), form); onDone(`${form.name} was created`) }
     } catch (e) {
       notifyError((e as Error).message)
     } finally {
       setBusy(false)
     }
   }
-  const ready = form.name.trim() !== '' && form.reason.trim() !== '' && (editing != null || copyFrom !== '')
+  // What is still missing before Create or Save can be pressed, said on the greyed-out button.
+  const missing = [
+    !editing && !first && copyFrom === '' ? 'choose a type to copy (or None, start from scratch)' : null,
+    form.name.trim() === '' ? 'give the name' : null,
+    form.reason.trim() === '' ? 'give the reason for this change (beside the buttons)' : null,
+  ].filter((m): m is string => m != null)
+  const ready = missing.length === 0
+  const whyNot = ready ? '' : `To ${editing ? 'save' : 'create'} it, ${missing.join(', ')}.`
 
   const select = (label: string, k: 'termUnit' | 'principalMode' | 'interestMode' | 'amortization', options: { id: number; name: string }[] = []) => (
     <TextField select size="small" label={label} value={form[k] ?? ''} onChange={(e) => set(k, e.target.value === '' ? null : Number(e.target.value))}>
@@ -206,10 +217,18 @@ function TypeDialog({ editing, creating, types, lists, onClose, onDone }: {
           {!editing && (
             // As wide as the left half of the form below (its two columns are 4 spacing units apart), so it lines up with Name; set apart from the title.
             <Box sx={{ width: { xs: '100%', md: 'calc(50% - 16px)' }, mt: 2, mb: 1.75 }}>
-              <Hinted tip="Brings that type's ledger accounts and deductions. Set the rest below."><TextField select fullWidth required size="small" label="Start from a copy of" value={copyFrom} onChange={(e) => copyChosen(e.target.value === '' ? '' : Number(e.target.value))}
-               >
-                {types.map((t) => <MenuItem key={t.code} value={t.code}>{t.name}{t.disabled ? ' (disabled)' : ''}</MenuItem>)}
-              </TextField></Hinted>
+              {first ? (
+                <Typography variant="body2" color="text.secondary">
+                  This is the cooperative&apos;s first loan type, so there is none to copy: it starts from the values below. Set the ledger accounts it posts to on its COA Links tab once it is created.
+                </Typography>
+              ) : (
+                <Hinted tip="Brings that type's ledger accounts and deductions. Set the rest below. None starts from scratch; its ledger accounts are then set on COA Links."><TextField select fullWidth required size="small" label="Start from a copy of" value={copyFrom}
+                  onChange={(e) => { const v = e.target.value as string | number; copyChosen(v === '' ? '' : v === 'none' ? 'none' : Number(v)) }}
+                 >
+                  <MenuItem value="none"><em>None, start from scratch</em></MenuItem>
+                  {types.map((t) => <MenuItem key={t.code} value={t.code}>{t.name}{t.disabled ? ' (disabled)' : ''}</MenuItem>)}
+                </TextField></Hinted>
+              )}
             </Box>
           )}
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' }, columnGap: 4, rowGap: 1.75, alignItems: 'start' }}>
@@ -265,7 +284,9 @@ function TypeDialog({ editing, creating, types, lists, onClose, onDone }: {
           <Hinted tip="Kept in the audit log with the values before and after"><TextField required fullWidth size="small" label="Reason for this change" value={form.reason} onChange={(e) => set('reason', e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }}
             /></Hinted>
           <Button onClick={onClose} disabled={busy} color="inherit" sx={{ mt: 0.25 }}>Cancel</Button>
-          <Button type="submit" variant="contained" disabled={busy || !ready} sx={{ mt: 0.25 }}>{editing ? 'Save' : 'Create'}</Button>
+          <Explained id="loan-type-why-not" why={whyNot}>
+            <Button type="submit" variant="contained" disabled={busy || !ready} aria-describedby={whyNot ? 'loan-type-why-not' : undefined} sx={{ mt: 0.25 }}>{editing ? 'Save' : 'Create'}</Button>
+          </Explained>
         </DialogActions>
         )}
       </form>
