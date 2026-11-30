@@ -17,17 +17,20 @@ import ph.coop.core.frontoffice.HandoverRules.Drawer;
 
 /**
  * What End Day checks before closing a business day, read only. Must pass (End Day needs a reason otherwise): every teller who handled cash that day
- * counted and closed the drawer, no hand-off of cash is waiting, and every voucher posted that day balances (its lines add up to zero). For review:
- * vouchers dated that day still waiting for approval or posting, supervisor approvals and front-office drafts still open, and drawers closed with
- * a difference. A table this database does not have yet counts as nothing waiting.
+ * counted and closed the drawer, no hand-off of cash is waiting, and every voucher posted that day balances (its lines add up to zero), and every
+ * drawer's shortage or overage is posted. For review:
+ * vouchers dated that day still waiting for approval or posting, supervisor approvals and front-office drafts still open. A drawer whose latest count
+ * has a shortage or overage not posted must be put right first (CashDifferenceController). A table this database does not have yet counts as nothing waiting.
  */
 @Component
 public class DayEndChecks {
 
     private final JdbcTemplate jdbc;
+    private final ph.coop.core.db.Db db;
 
-    DayEndChecks(JdbcTemplate jdbc) {
+    DayEndChecks(JdbcTemplate jdbc, ph.coop.core.db.Db db) {
         this.jdbc = jdbc;
+        this.db = db;
     }
 
     public List<Check> checks(int branch, LocalDate day) {
@@ -129,20 +132,38 @@ public class DayEndChecks {
             : new Check("drafts", label, false, n + (n == 1 ? " draft is" : " drafts are") + " not posted. Drafts are never posted by themselves.", false);
     }
 
-    /** Drawers counted that day with a difference between the count and what the ledger expected. */
+    /**
+     * Drawers whose latest count that day has a difference (short or over) not yet posted (Handover, Cash differences; {@code ecis_cash_difference}): must
+     * pass, since until it is posted the books say the drawer holds cash it does not. Where cash differences are not set up, differences are only for review.
+     */
     private Check differences(int branch, LocalDate day) {
-        List<String> diffs = new ArrayList<>();
+        String label = "Cash shortages and overages posted";
+        List<String> open = new ArrayList<>();
+        List<String> done = new ArrayList<>();
+        boolean posting = db.tableExists("ecis_cash_difference");
         try {
-            jdbc.query("""
-                    SELECT event, number, variance FROM ecis_drawer_close WHERE branch_code = ? AND tr_date = ? AND ABS(variance) >= 0.005 ORDER BY event, number, id
-                    """, (rs) -> { diffs.add(new Drawer(rs.getInt(1), rs.getInt(2)).label() + " " + (rs.getBigDecimal(3).signum() > 0 ? "over " : "short ") + peso(rs.getBigDecimal(3).abs())); },
+            Map<String, Object[]> latest = new LinkedHashMap<>();
+            jdbc.query("SELECT id, event, number, variance FROM ecis_drawer_close WHERE branch_code = ? AND tr_date = ? ORDER BY event, number, id",
+                (rs) -> { latest.put(rs.getInt(2) + "/" + rs.getInt(3), new Object[] {rs.getLong(1), new Drawer(rs.getInt(2), rs.getInt(3)), rs.getBigDecimal(4)}); },
                 branch, java.sql.Date.valueOf(day));
+            Set<Long> posted = new HashSet<>();
+            if (posting) jdbc.query("SELECT drawer_close_id FROM ecis_cash_difference WHERE branch_code = ? AND tr_date = ?", (rs) -> { posted.add(rs.getLong(1)); },
+                branch, java.sql.Date.valueOf(day));
+            for (Object[] c : latest.values()) {
+                BigDecimal v = (BigDecimal) c[2];
+                if (!CashDifferenceRules.isDifference(v)) continue;
+                String what = ((Drawer) c[1]).label() + " " + (v.signum() > 0 ? "over " : "short ") + peso(v.abs());
+                (posted.contains((Long) c[0]) ? done : open).add(what);
+            }
         } catch (DataAccessException e) {
             // drawer controls are not set up yet
         }
-        String label = "Drawers counted without a difference";
-        return diffs.isEmpty() ? new Check("differences", label, true, "No differences.", false)
-            : new Check("differences", label, false, "Counted with a difference: " + join(diffs) + ". The reasons were given at the count.", false);
+        if (!posting)
+            return open.isEmpty() ? new Check("differences", "Drawers counted without a difference", true, "No differences.", false)
+                : new Check("differences", "Drawers counted without a difference", false, "Counted with a difference: " + join(open) + ". The reasons were given at the count.", false);
+        if (!open.isEmpty())
+            return new Check("differences", label, false, "Not posted yet: " + join(open) + ". A head cashier who did not count the drawer posts it on Front Office > Handover, Cash differences.", true);
+        return new Check("differences", label, true, done.isEmpty() ? "No drawer was counted with a difference." : "Posted: " + join(done) + ".", true);
     }
 
     private Check posted(int branch, LocalDate day) {

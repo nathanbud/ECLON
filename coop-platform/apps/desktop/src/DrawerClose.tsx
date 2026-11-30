@@ -50,7 +50,7 @@ export default function DrawerClose({ setup, date }: { setup: FoSetup; date: str
       <Typography variant="overline" sx={{ display: 'block', mb: 1 }} color="text.secondary">Count the drawer</Typography>
       {done && (
         <Alert severity={done.variance === 0 ? 'success' : 'warning'} sx={{ mb: 1.25 }} onClose={result ? () => setResult(null) : undefined}>
-          Counted at {done.closedAt}: {done.variance === 0 ? 'balanced.' : `${done.variance < 0 ? 'short' : 'over'} ${money(Math.abs(done.variance))}, recorded.`}
+          Counted at {done.closedAt}: {done.variance === 0 ? 'balanced.' : `${done.variance < 0 ? 'short' : 'over'} ${money(Math.abs(done.variance))}, recorded. A head cashier posts it under Cash shortages and overages before End Day; if the money turns up first, count again.`}
           {result && result.variance !== 0 && ` The ledger expected ${money(result.expected)}; you counted ${money(result.counted)}.`}
         </Alert>
       )}

@@ -13,6 +13,7 @@ import { glass } from './glass'
 import { notifyError } from './ui/notices'
 import { LoadingBlock } from './ui/Loading'
 import MoneyField from './MoneyField'
+import CashDifferences from './CashDifferences'
 
 const VAULT = 50
 const label = (t: string) => (
@@ -288,6 +289,8 @@ export default function CashHandoverPanel({ setup, onNotice }: { setup: FoSetup;
       </Box>
 
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minHeight: 0, minWidth: 0, overflow: 'auto' }}>
+        {/* Shortages and overages of the day's counts: posted by a head cashier who did not count */}
+        <CashDifferences />
         {/* Waiting for me */}
         <Box sx={(t) => ({ p: 1.5, ...glass(t) })}>
           {label('Waiting for you to count')}

@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { FiPlus, FiTrash2 } from 'react-icons/fi'
 import {
   addAccountTypeLink, addCashDrawer, getCashSetup, setUpCash, changeAccountTypeLink, createAccountType, createFirstAccountType, getAccountTypeLinkOptions, getAccountTypeLinks, getAccountTypes, getCashDrawers,
-  checkAccountTypeDelete, deleteAccountType, getChart, getLinkSuggestions, removeAccountTypeLink, updateAccountType,
+  checkAccountTypeDelete, deleteAccountType, getCashDifferenceAccounts, getChart, setCashDifferenceAccounts, getLinkSuggestions, removeAccountTypeLink, updateAccountType,
   type AccountType, type AccountTypeClass, type AccountTypeForm, type AccountTypeLink, type ChartAccount,
 } from './api'
 import { AboutNote, Dot, Hinted, listTable, PageTitle, ReasonDialog, SectionLabel, Surface } from './appleUi'
@@ -123,6 +123,7 @@ export default function AccountTypesPage({ kind }: { kind?: string | null } = {}
                 onDeleted={(msg) => { setDone(msg); setPicked(null); void refresh() }} />
               {cls.managed === 'CASH' && <CashSetupPanel onSaved={(msg) => { setDone(msg); void qc.invalidateQueries({ queryKey: ['account-type-links'] }); void refresh() }} />}
               {cls.managed === 'CASH' && <Drawers onSaved={(msg) => { setDone(msg); void qc.invalidateQueries({ queryKey: ['account-type-links'] }); void refresh() }} />}
+              {cls.managed === 'CASH' && <CashDifferenceAccountsPanel />}
             </Stack>
           ) : cls && cls.types.length === 0 && cls.managed === 'CASH' ? (
             <CashSetupPanel onSaved={(msg) => { setDone(msg); void refresh() }} />
@@ -639,6 +640,58 @@ function CashSetupPanel({ onSaved }: { onSaved: (msg: string) => void }) {
       </Box>
       <ReasonDialog open={asking} title="Set up the cash types" confirm="Set up" busy={save.isPending}
         intro="Adds the missing cash types and links the accounts chosen. Nothing already set up is changed."
+        error={save.error ? (save.error as Error).message : null} onCancel={() => setAsking(false)} onConfirm={(r) => save.mutate(r)} />
+    </Surface>
+  )
+}
+
+/**
+ * Cash shortages and overages: the two chart accounts a head cashier posts a drawer's difference against (Handover). A shortage is a receivable from the
+ * teller (charged to them) or an expense, an overage a payable until explained or other income, as the cooperative's policy says. Administrators change them.
+ */
+function CashDifferenceAccountsPanel() {
+  const qc = useQueryClient()
+  const search = useChartSearch()
+  const q = useQuery({ queryKey: ['cash-difference-accounts'], queryFn: getCashDifferenceAccounts })
+  const [picked, setPicked] = useState<{ shortage?: { code: string; description: string }; overage?: { code: string; description: string } }>({})
+  const [asking, setAsking] = useState(false)
+  const save = useMutation({
+    onError: notifyError,
+    meta: { done: 'Saved. Shortages and overages now post against these accounts.' },
+    mutationFn: (reason: string) => setCashDifferenceAccounts(shortage.code, overage.code, reason),
+    onSuccess: (r) => { qc.setQueryData(['cash-difference-accounts'], r); setAsking(false); setPicked({}) },
+  })
+  if (q.isLoading) return <Loading what="the shortage and overage accounts" />
+  if (q.error || !q.data) return <Alert severity="error">{q.error ? (q.error as Error).message : 'The shortage and overage accounts could not be read.'}</Alert>
+  const a = q.data
+  const shortage = picked.shortage ?? { code: a.shortageAccount ?? '', description: a.shortageName ?? '' }
+  const overage = picked.overage ?? { code: a.overageAccount ?? '', description: a.overageName ?? '' }
+  const changed = (picked.shortage && picked.shortage.code !== (a.shortageAccount ?? '')) || (picked.overage && picked.overage.code !== (a.overageAccount ?? ''))
+  return (
+    <Surface label="Cash shortages and overages">
+      <Box sx={{ p: 2 }}>
+        <Hinted tip="When a drawer is counted short or over, a head cashier who did not count it posts the difference on Front Office > Handover. A shortage is taken out of the drawer against the shortage account (a receivable from the teller, if the teller pays it back, or an expense); an overage is put in against the overage account (a payable until it is explained, or other income). End Day waits until every difference is posted.">
+          <Typography variant="h5" component="h2">Cash shortages and overages</Typography>
+        </Hinted>
+        {(!a.shortageAccount || !a.overageAccount) && (
+          <Alert severity="warning" sx={{ my: 1.5 }}>Choose both accounts. Until then a head cashier cannot post a drawer&apos;s difference, and End Day cannot close a day with one.</Alert>
+        )}
+        <Stack spacing={1.25} sx={{ mt: 1.5 }}>
+          <Box>
+            <Typography variant="body2" sx={{ mb: 0.25 }} color="text.secondary">Shortage account *</Typography>
+            <AccountPicker code={shortage.code} desc={shortage.description} label="Shortage account" width={360} placeholder="Account number or name"
+              search={search} recentKey="coop.cashDifferenceAccounts" onPick={(x) => setPicked((p) => ({ ...p, shortage: x ?? { code: '', description: '' } }))} />
+          </Box>
+          <Box>
+            <Typography variant="body2" sx={{ mb: 0.25 }} color="text.secondary">Overage account *</Typography>
+            <AccountPicker code={overage.code} desc={overage.description} label="Overage account" width={360} placeholder="Account number or name"
+              search={search} recentKey="coop.cashDifferenceAccounts" onPick={(x) => setPicked((p) => ({ ...p, overage: x ?? { code: '', description: '' } }))} />
+          </Box>
+        </Stack>
+        <Button variant="contained" sx={{ mt: 2 }} disabled={!changed || !shortage.code || !overage.code} onClick={() => { save.reset(); setAsking(true) }}>Save</Button>
+      </Box>
+      <ReasonDialog open={asking} title="Change the shortage and overage accounts" confirm="Save" busy={save.isPending}
+        intro="Differences posted from now on use these accounts. Those already posted stay where they are."
         error={save.error ? (save.error as Error).message : null} onCancel={() => setAsking(false)} onConfirm={(r) => save.mutate(r)} />
     </Surface>
   )

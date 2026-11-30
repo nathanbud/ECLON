@@ -76,6 +76,22 @@ export interface FoOverride {
 export const getFoLimits = () => getJson<FoLimit[]>('/api/front-office/handover/limits')
 export const setFoLimit = (l: FoLimit) => send<FoLimit[]>('PUT', '/api/front-office/handover/limits', l)
 export const closeFoDrawer = (event: number, counts: Record<number, number>, reason: string) => send<FoCloseResult>('POST', '/api/front-office/handover/close', { event, counts, reason })
+/**
+ * A drawer counted with a difference that day (Handover). A head cashier who did not make the count posts it: a shortage out of the drawer against the
+ * shortage account, an overage into it against the overage account (CashDifferenceController). latest is false for a count replaced by a recount.
+ */
+export interface CashDifference {
+  closeId: number; drawer: string; event: number; number: number; countedBy: string | null; countedAt: string; expected: number; counted: number; variance: number
+  reason: string | null; latest: boolean; account: string | null; postedBy: string | null; postedAt: string | null; documentNo: string | null
+}
+export interface CashDifferences { date: string; available: boolean; headCashier: boolean; shortageAccount: string | null; overageAccount: string | null; items: CashDifference[] }
+export interface CashDifferenceAccounts { shortageAccount: string | null; shortageName: string | null; overageAccount: string | null; overageName: string | null; available: boolean }
+export const getCashDifferences = () => getJson<CashDifferences>('/api/front-office/cash-differences')
+export const postCashDifference = (closeId: number, note: string | null, requestKey: string) =>
+  send<CashDifference>('POST', `/api/front-office/cash-differences/${closeId}/post`, { note }, requestKey)
+export const getCashDifferenceAccounts = () => getJson<CashDifferenceAccounts>('/api/admin/cash-differences/accounts')
+export const setCashDifferenceAccounts = (shortageAccount: string, overageAccount: string, reason: string) =>
+  send<CashDifferenceAccounts>('PUT', '/api/admin/cash-differences/accounts', { shortageAccount, overageAccount, reason })
 export const getFoPulse = () => getJson<FoPulse>('/api/front-office/handover/pulse')
 export const refreshFoBalances = () => send<{ drawers: number }>('POST', '/api/front-office/handover/snapshot/refresh')
 export const askFoOverride = (b: { draftId: number | null; kind: string; description: string; amount: number; limitAmount: number | null }) => send<FoOverride>('POST', '/api/front-office/overrides', b)
