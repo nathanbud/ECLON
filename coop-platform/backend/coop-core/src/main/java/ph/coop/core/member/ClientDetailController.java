@@ -56,7 +56,7 @@ class ClientDetailController {
         var business = new LinkedHashMap<String, List<Spec>>();
         business.put("Employment", List.of(
             t("Employer", "BusName"), t("Job title", "BusJobTitle"), t("Occupation", "BusOccupation"),
-            l("Employment status", "BusStatus", "busStatus"), l("Level", "BusLevel", "busLevel"), d("Date hired", "BusDateHired"),
+            l("Employment status", "BusStatus", "busStatus"), d("Date hired", "BusDateHired"),
             t("Employee code", "EmpCode"), t("Employee no.", "EMPNO"), t("Employee ID", "BusEmpID"),
             m("Monthly income", "BusinessIncome"), m("Meal allowance", "MealAllowance")));
         business.put("Employer address", List.of(
