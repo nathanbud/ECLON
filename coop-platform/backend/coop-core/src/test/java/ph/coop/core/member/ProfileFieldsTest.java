@@ -65,7 +65,7 @@ class ProfileFieldsTest {
         assertTrue(business.get("Business").stream().anyMatch((s) -> s.column().equals("BizNature")));
         assertTrue(business.values().stream().flatMap(java.util.List::stream).noneMatch((s) -> s.column().equals("BusLevel")), "no Level under Employment");
         assertTrue(!ClientDetailController.EDITABLE.containsKey("BusLevel"), "the level can no longer be changed");
-        for (String c : new String[] {"MealAllowance", "BusOtherSourceOfIncome", "BusProfession", "BusOccupation", "EmpCode", "EMPNO", "BusNumEmployees"}) {
+        for (String c : new String[] {"MealAllowance", "BusOtherSourceOfIncome", "BusProfession", "BusOccupation", "EMPNO", "BusNumEmployees"}) {
             assertTrue(business.values().stream().flatMap(java.util.List::stream).noneMatch((s) -> s.column().equals(c)), c + " is still on Business / Employment");
             assertTrue(!ClientDetailController.EDITABLE.containsKey(c), c + " can still be changed");
         }
@@ -81,5 +81,14 @@ class ProfileFieldsTest {
             assertFalse(ClientDetailController.EDITABLE.containsKey(c), c + " can still be changed");
         }
         assertTrue(ClientDetailController.TABS.get("spouse").get("Spouse").stream().anyMatch((s) -> s.column().equals("SpCellNum")));
+    }
+
+    @Test
+    void theEmployerGroupIsUnderOtherGroupsAsAChoice() {
+        var groups = ClientDetailController.TABS.get("groups").get("Groups");
+        var spec = groups.stream().filter((s) -> s.column().equals("EmpCode")).findFirst().orElseThrow();
+        assertTrue("employer".equals(spec.how()), "chosen from the employer list");
+        assertTrue(ClientDetailController.EDITABLE.containsKey("EmpCode"), "changed through the usual approval");
+        assertTrue(ClientDetailController.TABS.get("business").values().stream().flatMap(java.util.List::stream).noneMatch((s) -> s.column().equals("EmpCode")));
     }
 }
