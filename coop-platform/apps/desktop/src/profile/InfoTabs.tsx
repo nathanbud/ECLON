@@ -152,31 +152,43 @@ export function PersonalTab({ m, lk }: { m: Member; lk?: Lookups }) {
 /** The IDs Government IDs always shows; the others show once they hold a number or are added from the list. */
 const GOV_ID_ALWAYS = ['TINNum', 'GSISNum']
 
-/** Digits typed into a TIN, written XXX-XXX-XXX-XXX as far as they go (at most 12: the TIN and the 3-digit branch code). */
-const formatTin = (typed: string) => {
-  const d = typed.replace(/\D/g, '').slice(0, 12)
-  return [d.slice(0, 3), d.slice(3, 6), d.slice(6, 9), d.slice(9, 12)].filter((p) => p !== '').join('-')
+/** Digits typed in groups as far as they go (TIN 3-3-3-3, PhilSys 4-4-4-4), never more than the groups hold. */
+const grouped = (typed: string, groups: number[]) => {
+  let d = typed.replace(/\D/g, '').slice(0, groups.reduce((a, b) => a + b, 0))
+  const parts: string[] = []
+  for (const g of groups) { if (d === '') break; parts.push(d.slice(0, g)); d = d.slice(g) }
+  return parts.join('-')
 }
 
-/** What a TIN still lacks: nothing at 9 digits (XXX-XXX-XXX) or 12 with the branch code (XXX-XXX-XXX-XXX), otherwise how many more. */
-const tinProblem = (digits: number) =>
-  digits === 0 || digits === 9 || digits === 12 ? null
-    : digits < 9 ? `Type all 9 digits, XXX-XXX-XXX (${9 - digits} more).`
-    : `The branch code has 3 digits, XXX-XXX-XXX-XXX (${12 - digits} more), or remove it.`
+/** The ID numbers typed as digits with the hyphens written for the person: their groups, placeholder, and what a count of digits still lacks (null when complete). */
+const ID_FORMATS: Record<string, { groups: number[]; placeholder: string; problem: (digits: number) => string | null }> = {
+  // The TIN: 9 digits, or 12 with the 3-digit branch code (the server refuses anything else too, EditRules.tin).
+  TINNum: {
+    groups: [3, 3, 3, 3], placeholder: 'XXX-XXX-XXX',
+    problem: (n) => (n === 0 || n === 9 || n === 12 ? null : n < 9 ? `Type all 9 digits, XXX-XXX-XXX (${9 - n} more).` : `The branch code has 3 digits, XXX-XXX-XXX-XXX (${12 - n} more), or remove it.`),
+  },
+  // PhilSys: the 16-digit PhilSys Card Number printed on the PhilID, not the confidential PSN (EditRules.philsys).
+  PhilSysNum: {
+    groups: [4, 4, 4, 4], placeholder: 'XXXX-XXXX-XXXX-XXXX',
+    problem: (n) => (n === 0 || n === 16 ? null : `Type all 16 digits of the PhilSys Card Number, XXXX-XXXX-XXXX-XXXX (${16 - n} more).`),
+  },
+}
 
 /**
- * The TIN: while editing it takes digits only and writes the hyphens itself, XXX-XXX-XXX, or XXX-XXX-XXX-XXX with the 3-digit branch code, never more than
- * 12 digits; anything in between shows what is missing (the server refuses it too, EditRules.tin). A TIN stored in another form shows as stored until changed.
+ * An ID number with a fixed form (TIN, PhilSys): while editing it takes digits only and writes the hyphens itself, never more digits than the form holds, and
+ * says what is missing. A number stored in another form shows as stored until it is changed.
  */
-function TinField({ f }: { f: DetailField }) {
+function IdNumberField({ f }: { f: DetailField }) {
+  const fmt = ID_FORMATS[f.key]
   const { live, current, change } = useBound({ col: f.editable ? f.key : undefined, raw: f.value, kind: 'text' })
   const { draft } = useEdit()
   if (!live) return <Field label={f.label} value={formatField(f)} />
-  const problem = draft[f.key] !== undefined ? tinProblem(current.replace(/\D/g, '').length) : null
+  const problem = draft[f.key] !== undefined ? fmt.problem(current.replace(/\D/g, '').length) : null
+  const max = fmt.groups.reduce((a, b) => a + b, 0) + fmt.groups.length - 1
   return (
-    <TextField label={f.label} value={current} placeholder="XXX-XXX-XXX" fullWidth error={problem != null} helperText={problem ?? undefined}
-      onChange={(e) => change(formatTin(e.target.value))}
-      slotProps={{ inputLabel: { shrink: true }, htmlInput: { inputMode: 'numeric', maxLength: 15, 'aria-label': f.label } }}
+    <TextField label={f.label} value={current} placeholder={fmt.placeholder} fullWidth error={problem != null} helperText={problem ?? undefined}
+      onChange={(e) => change(grouped(e.target.value, fmt.groups))}
+      slotProps={{ inputLabel: { shrink: true }, htmlInput: { inputMode: 'numeric', maxLength: max, 'aria-label': f.label } }}
       sx={fieldSx(true)} />
   )
 }
@@ -195,7 +207,7 @@ function GovernmentIds({ sec }: { sec: DetailSection }) {
     <Section title={sec.title}>
       {shown.map((f) => (
         <Box key={f.key} sx={{ minWidth: 0 }}>
-          {f.key === 'TINNum' ? <TinField f={f} /> : <Field label={f.label} value={formatField(f)} col={f.editable ? f.key : undefined} raw={f.value} kind={f.kind} />}
+          {ID_FORMATS[f.key] ? <IdNumberField f={f} /> : <Field label={f.label} value={formatField(f)} col={f.editable ? f.key : undefined} raw={f.value} kind={f.kind} />}
         </Box>
       ))}
       {more.length > 0 && (

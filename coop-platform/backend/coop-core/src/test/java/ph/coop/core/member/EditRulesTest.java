@@ -75,4 +75,13 @@ class EditRulesTest {
         assertNull(EditRules.check("TINNum", "TIN", "text", null, 20, "  "), "a blank TIN clears it");
         assertEquals("12345678", EditRules.check("SSSGSISNum", "SSS", "text", null, 20, "12345678"), "other IDs keep their own form");
     }
+
+    @Test void thePhilSysNumberIsTheSixteenDigitCardNumber() {
+        assertEquals("1234-5678-9012-3456", EditRules.check("PhilSysNum", "PhilSys", "text", null, 19, "1234567890123456"));
+        assertEquals("1234-5678-9012-3456", EditRules.check("PhilSysNum", "PhilSys", "text", null, 19, "1234 5678 9012 3456"));
+        for (String bad : new String[] {"123456789012", "1234-5678-9012-345", "1234-5678-9012-34567", "abcd-5678-9012-3456"}) {
+            IllegalArgumentException e = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> EditRules.check("PhilSysNum", "PhilSys", "text", null, 19, bad), bad);
+            org.junit.jupiter.api.Assertions.assertTrue(e.getMessage().contains("XXXX-XXXX-XXXX-XXXX"));
+        }
+    }
 }

@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import ph.coop.core.db.Db;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -76,7 +77,7 @@ class ClientDetailController {
             t("Email", "EmailAddress")));
         contacts.put("Government IDs", List.of(
             t("TIN", "TINNum"), t("SSS", "SSSGSISNum"), t("GSIS", "GSISNum"), t("PhilHealth", "PhilHealthNum"),
-            t("Pag-IBIG", "PagibigNum"), t("Driver's licence", "DriverLicenseNum"), t("Voter's ID", "VotersID"),
+            t("Pag-IBIG", "PagibigNum"), t("PhilSys", "PhilSysNum"), t("Driver's licence", "DriverLicenseNum"), t("Voter's ID", "VotersID"),
             t("NSO", "NSONum"), t("Other ID", "OtherIDNum")));
         tabs.put("contacts", contacts);
 
@@ -183,10 +184,22 @@ class ClientDetailController {
 
     private final JdbcTemplate jdbc;
     private final LookupController lookups;
+    private final Db db;
 
-    ClientDetailController(JdbcTemplate jdbc, LookupController lookups) {
+    /** Columns this application added to the old client table recently: left off the profile on a database whose changes are not applied yet. */
+    static final Set<String> ADDED_COLUMNS = Set.of("PhilSysNum");
+
+    ClientDetailController(JdbcTemplate jdbc, LookupController lookups, Db db) {
         this.jdbc = jdbc;
         this.lookups = lookups;
+        this.db = db;
+    }
+
+    /** The added columns this database does not have yet. */
+    Set<String> missingColumns() {
+        Set<String> out = new java.util.HashSet<>();
+        for (String c : ADDED_COLUMNS) if (!db.columnExists("client", c)) out.add(c);
+        return out;
     }
 
     // ---- endpoints ----------------------------------------------------------------------------------------------
@@ -195,6 +208,8 @@ class ClientDetailController {
     ResponseEntity<Map<String, List<Section>>> details(@PathVariable int branchCode, @PathVariable int clientId) {
         Set<String> columns = new LinkedHashSet<>();
         TABS.values().forEach((sections) -> sections.values().forEach((specs) -> specs.forEach((s) -> columns.add(s.column()))));
+        Set<String> missing = missingColumns();
+        columns.removeAll(missing);
 
         String sql = "SELECT " + String.join(", ", columns) + " FROM client WHERE ClientIDBrCode = ? AND ClientID = ?";
         List<Map<String, String>> rows = jdbc.query(sql, (rs, i) -> {
@@ -203,14 +218,14 @@ class ClientDetailController {
             return row;
         }, branchCode, clientId);
         if (rows.isEmpty()) return ResponseEntity.notFound().build();
-        return ResponseEntity.ok(sectionsOf(rows.get(0)));
+        return ResponseEntity.ok(sectionsOf(rows.get(0), missing));
     }
 
-    private Map<String, List<Section>> sectionsOf(Map<String, String> row) {
+    private Map<String, List<Section>> sectionsOf(Map<String, String> row, Set<String> missing) {
         Map<String, List<Section>> out = new LinkedHashMap<>();
         TABS.forEach((tab, sections) -> {
             List<Section> list = new ArrayList<>();
-            sections.forEach((title, specs) -> list.add(new Section(title, specs.stream().map((s) -> field(s, row.get(s.column()))).toList())));
+            sections.forEach((title, specs) -> list.add(new Section(title, specs.stream().filter((s) -> !missing.contains(s.column())).map((s) -> field(s, row.get(s.column()))).toList())));
             out.put(tab, list);
         });
         return out;
@@ -218,7 +233,7 @@ class ClientDetailController {
 
     /** The same tabs and fields as a member's details, all empty: the form a new member's registration is filled in on. */
     Map<String, List<Section>> blankDetails() {
-        return sectionsOf(new LinkedHashMap<>());
+        return sectionsOf(new LinkedHashMap<>(), missingColumns());
     }
 
     record HistoryEntry(String at, String user, String activity, String info, String from, String to) {}

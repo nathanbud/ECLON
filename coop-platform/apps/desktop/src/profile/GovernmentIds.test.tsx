@@ -17,7 +17,7 @@ vi.mock('../api', async (orig) => ({
   ...(await orig<typeof import('../api')>()),
   getMemberDetails: vi.fn(async (): Promise<MemberDetails> => ({
     contacts: [{ title: 'Government IDs', fields: [
-      f('TIN', 'TINNum', '123-456-789'), f('SSS', 'SSSGSISNum'), f('GSIS', 'GSISNum'), f('PhilHealth', 'PhilHealthNum', '12-0000'), f('Pag-IBIG', 'PagibigNum'),
+      f('TIN', 'TINNum', '123-456-789'), f('SSS', 'SSSGSISNum'), f('GSIS', 'GSISNum'), f('PhilHealth', 'PhilHealthNum', '12-0000'), f('Pag-IBIG', 'PagibigNum'), f('PhilSys', 'PhilSysNum'),
     ] }],
   })),
 }))
@@ -54,12 +54,12 @@ describe('Contacts > Government IDs', () => {
     expect(within(sec).queryByLabelText('Pag-IBIG')).toBeNull()
     await userEvent.click(within(sec).getByLabelText('Add another ID'))
     const options = screen.getAllByRole('option').map((o) => o.textContent)
-    expect(options).toEqual(['Choose an ID', 'SSS', 'Pag-IBIG'])
+    expect(options).toEqual(['Choose an ID', 'SSS', 'Pag-IBIG', 'PhilSys'])
     await userEvent.click(screen.getByRole('option', { name: 'Pag-IBIG' }))
     await userEvent.type(within(sec).getByLabelText('Pag-IBIG'), '1212')
     expect(draft.PagibigNum).toBe('1212')
     await userEvent.click(within(sec).getByLabelText('Add another ID'))
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose an ID', 'SSS'])
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose an ID', 'SSS', 'PhilSys'])
   })
   it('writes the TIN as XXX-XXX-XXX, with an optional 3-digit branch code, while it is typed, and says when digits are missing', async () => {
     let draft: Record<string, string> = {}
@@ -81,5 +81,19 @@ describe('Contacts > Government IDs', () => {
     expect(tin).toHaveValue('987-654-321-000')
     expect(draft.TINNum).toBe('987-654-321-000')
     expect(within(sec).queryByText(/branch code/)).toBeNull()
+  })
+  it('adds PhilSys from the list and writes its 16 digits as XXXX-XXXX-XXXX-XXXX', async () => {
+    let draft: Record<string, string> = {}
+    render(wrap(<Editing seen={(d) => { draft = d }} />))
+    const sec = await screen.findByRole('group', { name: 'Government IDs' })
+    await userEvent.click(within(sec).getByLabelText('Add another ID'))
+    await userEvent.click(screen.getByRole('option', { name: 'PhilSys' }))
+    const ps = within(sec).getByLabelText('PhilSys')
+    await userEvent.type(ps, '123456789012')
+    expect(ps).toHaveValue('1234-5678-9012')
+    expect(within(sec).getByText(/Type all 16 digits .* \(4 more\)/)).toBeInTheDocument()
+    await userEvent.type(ps, '3456789')
+    expect(ps).toHaveValue('1234-5678-9012-3456')
+    expect(draft.PhilSysNum).toBe('1234-5678-9012-3456')
   })
 })
