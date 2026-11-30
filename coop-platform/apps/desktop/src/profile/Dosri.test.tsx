@@ -58,6 +58,12 @@ describe('DOSRI tag on Other > Groups', () => {
     expect(screen.queryByText(/DOSRI/)).not.toBeInTheDocument()
   })
 
+  it('leaves the PMES date to the Membership section', () => {
+    render(wrap(<MembershipTab m={{ ...BLANK_MEMBER, id, pmesDate: '2025-03-08' } as Member} lk={lk} />))
+    expect(screen.getByRole('group', { name: 'Membership' })).toHaveTextContent('PMES date')
+    expect(screen.getByLabelText('PMES date')).toHaveValue('03/08/2025')
+  })
+
   it('shows the type the member is tagged with', async () => {
     tag = '2'
     render(wrap(<DetailsTab id={id} tab="groups" title="Groups" lk={lk} />))

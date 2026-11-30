@@ -110,6 +110,7 @@ export function MembershipTab({ m, lk }: { m: Member; lk?: Lookups }) {
         <Field label="Date opened" value={fmtDate(m.dateOpened)} />
         <Field label="Date closed" value={fmtDate(m.closedDate)} />
         <SelectField label="Membership type" lookup="clientType" code={m.clientType} lk={lk} col="ClientType" />
+        <Field label="PMES date" value={fmtDate(m.pmesDate ?? null)} col="PMESDate" raw={m.pmesDate ?? null} kind="date" />
       </Section>
       <Section title="Classification">
         <SelectField label="Branch" lookup="department" code={m.department} lk={lk} col="ClientDEPT" />

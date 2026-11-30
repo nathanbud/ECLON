@@ -79,7 +79,7 @@ class ClientDetailController {
             t("Pag-IBIG", "PagibigNum"), t("Driver's licence", "DriverLicenseNum"), t("Voter's ID", "VotersID"),
             t("NSO", "NSONum"), t("Other ID", "OtherIDNum")));
         contacts.put("Bank and training", List.of(
-            t("ATM bank", "ATMBank"), mask("ATM number", "ATMNum"), t("PMES batch", "PMESBatchNum"), d("PMES date", "PMESDate")));
+            t("ATM bank", "ATMBank"), mask("ATM number", "ATMNum"), t("PMES batch", "PMESBatchNum")));
         tabs.put("contacts", contacts);
 
         var spouse = new LinkedHashMap<String, List<Spec>>();
@@ -161,7 +161,8 @@ class ClientDetailController {
             t("Profession", "Profession"),
             m("Monthly income", "BusinessIncome"), l("Health care", "IsIncludeHealthCare", "yesNo"),
             l("Member type", "ClientType", "clientType"), l("Account type", "AccountType", "accountType"),
-            l("Department", "ClientDEPT", "department"), l("DOSRI tag", "DOSRITag", "dosriTag"));
+            l("Department", "ClientDEPT", "department"), l("DOSRI tag", "DOSRITag", "dosriTag"),
+            d("PMES date", "PMESDate"));
     }
 
     /** Every column a profile edit may change, by column name. Anything not listed here is refused. */

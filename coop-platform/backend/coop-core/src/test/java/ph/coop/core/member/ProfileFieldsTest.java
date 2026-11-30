@@ -33,4 +33,10 @@ class ProfileFieldsTest {
         assertFalse(ClientDetailController.EDITABLE.containsKey("ProvTelNum"));
         assertTrue(ClientDetailController.TABS.get("spouse").get("Spouse").stream().anyMatch((s) -> s.column().equals("SpCellNum")), "the spouse's mobile stays on the Spouse tab");
     }
+
+    @Test
+    void thePmesDateIsUnderMembershipNotContacts() {
+        assertFalse(ClientDetailController.TABS.get("contacts").get("Bank and training").stream().anyMatch((s) -> s.column().equals("PMESDate")));
+        assertTrue(ClientDetailController.EDITABLE.containsKey("PMESDate"), "still editable, from the Membership section");
+    }
 }

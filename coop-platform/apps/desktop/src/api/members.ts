@@ -29,6 +29,8 @@ export interface Member {
   religion: number | null
   mailingAddress: number | null
   dosriTag: number | null
+  /** When the member attended the Pre-Membership Education Seminar (yyyy-mm-dd). */
+  pmesDate?: string | null
   includeHealthCare: number | null
   monthlyIncome: string | null
   zipCode: string | null
