@@ -75,7 +75,7 @@ class ProfileFieldsTest {
 
     @Test
     void theSpouseHasNoEducationOrDegree() {
-        for (String c : new String[] {"SpEducAttained", "SpDegreeCourse"}) {
+        for (String c : new String[] {"SpEducAttained", "SpDegreeCourse", "SpBusLevel", "SpBusNumEmployees", "SpOtherSourceOfIncome"}) {
             ClientDetailController.TABS.values().forEach((sections) -> sections.values().forEach((specs) ->
                 specs.forEach((s) -> assertFalse(s.column().equals(c), c + " is still on the profile"))));
             assertFalse(ClientDetailController.EDITABLE.containsKey(c), c + " can still be changed");

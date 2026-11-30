@@ -90,9 +90,9 @@ class ClientDetailController {
             l("Gender", "SpGender", "gender"), d("Date of birth", "SpDateofBirth"), t("Mobile", "SpCellNum")));
         spouse.put("Employment", List.of(
             t("Occupation", "SpOccupation"), t("Employer / business", "SpBusName"), t("Job title", "SpBusJobTitle"),
-            l("Employment status", "SpBusStatus", "busStatus"), l("Level", "SpBusLevel", "busLevel"), t("Nature of business", "SpBusNature"),
-            y("In business since", "SpBusSince"), d("Date hired", "SpBusDateHired"), t("Employees", "SpBusNumEmployees"),
-            t("Other source of income", "SpOtherSourceOfIncome"), m("Monthly income", "SpMonthlyIncome")));
+            l("Employment status", "SpBusStatus", "busStatus"), t("Nature of business", "SpBusNature"),
+            y("In business since", "SpBusSince"), d("Date hired", "SpBusDateHired"),
+            m("Monthly income", "SpMonthlyIncome")));
         spouse.put("Business address", List.of(
             t("Street", "SpBusAddStreet"), t("Barangay", "SpBusAddBarangay"), t("City / Municipality", "SpBusAddCity"),
             t("Province", "SpBusAddProvince"), t("Zip code", "SpBusAddZipCode")));
