@@ -1,7 +1,7 @@
-import { HISTORY_PAGE, getMemberBilling, getMemberDetails, getMemberHistory, getMemberTemplate, type Lookups, type Member } from '../api'
+import { HISTORY_PAGE, getMemberBilling, getMemberDetails, getMemberHistory, getMemberTemplate, type DetailField, type DetailSection, type Lookups, type Member } from '../api'
 import { useEffect, useRef, useState } from 'react'
 import { EmptyState, Field, Section, SelectField, TableCard } from './fields'
-import { Alert, Box, Button, Table, TableBody, TableCell, TableHead, TableRow, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
+import { Alert, Box, Button, MenuItem, Table, TextField, TableBody, TableCell, TableHead, TableRow, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 import { memberNo, statusOf, type Id } from '../clients'
 import { fmtDate, formatField, when, yearsSince } from './format'
 import { useEdit } from './editing'
@@ -146,6 +146,37 @@ export function PersonalTab({ m, lk }: { m: Member; lk?: Lookups }) {
   )
 }
 
+/** The IDs Government IDs always shows; the others show once they hold a number or are added from the list. */
+const GOV_ID_ALWAYS = ['TINNum', 'GSISNum']
+
+/**
+ * Contacts > Government IDs: TIN and GSIS always; any other ID only when the member has one. While editing, Add another ID lists the IDs not shown yet, and the one
+ * chosen gets its field to type the number in (it goes through the usual approval with the rest of the edit).
+ */
+function GovernmentIds({ sec }: { sec: DetailSection }) {
+  const { editing, draft } = useEdit()
+  const [added, setAdded] = useState<string[]>([])
+  const has = (f: DetailField) => (f.value != null && f.value !== '') || (draft[f.key] ?? '') !== ''
+  const shown = sec.fields.filter((f) => GOV_ID_ALWAYS.includes(f.key) || has(f) || (editing && added.includes(f.key)))
+  const more = editing ? sec.fields.filter((f) => f.editable && !shown.includes(f)) : []
+  return (
+    <Section title={sec.title}>
+      {shown.map((f) => (
+        <Box key={f.key} sx={{ minWidth: 0 }}>
+          <Field label={f.label} value={formatField(f)} col={f.editable ? f.key : undefined} raw={f.value} kind={f.kind} />
+        </Box>
+      ))}
+      {more.length > 0 && (
+        <TextField select label="Add another ID" value="" fullWidth slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
+          onChange={(e) => setAdded((a) => [...a, e.target.value])}>
+          <MenuItem value="" disabled>Choose an ID</MenuItem>
+          {more.map((f) => <MenuItem key={f.key} value={f.key}>{f.label}</MenuItem>)}
+        </TextField>
+      )}
+    </Section>
+  )
+}
+
 /** A tab made of labelled sections, read from the details endpoint. Sections with nothing recorded are left out. */
 export function DetailsTab({ id, tab, title, lk }: { id: Id; tab: string; title: string; lk?: Lookups }) {
   const { editing } = useEdit()
@@ -165,7 +196,7 @@ export function DetailsTab({ id, tab, title, lk }: { id: Id; tab: string; title:
   if (sections.length === 0) {
     return <EmptyState icon={<FiInfo />} title="Nothing recorded" hint={`There is no ${title.toLowerCase()} information for this member.`} />
   }
-  const card = (sec: (typeof sections)[number]) => (
+  const card = (sec: (typeof sections)[number]) => tab === 'contacts' && sec.title === 'Government IDs' ? <GovernmentIds key={sec.title} sec={sec} /> : (
     <Section key={sec.title} title={sec.title}>
       {sec.fields.map((f) => {
         const v = formatField(f)
