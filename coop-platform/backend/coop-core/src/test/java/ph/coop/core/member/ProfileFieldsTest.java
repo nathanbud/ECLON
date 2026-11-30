@@ -38,15 +38,18 @@ class ProfileFieldsTest {
 
     @Test
     void thePmesDateIsUnderMembershipNotContacts() {
-        assertFalse(ClientDetailController.TABS.get("contacts").get("Bank").stream().anyMatch((s) -> s.column().equals("PMESDate")));
+        ClientDetailController.TABS.get("contacts").values().forEach((specs) -> assertFalse(specs.stream().anyMatch((s) -> s.column().equals("PMESDate"))));
         assertTrue(ClientDetailController.EDITABLE.containsKey("PMESDate"), "still editable, from the Membership section");
     }
 
     @Test
-    void thePmesBatchIsNotOnTheProfile() {
-        ClientDetailController.TABS.values().forEach((sections) -> sections.values().forEach((specs) ->
-            specs.forEach((s) -> assertFalse(s.column().equals("PMESBatchNum"), "PMES batch is still on the profile"))));
-        assertFalse(ClientDetailController.EDITABLE.containsKey("PMESBatchNum"), "PMES batch can still be changed");
-        assertTrue(ClientDetailController.TABS.get("contacts").get("Bank").stream().anyMatch((s) -> s.column().equals("ATMBank")));
+    void neitherPmesBatchNorTheBankSectionIsOnTheProfile() {
+        assertFalse(ClientDetailController.TABS.get("contacts").containsKey("Bank"));
+        assertFalse(ClientDetailController.TABS.get("contacts").containsKey("Bank and training"));
+        for (String c : new String[] {"PMESBatchNum", "ATMBank", "ATMNum"}) {
+            ClientDetailController.TABS.values().forEach((sections) -> sections.values().forEach((specs) ->
+                specs.forEach((s) -> assertFalse(s.column().equals(c), c + " is still on the profile"))));
+            assertFalse(ClientDetailController.EDITABLE.containsKey(c), c + " can still be changed");
+        }
     }
 }

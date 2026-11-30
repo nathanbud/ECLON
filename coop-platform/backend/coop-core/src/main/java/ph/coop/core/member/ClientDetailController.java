@@ -78,7 +78,6 @@ class ClientDetailController {
             t("TIN", "TINNum"), t("SSS", "SSSGSISNum"), t("GSIS", "GSISNum"), t("PhilHealth", "PhilHealthNum"),
             t("Pag-IBIG", "PagibigNum"), t("Driver's licence", "DriverLicenseNum"), t("Voter's ID", "VotersID"),
             t("NSO", "NSONum"), t("Other ID", "OtherIDNum")));
-        contacts.put("Bank", List.of(t("ATM bank", "ATMBank"), mask("ATM number", "ATMNum")));
         tabs.put("contacts", contacts);
 
         var spouse = new LinkedHashMap<String, List<Spec>>();
