@@ -141,8 +141,8 @@ components:
 elevation:
   flat: none
   hairline: "0 1px 2px rgba(20,40,90,0.06)"
-  glass: "inset 0 1px 0 rgba(255,255,255,0.55), 0 1px 2px rgba(20,40,90,0.06), 0 2px 8px rgba(20,40,90,0.05)"
-  glass-elevated: "inset 0 1px 0 rgba(255,255,255,0.55), 0 1px 2px rgba(20,40,90,0.06), 0 8px 24px rgba(20,40,90,0.10)"
+  glass: "0 1px 1px rgba(20,40,90,0.04)"
+  glass-elevated: "0 1px 2px rgba(20,40,90,0.05), 0 4px 12px rgba(20,40,90,0.05)"
   floating: "0 0 0 0.5px rgba(0,0,0,0.10), 0 10px 32px rgba(0,0,0,0.14)"
   dialog: "0 0 0 0.5px rgba(0,0,0,0.12), 0 24px 70px rgba(0,0,0,0.22)"
 ---
@@ -247,7 +247,7 @@ stays on the screen.
 | Level | Token | Used for |
 |---|---|---|
 | Flat | `{elevation.flat}` | cards and tables: a `{colors.divider}` border, no shadow |
-| Glass | `{elevation.glass}` | glass panels on the wash; lit top rim, faint blue-grey shadow |
+| Glass | `{elevation.glass}` | glass panels on the wash; no lit rim, a barely there blue-grey shadow (the owner asked for less, 2026-11-30) |
 | Glass, raised | `{elevation.glass-elevated}` | the main card of a screen (sign-in form, profile) |
 | Floating | `{elevation.floating}` | menus, selects, autocomplete lists, popovers |
 | Dialog | `{elevation.dialog}` | dialogs, over a 26 % dark backdrop |

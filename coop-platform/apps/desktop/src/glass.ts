@@ -54,8 +54,9 @@ export function glass(t: Theme, { elevated = false }: { elevated?: boolean } = {
     backdropFilter: 'blur(24px) saturate(180%)',
     border: `1px solid ${dark ? 'rgba(255,255,255,0.16)' : LIGHT.hairline}`,
     borderRadius: `${SURFACE_RADIUS}px`,
+    // A very small shadow and no lit rim (the owner found the glassy edge too strong, 2026-11-30): the border and the frosted fill set the surface apart.
     boxShadow: dark
-      ? `inset 0 1px 0 rgba(255,255,255,0.12), 0 1px 2px rgba(0,0,0,0.3)${elevated ? ', 0 8px 24px rgba(0,0,0,0.3)' : ', 0 2px 8px rgba(0,0,0,0.18)'}`
-      : `inset 0 1px 0 rgba(255,255,255,0.55), 0 1px 2px rgba(20,40,90,0.06)${elevated ? ', 0 8px 24px rgba(20,40,90,0.10)' : ', 0 2px 8px rgba(20,40,90,0.05)'}`,
+      ? (elevated ? '0 1px 2px rgba(0,0,0,0.25), 0 4px 12px rgba(0,0,0,0.2)' : '0 1px 1px rgba(0,0,0,0.2)')
+      : (elevated ? '0 1px 2px rgba(20,40,90,0.05), 0 4px 12px rgba(20,40,90,0.05)' : '0 1px 1px rgba(20,40,90,0.04)'),
   } as const
 }
