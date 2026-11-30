@@ -124,6 +124,9 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
       components: {
         MuiCssBaseline: {
           styleOverrides: {
+            // The browser draws its own controls (the calendar icon of a date field and the calendar it opens, time and month pickers) for this scheme,
+            // so in dark mode the icon is white instead of black on the dark field.
+            html: { colorScheme: dark ? 'dark' : 'light' },
             body: { fontSize: TYPE.body, lineHeight: 1.45, WebkitFontSmoothing: 'antialiased', MozOsxFontSmoothing: 'grayscale', textRendering: 'optimizeLegibility' },
             '::selection': { backgroundColor: alpha(accent, dark ? 0.5 : 0.24) },
             // Thin scroll bars, as on macOS.

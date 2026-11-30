@@ -163,7 +163,7 @@ screen holds a member, their balances and the form at once without scrolling.
   signature boxes.
 - Glass (`{components.glass}`) for surfaces that sit over the coloured wash or float over the screen; plain cards for content.
 - Plain words. Screens say *member*, not *client*; a refusal says who, why, whether anything was saved and what to do next.
-- Light and dark themes, following Windows unless the person picks one. Every value below has a dark twin in `theme.tsx`.
+- Light and dark themes, following Windows unless the person picks one. Every value below has a dark twin in `theme.tsx`. The page's `color-scheme` follows the theme, so the browser's own controls (a date field's calendar icon and the calendar it opens) are drawn white on dark (`colorScheme.test.tsx`).
 
 ## Colors
 
