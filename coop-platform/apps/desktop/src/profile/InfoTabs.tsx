@@ -221,6 +221,65 @@ function GovernmentIds({ sec }: { sec: DetailSection }) {
   )
 }
 
+/** One field of a details section: a choice list for a coded field, otherwise a text field; a long value takes the whole row. */
+function DetailFieldBox({ f, lk }: { f: DetailField; lk?: Lookups }) {
+  const v = formatField(f)
+  const wide = f.label === 'Remarks' || (v?.length ?? 0) > 60
+  return (
+    <Box sx={{ gridColumn: wide ? '1 / -1' : undefined, minWidth: 0 }}>
+      {f.lookup
+        ? <SelectField label={f.label} lookup={f.lookup} code={f.code} lk={lk} col={f.editable ? f.key : undefined} />
+        : <Field label={f.label} value={v} col={f.editable ? f.key : undefined} raw={f.value} kind={f.kind} />}
+    </Box>
+  )
+}
+
+/** The sections of Business / Employment that the toggle shows, by side: the details, then the address. */
+const WORK_SIDES = { employment: ['Employment', 'Employer address'], business: ['Business', 'Business address'] } as const
+const WORK_SECTIONS = new Set<string>([...WORK_SIDES.employment, ...WORK_SIDES.business])
+
+/**
+ * Business / Employment's main card: Employment (the employer, the job, pay, and the employer's address and phone) or Business (the member's own business
+ * and its address and phone), switched like the address's Present | Provincial. It opens on Employment, or on Business when only a business is recorded.
+ * Edits on either side are kept when switching; a side with nothing recorded says so outside edit mode.
+ */
+function WorkCard({ sections, lk }: { sections: DetailSection[]; lk?: Lookups }) {
+  const { editing, draft } = useEdit()
+  const filled = (side: keyof typeof WORK_SIDES) => sections.some((s) => (WORK_SIDES[side] as readonly string[]).includes(s.title)
+    && s.fields.some((f) => f.value != null || (draft[f.key] ?? '') !== ''))
+  const [which, setWhich] = useState<keyof typeof WORK_SIDES>(() => (!filled('employment') && filled('business') ? 'business' : 'employment'))
+  const [main, address] = WORK_SIDES[which].map((t) => sections.find((s) => s.title === t))
+  const empty = !editing && !filled(which)
+  return (
+    <Section
+      title={which === 'employment' ? 'Employment' : 'Business'}
+      action={
+        <ToggleButtonGroup size="small" exclusive value={which} onChange={(_, v) => v && setWhich(v)} aria-label="Employment or business"
+          sx={{ '& .MuiToggleButton-root': { py: 0.25, px: 1.25, fontSize: 12, textTransform: 'none' } }}>
+          <ToggleButton value="employment">Employment</ToggleButton>
+          <ToggleButton value="business">Business</ToggleButton>
+        </ToggleButtonGroup>
+      }
+    >
+      {empty ? (
+        <Typography variant="body2" color="text.secondary" sx={{ gridColumn: '1 / -1' }}>
+          {which === 'employment' ? 'No employment is recorded for this member.' : 'No business of the member is recorded.'}
+        </Typography>
+      ) : (
+        <>
+          {main?.fields.map((f) => <DetailFieldBox key={f.key} f={f} lk={lk} />)}
+          {address && (
+            <>
+              <Typography variant="overline" color="text.secondary" sx={{ gridColumn: '1 / -1', lineHeight: 1.6, mt: 0.5 }}>{address.title}</Typography>
+              {address.fields.map((f) => <DetailFieldBox key={f.key} f={f} lk={lk} />)}
+            </>
+          )}
+        </>
+      )}
+    </Section>
+  )
+}
+
 /** A tab made of labelled sections, read from the details endpoint. Sections with nothing recorded are left out. */
 export function DetailsTab({ id, tab, title, lk }: { id: Id; tab: string; title: string; lk?: Lookups }) {
   const { editing } = useEdit()
@@ -238,35 +297,28 @@ export function DetailsTab({ id, tab, title, lk }: { id: Id; tab: string; title:
     .map((s) => (hideOffice ? { ...s, fields: s.fields.filter((f) => !isOfficeField(f)) } : s))
     // Phone and online always shows, since its + adds a contact even when the member has none on the profile.
     .filter((s) => s.fields.length > 0 && (editing || (tab === 'contacts' && s.title === PHONE_AND_ONLINE) || s.fields.some((f) => f.value != null)))
-  if (sections.length === 0) {
+  const hasWork = tab === 'business' && (data?.[tab] ?? []).some((s) => WORK_SECTIONS.has(s.title) && (editing || s.fields.some((f) => f.value != null)))
+  if (sections.length === 0 && !hasWork) {
     return <EmptyState icon={<FiInfo />} title="Nothing recorded" hint={`There is no ${title.toLowerCase()} information for this member.`} />
   }
   const card = (sec: (typeof sections)[number]) => tab === 'contacts' && sec.title === 'Government IDs' ? <GovernmentIds key={sec.title} sec={sec} />
     : tab === 'contacts' && sec.title === PHONE_AND_ONLINE ? <PhoneAndOnline key={sec.title} id={id} sec={sec} /> : (
     <Section key={sec.title} title={sec.title}>
-      {sec.fields.map((f) => {
-        const v = formatField(f)
-        const wide = f.label === 'Remarks' || (v?.length ?? 0) > 60
-        return (
-          <Box key={f.label} sx={{ gridColumn: wide ? '1 / -1' : undefined, minWidth: 0 }}>
-            {f.lookup
-              ? <SelectField label={f.label} lookup={f.lookup} code={f.code} lk={lk} col={f.editable ? f.key : undefined} />
-              : <Field label={f.label} value={v} col={f.editable ? f.key : undefined} raw={f.value} kind={f.kind} />}
-          </Box>
-        )
-      })}
+      {sec.fields.map((f) => <DetailFieldBox key={f.label} f={f} lk={lk} />)}
     </Section>
   )
-  // Every section is a full-width card, one under the other. Business / Employment keeps its order: the job and its address first, then Work & income and Income.
+  // Business / Employment: one card with an Employment | Business toggle (like the address's Present | Provincial), then Profession below.
   if (tab === 'business') {
-    const right = new Set(['Work & income', 'Income'])
+    const all = data?.[tab] ?? []
+    const rest = sections.filter((s) => !WORK_SECTIONS.has(s.title))
     return (
       <Box>
-        {sections.filter((s) => !right.has(s.title)).map(card)}
-        {sections.filter((s) => right.has(s.title)).map(card)}
+        <WorkCard sections={all} lk={lk} />
+        {rest.map(card)}
       </Box>
     )
   }
+  // Every section is a full-width card, one under the other.
   return <Box>{sections.map(card)}</Box>
 }
 

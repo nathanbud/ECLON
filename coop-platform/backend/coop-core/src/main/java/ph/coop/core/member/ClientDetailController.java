@@ -51,19 +51,24 @@ class ClientDetailController {
     private static Map<String, LinkedHashMap<String, List<Spec>>> tabs() {
         var tabs = new LinkedHashMap<String, LinkedHashMap<String, List<Spec>>>();
 
+        // Business / Employment: the screen shows Employment and its address, or Business and its address, with a toggle (BUSINESS_SIDES); Profession
+        // stays below. The old Bus* columns hold the employer; the member's own business has its own columns (V058).
         var business = new LinkedHashMap<String, List<Spec>>();
-        business.put("Work & income", List.of(t("Profession", "Profession"), m("Monthly income", "BusinessIncome")));
         business.put("Employment", List.of(
-            t("Employer / business", "BusName"), t("Nature of business", "BusNature"), t("Job title", "BusJobTitle"),
-            l("Employment status", "BusStatus", "busStatus"), l("Level", "BusLevel", "busLevel"),
-            d("Date hired", "BusDateHired"), y("In business since", "BusSince"), t("Employees", "BusNumEmployees"),
-            t("Employee code", "EmpCode"), t("Employee no.", "EMPNO"), t("Employee ID", "BusEmpID")));
-        business.put("Income", List.of(
-            m("Meal allowance", "MealAllowance"),
-            t("Other source of income", "BusOtherSourceOfIncome"), t("Business profession", "BusProfession"), t("Occupation", "BusOccupation")));
-        business.put("Business address", List.of(
+            t("Employer", "BusName"), t("Employer type", "BusNature"), t("Job title", "BusJobTitle"), t("Occupation", "BusOccupation"),
+            l("Employment status", "BusStatus", "busStatus"), l("Level", "BusLevel", "busLevel"), d("Date hired", "BusDateHired"),
+            t("Employee code", "EmpCode"), t("Employee no.", "EMPNO"), t("Employee ID", "BusEmpID"),
+            m("Monthly income", "BusinessIncome"), m("Meal allowance", "MealAllowance")));
+        business.put("Employer address", List.of(
             t("Street", "BusAddStreet"), t("Barangay", "BusAddBarangay"), t("City / Municipality", "BusAddCity"),
-            t("Province", "BusAddProvince"), t("Zip code", "BusAddZipCode"), t("Business phone", "EmpBusTelNum")));
+            t("Province", "BusAddProvince"), t("Zip code", "BusAddZipCode"), t("Employer phone", "EmpBusTelNum")));
+        business.put("Business", List.of(
+            t("Business name", "BizName"), t("Nature of business", "BizNature"), y("In business since", "BusSince"), t("Employees", "BusNumEmployees"),
+            t("Business profession", "BusProfession"), t("Other source of income", "BusOtherSourceOfIncome")));
+        business.put("Business address", List.of(
+            t("Street", "BizAddStreet"), t("Barangay", "BizAddBarangay"), t("City / Municipality", "BizAddCity"),
+            t("Province", "BizAddProvince"), t("Zip code", "BizAddZipCode"), t("Business phone", "BizTelNum")));
+        business.put("Profession", List.of(t("Profession", "Profession")));
         tabs.put("business", business);
 
         var education = new LinkedHashMap<String, List<Spec>>();
@@ -187,7 +192,7 @@ class ClientDetailController {
     private final Db db;
 
     /** Columns this application added to the old client table recently: left off the profile on a database whose changes are not applied yet. */
-    static final Set<String> ADDED_COLUMNS = Set.of("PhilSysNum");
+    static final Set<String> ADDED_COLUMNS = Set.of("PhilSysNum", "BizName", "BizNature", "BizAddStreet", "BizAddBarangay", "BizAddCity", "BizAddProvince", "BizAddZipCode", "BizTelNum");
 
     ClientDetailController(JdbcTemplate jdbc, LookupController lookups, Db db) {
         this.jdbc = jdbc;

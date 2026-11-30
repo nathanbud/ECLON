@@ -21,7 +21,7 @@ class ProfileFieldsTest {
     @Test
     void theBusinessPhoneIsOnlyUnderBusiness() {
         assertFalse(ClientDetailController.TABS.get("contacts").get("Phone and online").stream().anyMatch((s) -> s.column().equals("EmpBusTelNum")));
-        assertTrue(ClientDetailController.TABS.get("business").get("Business address").stream().anyMatch((s) -> s.column().equals("EmpBusTelNum")));
+        assertTrue(ClientDetailController.TABS.get("business").get("Employer address").stream().anyMatch((s) -> s.column().equals("EmpBusTelNum")));
         assertTrue(ClientDetailController.EDITABLE.containsKey("EmpBusTelNum"), "still editable under Business");
     }
 
@@ -51,5 +51,15 @@ class ProfileFieldsTest {
                 specs.forEach((s) -> assertFalse(s.column().equals(c), c + " is still on the profile"))));
             assertFalse(ClientDetailController.EDITABLE.containsKey(c), c + " can still be changed");
         }
+    }
+
+    @Test
+    void employmentAndTheMembersOwnBusinessAreKeptApart() {
+        var business = ClientDetailController.TABS.get("business");
+        assertTrue(business.keySet().containsAll(java.util.List.of("Employment", "Employer address", "Business", "Business address", "Profession")));
+        assertTrue(business.get("Employment").stream().anyMatch((s) -> s.column().equals("BusName")), "the old Bus* columns hold the employer");
+        assertTrue(business.get("Business").stream().anyMatch((s) -> s.column().equals("BizName")), "the member's own business has its own columns");
+        assertTrue(business.get("Business address").stream().allMatch((s) -> s.column().startsWith("Biz")));
+        for (String c : new String[] {"BizName", "BizNature", "BizAddStreet", "BizTelNum"}) assertTrue(ClientDetailController.EDITABLE.containsKey(c), c + " can be edited");
     }
 }
