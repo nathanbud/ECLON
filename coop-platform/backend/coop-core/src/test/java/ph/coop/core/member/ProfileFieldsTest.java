@@ -65,7 +65,7 @@ class ProfileFieldsTest {
         assertTrue(business.get("Business").stream().anyMatch((s) -> s.column().equals("BizNature")));
         assertTrue(business.values().stream().flatMap(java.util.List::stream).noneMatch((s) -> s.column().equals("BusLevel")), "no Level under Employment");
         assertTrue(!ClientDetailController.EDITABLE.containsKey("BusLevel"), "the level can no longer be changed");
-        for (String c : new String[] {"MealAllowance", "BusOtherSourceOfIncome", "BusProfession", "BusOccupation", "EmpCode", "EMPNO"}) {
+        for (String c : new String[] {"MealAllowance", "BusOtherSourceOfIncome", "BusProfession", "BusOccupation", "EmpCode", "EMPNO", "BusNumEmployees"}) {
             assertTrue(business.values().stream().flatMap(java.util.List::stream).noneMatch((s) -> s.column().equals(c)), c + " is still on Business / Employment");
             assertTrue(!ClientDetailController.EDITABLE.containsKey(c), c + " can still be changed");
         }

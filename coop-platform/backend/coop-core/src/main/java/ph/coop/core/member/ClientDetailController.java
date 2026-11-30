@@ -63,7 +63,7 @@ class ClientDetailController {
             t("Street", "BusAddStreet"), t("Barangay", "BusAddBarangay"), t("City / Municipality", "BusAddCity"),
             t("Province", "BusAddProvince"), t("Zip code", "BusAddZipCode"), t("Employer phone", "EmpBusTelNum")));
         business.put("Business", List.of(
-            t("Business name", "BizName"), t("Nature of business", "BizNature"), y("In business since", "BusSince"), t("Employees", "BusNumEmployees")));
+            t("Business name", "BizName"), t("Nature of business", "BizNature"), y("In business since", "BusSince")));
         business.put("Business address", List.of(
             t("Street", "BizAddStreet"), t("Barangay", "BizAddBarangay"), t("City / Municipality", "BizAddCity"),
             t("Province", "BizAddProvince"), t("Zip code", "BizAddZipCode"), t("Business phone", "BizTelNum")));
