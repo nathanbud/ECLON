@@ -212,9 +212,12 @@ function TypeDialog({ editing, creating, types, lists, onClose, onDone }: {
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' }, columnGap: 4, rowGap: 1.75, alignItems: 'start' }}>
             <Box sx={{ display: 'grid', gap: 1.75 }}>
               <FormSection title="Name">
-                <Hinted tip="Up to 100 characters. This is the name shown everywhere: lists, loan applications, the teller window, receipts, the amortization schedule and reports.">
-                  <TextField required size="small" label="Name" value={form.name} onChange={(e) => set('name', e.target.value)} slotProps={{ htmlInput: { maxLength: 100 } }} />
-                </Hinted>
+                {/* The name takes the whole half: up to 100 characters, and most names are long (SALARY LOAN - REGULAR, 36 MONTHS). */}
+                <Box sx={{ gridColumn: '1 / -1', minWidth: 0 }}>
+                  <Hinted tip="Up to 100 characters. This is the name shown everywhere: lists, loan applications, the teller window, receipts, the amortization schedule and reports.">
+                    <TextField required fullWidth size="small" label="Name" value={form.name} onChange={(e) => set('name', e.target.value)} slotProps={{ htmlInput: { maxLength: 100 } }} />
+                  </Hinted>
+                </Box>
               </FormSection>
               <FormSection title="Term">
                 <TextField type="number" size="small" label="Term" value={form.terms ?? ''} onChange={(e) => set('terms', numberOrNull(e.target.value))} slotProps={{ htmlInput: { min: 1, max: 600 } }} />
