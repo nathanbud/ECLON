@@ -72,4 +72,14 @@ class ProfileFieldsTest {
         assertTrue(business.get("Salary").stream().anyMatch((s) -> s.column().equals("BusinessIncome")), "monthly income stays under Salary");
         assertTrue(!business.containsKey("Profession"), "no Profession card on Business / Employment");
     }
+
+    @Test
+    void theSpouseHasNoEducationOrDegree() {
+        for (String c : new String[] {"SpEducAttained", "SpDegreeCourse"}) {
+            ClientDetailController.TABS.values().forEach((sections) -> sections.values().forEach((specs) ->
+                specs.forEach((s) -> assertFalse(s.column().equals(c), c + " is still on the profile"))));
+            assertFalse(ClientDetailController.EDITABLE.containsKey(c), c + " can still be changed");
+        }
+        assertTrue(ClientDetailController.TABS.get("spouse").get("Spouse").stream().anyMatch((s) -> s.column().equals("SpCellNum")));
+    }
 }

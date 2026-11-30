@@ -87,8 +87,7 @@ class ClientDetailController {
         var spouse = new LinkedHashMap<String, List<Spec>>();
         spouse.put("Spouse", List.of(
             t("Last name", "SpLName"), t("First name", "SpFName"), t("Middle name", "SpMName"), t("Suffix", "SpSName"),
-            l("Gender", "SpGender", "gender"), d("Date of birth", "SpDateofBirth"), t("Mobile", "SpCellNum"),
-            t("Education", "SpEducAttained"), t("Degree / course", "SpDegreeCourse")));
+            l("Gender", "SpGender", "gender"), d("Date of birth", "SpDateofBirth"), t("Mobile", "SpCellNum")));
         spouse.put("Employment", List.of(
             t("Occupation", "SpOccupation"), t("Employer / business", "SpBusName"), t("Job title", "SpBusJobTitle"),
             l("Employment status", "SpBusStatus", "busStatus"), l("Level", "SpBusLevel", "busLevel"), t("Nature of business", "SpBusNature"),
