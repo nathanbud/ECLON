@@ -51,7 +51,7 @@ export default function LoanModulePage() {
   // the same list the panel shows (one request, shared through the query cache), for the counts in the menu
   const list = useQuery({ queryKey: ['loan-applications'], queryFn: getLoanApplications, refetchInterval: 30_000, retry: false, enabled: anyStep })
   const counts = list.data ? Object.fromEntries(FILTERS.map((f) => [f.key, list.data!.filter(f.test).length])) as Record<LoanFilter, number> : null
-  // Ctrl+N (⌘N on a Mac) starts a new application, as it starts a new member on Client Profile. Not while a dialog or menu is open.
+  // Ctrl+N (⌘N on a Mac) starts a new application, as it starts a new member on Member Profile. Not while a dialog or menu is open.
   const startRef = useRef(start)
   startRef.current = start
   const mayRef = useRef(mayStart)

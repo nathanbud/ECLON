@@ -30,7 +30,7 @@ const boardIn = {
 /**
  * The board (arrangement after `pics/dashboard.png`): the time and date at the top left, the greeting at the top right, then the areas of work side by side, with what is waiting at the top right and the areas flowing beside it and on below it. Each area is a light
  * label over square tiles in its colour, filled top to bottom, at most two to a column, so an area with one screen is one tile wide and a larger one grows sideways.
- * The tiles are a quarter smaller than the full size (84 px against 112), except the ones in LARGE (Client Profile, the screen used most), which keep the full size and stand
+ * The tiles are a quarter smaller than the full size (84 px against 112), except the ones in LARGE (Member Profile, the screen used most), which keep the full size and stand
  * first in their area. The waiting area's rows are sized from the full tile, so five stay readable.
  */
 const TILE = 112

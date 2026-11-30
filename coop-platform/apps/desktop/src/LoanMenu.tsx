@@ -25,7 +25,7 @@ const Shortcut = ({ children }: { children: ReactNode }) => (
 )
 
 /**
- * The "Loan Module" menu in the title bar, like the Client Profile menu: start a new application (Ctrl+N), choose which waiting applications the
+ * The "Loan Module" menu in the title bar, like the Member Profile menu: start a new application (Ctrl+N), choose which waiting applications the
  * list shows, and, for administrators, open Loan Setup. Alt+L opens it.
  */
 export function LoanMenu({ onNew, mayNew, filter, onFilter, counts, onLoanSetup }: {
@@ -36,7 +36,7 @@ export function LoanMenu({ onNew, mayNew, filter, onFilter, counts, onLoanSetup 
   const button = useRef<HTMLButtonElement>(null)
   const close = () => setAnchor(null)
 
-  // Alt+L opens the menu, like a menu-bar mnemonic (Alt+C is the Client Profile's).
+  // Alt+L opens the menu, like a menu-bar mnemonic (Alt+M is the Member Profile's).
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'l') {

@@ -38,7 +38,7 @@ export function UsersMenu({ onNew, mayNew, filter, onFilter, counts, onAuditLog 
   const button = useRef<HTMLButtonElement>(null)
   const close = () => setAnchor(null)
 
-  // Alt+U opens the menu, like a menu-bar mnemonic (Alt+C is the Member Profile's, Alt+L the Loan Module's).
+  // Alt+U opens the menu, like a menu-bar mnemonic (Alt+M is the Member Profile's, Alt+L the Loan Module's).
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'u') {

@@ -27,16 +27,16 @@ const Shortcut = ({ children }: { children: ReactNode }) => (
   <Typography variant="body2" component="span" sx={{ ml: 4, fontVariantNumeric: 'tabular-nums' }} color="text.secondary">{children}</Typography>
 )
 
-/** The "Client Profile" menu in the title bar: find plus the record actions, each with its shortcut. */
+/** The "Member Profile" menu in the title bar: find plus the record actions, each with its shortcut. */
 export function ClientMenu({ onFind, actions, editOn, pendingNote, onCloseMembership }: { onFind: () => void; actions: RecordAction[]; editOn: boolean; pendingNote: string | null; onCloseMembership?: () => void }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const button = useRef<HTMLButtonElement>(null)
   const close = () => setAnchor(null)
 
-  // Alt+C opens the menu, like a menu-bar mnemonic.
+  // Alt+M opens the menu, like a menu-bar mnemonic (plain M opens the side menu).
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'c') {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'm') {
         e.preventDefault()
         setAnchor(button.current)
       }
@@ -54,13 +54,13 @@ export function ClientMenu({ onFind, actions, editOn, pendingNote, onCloseMember
   )
   return (
     <>
-      <Tooltip title="Member Profile menu (Alt+C)">
+      <Tooltip title="Member Profile menu (Alt+M)">
         <Button
           ref={button} size="small" onClick={(e) => setAnchor(e.currentTarget)} endIcon={<FiChevronDown />}
-          aria-haspopup="menu" aria-expanded={!!anchor} aria-keyshortcuts="Alt+C"
+          aria-haspopup="menu" aria-expanded={!!anchor} aria-keyshortcuts="Alt+M"
           sx={{ color: 'inherit', fontSize: 13, fontWeight: 400, px: 0.75, py: 0.25, minWidth: 0, borderRadius: `${RADIUS}px`, '& .MuiButton-endIcon': { ml: 0.25 }, '&:hover': { bgcolor: 'action.hover' } }}
         >
-          <u>C</u>lient Profile
+          <u>M</u>ember Profile
         </Button>
       </Tooltip>
       <Menu anchorEl={anchor} open={!!anchor} onClose={close} slotProps={{ paper: { sx: { borderRadius: `${RADIUS}px`, minWidth: 270, mt: 0.5 } } }}>

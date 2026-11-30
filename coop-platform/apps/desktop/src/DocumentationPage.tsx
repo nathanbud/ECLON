@@ -19,7 +19,7 @@ const SHORTCUTS: { area: string; rows: [string, string][] }[] = [
   {
     area: 'Member Profile',
     rows: [
-      ['Alt+C', 'Open the Member Profile menu in the title bar.'],
+      ['Alt+M', 'Open the Member Profile menu in the title bar.'],
       [`${MOD}F`, 'Find a member.'],
       ['I, A, O', 'Open Member info, Accounts or Other in the profile (the first section of each). Does nothing while you type, hold Ctrl, Alt or Shift, or have a dialog open. The key is shown on each entry of the menu.'],
       [`${MOD}N`, 'New: register a new member (when you may edit members and are not already editing). The New Member button under the finder does the same.'],
