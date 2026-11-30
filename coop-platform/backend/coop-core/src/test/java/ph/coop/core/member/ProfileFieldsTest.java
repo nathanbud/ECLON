@@ -36,7 +36,15 @@ class ProfileFieldsTest {
 
     @Test
     void thePmesDateIsUnderMembershipNotContacts() {
-        assertFalse(ClientDetailController.TABS.get("contacts").get("Bank and training").stream().anyMatch((s) -> s.column().equals("PMESDate")));
+        assertFalse(ClientDetailController.TABS.get("contacts").get("Bank").stream().anyMatch((s) -> s.column().equals("PMESDate")));
         assertTrue(ClientDetailController.EDITABLE.containsKey("PMESDate"), "still editable, from the Membership section");
+    }
+
+    @Test
+    void thePmesBatchIsNotOnTheProfile() {
+        ClientDetailController.TABS.values().forEach((sections) -> sections.values().forEach((specs) ->
+            specs.forEach((s) -> assertFalse(s.column().equals("PMESBatchNum"), "PMES batch is still on the profile"))));
+        assertFalse(ClientDetailController.EDITABLE.containsKey("PMESBatchNum"), "PMES batch can still be changed");
+        assertTrue(ClientDetailController.TABS.get("contacts").get("Bank").stream().anyMatch((s) -> s.column().equals("ATMBank")));
     }
 }
