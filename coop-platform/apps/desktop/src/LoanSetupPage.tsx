@@ -14,6 +14,7 @@ import LoanDeductions from './LoanDeductions'
 import { AboutNote, Dot, Hinted, listTable, PageTitle, ReasonDialog, SearchField, SectionLabel, Segmented, Surface } from './appleUi'
 import { LIGHT, appBackground } from './glass'
 import { SetupSteps, type Step } from './LoanTypeSteps'
+import { AccountPlan } from './LoanTypeAccountPlan'
 import { useMe } from './session'
 import { notifyError, notify } from './ui/notices'
 import { Loading } from './ui/Loading'
@@ -76,6 +77,7 @@ function WiredAccounts({ code }: { code: number }) {
     try {
       qc.setQueryData(['loan-type-accounts', code], await job())
       void qc.invalidateQueries({ queryKey: ['loan-setup-types'] }) // the steps above say whether every needed link is set
+      void qc.invalidateQueries({ queryKey: ['loan-type-account-plan', code] })
       setEditKey(null); setAccount(''); setAdding('')
     } catch (e) { notifyError((e as Error).message) } finally { setBusy(false) }
   }
@@ -396,6 +398,7 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
             <>
               <StepIntro title="Where this loan type posts" needed={editing.missingLinks}
                 text="Principal, interest paid, service fee and penalty each need an account in the chart before a loan of this type can be released or paid." />
+              <AccountPlan code={editing.code} />
               <WiredAccounts code={editing.code} />
             </>
           )}

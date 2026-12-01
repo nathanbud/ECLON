@@ -266,11 +266,23 @@ public class ChartOfAccountsController {
         }
     }
 
+    /**
+     * Adds one detail account under {@code parent} for another part of the application (Loan Setup making a loan type's accounts), with the same checks as
+     * {@link #create}: a free number starting with the summary account's, of its type, and no account of the same name under it. Posted to through a
+     * subsidiary ledger (not general ledger only). Audited as chart.account.create with {@code why}.
+     */
+    public AccountRow addDetailAccount(int branch, String code, String name, String parent, Authentication auth, String why) {
+        return create(new Form(code, name, false, parent, false, false, why), auth, branch);
+    }
+
     @PostMapping
     @Transactional
     public AccountRow create(@RequestBody Form in, Authentication auth) {
+        return create(in, auth, branch(auth));
+    }
+
+    private AccountRow create(Form in, Authentication auth, int branch) {
         if (in == null) throw bad("Nothing to save.");
-        int branch = branch(auth);
         String why = reason(in.reason());
         String code = in.code() == null ? "" : in.code().trim();
         if (!CODE.matcher(code).matches()) throw bad("The account number is digits only, up to 10, and starts with 1 to 6.");

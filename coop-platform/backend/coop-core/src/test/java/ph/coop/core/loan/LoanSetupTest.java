@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.math.BigDecimal;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -79,6 +80,42 @@ class LoanSetupTest {
         ResponseStatusException twice = assertThrows(ResponseStatusException.class, () -> setup.addNetProceedsLine(made.code(), me()));
         assertTrue(twice.getReason().contains("already has its net proceeds line"));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'loan.type.create' AND reason = 'first loan type' AND new_value LIKE '%started from scratch%'", Integer.class));
+    }
+
+    @Test void setUpAccountsFollowsHowTheCooperativeSetsUpItsOtherTypesAndCompletesTheType() {
+        var f = new LoanSetupController.TypeForm("ZZ Plan Loan", null, 12, 4, 4, 4, 1, new BigDecimal("12.00"), null, null, null, false, null, null, false, "plan test");
+        var made = setup.create(f, null, me());
+        var plan = setup.accountPlan(made.code(), me());
+        assertEquals(7, plan.size());
+        var current = plan.stream().filter((r) -> r.key().equals("11/11")).findFirst().orElseThrow();
+        // principal: one account per type under the heading the others use, named as they are ("Salary loan - current")
+        assertEquals("CREATE", current.action());
+        String currentHeading = jdbc.queryForObject("""
+            SELECT c.COAacct_sum FROM glcontrol g JOIN coa c ON c.COABR_CODE = g.GLControlBR_CODE AND c.COAID = g.GLControlACCT_CODE
+            WHERE g.GLControlSLC_CODE = 12 AND g.GLControlSLE_CODE = 11 AND g.GLControlCTS_NUM = 11 GROUP BY c.COAacct_sum ORDER BY COUNT(*) DESC LIMIT 1""", String.class);
+        assertEquals(currentHeading, current.heading());
+        assertTrue(current.account().startsWith(currentHeading));
+        assertEquals("Zz plan loan - current", current.accountName());
+        // service fee: one account shared by most types, so it is used, not made
+        assertEquals("SHARE", plan.stream().filter((r) -> r.key().equals("31/99")).findFirst().orElseThrow().action());
+        assertTrue(plan.stream().noneMatch((r) -> r.action().equals("CHOOSE")), "every link is learned from the other types");
+
+        var wired = setup.applyAccountPlan(made.code(), new LoanSetupController.PlanIn(Map.of(), "plan test"), me());
+        assertEquals(7, wired.size());
+        assertTrue(setup.types(me()).stream().filter((t) -> t.code() == made.code()).findFirst().orElseThrow().missingLinks().isEmpty(), "the type is complete");
+        assertEquals("Zz plan loan - current", jdbc.queryForObject("SELECT COADesc FROM coa WHERE COABR_CODE = 1 AND COAID = ?", String.class, current.account()));
+        assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'chart.account.create' AND entity_id = ?", Integer.class, "1/" + current.account()) == 1);
+        assertTrue(setup.accountPlan(made.code(), me()).stream().allMatch((r) -> r.action().equals("LINKED")), "a second look finds nothing left to do");
+    }
+
+    @Test void principalCannotBeLinkedUnderTheHeadingOfAnotherStatus() {
+        var made = setup.create(form("ZZ Guard Loan", "guard test"), source, me());
+        // an account under the heading where the cooperative keeps restructured principal, offered for past-due principal
+        String restructured = jdbc.queryForObject("""
+            SELECT g.GLControlACCT_CODE FROM glcontrol g WHERE g.GLControlSLC_CODE = 12 AND g.GLControlSLE_CODE = 11 AND g.GLControlCTS_NUM = 14 AND g.GLControlSLT_CODE = ?""", String.class, source);
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+            () -> setup.changeLink(made.code(), new LoanSetupController.LinkIn(11, 12, restructured, "guard test"), me()));
+        assertTrue(e.getReason().contains("where this cooperative keeps principal restructured"), e.getReason());
     }
 
     @Test void aTypeShowsWhereItsPrincipalInterestAndPenaltyPostInTheChart() {

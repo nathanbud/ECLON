@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import ph.coop.core.accounting.ChartOfAccountsController;
 import ph.coop.core.accounting.ProductRoles;
 import ph.coop.core.db.Db;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -54,12 +55,15 @@ public class LoanSetupController {
     private final Clock clock;
     private final Db db;
 
-    LoanSetupController(JdbcTemplate jdbc, Clock clock, Db db, ProductRoles roles) {
+    LoanSetupController(JdbcTemplate jdbc, Clock clock, Db db, ProductRoles roles, ChartOfAccountsController chart) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.db = db;
         this.roles = roles;
+        this.chart = chart;
     }
+
+    private final ChartOfAccountsController chart;
 
     private final ProductRoles roles;
 
@@ -358,14 +362,158 @@ public class LoanSetupController {
         int number = linkNumber(in.event(), in.status());
         requirePostable(branch, in.account());
         if (link(branch, code, in.event(), number) != null) throw bad("This loan type already has that link. Change it instead.");
+        requireRightHeading(branch, code, in.event(), number, in.account().trim());
+        insertLink(branch, code, in.event(), number, in.account().trim(), auth, why);
+        return accounts(code, auth);
+    }
+
+    /**
+     * Writes one ledger link with its audit row. The balance side and payment class are those other loan types use for the same kind of posting, or, on a
+     * cooperative with no such link yet, the usual ones ({@link LoanLinkPlanRules#DEFAULT_SETTINGS}).
+     */
+    private void insertLink(int branch, int code, int event, int number, String account, Authentication auth, String why) {
         List<Map<String, Object>> pattern = jdbc.queryForList("""
             SELECT BAL_TYPE, LoanPayRepClass FROM glcontrol WHERE GLControlBR_CODE = ? AND GLControlSLC_CODE = ? AND GLControlSLE_CODE = ? AND GLControlCTS_NUM = ?
             GROUP BY BAL_TYPE, LoanPayRepClass ORDER BY COUNT(*) DESC LIMIT 1
-            """, branch, LOAN_CLASS, in.event(), number);
-        if (pattern.isEmpty()) throw bad("No other loan type uses this kind of posting, so its settings cannot be copied.");
+            """, branch, LOAN_CLASS, event, number);
+        Object bal, rep;
+        if (!pattern.isEmpty()) { bal = pattern.get(0).get("BAL_TYPE"); rep = pattern.get(0).get("LoanPayRepClass"); }
+        else {
+            int[] d = LoanLinkPlanRules.DEFAULT_SETTINGS.get(event);
+            if (d == null) throw bad("No other loan type uses this kind of posting yet, so its settings are not known. Set up principal, interest paid, service fee and penalty first; nothing was added.");
+            bal = d[0]; rep = d[1];
+        }
         jdbc.update("INSERT INTO glcontrol (GLControlBR_CODE, GLControlSLC_CODE, GLControlSLT_CODE, GLControlSLE_CODE, GLControlCTS_NUM, GLControlACCT_CODE, BAL_TYPE, LoanPayRepClass) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            branch, LOAN_CLASS, code, in.event(), number, in.account().trim(), pattern.get(0).get("BAL_TYPE"), pattern.get(0).get("LoanPayRepClass"));
-        audit(auth, "loan.type.link.add", "loan_type", String.valueOf(code), null, Map.of("event", in.event(), "status", number, "account", in.account().trim()), why);
+            branch, LOAN_CLASS, code, event, number, account, bal, rep);
+        audit(auth, "loan.type.link.add", "loan_type", String.valueOf(code), null, Map.of("event", event, "status", number, "account", account), why);
+    }
+
+    /** The accounts the other loan types of the branch use for one link, with each account's name and heading and the type's name. */
+    private List<LoanLinkPlanRules.Use> uses(int branch, int exceptCode, int event, int number) {
+        return jdbc.query("""
+            SELECT g.GLControlACCT_CODE, c.COADesc, c.COAacct_sum, s.SLTypeM_DESC
+            FROM glcontrol g
+            JOIN sltype s ON s.SLTypeBR_CODE = g.GLControlBR_CODE AND s.SLTypeSLC_CODE = g.GLControlSLC_CODE AND s.SLTypeSLT_CODE = g.GLControlSLT_CODE
+            LEFT JOIN coa c ON c.COABR_CODE = g.GLControlBR_CODE AND c.COAID = g.GLControlACCT_CODE
+            WHERE g.GLControlBR_CODE = ? AND g.GLControlSLC_CODE = ? AND g.GLControlSLE_CODE = ? AND g.GLControlCTS_NUM = ? AND g.GLControlSLT_CODE <> ?
+            ORDER BY g.GLControlSLT_CODE
+            """, (rs, i) -> new LoanLinkPlanRules.Use(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)), branch, LOAN_CLASS, event, number, exceptCode);
+    }
+
+    private String coaName(int branch, String code) {
+        return code == null ? null : jdbc.queryForList("SELECT COADesc FROM coa WHERE COABR_CODE = ? AND COAID = ?", String.class, branch, code).stream().findFirst().orElse(null);
+    }
+
+    private String headingOf(int branch, String account) {
+        return jdbc.queryForList("SELECT COAacct_sum FROM coa WHERE COABR_CODE = ? AND COAID = ?", String.class, branch, account).stream().findFirst().orElse(null);
+    }
+
+    /** Principal of one status may not post under the heading this cooperative keeps another status's principal under (a past-due account under RESTRUCTURED). */
+    private void requireRightHeading(int branch, int code, int event, int status, String account) {
+        if (event != 11) return;
+        String problem = headingProblem(branch, code, status, account, headingOf(branch, account));
+        if (problem != null) throw bad(problem);
+    }
+
+    private String headingProblem(int branch, int code, int status, String account, String heading) {
+        Map<Integer, String> headings = new LinkedHashMap<>();
+        for (int st = 11; st <= 14; st++) {
+            String h = LoanLinkPlanRules.usualHeading(uses(branch, code, 11, st));
+            if (h != null) headings.put(st, h);
+        }
+        Map<String, String> names = new LinkedHashMap<>();
+        for (String h : headings.values()) names.put(h, coaName(branch, h));
+        if (heading != null) names.putIfAbsent(heading, coaName(branch, heading));
+        return LoanLinkPlanRules.wrongHeading(status, account, heading, headings, names);
+    }
+
+    /**
+     * One link of a loan type's account plan: LINKED (already set: {@code account}), SHARE (will use the account most types share), CREATE (will make
+     * {@code account} named {@code accountName} under {@code heading}), CHOOSE (no other type to learn from: a heading must be chosen).
+     */
+    public record PlanRow(String key, int event, int status, String label, String action, String account, String accountName, String heading, String headingName) {}
+
+    /** The headings chosen for links the plan cannot work out (CHOOSE), keyed by the row's key, and the reason kept in the audit log. */
+    public record PlanIn(Map<String, String> headings, String reason) {}
+
+    /** What Set up accounts would do for each link this loan type needs, learned from how the cooperative's other loan types are set up. Nothing is written. */
+    @GetMapping("/types/{code}/account-plan")
+    public List<PlanRow> accountPlan(@PathVariable int code, Authentication auth) {
+        int branch = branch(auth);
+        find(branch, code);
+        return plan(branch, code, Map.of());
+    }
+
+    private List<PlanRow> plan(int branch, int code, Map<String, String> chosen) {
+        String typeName = find(branch, code).name();
+        Set<String> taken = new java.util.HashSet<>(jdbc.queryForList("SELECT COAID FROM coa WHERE COABR_CODE = ?", String.class, branch));
+        List<PlanRow> out = new ArrayList<>();
+        for (LoanLinkPlanRules.Link l : LoanLinkPlanRules.LINKS) {
+            Map<String, Object> have = link(branch, code, l.event(), l.status());
+            if (have != null) {
+                String acct = (String) have.get("account");
+                out.add(new PlanRow(l.key(), l.event(), l.status(), l.label(), "LINKED", acct, coaName(branch, acct), null, null));
+                continue;
+            }
+            List<LoanLinkPlanRules.Use> uses = uses(branch, code, l.event(), l.status());
+            String shared = LoanLinkPlanRules.sharedAccount(uses);
+            if (shared != null) {
+                out.add(new PlanRow(l.key(), l.event(), l.status(), l.label(), "SHARE", shared, coaName(branch, shared), headingOf(branch, shared), coaName(branch, headingOf(branch, shared))));
+                continue;
+            }
+            String heading = chosen.get(l.key()) != null && !chosen.get(l.key()).isBlank() ? chosen.get(l.key()).trim() : LoanLinkPlanRules.usualHeading(uses);
+            if (heading == null) {
+                out.add(new PlanRow(l.key(), l.event(), l.status(), l.label(), "CHOOSE", null, LoanLinkPlanRules.accountName(uses, l.fallbackName(), typeName), null, null));
+                continue;
+            }
+            String name = LoanLinkPlanRules.accountName(uses, l.fallbackName(), typeName);
+            // an account of that name already under the heading (made before, for this type) is used rather than made twice
+            List<String> same = jdbc.queryForList("SELECT COAID FROM coa WHERE COABR_CODE = ? AND COAacct_sum = ? AND LOWER(COADesc) = ? AND COAacct_tag = 'D'", String.class, branch, heading, name.toLowerCase());
+            if (!same.isEmpty()) {
+                out.add(new PlanRow(l.key(), l.event(), l.status(), l.label(), "SHARE", same.get(0), name, heading, coaName(branch, heading)));
+                continue;
+            }
+            List<String> children = jdbc.queryForList("SELECT COAID FROM coa WHERE COABR_CODE = ? AND COAacct_sum = ?", String.class, branch, heading);
+            String next = LoanLinkPlanRules.nextCode(heading, children, taken);
+            if (next == null) throw bad("There is no free account number left under " + heading + " for " + l.label().toLowerCase() + ". Add the account in Chart of Accounts and link it here; nothing was changed.");
+            taken.add(next);
+            out.add(new PlanRow(l.key(), l.event(), l.status(), l.label(), "CREATE", next, name, heading, coaName(branch, heading)));
+        }
+        return out;
+    }
+
+    /**
+     * Sets up every link this loan type still lacks, in one transaction: uses the shared accounts, makes the new accounts in the chart (audited as
+     * chart.account.create) and links them (loan.type.link.add). Refused when a link still needs its heading chosen, or a chosen heading is not a
+     * summary account or holds another status's principal; then nothing is written.
+     */
+    @PostMapping("/types/{code}/account-plan")
+    @Transactional
+    public List<WiredAccount> applyAccountPlan(@PathVariable int code, @RequestBody PlanIn in, Authentication auth) {
+        int branch = branch(auth);
+        find(branch, code);
+        String why = reason(in == null ? null : in.reason());
+        List<PlanRow> rows = plan(branch, code, in == null || in.headings() == null ? Map.of() : in.headings());
+        List<String> open = rows.stream().filter((r) -> r.action().equals("CHOOSE")).map((r) -> r.label().toLowerCase()).toList();
+        if (!open.isEmpty())
+            throw bad("No other loan type shows where to put " + String.join(", ", open) + ", so choose the heading for each, then set up the accounts again; nothing was changed.");
+        for (PlanRow r : rows) {
+            if (r.action().equals("LINKED")) continue;
+            if (r.event() == 11) {
+                String problem = headingProblem(branch, code, r.status(), r.account(), r.heading());
+                if (problem != null) throw bad(problem);
+            }
+            if (r.action().equals("CREATE")) {
+                try {
+                    chart.addDetailAccount(branch, r.account(), r.accountName(), r.heading(), auth, why + " (" + r.label() + " of loan type " + code + ")");
+                } catch (ResponseStatusException e) {
+                    throw bad("Account " + r.account() + " " + r.accountName() + " could not be made under " + r.heading() + ": " + e.getReason() + " Nothing was changed.");
+                }
+            } else {
+                requirePostable(branch, r.account());
+            }
+            insertLink(branch, code, r.event(), r.status(), r.account(), auth, why);
+        }
         return accounts(code, auth);
     }
 
@@ -381,6 +529,7 @@ public class LoanSetupController {
         Map<String, Object> was = link(branch, code, in.event(), number);
         if (was == null) throw bad("This loan type has no such link. Add it instead.");
         if (in.account().trim().equals(was.get("account"))) throw bad("That is already the linked account.");
+        requireRightHeading(branch, code, in.event(), number, in.account().trim());
         jdbc.update("UPDATE glcontrol SET GLControlACCT_CODE = ? WHERE GLControlBR_CODE = ? AND GLControlSLC_CODE = ? AND GLControlSLT_CODE = ? AND GLControlSLE_CODE = ? AND GLControlCTS_NUM = ?",
             in.account().trim(), branch, LOAN_CLASS, code, in.event(), number);
         audit(auth, "loan.type.link.change", "loan_type", String.valueOf(code), Map.of("event", in.event(), "status", number, "account", was.get("account")),

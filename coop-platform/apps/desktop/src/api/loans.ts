@@ -147,6 +147,16 @@ export interface SetupNamed { id: number; name: string; loanClass: number | null
 const SETUP = '/api/admin/loan-setup'
 export const getLoanSetupTypes = () => getJson<LoanSetupType[]>(`${SETUP}/types`)
 export const getLoanSetupLists = () => getJson<LoanSetupLists>(`${SETUP}/lists`)
+/**
+ * One link of Set up accounts: LINKED (already set), SHARE (will use the account most types share), CREATE (will make `account` named `accountName` under
+ * `heading`), CHOOSE (no other type to learn from: choose the heading).
+ */
+export interface LoanTypePlanRow {
+  key: string; event: number; status: number; label: string; action: 'LINKED' | 'SHARE' | 'CREATE' | 'CHOOSE'
+  account: string | null; accountName: string | null; heading: string | null; headingName: string | null
+}
+export const getLoanTypeAccountPlan = (code: number) => getJson<LoanTypePlanRow[]>(`${SETUP}/types/${code}/account-plan`)
+export const applyLoanTypeAccountPlan = (code: number, body: { headings: Record<string, string>; reason: string }) => send<WiredAccount[]>('POST', `${SETUP}/types/${code}/account-plan`, body)
 /** Adds the net proceeds line to a loan type that has none (credited to the vouchers payable type chosen in Product roles). */
 export const addNetProceedsLine = (code: number) => send<LoanSetupType>('POST', `${SETUP}/types/${code}/net-proceeds`)
 /** A new loan type: a copy of `copyFrom` (its settings, ledger accounts and deductions) with the form on top, or from the form alone when null. */
