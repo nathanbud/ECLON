@@ -2,7 +2,8 @@ import { Box, Button, MenuItem, TextField, Typography, alpha } from '@mui/materi
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { FiPlus, FiLink } from 'react-icons/fi'
-import { applyLoanTypeAccountPlan, getChart, getLoanTypeAccountPlan, type LoanTypePlanRow } from './api'
+import { applyLoanTypeAccountPlan, createChartAccount, getChart, getLoanTypeAccountPlan, type ChartAccount, type LoanTypePlanRow } from './api'
+import { nextCode } from './ui/chartSuggest'
 import { Hinted } from './appleUi'
 import { LIGHT } from './glass'
 import { SURFACE_RADIUS } from './theme'
@@ -39,8 +40,6 @@ export function AccountPlan({ code }: { code: number }) {
   const why = missingHeading.length > 0 ? `Choose the heading for ${missingHeading.map((r) => r.label.toLowerCase()).join(', ')} first.`
     : reason.trim().length < 3 ? 'Give the reason for this change first (at least 3 characters).' : ''
   const making = rows.filter((r) => r.action !== 'SHARE').length
-  // principal sits under an asset heading, the income links under a revenue one
-  const headingsFor = (r: LoanTypePlanRow) => (chart.data ?? []).filter((a) => a.summary && !a.disabled && a.type === (r.event === 11 ? 1 : 4))
 
   return (
     <Box component="section" aria-label="Set up the remaining accounts" sx={(t) => ({
@@ -63,13 +62,8 @@ export function AccountPlan({ code }: { code: number }) {
             <Typography variant="body2" sx={{ fontWeight: 500 }}>{r.label}</Typography>
             <Badge action={r.action} />
             {r.action === 'CHOOSE' ? (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
-                <TextField select size="small" label="Under heading" value={headings[r.key] ?? ''} sx={{ width: 260, flex: 'none' }}
-                  onChange={(e) => setHeadings((h) => ({ ...h, [r.key]: e.target.value }))}>
-                  {headingsFor(r).map((a) => <MenuItem key={a.code} value={a.code}>{a.code} · {a.name}</MenuItem>)}
-                </TextField>
-                <Typography variant="body2" color="text.secondary" noWrap>makes “{r.accountName}”</Typography>
-              </Box>
+              <HeadingChoice row={r} chart={chart.data} loading={chart.isLoading} failed={chart.error ? (chart.error as Error).message : null} reason={reason}
+                value={headings[r.key] ?? ''} onChange={(code) => setHeadings((h) => ({ ...h, [r.key]: code }))} />
             ) : (
               <Box sx={{ minWidth: 0 }}>
                 <Typography variant="body2" noWrap><Box component="span" sx={{ fontVariantNumeric: 'tabular-nums' }}>{r.account}</Box> · {r.accountName}</Typography>
@@ -93,6 +87,77 @@ export function AccountPlan({ code }: { code: number }) {
           </Button>
         </Explained>
       </Box>
+    </Box>
+  )
+}
+
+/** The heading a new heading for each link is suggested to be called, as the first cooperative's chart calls them. */
+const SUGGESTED: Record<string, string> = {
+  '11/11': 'LOANS - CURRENT', '11/12': 'LOANS - PAST DUE', '11/13': 'LOANS - IN LITIGATION', '11/14': 'LOANS - RESTRUCTURED',
+  '23/99': 'INTEREST INCOME FROM LOANS', '31/99': 'SERVICE FEES', '41/99': 'FINES, PENALTIES & SURCHARGES',
+}
+const NEW = '__new'
+
+/**
+ * The heading a link's new account goes under, for a cooperative with no loan type to learn from: its own headings of the right kind (assets for principal,
+ * revenue for the income links), or New heading… to make one here (suggested name, numbered next under the heading chosen for it, with the panel's
+ * reason). Says when the list is loading or failed, and when the chart has no section of that kind to put a heading in.
+ */
+function HeadingChoice({ row, chart, loading, failed, reason, value, onChange }: {
+  row: LoanTypePlanRow; chart: ChartAccount[] | undefined; loading: boolean; failed: string | null; reason: string; value: string; onChange: (code: string) => void
+}) {
+  const qc = useQueryClient()
+  const type = row.event === 11 ? 1 : 4
+  const kind = type === 1 ? 'asset' : 'revenue'
+  const options = (chart ?? []).filter((a) => a.summary && !a.disabled && a.type === type).sort((a, b) => a.code.localeCompare(b.code))
+  const [making, setMaking] = useState(false)
+  const [name, setName] = useState(SUGGESTED[row.key] ?? '')
+  // where the new heading goes: a heading about loans or income if there is one, else the top of the section
+  const usual = options.find((a) => (a.name ?? '').toLowerCase().includes(type === 1 ? 'loan' : 'income')) ?? options[0]
+  const [under, setUnder] = useState('')
+  const parent = options.find((a) => a.code === (under || usual?.code))
+  const code = parent && chart ? nextCode(chart, parent) : null
+  const add = useMutation({
+    mutationFn: () => createChartAccount({ code: code!, name: name.trim(), summary: true, parent: parent!.code, reason: reason.trim() }),
+    onError: notifyError,
+    meta: { done: (a: ChartAccount) => `Heading ${a.code} ${a.name ?? ''} was added to the chart.` },
+    onSuccess: async (a) => { await qc.invalidateQueries({ queryKey: ['chart'] }); onChange(a.code); setMaking(false) },
+  })
+  const whyNot = !name.trim() ? 'Give the heading a name first.' : reason.trim().length < 3 ? 'Give the reason below first (at least 3 characters).' : !code ? 'There is no free number under that heading.' : ''
+
+  return (
+    <Box sx={{ minWidth: 0 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
+        <TextField select size="small" label="Under heading" value={making ? NEW : value} sx={{ width: 280, flex: 'none' }}
+          helperText={failed ? `The chart could not be read: ${failed}` : undefined} error={!!failed}
+          onChange={(e) => { if (e.target.value === NEW) setMaking(true); else { setMaking(false); onChange(e.target.value) } }}>
+          {loading && <MenuItem disabled value="">Loading the headings…</MenuItem>}
+          {!loading && options.length === 0 && <MenuItem disabled value="">No {kind} headings in the chart yet</MenuItem>}
+          {options.map((a) => <MenuItem key={a.code} value={a.code}>{a.code} · {a.name}</MenuItem>)}
+          {!loading && options.length > 0 && (
+            <MenuItem value={NEW} sx={{ color: 'primary.main', borderTop: 1, borderColor: 'divider', mt: 0.5 }}><FiPlus size={13} style={{ marginRight: 6 }} />New heading…</MenuItem>
+          )}
+        </TextField>
+        <Typography variant="body2" color="text.secondary" noWrap>makes “{row.accountName}”</Typography>
+      </Box>
+      {!loading && !failed && options.length === 0 && (
+        <Typography variant="body2" sx={{ mt: 0.75, color: 'warning.main' }}>
+          The chart has no {kind} section to put a heading in. Load the chart first in Settings › Accounting › Chart of Accounts › Upload from Excel, then come back.
+        </Typography>
+      )}
+      {making && (
+        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, mt: 1, flexWrap: 'wrap' }}>
+          <TextField size="small" label="New heading" value={name} onChange={(e) => setName(e.target.value)} sx={{ width: 240 }} slotProps={{ htmlInput: { maxLength: 50 } }}
+            helperText={code ? `Will be account ${code}` : ' '} />
+          <TextField select size="small" label="Inside" value={parent?.code ?? ''} onChange={(e) => setUnder(e.target.value)} sx={{ width: 220 }}>
+            {options.map((a) => <MenuItem key={a.code} value={a.code}>{a.code} · {a.name}</MenuItem>)}
+          </TextField>
+          <Explained id={`new-heading-${row.key}`} why={whyNot}>
+            <Button variant="outlined" disabled={!!whyNot || add.isPending} aria-describedby={whyNot ? `new-heading-${row.key}` : undefined} onClick={() => add.mutate()} sx={{ mt: 0.25 }}>Add heading</Button>
+          </Explained>
+          <Button color="inherit" onClick={() => setMaking(false)} sx={{ mt: 0.25 }}>Cancel</Button>
+        </Box>
+      )}
     </Box>
   )
 }
