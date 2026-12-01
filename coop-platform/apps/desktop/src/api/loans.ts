@@ -116,6 +116,12 @@ export interface LoanAppPermissions { canAdd: boolean; canVerify: boolean; canAp
 export const getLoanAppPermissions = () => getJson<LoanAppPermissions>('/api/loan-applications/permissions')
 export const getLoanApplications = () => getJson<LoanApplicationItem[]>('/api/loan-applications/pending')
 export const getLoanApplication = (id: number) => getJson<LoanApplicationDetail>(`/api/loan-applications/${id}`)
+/** A place a loan's net proceeds can go: the member's vouchers payable (savingsType null) or one of their active savings accounts. */
+export interface NetProceedsDestination { key: string; label: string; savingsType: number | null; savingsRef: number | null }
+/** Where an application's net proceeds go now (a key of options), the places offered, and whether it can still change (only before approval). */
+export interface NetProceedsTo { current: string; options: NetProceedsDestination[]; changeable: boolean }
+export const getNetProceedsTo = (id: number) => getJson<NetProceedsTo>(`/api/loan-applications/${id}/net-proceeds`)
+export const setNetProceedsTo = (id: number, d: { savingsType: number | null; savingsRef: number | null }) => send<NetProceedsTo>('PUT', `/api/loan-applications/${id}/net-proceeds`, d)
 export const verifyLoanApplication = (id: number) => send<LoanApplicationItem>('POST', `/api/loan-applications/${id}/verify`)
 export const approveLoanApplication = (id: number) => send<{ applicationId: number; year: number; voucherControlNo: number; voucherDocumentNo: string }>('POST', `/api/loan-applications/${id}/approve`)
 

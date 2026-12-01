@@ -19,6 +19,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -88,10 +90,16 @@ public class LoanApplicationWorkflowController {
     private final FrontOfficeAccess frontOffice;
 
     private final ph.coop.core.accounting.ProductRoles roles;
+    private final ph.coop.core.feature.Features features;
+
+    /** Savings, the class a loan's net proceeds may go to instead of vouchers payable; an account receives them only while active. */
+    private static final int SAVINGS_CLASS = 22, SAVINGS_ACTIVE = 15;
 
     LoanApplicationWorkflowController(JdbcTemplate jdbc, PlatformTransactionManager txm, Clock clock, Db db, SingleHandGrants single, LoanBook book, CoMakerHolds holds, LoanSteps steps,
-                                      FrontOfficeAccess frontOffice, ph.coop.core.businessday.BusinessDay businessDay, ph.coop.core.accounting.ProductRoles roles) {
+                                      FrontOfficeAccess frontOffice, ph.coop.core.businessday.BusinessDay businessDay, ph.coop.core.accounting.ProductRoles roles,
+                                      ph.coop.core.feature.Features features) {
         this.roles = roles;
+        this.features = features;
 
         this.businessDay = businessDay;
         this.steps = steps;
@@ -311,7 +319,7 @@ public class LoanApplicationWorkflowController {
         List<Item> found = jdbc.query(itemSql() + " WHERE a.BR_CODE = ? AND a.ID = ?", (rs, i) -> item(rs), branch, id);
         if (found.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such loan application.");
         Item it = found.get(0);
-        Map<String, Object> a = jdbc.queryForMap("SELECT ENCDBY, COALESCE(DEPT, 1) DEPT, NPREF_NO, NPSLT_CODE FROM loanapp WHERE BR_CODE = ? AND ID = ?", branch, id);
+        Map<String, Object> a = jdbc.queryForMap("SELECT ENCDBY, COALESCE(DEPT, 1) DEPT, NPREF_NO, NPSLT_CODE, NPSLC_CODE FROM loanapp WHERE BR_CODE = ? AND ID = ?", branch, id);
         int status = jdbc.queryForObject("SELECT COALESCE(LoanSTATUS, 11) FROM loan WHERE LoanBR_CODE = ? AND LoanSLC_CODE = ? AND LoanSLT_CODE = ? AND LoanREF_NO = ?", Integer.class, branch, LOAN_CLASS, it.typeCode(), it.refNo());
         List<String> problems = new ArrayList<>();
         List<Map<String, Object>> ded = jdbc.queryForList("SELECT * FROM loandeduc WHERE BR_CODE = ? AND LOANAPPID = ? ORDER BY SEQNO", branch, id);
@@ -340,9 +348,20 @@ public class LoanApplicationWorkflowController {
                 else if (d.slc() == LOAN_CLASS && d.event() == 11) lines.add(payoffLine(branch, problems, it, d, pl.amount()));
                 else lines.add(vline(branch, problems, d.slc(), d.slt(), d.refNo(), d.event(), d.slc() == LOAN_CLASS ? 99 : 15, pl.amount(), d.description()));
             }
-            // the net proceeds go to the vouchers-payable type the application recorded when it was encoded
-            int netType = a.get("NPSLT_CODE") != null ? ((Number) a.get("NPSLT_CODE")).intValue() : roles.vouchersPayable(branch, "the release (the loan's net proceeds)");
-            lines.add(vline(branch, problems, 29, netType, netRef, 11, 15, plan.lines().get(k).amount(), "Net proceeds"));
+            BigDecimal net = plan.lines().get(k).amount();
+            if (a.get("NPSLC_CODE") != null && ((Number) a.get("NPSLC_CODE")).intValue() == SAVINGS_CLASS) {
+                // straight into the member's savings account chosen on the application: no cash is handed over
+                int slt = ((Number) a.get("NPSLT_CODE")).intValue();
+                Integer st = savingsStatus(branch, it.clientId(), slt, netRef);
+                if (st == null || st != SAVINGS_ACTIVE)
+                    problems.add("The savings account " + slt + "/" + netRef + " the net proceeds go to is " + (st == null ? "not the member's" : "not active")
+                        + ". Choose another account, or vouchers payable, under Net proceeds go to.");
+                lines.add(vline(branch, problems, SAVINGS_CLASS, slt, netRef, 11, st == null ? SAVINGS_ACTIVE : st, net, "Net proceeds to savings"));
+            } else {
+                // the net proceeds go to the vouchers-payable type the application recorded when it was encoded
+                int netType = a.get("NPSLT_CODE") != null ? ((Number) a.get("NPSLT_CODE")).intValue() : roles.vouchersPayable(branch, "the release (the loan's net proceeds)");
+                lines.add(vline(branch, problems, 29, netType, netRef, 11, 15, net, "Net proceeds"));
+            }
         }
         return new Prepared(it, ((Number) a.get("ENCDBY")).intValue(), ((Number) a.get("DEPT")).intValue(), status, netRef, lines, plan.totalDeductions(), plan.netProceeds(), problems);
     }
@@ -384,6 +403,99 @@ public class LoanApplicationWorkflowController {
             (rs, i) -> new Staff(rs.getInt(1), rs.getInt(2), rs.getInt(3) == 1, rs.getInt(4) == 1, rs.getInt(5) == 1, rs.getInt(6) == 1), username);
         if (r.isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are signed in with an account that is not in the cooperative's staff list, so this cannot be done with it. Sign in with your own staff account, or ask an administrator to add you in Settings > Users.");
         return r.get(0);
+    }
+
+    // ---- where the net proceeds go -------------------------------------------------------------------------------
+
+    /** A place the net proceeds can go: the member's vouchers payable (savingsType null) or one of their active savings accounts. */
+    public record Destination(String key, String label, Integer savingsType, Integer savingsRef) {}
+
+    /** Where they go now ({@code current}, a key of {@code options}), the places offered, and whether it can still change (before approval). */
+    public record NetProceedsTo(String current, List<Destination> options, boolean changeable) {}
+
+    /** The destination chosen: a savings account, or both null for vouchers payable. */
+    public record NetProceedsIn(Integer savingsType, Integer savingsRef) {}
+
+    private static final String VP_KEY = "vp";
+
+    private Integer savingsStatus(int branch, int clientId, int slt, int ref) {
+        return jdbc.queryForList("SELECT SDSTATUS FROM sd WHERE SDBR_CODE = ? AND SDSLC_CODE = ? AND SDSLT_CODE = ? AND SDREF_NO = ? AND ClientIDSD = ?",
+            Integer.class, branch, SAVINGS_CLASS, slt, ref, clientId).stream().findFirst().orElse(null);
+    }
+
+    /** The member's active savings accounts, as Net proceeds go to offers them. */
+    private List<Destination> savingsOf(int branch, int clientId) {
+        if (!features.on("savings")) return List.of();
+        return jdbc.query("""
+                SELECT d.SDSLT_CODE, d.SDREF_NO, t.SLTypeM_DESC FROM sd d
+                LEFT JOIN sltype t ON t.SLTypeBR_CODE = d.SDBR_CODE AND t.SLTypeSLC_CODE = d.SDSLC_CODE AND t.SLTypeSLT_CODE = d.SDSLT_CODE
+                WHERE d.SDBR_CODE = ? AND d.SDSLC_CODE = ? AND d.ClientIDSD = ? AND d.SDSTATUS = ? ORDER BY d.SDSLT_CODE, d.SDREF_NO
+                """, (rs, i) -> new Destination("sd:" + rs.getInt(1) + "/" + rs.getInt(2),
+                "Savings · " + (rs.getString(3) == null ? "type " + rs.getInt(1) : rs.getString(3).trim()) + " · account " + rs.getInt(2), rs.getInt(1), rs.getInt(2)),
+            branch, SAVINGS_CLASS, clientId, SAVINGS_ACTIVE);
+    }
+
+    /** Where this application's net proceeds go, and the places they could go instead. */
+    @GetMapping("/{id}/net-proceeds")
+    public NetProceedsTo netProceeds(@PathVariable long id, Authentication auth) {
+        Staff s = staff(auth.getName());
+        if (!s.anyStep()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You may not work on loan applications.");
+        return netProceedsOf(s.branch(), id);
+    }
+
+    private NetProceedsTo netProceedsOf(int branch, long id) {
+        List<Map<String, Object>> found = jdbc.queryForList("SELECT CLIENTID, STATUSID, NPSLC_CODE, NPSLT_CODE, NPREF_NO FROM loanapp WHERE BR_CODE = ? AND ID = ?", branch, id);
+        if (found.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such loan application. It may have been cancelled; reload the list of applications.");
+        Map<String, Object> a = found.get(0);
+        List<Destination> options = new ArrayList<>();
+        options.add(new Destination(VP_KEY, "Vouchers payable · paid out at the window", null, null));
+        options.addAll(savingsOf(branch, ((Number) a.get("CLIENTID")).intValue()));
+        boolean toSavings = a.get("NPSLC_CODE") != null && ((Number) a.get("NPSLC_CODE")).intValue() == SAVINGS_CLASS;
+        String current = toSavings ? "sd:" + ((Number) a.get("NPSLT_CODE")).intValue() + "/" + ((Number) a.get("NPREF_NO")).intValue() : VP_KEY;
+        // an account chosen earlier that is no longer active is still shown, so the choice can be seen and changed
+        if (toSavings && options.stream().noneMatch((o) -> o.key().equals(current)))
+            options.add(new Destination(current, "Savings · account " + ((Number) a.get("NPREF_NO")).intValue() + " (no longer active)", ((Number) a.get("NPSLT_CODE")).intValue(), ((Number) a.get("NPREF_NO")).intValue()));
+        int status = ((Number) a.get("STATUSID")).intValue();
+        return new NetProceedsTo(current, options, status == NEW || status == VERIFIED);
+    }
+
+    /**
+     * Sends the net proceeds to vouchers payable or to one of the member's active savings accounts. Only before approval: approving builds the release voucher
+     * from it. Anyone who may work on applications; audited loan.application.net-proceeds with the place before and after.
+     */
+    @PutMapping("/{id}/net-proceeds")
+    public NetProceedsTo setNetProceeds(@PathVariable long id, @RequestBody NetProceedsIn in, Authentication auth) {
+        Staff s = staff(auth.getName());
+        if (!s.anyStep()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You may not work on loan applications.");
+        return tx.execute((st) -> {
+            jdbc.queryForList("SELECT ID FROM loanapp WHERE BR_CODE = ? AND ID = ? FOR UPDATE", Long.class, s.branch(), id);
+            NetProceedsTo now = netProceedsOf(s.branch(), id);
+            if (!now.changeable())
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "This application is already approved, so its release voucher is made and where the net proceeds go can no longer change. Nothing was changed.");
+            int client = jdbc.queryForObject("SELECT CLIENTID FROM loanapp WHERE BR_CODE = ? AND ID = ?", Integer.class, s.branch(), id);
+            boolean toSavings = in != null && in.savingsType() != null && in.savingsRef() != null;
+            int slc, slt, ref;
+            String label;
+            if (toSavings) {
+                if (!features.on("savings")) throw new ResponseStatusException(HttpStatus.CONFLICT, "Savings are switched off for this cooperative, so the net proceeds cannot go to a savings account. Choose vouchers payable; nothing was changed.");
+                Integer state = savingsStatus(s.branch(), client, in.savingsType(), in.savingsRef());
+                if (state == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Savings account " + in.savingsType() + "/" + in.savingsRef() + " is not this member's. Choose one of the member's own accounts from the list; nothing was changed.");
+                if (state != SAVINGS_ACTIVE) throw new ResponseStatusException(HttpStatus.CONFLICT, "Savings account " + in.savingsType() + "/" + in.savingsRef() + " is not active, so it cannot receive the net proceeds. Choose an active account or vouchers payable; nothing was changed.");
+                slc = SAVINGS_CLASS; slt = in.savingsType(); ref = in.savingsRef();
+                label = "savings " + slt + "/" + ref;
+            } else {
+                slc = 29;
+                slt = roles.vouchersPayable(s.branch(), "sending the net proceeds to vouchers payable");
+                List<Integer> vp = jdbc.queryForList("SELECT OSLREF_NO FROM osl WHERE OSLBR_CODE = ? AND ClientIDOSL = ? AND OSLSLC_CODE = 29 AND OSLSLT_CODE = ? ORDER BY OSLREF_NO LIMIT 1", Integer.class, s.branch(), client, slt);
+                if (vp.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "The member has no vouchers payable account of the type chosen in Product roles. Encode a new application to open it, or choose a savings account; nothing was changed.");
+                ref = vp.get(0);
+                label = "vouchers payable " + slt + "/" + ref;
+            }
+            String was = now.options().stream().filter((o) -> o.key().equals(now.current())).map(Destination::label).findFirst().orElse(now.current());
+            jdbc.update("UPDATE loanapp SET NPSLC_CODE = ?, NPSLT_CODE = ?, NPREF_NO = ? WHERE BR_CODE = ? AND ID = ?", slc, slt, ref, s.branch(), id);
+            AuditLog.write(jdbc, auth.getName(), "loan.application.net-proceeds", "loanapp", s.branch() + "/" + id, was, label, null);
+            return netProceedsOf(s.branch(), id);
+        });
     }
 
     private void audit(Authentication auth, String action, int branch, long id, String detail) {

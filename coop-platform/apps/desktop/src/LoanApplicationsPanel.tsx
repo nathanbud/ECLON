@@ -8,6 +8,7 @@ import { Segmented } from './appleUi'
 import { glass } from './glass'
 import { FILTERS, type LoanFilter } from './LoanMenu'
 import { LoanStepStatus } from './LoanStepStatus'
+import { NetProceedsChoice } from './LoanNetProceeds'
 import { notifyError } from './ui/notices'
 import { LoadingBlock } from './ui/Loading'
 import { APPROVED, isReleased, LOAN_SORTS, releaseWords, sortApplications, type LoanSort } from './loanSteps'
@@ -108,6 +109,7 @@ export function LoanApplicationsPanel({ full, filter = 'all', onShowAll, onFilte
               <LoanStepStatus application={a} />
             </Box>
           )}
+          {a && <NetProceedsChoice applicationId={a.id} />}
           {detail.data?.problems.map((p) => <Alert key={p} severity="warning" sx={{ mb: 1 }}>{p}</Alert>)}
           {detail.isLoading || detail.isError ? <LoadingBlock q={detail} what="the release voucher preview" /> : (
             <Table size="small" aria-label="Release voucher preview">

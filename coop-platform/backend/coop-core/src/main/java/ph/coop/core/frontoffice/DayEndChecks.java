@@ -28,10 +28,18 @@ public class DayEndChecks {
     private final JdbcTemplate jdbc;
     private final ph.coop.core.db.Db db;
 
-    DayEndChecks(JdbcTemplate jdbc, ph.coop.core.db.Db db) {
+    DayEndChecks(JdbcTemplate jdbc, ph.coop.core.db.Db db, VoucherPayableReports vouchers, ph.coop.core.accounting.ProductRoles roles) {
         this.jdbc = jdbc;
         this.db = db;
+        this.vouchers = vouchers;
+        this.roles = roles;
     }
+
+    private final VoucherPayableReports vouchers;
+    private final ph.coop.core.accounting.ProductRoles roles;
+
+    /** Vouchers payable waiting longer than this are listed for review at End Day. */
+    static final int UNCOLLECTED_DAYS = 30;
 
     public List<Check> checks(int branch, LocalDate day) {
         List<Check> out = new ArrayList<>();
@@ -42,8 +50,26 @@ public class DayEndChecks {
         out.add(approvals(branch));
         out.add(drafts(branch));
         out.add(differences(branch, day));
+        Check uncollected = uncollected(branch, day);
+        if (uncollected != null) out.add(uncollected);
         out.add(posted(branch, day));
         return out;
+    }
+
+    /**
+     * To review, never blocking: vouchers payable not collected after {@link #UNCOLLECTED_DAYS} days (a member who did not come back, or a voucher released
+     * by mistake), with the longest wait. Left out where no vouchers payable type is chosen.
+     */
+    private Check uncollected(int branch, LocalDate day) {
+        Integer vp = roles.vouchersPayableOrNull(branch);
+        if (vp == null) return null;
+        String label = "Vouchers payable collected within " + UNCOLLECTED_DAYS + " days";
+        var late = vouchers.waiting(branch, vp, day).stream().filter((w) -> UnclaimedVouchers.daysWaiting(w.since(), day) > UNCOLLECTED_DAYS).toList();
+        if (late.isEmpty()) return new Check("uncollected", label, true, "None has waited longer.", false);
+        BigDecimal total = late.stream().map(VoucherPayableReports.Waiting::balance).reduce(BigDecimal.ZERO, BigDecimal::add);
+        long oldest = UnclaimedVouchers.daysWaiting(late.get(0).since(), day);
+        return new Check("uncollected", label, false, late.size() + (late.size() == 1 ? " member has" : " members have") + " not collected " + peso(total)
+            + " (the longest for " + oldest + " days). See Reports > Front office > Vouchers payable not yet collected.", false);
     }
 
     private static String join(List<String> items) {
