@@ -14,7 +14,7 @@ const show = () => render(<QueryClientProvider client={new QueryClient({ default
 
 describe('Product roles', () => {
   it('says when vouchers payable is not chosen, and chooses one of this cooperative’s own types with a reason', async () => {
-    roles = { vouchersPayable: null, choices: [{ code: 1, name: 'MA', disabled: false }, { code: 2, name: 'Vouchers payable', disabled: false }] }
+    roles = { vouchersPayable: null, choices: [{ code: 1, name: 'MA', disabled: false }, { code: 2, name: 'Vouchers payable', disabled: false }], payableClassName: 'Misc. Liability', otherPayables: [], otherClassName: 'Accts Payable' }
     set.mockResolvedValue({ ...roles, vouchersPayable: 2 })
     show()
     const u = userEvent.setup()
@@ -28,9 +28,18 @@ describe('Product roles', () => {
     await waitFor(() => expect(set).toHaveBeenCalledWith(2, 'Our payable type'))
   })
 
-  it('points to Fund and payable products when the database has no such type', async () => {
-    roles = { vouchersPayable: null, choices: [] }
+  it('names the class vouchers payable are kept in when the database has no such type', async () => {
+    roles = { vouchersPayable: null, choices: [], payableClassName: 'Misc. Liability', otherPayables: [], otherClassName: 'Accts Payable' }
     show()
-    expect(await screen.findByText(/Add one in Settings > Products > Fund and payable products/)).toBeInTheDocument()
+    const note = await screen.findByText(/there is none yet/)
+    expect(note).toHaveTextContent(/kept in a Misc\. Liability type \(class 29\).* open Misc\. Liability and press Add the first type/)
+  })
+
+  it('points out a vouchers payable type added under Accts Payable by mistake', async () => {
+    roles = { vouchersPayable: null, choices: [], payableClassName: 'Misc. Liability', otherPayables: [{ code: 1, name: 'Vouchers Payable', disabled: false }], otherClassName: 'Accts Payable' }
+    show()
+    const note = await screen.findByText(/there is none yet/)
+    expect(note).toHaveTextContent(/Vouchers Payable is under Accts Payable \(class 26\), which the system does not post vouchers to/)
+    expect(note).toHaveTextContent(/A type under Accts Payable that nothing uses can be deleted there/)
   })
 })

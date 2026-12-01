@@ -45,7 +45,19 @@ export default function ProductRolesPage() {
               </Alert>
             )}
             {r.choices.length === 0 ? (
-              <Alert severity="info">This database has no fund and payable account type yet. Add one in Settings &gt; Products &gt; Fund and payable products, then choose it here.</Alert>
+              r.otherPayables.length > 0 ? (
+                <Alert severity="warning">
+                  Vouchers payable are kept in a <b>{r.payableClassName}</b> type (class 29), and there is none yet. {r.otherPayables.map((c) => c.name).join(', ')}{' '}
+                  {r.otherPayables.length === 1 ? 'is' : 'are'} under <b>{r.otherClassName}</b> (class 26), which the system does not post vouchers to, so{' '}
+                  {r.otherPayables.length === 1 ? 'it is' : 'they are'} not offered here. In Settings &gt; Products &gt; Fund and payable products, open {r.payableClassName} and
+                  press Add the first type, then choose it here. A type under {r.otherClassName} that nothing uses can be deleted there.
+                </Alert>
+              ) : (
+                <Alert severity="info">
+                  Vouchers payable are kept in a <b>{r.payableClassName}</b> type (class 29), and there is none yet. In Settings &gt; Products &gt; Fund and payable products, open{' '}
+                  {r.payableClassName} and press Add the first type, then choose it here.
+                </Alert>
+              )
             ) : (
               <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
                 <TextField select size="small" label="Account type" value={chosen} onChange={(e) => setVp(e.target.value)} sx={{ minWidth: 320 }}>

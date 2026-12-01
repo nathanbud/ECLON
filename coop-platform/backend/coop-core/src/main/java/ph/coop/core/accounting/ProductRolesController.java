@@ -30,8 +30,15 @@ class ProductRolesController {
     /** A type that can take the role: its code and name, and whether it is switched off. */
     record Choice(int code, String name, boolean disabled) {}
 
-    /** {@code vouchersPayable}: the type chosen, null when none; {@code choices}: the fund and payable types of this database. */
-    record Roles(Integer vouchersPayable, List<Choice> choices) {}
+    /**
+     * {@code vouchersPayable}: the type chosen, null when none; {@code choices}: the types of the class vouchers payable are kept in (29), named
+     * {@code payableClassName} as this database names it; {@code otherPayables}: types of the other payables class (26, Accts Payable), which the system does not
+     * post vouchers to, so a type added there by mistake can be pointed out rather than leaving the list empty without a reason.
+     */
+    record Roles(Integer vouchersPayable, List<Choice> choices, String payableClassName, List<Choice> otherPayables, String otherClassName) {}
+
+    /** The other per-member payables class, shown beside class 29 under Fund and payable products. */
+    static final int OTHER_PAYABLE_CLASS = 26;
 
     record RolesIn(Integer vouchersPayable, String reason) {}
 
@@ -53,10 +60,20 @@ class ProductRolesController {
     @GetMapping
     Roles get(Authentication auth) {
         int branch = branch(auth);
-        List<Choice> choices = jdbc.query("""
+        return new Roles(roles.vouchersPayableOrNull(branch), types(branch, ProductRoles.PAYABLE_CLASS), className(ProductRoles.PAYABLE_CLASS),
+            types(branch, OTHER_PAYABLE_CLASS), className(OTHER_PAYABLE_CLASS));
+    }
+
+    private List<Choice> types(int branch, int cls) {
+        return jdbc.query("""
                 SELECT SLTypeSLT_CODE, SLTypeM_DESC, COALESCE(SLTypeIsDisabled, 0) FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ? ORDER BY SLTypeSLT_CODE
-                """, (rs, i) -> new Choice(rs.getInt(1), rs.getString(2) == null ? "Type " + rs.getInt(1) : rs.getString(2).trim(), rs.getInt(3) != 0), branch, ProductRoles.PAYABLE_CLASS);
-        return new Roles(roles.vouchersPayableOrNull(branch), choices);
+                """, (rs, i) -> new Choice(rs.getInt(1), rs.getString(2) == null ? "Type " + rs.getInt(1) : rs.getString(2).trim(), rs.getInt(3) != 0), branch, cls);
+    }
+
+    /** The class's name as this database's list of classes has it (Misc. Liability, Accts Payable), or its number. */
+    private String className(int cls) {
+        return jdbc.queryForList("SELECT SLClassDesc FROM slclass WHERE SLClassID = ?", String.class, cls).stream().filter((n) -> n != null && !n.isBlank()).map(String::trim)
+            .findFirst().orElse("class " + cls);
     }
 
     @PutMapping
