@@ -77,24 +77,40 @@ function CardHead({ icon, tone = 'neutral', title, status, children }: { icon: R
   )
 }
 
+/** The list the End Day checks and the end-of-day jobs sit in: a grid of cards that fills the width. */
+const tileGrid = { listStyle: 'none', m: 0, px: 2, pb: 2, pt: 0.25, display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(auto-fill, minmax(176px, 1fr))' } as const
+
+/** One card of a status grid: what it is about, what was found, and a chip saying how it stands; the card takes its status colour only when it needs attention. */
+function StatusTile({ name, tone, calm, icon, mark, label, detail, detailColor = 'text.secondary', chip, foot }: {
+  name: string; tone: Tone; calm: boolean; icon: ReactNode; mark: ReactNode; label: string; detail: ReactNode; detailColor?: string; chip: string; foot?: ReactNode
+}) {
+  return (
+    <Box component="li" aria-label={name}
+      sx={(t) => ({
+        display: 'flex', flexDirection: 'column', gap: 0.75, p: 1.5, minWidth: 0, borderRadius: `${SURFACE_RADIUS}px`, border: 1,
+        borderColor: calm ? 'divider' : alpha(toneColor(t, tone), 0.45), bgcolor: alpha(toneColor(t, tone), calm ? 0.05 : 0.08),
+      })}>
+      <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+        <Mark tone={tone} icon={icon} size={30} />
+        <Box component="span" aria-hidden sx={(t) => ({ color: toneColor(t, tone), fontSize: 15, lineHeight: 0 })}>{mark}</Box>
+      </Box>
+      <Typography variant="subtitle2" component="p">{label}</Typography>
+      <Typography variant="body2" color={detailColor} sx={{ flex: 1 }}>{detail}</Typography>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+        <Chip size="small" variant="outlined" color={tone === 'neutral' ? 'default' : tone} label={chip} />
+        {foot && <Typography variant="caption" color="text.secondary">{foot}</Typography>}
+      </Box>
+    </Box>
+  )
+}
+
 /** One End Day check as a card: what it checks, what was found, and passed, failed or to review. */
 function CheckCard({ c }: { c: DayCheck }) {
   const tone: Tone = c.ok ? 'success' : c.mustPass ? 'error' : 'warning'
-  const word = c.ok ? 'passed' : c.mustPass ? 'failed' : 'to review'
   return (
-    <Box component="li" aria-label={`${c.label}: ${word}`}
-      sx={(t) => ({
-        display: 'flex', flexDirection: 'column', gap: 0.75, p: 1.5, minWidth: 0, borderRadius: `${SURFACE_RADIUS}px`, border: 1,
-        borderColor: c.ok ? 'divider' : alpha(toneColor(t, tone), 0.45), bgcolor: alpha(toneColor(t, tone), c.ok ? 0.05 : 0.08),
-      })}>
-      <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-        <Mark tone={tone} icon={CHECK_ICONS[c.key] ?? <FiCheckSquare />} size={30} />
-        <Box component="span" aria-hidden sx={(t) => ({ color: toneColor(t, tone), fontSize: 15, lineHeight: 0 })}>{c.ok ? <FiCheck /> : c.mustPass ? <FiX /> : <FiAlertTriangle />}</Box>
-      </Box>
-      <Typography variant="subtitle2" component="p">{c.label}</Typography>
-      {c.detail && <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>{c.detail}</Typography>}
-      <Box><Chip size="small" variant="outlined" color={tone} label={c.ok ? 'Passed' : c.mustPass ? 'Failed' : 'To review'} /></Box>
-    </Box>
+    <StatusTile name={`${c.label}: ${c.ok ? 'passed' : c.mustPass ? 'failed' : 'to review'}`} tone={tone} calm={c.ok}
+      icon={CHECK_ICONS[c.key] ?? <FiCheckSquare />} mark={c.ok ? <FiCheck /> : c.mustPass ? <FiX /> : <FiAlertTriangle />}
+      label={c.label} detail={c.detail} chip={c.ok ? 'Passed' : c.mustPass ? 'Failed' : 'To review'} />
   )
 }
 
@@ -108,8 +124,7 @@ function ChecksCard({ s, checking, onCheck }: { s: BusinessDayState; checking: b
         status={s.checks.length === 0 ? 'No checks for this day.' : `${passed} of ${s.checks.length} passed${failing > 0 ? `, ${failing} must pass first` : ''}`}>
         <Button size="small" variant="outlined" startIcon={<FiRefreshCw />} onClick={onCheck} disabled={checking}>{checking ? 'Checking…' : 'Check again'}</Button>
       </CardHead>
-      <Box component="ul" aria-label="End Day checks"
-        sx={{ listStyle: 'none', m: 0, px: 2, pb: 2, pt: 0.25, display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(auto-fill, minmax(176px, 1fr))' }}>
+      <Box component="ul" aria-label="End Day checks" sx={tileGrid}>
         {s.checks.map((c) => <CheckCard key={c.key} c={c} />)}
       </Box>
     </Surface>
@@ -273,23 +288,15 @@ function EndPanel({ s }: { s: BusinessDayState }) {
   )
 }
 
-function JobRow({ st }: { st: DayJobStep }) {
+/** One end-of-day job as a card, in the same grid as the End Day checks: what it does, what it found or why it failed, and done, failed or not run yet. */
+function JobCard({ st }: { st: DayJobStep }) {
   const done = st.status === 'DONE', failed = st.status === 'FAILED'
   const tone: Tone = done ? 'success' : failed ? 'error' : 'neutral'
   return (
-    <Box component="li" aria-label={`${st.label}: ${st.status.toLowerCase()}`}
-      sx={{ display: 'flex', gap: 1.5, alignItems: 'center', py: 1, px: 2, borderTop: 1, borderColor: 'divider' }}>
-      <Mark tone={tone} icon={JOB_ICONS[st.key] ?? <FiList />} size={28} />
-      <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography variant="subtitle2" component="p">{st.label}</Typography>
-        {(st.error ?? st.result) && <Typography variant="body2" color={failed ? 'error' : 'text.secondary'}>{st.error ?? st.result}</Typography>}
-      </Box>
-      <Box sx={{ textAlign: 'right', flex: 'none' }}>
-        <Chip size="small" variant="outlined" color={done ? 'success' : failed ? 'error' : 'default'}
-          label={done ? 'Done' : failed ? `Failed (${st.attempts} ${st.attempts === 1 ? 'try' : 'tries'})` : 'Not run yet'} />
-        {done && st.finishedAt && <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 0.25 }}>{st.finishedAt}</Typography>}
-      </Box>
-    </Box>
+    <StatusTile name={`${st.label}: ${st.status.toLowerCase()}`} tone={tone} calm={!failed}
+      icon={JOB_ICONS[st.key] ?? <FiList />} mark={done ? <FiCheck /> : failed ? <FiX /> : <FiClock />}
+      label={st.label} detail={st.error ?? st.result ?? (done ? 'Done.' : 'Runs at End Day, or now with Run the jobs now.')} detailColor={failed ? 'error' : 'text.secondary'}
+      chip={done ? 'Done' : failed ? `Failed (${st.attempts} ${st.attempts === 1 ? 'try' : 'tries'})` : 'Not run yet'} foot={done ? st.finishedAt : null} />
   )
 }
 
@@ -322,8 +329,8 @@ function JobsPanel({ s }: { s: BusinessDayState }) {
       {(q.isLoading || !j) ? <Box sx={{ px: 2, pb: 2 }}><LoadingBlock q={q} what="the end-of-day jobs" /></Box>
         : !j.available ? <Box sx={{ px: 2, pb: 2 }}><DatabaseChangeNotice>The end-of-day jobs are not set up in this database yet.</DatabaseChangeNotice></Box>
           : (
-            <Box component="ul" aria-label="End-of-day jobs" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-              {j.steps.map((st) => <JobRow key={st.key} st={st} />)}
+            <Box component="ul" aria-label="End-of-day jobs" sx={tileGrid}>
+              {j.steps.map((st) => <JobCard key={st.key} st={st} />)}
             </Box>
           )}
     </Surface>
