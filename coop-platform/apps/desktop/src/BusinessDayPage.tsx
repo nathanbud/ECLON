@@ -78,7 +78,7 @@ function CardHead({ icon, tone = 'neutral', title, status, children }: { icon: R
 }
 
 /** The list the End Day checks and the end-of-day jobs sit in: a grid of cards that fills the width. */
-const tileGrid = { listStyle: 'none', m: 0, px: 2, pb: 2, pt: 0.25, display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(auto-fill, minmax(176px, 1fr))' } as const
+const tileGrid = { listStyle: 'none', m: 0, px: 2, pb: 2, pt: 0.25, display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(auto-fill, minmax(168px, 1fr))' } as const
 
 /** One card of a status grid: what it is about, what was found, and a chip saying how it stands; the card takes its status colour only when it needs attention. */
 function StatusTile({ name, tone, calm, icon, mark, label, detail, detailColor = 'text.secondary', chip, foot }: {
@@ -382,7 +382,7 @@ export default function BusinessDayPage() {
   const s = q.data
   return (
     <Box component="main" sx={(t) => ({ minHeight: 'calc(100dvh - 44px)', p: { xs: 2, md: 3 }, background: appBackground(t) })}>
-      <Box sx={{ maxWidth: 1040, mx: 'auto' }}>
+      <Box sx={{ maxWidth: 1200, mx: 'auto' }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, mb: 2.5 }}>
           <Mark tone="primary" icon={<FiCalendar />} size={36} />
           <ScreenTitle title="Business Day">
@@ -400,8 +400,11 @@ export default function BusinessDayPage() {
 
             {s.open && (
               <>
-                <ChecksCard s={s} checking={q.isFetching} onCheck={() => void qc.invalidateQueries({ queryKey: ['business-day'] })} />
-                <JobsPanel s={s} />
+                {/* Checks and jobs side by side, one column each; stacked on a narrow window. */}
+                <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, alignItems: 'stretch' }}>
+                  <ChecksCard s={s} checking={q.isFetching} onCheck={() => void qc.invalidateQueries({ queryKey: ['business-day'] })} />
+                  <JobsPanel s={s} />
+                </Box>
                 <EndPanel s={s} />
               </>
             )}
