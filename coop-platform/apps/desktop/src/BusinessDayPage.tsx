@@ -218,7 +218,7 @@ function StartPanel({ s }: { s: BusinessDayState }) {
   )
 }
 
-/** The band at the foot of an open day: whether it may be ended, the reason when a check fails, and End Day. */
+/** The End Day panel beside the day's status: whether it may be ended, the reason when a check fails, and End Day. */
 function EndPanel({ s }: { s: BusinessDayState }) {
   const qc = useQueryClient()
   const [reason, setReason] = useState('')
@@ -237,36 +237,34 @@ function EndPanel({ s }: { s: BusinessDayState }) {
   return (
     <Box role="group" aria-label="End Day"
       sx={(t) => ({
+        display: 'flex', flexDirection: 'column', gap: 1.25, p: 2, minWidth: 0,
         borderRadius: `${SURFACE_RADIUS}px`, border: 1, borderColor: alpha(toneColor(t, tone), 0.35),
         background: `linear-gradient(110deg, ${alpha(toneColor(t, tone), t.palette.mode === 'dark' ? 0.18 : 0.1)} 0%, ${alpha(toneColor(t, tone), 0.02)} 70%), ${t.palette.mode === 'dark' ? 'rgba(40,40,46,0.6)' : LIGHT.panel}`,
       })}>
-      <Box sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-        <Mark tone={tone} icon={<FiShield />} size={40} />
-        <Box sx={{ flex: 1, minWidth: 240 }}>
-          <Typography variant="h6" component="h2">{failing.length === 0 ? 'Ready to end the business day' : 'Not ready to end the day'}</Typography>
-          {failing.length === 0
-            ? <Typography color="text.secondary">Every check that must pass passes. The day can be ended.</Typography>
-            : (
-              <Typography color="text.secondary">
-                {failing.length === 1 ? 'One check that must pass does not.' : `${failing.length} checks that must pass do not.`} Settle {failing.length === 1 ? 'it' : 'them'} first,
-                or give the reason for ending the day anyway. The reason and the failed checks are kept with the day and in the audit log.
-              </Typography>
-            )}
-        </Box>
-        {s.mayEnd && (
-          <ConfirmButton variant="contained" color={failing.length > 0 ? 'warning' : 'primary'} disabled={!ready || end.isPending} title="End the business day" startIcon={<FiLock />}
-            message={<>Close <b>{s.open?.words}</b>. Nothing more can be posted on it, and nothing can be posted at all until the next day is started. Only an administrator can reopen it.{failing.length > 0 && <> It closes with {failing.length === 1 ? 'a check' : 'checks'} failing, for the reason given.</>}</>}
-            onConfirm={() => (sameDay ? setSecond(true) : end.mutate())}>
-            {end.isPending ? 'Running the jobs and ending…' : 'End Day'}
-          </ConfirmButton>
-        )}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
+        <Mark tone={tone} icon={<FiShield />} size={32} />
+        <Typography variant="h6" component="h2">{failing.length === 0 ? 'Ready to end the day' : 'Not ready to end the day'}</Typography>
       </Box>
-      {!s.mayEnd && <Typography sx={{ px: 2, pb: 2 }} color="text.secondary">Your account does not have the End Day right. An administrator gives it in Settings &gt; Users, tab Transactions, Business day.</Typography>}
+      {failing.length === 0
+        ? <Typography color="text.secondary">Every check that must pass passes. The day can be ended.</Typography>
+        : (
+          <Typography color="text.secondary">
+            {failing.length === 1 ? 'One check that must pass does not.' : `${failing.length} checks that must pass do not.`} Settle {failing.length === 1 ? 'it' : 'them'} first,
+            or give the reason for ending the day anyway. The reason and the failed checks are kept with the day and in the audit log.
+          </Typography>
+        )}
+      {!s.mayEnd && <Typography color="text.secondary">Your account does not have the End Day right. An administrator gives it in Settings &gt; Users, tab Transactions, Business day.</Typography>}
       {s.mayEnd && failing.length > 0 && (
-        <Box sx={{ px: 2, pb: 2 }}>
-          <TextField label="Reason for ending the day anyway" value={reason} onChange={(e) => setReason(e.target.value)} fullWidth multiline minRows={2}
-            helperText={reason.trim().length < MIN_REASON ? `At least ${MIN_REASON} letters.` : ' '} slotProps={{ htmlInput: { maxLength: 300 } }} />
-        </Box>
+        <TextField label="Reason for ending the day anyway" value={reason} onChange={(e) => setReason(e.target.value)} fullWidth multiline minRows={2}
+          helperText={reason.trim().length < MIN_REASON ? `At least ${MIN_REASON} letters.` : ' '} slotProps={{ htmlInput: { maxLength: 300 } }} />
+      )}
+      {s.mayEnd && (
+        <ConfirmButton variant="contained" fullWidth color={failing.length > 0 ? 'warning' : 'primary'} disabled={!ready || end.isPending} title="End the business day" startIcon={<FiLock />}
+          sx={{ mt: 'auto' }}
+          message={<>Close <b>{s.open?.words}</b>. Nothing more can be posted on it, and nothing can be posted at all until the next day is started. Only an administrator can reopen it.{failing.length > 0 && <> It closes with {failing.length === 1 ? 'a check' : 'checks'} failing, for the reason given.</>}</>}
+          onConfirm={() => (sameDay ? setSecond(true) : end.mutate())}>
+          {end.isPending ? 'Running the jobs and ending…' : 'End Day'}
+        </ConfirmButton>
       )}
       {second && (
         <Dialog open onClose={() => setSecond(false)} maxWidth="xs" fullWidth>
@@ -395,7 +393,11 @@ export default function BusinessDayPage() {
         )}
         {s && s.available && (
           <Stack spacing={2}>
-            <DayHero s={s} />
+            {/* The day's status takes three quarters of the top row and End Day the last quarter; stacked on a narrow window, and the status alone while no day is open. */}
+            <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: s.open ? '3fr 1fr' : '1fr' }, alignItems: 'stretch' }}>
+              <DayHero s={s} />
+              {s.open && <EndPanel s={s} />}
+            </Box>
 
             {s.open && (
               <>
@@ -404,7 +406,6 @@ export default function BusinessDayPage() {
                   <ChecksCard s={s} checking={q.isFetching} onCheck={() => void qc.invalidateQueries({ queryKey: ['business-day'] })} />
                   <JobsPanel s={s} />
                 </Box>
-                <EndPanel s={s} />
               </>
             )}
 
