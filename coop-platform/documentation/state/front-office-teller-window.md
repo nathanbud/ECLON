@@ -16,3 +16,9 @@ Nothing is posted dated in a closed year or in an accounting period that is not 
 Other transaction types (loan and other receipts, vouchers, cheques) are still drafts: map a real posted example first, as for those, and do not add writes for them without it.
 A separate table `coopsystem_cash_transfer` and transaction 2026/4/32/33617 exist that this app did not create; leave them alone.
 What a person may do comes from `AccessCanAccessFrontOffice` and `access_trans` (find/new per transaction type).
+
+## As summarised in CLAUDE.md until 2026-12-02
+
+- **Front office (teller) window**: posted transactions are read from `transsum` (header), `transdt` (entries; positive amount = debit, negative = credit), `transck` (cheques) and `denomsum`/`denomdtl` (cash), all read-only. New transactions are drafts in `ecis_fo_draft` (checked for real accounts and debits = credits, never posted). Full detail: `coop-platform/documentation/state/front-office-teller-window.md`.
+
+- **Cash deposits and withdrawals only in the teller window**: the member profile's Savings, Share Capital, Loans and Time Deposits tabs are read only (their action buttons need `teller`); the Front Office **Teller** tab (was Member Accounts) (find a member, then Savings / Share Capital / Loans / Time Deposits) renders the same tabs with `teller` on, so savings deposits and withdrawals, share capital payments and withdrawals, loan payments, and time deposit placement, interest withdrawal, pre-termination, pay-out and renewal are all done there. Loan applications (New application, Profile) stay on the member's Loans tab.

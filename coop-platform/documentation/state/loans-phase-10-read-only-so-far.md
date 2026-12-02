@@ -24,3 +24,7 @@ Not covered: terms, payment modes, amortization kinds, loan classes, and the ded
 A member's share capital and savings tabs show a note when money is held because they are a co-maker (`GET /api/members/{b}/{c}/comaker-holds`, which also lists amounts agreed on applications not released yet). **Share capital withdrawals now refuse what is on hold** (the account loader had share capital holds hard-wired to 0; `HoldSetupTest`, `ShareWithdrawalPostingTest`).
 Older open points: the `loan`/`amortsched`/`loanapp`/`slmastersum` (member vouchers-payable account, class 29) writes and their grants (a V015), who approves, and the share-capital deduction formulas (`loansldeduc` + VBScript in `codestorage` do not reproduce real amounts).
 See `documentation/loan-posting-map.md`.
+
+## As summarised in CLAUDE.md until 2026-12-02
+
+- **Loans (phase 10, read-only so far)**: a loan is a row of `loan` (43k rows; type names in `sltype` class 12, purpose in `loanpurpose`, collateral in `collateraltype`, term unit in `term`, payment mode in `paymentmode`, amortization in `amortype`); its ledger is class 12 of `sldtl` where **event 11 is principal (release = debit, payments = credits, so outstanding = the plain sum)**, 23 interest paid, 31 service fee … Full detail: `coop-platform/documentation/state/loans-phase-10-read-only-so-far.md`.
