@@ -52,7 +52,7 @@ Nothing can be posted while no day is open.
 - Menu > Teller and cash > **Business Day** (`BusinessDayPage`, view `businessday`): today's state, Start Day, the End Day checks and End Day,
   recent days with who opened and ended them and any override, reopen for administrators.
   Layout (2026-12-03, after `pics/design/d_closing.png`): a status card with the date as a calendar page, washed green (open, today), amber (open, not today)
-  or neutral (closed), with the Start Day form inside it while no day is open; End Day checks and the end-of-day jobs side by side (two columns from `md`, stacked below), each the same grid of cards (`StatusTile`: passed / failed / to review; done / failed / not run yet); the jobs
+  or neutral (closed), with the Start Day form inside it while no day is open; End Day checks and the end-of-day jobs side by side (two columns from `md`, stacked below), each a list of full-width cards (`StatusTile`: icon, name and finding, status chip on the right; passed / failed / to review; done / failed / not run yet); the jobs
   with their finish time on the card; End Day as a band at the foot (green when ready, red with the reason field when a must-pass check fails); then Rules and Recent days.
   Colour is status only; each card's icon square takes the card's status colour.
 - The title bar shows the business date (`BusinessDayChip`): green while the open day is today, orange with the date when it is not, "Posting closed" when none is open.

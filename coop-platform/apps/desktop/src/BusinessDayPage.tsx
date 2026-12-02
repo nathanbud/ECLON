@@ -3,7 +3,7 @@ import { DatabaseChangeNotice } from './DatabaseChangeNotice'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import {
-  FiAlertCircle, FiAlertTriangle, FiBarChart2, FiCalendar, FiCheck, FiCheckSquare, FiClock, FiColumns, FiCreditCard, FiEdit3, FiFileText, FiInbox, FiList,
+  FiAlertCircle, FiAlertTriangle, FiBarChart2, FiCalendar, FiCheckSquare, FiClock, FiColumns, FiCreditCard, FiEdit3, FiFileText, FiInbox, FiList,
   FiLock, FiPercent, FiRefreshCw, FiRepeat, FiShield, FiSliders, FiTrendingUp, FiUnlock, FiUsers, FiX,
 } from 'react-icons/fi'
 import { checkStartDay, endDay, getBusinessDay, getDayJobs, getDrawerOpen, reopenDay, runDayJobs, setDrawerOpenPolicy, startDay, type BusinessDayState, type DayCheck, type DayJobs, type DayJobStep } from './api'
@@ -77,28 +77,27 @@ function CardHead({ icon, tone = 'neutral', title, status, children }: { icon: R
   )
 }
 
-/** The list the End Day checks and the end-of-day jobs sit in: a grid of cards that fills the width. */
-const tileGrid = { listStyle: 'none', m: 0, px: 2, pb: 2, pt: 0.25, display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(auto-fill, minmax(168px, 1fr))' } as const
+/** The list the End Day checks and the end-of-day jobs sit in: one full-width card under another. */
+const tileGrid = { listStyle: 'none', m: 0, px: 2, pb: 2, pt: 0.25, display: 'grid', gap: 1, gridTemplateColumns: '1fr' } as const
 
-/** One card of a status grid: what it is about, what was found, and a chip saying how it stands; the card takes its status colour only when it needs attention. */
-function StatusTile({ name, tone, calm, icon, mark, label, detail, detailColor = 'text.secondary', chip, foot }: {
-  name: string; tone: Tone; calm: boolean; icon: ReactNode; mark: ReactNode; label: string; detail: ReactNode; detailColor?: string; chip: string; foot?: ReactNode
+/** One full-width card of a status list: what it is about, what was found, and a chip saying how it stands; the card takes its status colour only when it needs attention. */
+function StatusTile({ name, tone, calm, icon, label, detail, detailColor = 'text.secondary', chip, foot }: {
+  name: string; tone: Tone; calm: boolean; icon: ReactNode; label: string; detail: ReactNode; detailColor?: string; chip: string; foot?: ReactNode
 }) {
   return (
     <Box component="li" aria-label={name}
       sx={(t) => ({
-        display: 'flex', flexDirection: 'column', gap: 0.75, p: 1.5, minWidth: 0, borderRadius: `${SURFACE_RADIUS}px`, border: 1,
+        display: 'flex', alignItems: 'center', gap: 1.5, py: 1.25, px: 1.5, minWidth: 0, borderRadius: `${SURFACE_RADIUS}px`, border: 1,
         borderColor: calm ? 'divider' : alpha(toneColor(t, tone), 0.45), bgcolor: alpha(toneColor(t, tone), calm ? 0.05 : 0.08),
       })}>
-      <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-        <Mark tone={tone} icon={icon} size={30} />
-        <Box component="span" aria-hidden sx={(t) => ({ color: toneColor(t, tone), fontSize: 15, lineHeight: 0 })}>{mark}</Box>
+      <Mark tone={tone} icon={icon} size={30} />
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Typography variant="subtitle2" component="p">{label}</Typography>
+        {detail && <Typography variant="body2" color={detailColor}>{detail}</Typography>}
       </Box>
-      <Typography variant="subtitle2" component="p">{label}</Typography>
-      <Typography variant="body2" color={detailColor} sx={{ flex: 1 }}>{detail}</Typography>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+      <Box sx={{ flex: 'none', textAlign: 'right' }}>
         <Chip size="small" variant="outlined" color={tone === 'neutral' ? 'default' : tone} label={chip} />
-        {foot && <Typography variant="caption" color="text.secondary">{foot}</Typography>}
+        {foot && <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 0.25 }}>{foot}</Typography>}
       </Box>
     </Box>
   )
@@ -109,7 +108,7 @@ function CheckCard({ c }: { c: DayCheck }) {
   const tone: Tone = c.ok ? 'success' : c.mustPass ? 'error' : 'warning'
   return (
     <StatusTile name={`${c.label}: ${c.ok ? 'passed' : c.mustPass ? 'failed' : 'to review'}`} tone={tone} calm={c.ok}
-      icon={CHECK_ICONS[c.key] ?? <FiCheckSquare />} mark={c.ok ? <FiCheck /> : c.mustPass ? <FiX /> : <FiAlertTriangle />}
+      icon={CHECK_ICONS[c.key] ?? <FiCheckSquare />}
       label={c.label} detail={c.detail} chip={c.ok ? 'Passed' : c.mustPass ? 'Failed' : 'To review'} />
   )
 }
@@ -294,7 +293,7 @@ function JobCard({ st }: { st: DayJobStep }) {
   const tone: Tone = done ? 'success' : failed ? 'error' : 'neutral'
   return (
     <StatusTile name={`${st.label}: ${st.status.toLowerCase()}`} tone={tone} calm={!failed}
-      icon={JOB_ICONS[st.key] ?? <FiList />} mark={done ? <FiCheck /> : failed ? <FiX /> : <FiClock />}
+      icon={JOB_ICONS[st.key] ?? <FiList />}
       label={st.label} detail={st.error ?? st.result ?? (done ? 'Done.' : 'Runs at End Day, or now with Run the jobs now.')} detailColor={failed ? 'error' : 'text.secondary'}
       chip={done ? 'Done' : failed ? `Failed (${st.attempts} ${st.attempts === 1 ? 'try' : 'tries'})` : 'Not run yet'} foot={done ? st.finishedAt : null} />
   )
