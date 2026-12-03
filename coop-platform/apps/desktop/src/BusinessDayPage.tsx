@@ -8,7 +8,7 @@ import {
 } from 'react-icons/fi'
 import { checkStartDay, endDay, getBusinessDay, getDayJobs, getDrawerOpen, reopenDay, runDayJobs, setDrawerOpenPolicy, startDay, type BusinessDayState, type DayCheck, type DayJobs, type DayJobStep } from './api'
 import { useMe } from './session'
-import { AboutNote, listTable, ScreenTitle, Surface } from './appleUi'
+import { AboutNote, InfoTip, listTable, ScreenTitle, Surface } from './appleUi'
 import { appBackground, LIGHT } from './glass'
 import { RADIUS, SURFACE_RADIUS } from './theme'
 import { ConfirmButton, ReasonDialog } from './ui/dialogs'
@@ -64,15 +64,19 @@ function DateLeaf({ iso, tone }: { iso: string; tone: Tone }) {
 }
 
 /** The heading of a card: a small icon square, the title, a line saying how it stands, and its actions on the right. */
-function CardHead({ icon, tone = 'neutral', title, status, children }: { icon: ReactNode; tone?: Tone; title: string; status?: ReactNode; children?: ReactNode }) {
+function CardHead({ icon, tone = 'neutral', title, status, about, children }: { icon: ReactNode; tone?: Tone; title: string; status?: ReactNode; about?: ReactNode; children?: ReactNode }) {
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 1.5, pt: 1.25, pb: 1, flexWrap: 'wrap' }}>
       <Mark tone={tone} icon={icon} size={28} />
-      <Box sx={{ flex: 1, minWidth: 180 }}>
-        <Typography variant="h6" component="h2">{title}</Typography>
+      <Box sx={{ flex: 1, minWidth: 140 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
+          <Typography variant="h6" component="h2">{title}</Typography>
+          {about && <InfoTip label={`About ${title}`}>{about}</InfoTip>}
+        </Box>
         {status && <Typography variant="body2" color="text.secondary">{status}</Typography>}
       </Box>
-      {children}
+      {/* The card's actions keep to the right, even when they wrap under the title. */}
+      {children && <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 1 }}>{children}</Box>}
     </Box>
   )
 }
@@ -317,10 +321,11 @@ function JobsPanel({ s }: { s: BusinessDayState }) {
   const tone: Tone = !j ? 'neutral' : failed ? 'error' : done === j.steps.length ? 'success' : 'neutral'
   return (
     <Surface label="End-of-day jobs">
-      <CardHead icon={<FiList />} tone={tone} title="End-of-day jobs" status={j?.available ? `${done} of ${j.steps.length} done` : undefined}>
-        <AboutNote>End Day runs them by itself before it closes the day. Nothing is posted by them except the interest runs that fall due, which wait for approval.</AboutNote>
+      <CardHead icon={<FiList />} tone={tone} title="End-of-day jobs"
+        status={run.isPending ? 'Running; this can take a minute.' : j?.available ? `${done} of ${j.steps.length} done` : undefined}
+        about="End Day runs them by itself before it closes the day. Nothing is posted by them except the interest runs that fall due, which wait for approval.">
         {s.mayEnd && j?.available && (
-          <Button size="small" variant="outlined" startIcon={<FiRefreshCw />} disabled={run.isPending} onClick={() => run.mutate()}>{run.isPending ? 'Running… (this can take a minute)' : 'Run the jobs now'}</Button>
+          <Button size="small" variant="outlined" startIcon={<FiRefreshCw />} disabled={run.isPending} onClick={() => run.mutate()}>{run.isPending ? 'Running…' : 'Run the jobs now'}</Button>
         )}
       </CardHead>
       {(q.isLoading || !j) ? <Box sx={{ px: 2, pb: 2 }}><LoadingBlock q={q} what="the end-of-day jobs" /></Box>
