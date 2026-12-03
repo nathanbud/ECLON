@@ -43,12 +43,16 @@ export default function LoansTab({ branchCode, clientId }: { branchCode: number;
           <TableHead>
             <TableRow>
               <TableCell>Loan</TableCell><TableCell>Status</TableCell><TableCell>Released</TableCell><TableCell align="right">Amount</TableCell><TableCell>Terms</TableCell><TableCell align="right">Rate %</TableCell>
-              <TableCell align="right">Outstanding</TableCell><TableCell align="right">Past due</TableCell><TableCell>Next due</TableCell><TableCell />
+              <TableCell align="right">Outstanding</TableCell><TableCell align="right">Past due</TableCell><TableCell>Next due</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {data.loans.map((l) => (
-              <TableRow key={`${l.typeCode}-${l.refNo}`} hover selected={open?.typeCode === l.typeCode && open.refNo === l.refNo} sx={{ cursor: 'pointer' }} onClick={() => setOpen(open?.typeCode === l.typeCode && open.refNo === l.refNo ? null : l)}>
+              // The whole row opens the loan's detail (click, or Enter / Space from the keyboard); the Loan profile is opened from there.
+              <TableRow key={`${l.typeCode}-${l.refNo}`} hover tabIndex={0} selected={open?.typeCode === l.typeCode && open.refNo === l.refNo} sx={{ cursor: 'pointer' }}
+                aria-label={`Open ${l.type ?? `type ${l.typeCode}`} #${l.refNo}`}
+                onClick={() => setOpen(open?.typeCode === l.typeCode && open.refNo === l.refNo ? null : l)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(open?.typeCode === l.typeCode && open.refNo === l.refNo ? null : l) } }}>
                 <TableCell>{l.type ?? `Type ${l.typeCode}`} #{l.refNo}{l.restructured && <Chip size="small" label="Restructured" sx={{ ml: 1 }} />}</TableCell>
                 <TableCell><Chip size="small" label={l.statusName} color={l.status === 11 ? 'success' : l.status === 12 || l.status === 13 ? 'error' : 'default'} variant="outlined" /></TableCell>
                 <TableCell>{fmtDate(l.date) ?? '—'}</TableCell>
@@ -58,15 +62,12 @@ export default function LoansTab({ branchCode, clientId }: { branchCode: number;
                 <TableCell align="right" sx={num}>{money(l.outstanding)}</TableCell>
                 <TableCell align="right" sx={{ color: l.pastDuePrincipal > 0 ? 'error.main' : undefined, ...num }}>{l.pastDuePrincipal > 0 ? `${money(l.pastDuePrincipal)} (${l.daysPastDue} d)` : '—'}</TableCell>
                 <TableCell>{l.nextDueDate ? `${fmtDate(l.nextDueDate)} · ${money((l.nextDuePrincipal ?? 0) + (l.nextDueInterest ?? 0))}` : '—'}</TableCell>
-                <TableCell align="right">
-                  <Button size="small" color="inherit" onClick={(e) => { e.stopPropagation(); setProfile(l) }}>Profile</Button>
-                </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       )}
-      {open && <LoanDetail key={`${open.typeCode}-${open.refNo}`} branchCode={branchCode} clientId={clientId} loan={open} onClose={() => setOpen(null)} />}
+      {open && <LoanDetail key={`${open.typeCode}-${open.refNo}`} branchCode={branchCode} clientId={clientId} loan={open} onClose={() => setOpen(null)} onProfile={() => setProfile(open)} />}
       {profile && <LoanProfileDialog branchCode={branchCode} clientId={clientId} typeCode={profile.typeCode} refNo={profile.refNo} onClose={() => setProfile(null)} />}
     </>
   )
@@ -206,7 +207,7 @@ export function LoanPaymentDialog({ clientId, loan, initialAmount = '', initialE
   )
 }
 
-function LoanDetail({ branchCode, clientId, loan, onClose }: { branchCode: number; clientId: number; loan: LoanItem; onClose: () => void }) {
+function LoanDetail({ branchCode, clientId, loan, onClose, onProfile }: { branchCode: number; clientId: number; loan: LoanItem; onClose: () => void; onProfile: () => void }) {
   const [tab, setTab] = useState(0)
   const [tx, setTx] = useState<TxKey | null>(null)
   const { data, error } = useQuery({ queryKey: ['member-loan', branchCode, clientId, loan.typeCode, loan.refNo], queryFn: () => getLoanDetail(branchCode, clientId, loan.typeCode, loan.refNo) })
@@ -225,7 +226,10 @@ function LoanDetail({ branchCode, clientId, loan, onClose }: { branchCode: numbe
         {l.pastDuePrincipal > 0 && <Alert severity="warning" sx={{ mb: 1 }}>Principal past due {money(l.pastDuePrincipal)}; the oldest unpaid instalment is {l.daysPastDue} days late.</Alert>}
         {data && data.coMakers.length > 0 && <Box sx={{ fontSize: 13, mb: 1 }}>Co-makers: {data.coMakers.map((c) => c.name ?? `client ${c.clientId}`).join('; ')}</Box>}
         {data?.remarks && <Box sx={{ fontSize: 13, mb: 1 }}>Remarks: {data.remarks}</Box>}
-        <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 1 }}><Tab label="Schedule" /><Tab label="Ledger" /></Tabs>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+          <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ flex: 1 }}><Tab label="Schedule" /><Tab label="Ledger" /></Tabs>
+          <Button size="small" variant="outlined" onClick={onProfile}>Loan profile</Button>
+        </Box>
         {data && tab === 0 && (
           <Table size="small" aria-label="Repayment schedule">
             <TableHead><TableRow><TableCell>Due</TableCell><TableCell align="right">Principal</TableCell><TableCell align="right">Interest</TableCell><TableCell align="right">Balance after</TableCell><TableCell>Status</TableCell></TableRow></TableHead>
