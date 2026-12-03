@@ -1,21 +1,87 @@
-import { Box, Chip, Typography } from '@mui/material'
+import { alpha, Box, Button, Chip, Tab, Tabs, Typography } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
-import { getLoanDetail } from './api'
+import { useState, type ReactNode } from 'react'
+import { FiFileText } from 'react-icons/fi'
+import { getLoanDetail, type LoanDetail as LoanDetailData, type LoanItem } from './api'
+import { Surface } from './appleUi'
 import { appBackground } from './glass'
 import LoanProfileDialog from './LoanProfileDialog'
-import { LoanDetail } from './LoansTab'
+import { LedgerTable, nextDueIndex, ScheduleTable } from './LoansTab'
 import { fmtDate } from './profile/format'
-import { Figure, FigureRow } from './ui/AccountCard'
-import { moneyOr } from './ui/format'
+import TransactionDialog, { type TxKey } from './TransactionDialog'
+import { CardBar, Figure } from './ui/AccountCard'
+import { moneyOr, tabular } from './ui/format'
 import { LoadingBlock } from './ui/Loading'
+import { SURFACE_RADIUS } from './theme'
 
 const money = (n: number | null | undefined) => moneyOr(n, '—')
+const statusColor = (l: LoanItem) => (l.status === 11 ? 'success' : l.status === 12 || l.status === 13 ? 'error' : 'default')
+
+/** A titled group of label-over-value facts in the side card. */
+function Facts({ title, rows }: { title: string; rows: [string, ReactNode][] }) {
+  return (
+    <Box component="section" aria-label={title} sx={{ px: 1.75, py: 1.25, borderTop: 1, borderColor: 'divider', '&:first-of-type': { borderTop: 0 } }}>
+      <Typography variant="overline" component="h2" color="text.secondary">{title}</Typography>
+      <Box component="dl" sx={{ m: 0, mt: 0.5, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 12px' }}>
+        {rows.map(([k, v]) => (
+          <Box key={k} sx={{ minWidth: 0 }}>
+            <Typography component="dt" variant="caption" color="text.secondary">{k}</Typography>
+            <Typography component="dd" variant="body2" sx={{ m: 0, overflowWrap: 'anywhere', ...tabular }}>{v}</Typography>
+          </Box>
+        ))}
+      </Box>
+    </Box>
+  )
+}
+
+/** The side card: the loan's terms, what it is for and what secures it, what has been paid, its co-makers and remarks. */
+function LoanFacts({ l, d }: { l: LoanItem; d: LoanDetailData }) {
+  return (
+    <Surface label="Loan details">
+      {l.pastDuePrincipal > 0 && (
+        <Typography role="status" variant="body2" color="error" sx={(t) => ({ px: 1.75, py: 1, bgcolor: alpha(t.palette.error.main, 0.07), borderBottom: 1, borderColor: 'divider' })}>
+          Principal past due {money(l.pastDuePrincipal)}; the oldest unpaid instalment is {l.daysPastDue} days late.
+        </Typography>
+      )}
+      <Facts title="Terms" rows={[
+        ['Released', fmtDate(l.date) ?? '—'], ['Term', `${l.terms} ${l.termUnit?.toLowerCase() ?? ''}`.trim()],
+        ['First due', fmtDate(l.firstDue) ?? '—'], ['Matures', fmtDate(l.maturity) ?? '—'],
+        ['Interest', l.interestRate == null ? '—' : `${l.interestRate.toFixed(2)}%`], ['Amortization', l.amortization ?? '—'],
+        ['Payment', l.paymentMode ?? '—'], ['Renewals', String(l.renewals)],
+      ]} />
+      <Facts title="Purpose and security" rows={[
+        ['Purpose', l.purpose ?? '—'], ['Collateral', l.collateral ? `${l.collateral}${l.collateralAmount ? ` · ${money(l.collateralAmount)}` : ''}` : '—'],
+      ]} />
+      <Facts title="Payments" rows={[
+        ['Principal paid', money(l.principalPaid)], ['Interest paid', money(l.interestPaid)], ['Last payment', fmtDate(l.lastPayment) ?? '—'],
+      ]} />
+      {d.coMakers.length > 0 && (
+        <Box component="section" aria-label="Co-makers" sx={{ px: 1.75, py: 1.25, borderTop: 1, borderColor: 'divider' }}>
+          <Typography variant="overline" component="h2" color="text.secondary">Co-makers</Typography>
+          <Box component="ul" sx={{ m: 0, mt: 0.5, p: 0, listStyle: 'none', display: 'grid', gap: 0.75 }}>
+            {d.coMakers.map((c, i) => (
+              <Box component="li" key={`${c.clientId}-${i}`}>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>{c.name ?? `Member ${c.clientId}`}</Typography>
+                {c.address && <Typography variant="caption" component="p" color="text.secondary">{c.address}</Typography>}
+              </Box>
+            ))}
+          </Box>
+        </Box>
+      )}
+      {d.remarks && (
+        <Box component="section" aria-label="Remarks" sx={{ px: 1.75, py: 1.25, borderTop: 1, borderColor: 'divider' }}>
+          <Typography variant="overline" component="h2" color="text.secondary">Remarks</Typography>
+          <Typography variant="body2" sx={{ mt: 0.5, whiteSpace: 'pre-wrap' }}>{d.remarks}</Typography>
+        </Box>
+      )}
+    </Surface>
+  )
+}
 
 /**
- * One member's loan in a window of its own (Member profile > Accounts > Loans, Open in new window), so its facts, schedule and ledger can be seen whole.
- * Read only, like the Loans tab; the Loan profile opens from it. It asks the main window for the sign-in, so signing out there closes this one too; the
- * window's own title bar closes it.
+ * One member's loan in a window of its own (Member profile > Accounts > Loans, Open in new window), so it can be seen whole: the figures and how much is
+ * repaid across the top, the loan's details down the side, and the schedule and ledger filling the rest, their headers fixed while the rows scroll.
+ * Read only, like the Loans tab; the Loan profile opens from the header. It asks the main window for the sign-in, so signing out there closes this one too.
  */
 export default function LoanWindow() {
   const q = new URLSearchParams(window.location.hash.split('?')[1] ?? '')
@@ -23,27 +89,71 @@ export default function LoanWindow() {
   const valid = [b, c, t, r].every((n) => Number.isFinite(n) && n > 0)
   const query = useQuery({ queryKey: ['member-loan', b, c, t, r], queryFn: () => getLoanDetail(b, c, t, r), enabled: valid, retry: false })
   const [profile, setProfile] = useState(false)
-  const l = query.data?.loan
+  const [tab, setTab] = useState(0)
+  const [tx, setTx] = useState<TxKey | null>(null)
+  const d = query.data
+  const l = d?.loan
+  const repaid = l && l.amount > 0 ? ((l.amount - l.outstanding) / l.amount) * 100 : 0
+  const counts = d ? { paid: d.schedule.filter((s) => s.state === 'PAID').length, late: d.schedule.filter((s) => s.state === 'PAST_DUE').length } : null
+  const next = d ? d.schedule[nextDueIndex(d.schedule)] : undefined
   return (
-    <Box component="main" sx={(th) => ({ minHeight: '100dvh', p: 2, background: appBackground(th) })}>
+    <Box component="main" sx={(th) => ({ height: '100dvh', display: 'flex', flexDirection: 'column', gap: 1.5, p: 2, background: appBackground(th), overflow: 'hidden' })}>
       {!valid && <Typography color="error" role="alert">This window was opened without a loan to show. Close it and open the loan again from the member's Loans tab.</Typography>}
       {valid && !l && <LoadingBlock q={query} what="the loan" />}
-      {l && (
+      {l && d && (
         <>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 1.5 }}>
-            <Typography variant="h4" component="h1">{l.type ?? `Type ${l.typeCode}`}</Typography>
-            <Typography variant="h6" component="span" color="text.secondary">#{l.refNo}</Typography>
-            <Chip size="small" variant="outlined" label={l.statusName} color={l.status === 11 ? 'success' : l.status === 12 || l.status === 13 ? 'error' : 'default'} />
-            {l.restructured && <Chip size="small" variant="outlined" label="Restructured" />}
+          <Box component="header" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flexWrap: 'wrap', flex: 'none' }}>
+            <Box aria-hidden sx={(th) => ({ width: 36, height: 36, display: 'grid', placeItems: 'center', borderRadius: `${SURFACE_RADIUS}px`, color: th.palette.primary.main, bgcolor: alpha(th.palette.primary.main, 0.12), fontSize: 18 })}><FiFileText /></Box>
+            <Box sx={{ flex: 1, minWidth: 200 }}>
+              <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
+                <Typography variant="h4" component="h1">{l.type ?? `Type ${l.typeCode}`}</Typography>
+                <Typography variant="h6" component="span" color="text.secondary" sx={tabular}>#{l.refNo}</Typography>
+                <Chip size="small" variant="outlined" label={l.statusName} color={statusColor(l)} />
+                {l.restructured && <Chip size="small" variant="outlined" label="Restructured" />}
+              </Box>
+              <Typography variant="body2" color="text.secondary">
+                Released {fmtDate(l.date) ?? '—'} · {l.terms} {l.termUnit?.toLowerCase() ?? ''}{l.paymentMode ? `, ${l.paymentMode.toLowerCase()}` : ''} · matures {fmtDate(l.maturity) ?? '—'}
+              </Typography>
+            </Box>
+            <Button variant="outlined" onClick={() => setProfile(true)}>Loan profile</Button>
           </Box>
-          <FigureRow>
+
+          <Box sx={{ display: 'grid', gap: 1, flex: 'none', gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, minmax(0, 1fr)) minmax(220px, 1.4fr)' } }}>
             <Figure label="Amount" value={money(l.amount)} />
             <Figure label="Outstanding" value={money(l.outstanding)} />
-            <Figure label="Past due" value={l.pastDuePrincipal > 0 ? `${money(l.pastDuePrincipal)} · ${l.daysPastDue} d` : 'None'} tone={l.pastDuePrincipal > 0 ? 'error' : undefined} />
-            <Figure label="Next due" value={l.nextDueDate ? `${fmtDate(l.nextDueDate)} · ${money((l.nextDuePrincipal ?? 0) + (l.nextDueInterest ?? 0))}` : '—'} />
-          </FigureRow>
-          <LoanDetail standalone branchCode={b} clientId={c} loan={l} onProfile={() => setProfile(true)} />
+            <Figure label="Past due" value={l.pastDuePrincipal > 0 ? money(l.pastDuePrincipal) : 'None'} tone={l.pastDuePrincipal > 0 ? 'error' : undefined} />
+            <Figure label="Next due" value={next ? `${fmtDate(next.dueDate)} · ${money(next.principalDue + next.interestDue)}` : '—'} />
+            <Box sx={{ px: 1.5, py: 1, borderRadius: `${SURFACE_RADIUS}px`, border: 1, borderColor: 'divider', gridColumn: { xs: '1 / -1', md: 'auto' }, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+              <Typography variant="caption" component="p" color="text.secondary" sx={{ fontWeight: 600, mb: 0.5 }}>Principal repaid · {Math.round(repaid)}%</Typography>
+              <CardBar value={repaid} tone={l.pastDuePrincipal > 0 ? 'error' : 'success'} label="Principal repaid">{money(l.amount - l.outstanding)} of {money(l.amount)}</CardBar>
+            </Box>
+          </Box>
+
+          <Box sx={{ flex: 1, minHeight: 0, display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', md: '320px minmax(0, 1fr)' }, gridTemplateRows: { xs: 'auto minmax(360px, 1fr)', md: 'minmax(0, 1fr)' }, overflow: { xs: 'auto', md: 'visible' } }}>
+            <Box sx={{ minHeight: 0, overflow: 'auto' }}><LoanFacts l={l} d={d} /></Box>
+            <Box sx={(th) => ({ minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', borderRadius: `${SURFACE_RADIUS}px` , border: 1, borderColor: 'divider', bgcolor: alpha(th.palette.background.paper, 0.6) })}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, borderBottom: 1, borderColor: 'divider', flex: 'none', flexWrap: 'wrap' }}>
+                <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ flex: 1 }} aria-label="Schedule and ledger">
+                  <Tab label={`Schedule (${d.schedule.length})`} />
+                  <Tab label={`Ledger (${d.entries.length}${d.entriesTruncated ? '+' : ''})`} />
+                </Tabs>
+                {tab === 0 && counts && (
+                  <Box sx={{ display: 'flex', gap: 0.75 }}>
+                    <Chip size="small" color="success" variant="outlined" label={`${counts.paid} paid`} />
+                    {counts.late > 0 && <Chip size="small" color="error" variant="outlined" label={`${counts.late} past due`} />}
+                    <Chip size="small" variant="outlined" label={`${d.schedule.length - counts.paid - counts.late} to come`} />
+                  </Box>
+                )}
+              </Box>
+              <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+                {tab === 0 && <ScheduleTable rows={d.schedule} window />}
+                {tab === 1 && <Box sx={{ p: d.entriesTruncated ? 1 : 0 }}><LedgerTable entries={d.entries} truncated={d.entriesTruncated} onTx={setTx} window /></Box>}
+              </Box>
+            </Box>
+          </Box>
+
           {profile && <LoanProfileDialog branchCode={b} clientId={c} typeCode={t} refNo={r} onClose={() => setProfile(false)} />}
+          {tx && <TransactionDialog id={{ branchCode: b, clientId: c }} tx={tx} onClose={() => setTx(null)} />}
         </>
       )}
     </Box>

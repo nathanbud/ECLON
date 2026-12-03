@@ -1,4 +1,4 @@
-import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Switch, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography } from '@mui/material'
+import { alpha, Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Switch, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography } from '@mui/material'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { DetailPanel } from './profile/fields'
@@ -8,7 +8,7 @@ import PrintInvoice from './ServiceInvoice'
 import LoanProfileDialog from './LoanProfileDialog'
 import { openLoanWindow } from './detachedWindow'
 import { FiExternalLink } from 'react-icons/fi'
-import { askFoOverride, checkLoanPayment, getLoanDetail, getLoans, postLoanPayment, type LoanItem, type LoanPaymentBreakdown, type LoanPaymentReceipt, type LoanScheduleRow } from './api'
+import { askFoOverride, checkLoanPayment, getLoanDetail, getLoans, postLoanPayment, type LoanItem, type LoanLedgerEntry, type LoanPaymentBreakdown, type LoanPaymentReceipt, type LoanScheduleRow } from './api'
 import ChequeFields, { chequeSum, chequesToApi, type ChequeRow } from './ChequeFields'
 import MoneyField from './MoneyField'
 import { moneyOr, tabular } from './ui/format'
@@ -53,6 +53,79 @@ export default function LoansTab({ branchCode, clientId }: { branchCode: number;
       )}
       {open && <LoanDetail key={`${open.typeCode}-${open.refNo}`} branchCode={branchCode} clientId={clientId} loan={open} onClose={() => setOpen(null)} onProfile={() => setProfile(open)} />}
       {profile && <LoanProfileDialog branchCode={branchCode} clientId={clientId} typeCode={profile.typeCode} refNo={profile.refNo} onClose={() => setProfile(null)} />}
+    </>
+  )
+}
+
+/** The first instalment not yet paid in full: the one that falls due next (or is already late). */
+export const nextDueIndex = (rows: LoanScheduleRow[]) => rows.findIndex((r) => r.state !== 'PAID')
+
+/**
+ * A loan's repayment schedule. In the loan window (`window`) it shows totals, marks the next instalment and tints the late ones; the header stays put
+ * while the rows scroll.
+ */
+export function ScheduleTable({ rows, window: big = false }: { rows: LoanScheduleRow[]; window?: boolean }) {
+  const next = nextDueIndex(rows)
+  const sum = (f: (r: LoanScheduleRow) => number) => rows.reduce((n, r) => n + f(r), 0)
+  return (
+    <Table size="small" aria-label="Repayment schedule" stickyHeader={big}>
+      <TableHead><TableRow>{big && <TableCell sx={{ width: 40 }}>No.</TableCell>}<TableCell>Due</TableCell><TableCell align="right">Principal</TableCell><TableCell align="right">Interest</TableCell>{big && <TableCell align="right">Instalment</TableCell>}<TableCell align="right">Balance after</TableCell><TableCell>Status</TableCell></TableRow></TableHead>
+      <TableBody>
+        {rows.map((r, i) => (
+          <TableRow key={r.dueDate} aria-current={big && i === next ? 'step' : undefined}
+            sx={big ? (t) => ({ bgcolor: r.state === 'PAST_DUE' ? alpha(t.palette.error.main, 0.06) : i === next ? alpha(t.palette.primary.main, 0.07) : undefined }) : undefined}>
+            {big && <TableCell sx={{ color: 'text.secondary', ...num }}>{i + 1}</TableCell>}
+            <TableCell>{fmtDate(r.dueDate)}{big && i === next && <Chip size="small" color="primary" label="Next" sx={{ ml: 1 }} />}</TableCell>
+            <TableCell align="right" sx={num}>{money(r.principalDue)}</TableCell><TableCell align="right" sx={num}>{money(r.interestDue)}</TableCell>
+            {big && <TableCell align="right" sx={num}>{money(r.principalDue + r.interestDue)}</TableCell>}
+            <TableCell align="right" sx={num}>{money(r.principalBalance)}</TableCell>
+            <TableCell>
+              <Chip size="small" label={stateLabel[r.state]} color={stateColor[r.state]} variant={r.state === 'UPCOMING' ? 'outlined' : 'filled'} />
+              {r.state === 'PARTIAL' || (r.state === 'PAST_DUE' && r.principalPaid > 0) ? ` ${money(r.principalPaid)} paid` : ''}
+            </TableCell>
+          </TableRow>
+        ))}
+        {rows.length === 0 && <TableRow><TableCell colSpan={big ? 7 : 5}>There is no repayment schedule for this loan.</TableCell></TableRow>}
+        {big && rows.length > 0 && (
+          <TableRow sx={{ '& td': { fontWeight: 600, borderBottom: 0 } }}>
+            <TableCell /><TableCell>Total</TableCell>
+            <TableCell align="right" sx={num}>{money(sum((r) => r.principalDue))}</TableCell><TableCell align="right" sx={num}>{money(sum((r) => r.interestDue))}</TableCell>
+            <TableCell align="right" sx={num}>{money(sum((r) => r.principalDue + r.interestDue))}</TableCell><TableCell /><TableCell />
+          </TableRow>
+        )}
+      </TableBody>
+    </Table>
+  )
+}
+
+/** A loan's ledger; a row opens its transaction. In the loan window (`window`) it shows totals and the header stays put while the rows scroll. */
+export function LedgerTable({ entries, truncated, onTx, window: big = false }: { entries: LoanLedgerEntry[]; truncated: boolean; onTx: (t: TxKey) => void; window?: boolean }) {
+  return (
+    <>
+      {truncated && <Alert severity="warning" sx={{ mb: 1 }}>Only the first 1,000 entries are shown.</Alert>}
+      <Table size="small" aria-label="Loan ledger" stickyHeader={big}>
+        <TableHead>
+          <TableRow><TableCell>Date</TableCell><TableCell>Entry</TableCell><TableCell>TR</TableCell><TableCell>Document</TableCell><TableCell>Cheque</TableCell><TableCell align="right">Debit</TableCell><TableCell align="right">Credit</TableCell><TableCell align="right">Principal balance</TableCell></TableRow>
+        </TableHead>
+        <TableBody>
+          {entries.map((e, i) => (
+            <TableRow key={`${e.documentNo}-${e.event}-${i}`} {...txRowProps({ date: e.date, transactionCode: e.transactionCode, controlNo: e.controlNo }, onTx)}>
+              <TableCell>{fmtDate(e.date)}</TableCell><TableCell>{e.eventName ?? `Event ${e.event}`}</TableCell><TableCell>{e.transaction ?? `Type ${e.transactionCode}`}</TableCell><TableCell>{e.documentNo ?? '—'}</TableCell>
+              <TableCell>{e.chequeNo ? `${e.chequeNo} · ${e.chequeCleared ? (e.clearedOn ? `cleared ${fmtDate(e.clearedOn)}` : 'cleared') : 'not cleared'}` : ''}</TableCell>
+              <TableCell align="right" sx={num}>{e.debit ? money(e.debit) : ''}</TableCell><TableCell align="right" sx={num}>{e.credit ? money(e.credit) : ''}</TableCell>
+              <TableCell align="right" sx={num}>{e.principalBalance == null ? '' : money(e.principalBalance)}</TableCell>
+            </TableRow>
+          ))}
+          {entries.length === 0 && <TableRow><TableCell colSpan={8}>Nothing has been posted to this loan yet.</TableCell></TableRow>}
+          {big && entries.length > 0 && (
+            <TableRow sx={{ '& td': { fontWeight: 600, borderBottom: 0 } }}>
+              <TableCell colSpan={5}>Total</TableCell>
+              <TableCell align="right" sx={num}>{money(entries.reduce((n, e) => n + (e.debit || 0), 0))}</TableCell>
+              <TableCell align="right" sx={num}>{money(entries.reduce((n, e) => n + (e.credit || 0), 0))}</TableCell><TableCell />
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
     </>
   )
 }
@@ -219,13 +292,8 @@ function LoanCard({ l, selected, onOpen }: { l: LoanItem; selected: boolean; onO
   )
 }
 
-/**
- * One loan's facts, schedule and ledger: in a panel under the list on the Loans tab (with Open in new window), or the whole of the loan's own window
- * (`standalone`, `LoanWindow.tsx`).
- */
-export function LoanDetail({ branchCode, clientId, loan, onClose, onProfile, standalone = false }: {
-  branchCode: number; clientId: number; loan: LoanItem; onClose?: () => void; onProfile: () => void; standalone?: boolean
-}) {
+/** One loan's facts, schedule and ledger in a panel under the list on the Loans tab; Open in new window shows it whole (`LoanWindow.tsx`). */
+function LoanDetail({ branchCode, clientId, loan, onClose, onProfile }: { branchCode: number; clientId: number; loan: LoanItem; onClose: () => void; onProfile: () => void }) {
   const [tab, setTab] = useState(0)
   const [tx, setTx] = useState<TxKey | null>(null)
   const { data, error } = useQuery({ queryKey: ['member-loan', branchCode, clientId, loan.typeCode, loan.refNo], queryFn: () => getLoanDetail(branchCode, clientId, loan.typeCode, loan.refNo) })
@@ -248,50 +316,13 @@ export function LoanDetail({ branchCode, clientId, loan, onClose, onProfile, sta
           <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ flex: 1 }}><Tab label="Schedule" /><Tab label="Ledger" /></Tabs>
           <Button size="small" variant="outlined" onClick={onProfile}>Loan profile</Button>
         </Box>
-        {data && tab === 0 && (
-          <Table size="small" aria-label="Repayment schedule">
-            <TableHead><TableRow><TableCell>Due</TableCell><TableCell align="right">Principal</TableCell><TableCell align="right">Interest</TableCell><TableCell align="right">Balance after</TableCell><TableCell>Status</TableCell></TableRow></TableHead>
-            <TableBody>
-              {data.schedule.map((r) => (
-                <TableRow key={r.dueDate}>
-                  <TableCell>{fmtDate(r.dueDate)}</TableCell>
-                  <TableCell align="right" sx={num}>{money(r.principalDue)}</TableCell><TableCell align="right" sx={num}>{money(r.interestDue)}</TableCell><TableCell align="right" sx={num}>{money(r.principalBalance)}</TableCell>
-                  <TableCell>
-                    <Chip size="small" label={stateLabel[r.state]} color={stateColor[r.state]} variant={r.state === 'UPCOMING' ? 'outlined' : 'filled'} />
-                    {r.state === 'PARTIAL' || (r.state === 'PAST_DUE' && r.principalPaid > 0) ? ` ${money(r.principalPaid)} paid` : ''}
-                  </TableCell>
-                </TableRow>
-              ))}
-              {data.schedule.length === 0 && <TableRow><TableCell colSpan={5}>There is no repayment schedule for this loan.</TableCell></TableRow>}
-            </TableBody>
-          </Table>
-        )}
-        {data && tab === 1 && (
-          <>
-            {data.entriesTruncated && <Alert severity="warning" sx={{ mb: 1 }}>Only the first 1,000 entries are shown.</Alert>}
-            <Table size="small" aria-label="Loan ledger">
-              <TableHead>
-                <TableRow><TableCell>Date</TableCell><TableCell>Entry</TableCell><TableCell>TR</TableCell><TableCell>Document</TableCell><TableCell>Cheque</TableCell><TableCell align="right">Debit</TableCell><TableCell align="right">Credit</TableCell><TableCell align="right">Principal balance</TableCell></TableRow>
-              </TableHead>
-              <TableBody>
-                {data.entries.map((e, i) => (
-                  <TableRow key={`${e.documentNo}-${e.event}-${i}`} {...txRowProps({ date: e.date, transactionCode: e.transactionCode, controlNo: e.controlNo }, setTx)}>
-                    <TableCell>{fmtDate(e.date)}</TableCell><TableCell>{e.eventName ?? `Event ${e.event}`}</TableCell><TableCell>{e.transaction ?? `Type ${e.transactionCode}`}</TableCell><TableCell>{e.documentNo ?? '—'}</TableCell>
-                    <TableCell>{e.chequeNo ? `${e.chequeNo} · ${e.chequeCleared ? (e.clearedOn ? `cleared ${fmtDate(e.clearedOn)}` : 'cleared') : 'not cleared'}` : ''}</TableCell>
-                    <TableCell align="right" sx={num}>{e.debit ? money(e.debit) : ''}</TableCell><TableCell align="right" sx={num}>{e.credit ? money(e.credit) : ''}</TableCell>
-                    <TableCell align="right" sx={num}>{e.principalBalance == null ? '' : money(e.principalBalance)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </>
-        )}
+        {data && tab === 0 && <ScheduleTable rows={data.schedule} />}
+        {data && tab === 1 && <LedgerTable entries={data.entries} truncated={data.entriesTruncated} onTx={setTx} />}
       {tx && <TransactionDialog id={{ branchCode, clientId }} tx={tx} onClose={() => setTx(null)} />}
     </>
   )
-  if (standalone) return body
   return (
-    <DetailPanel title={`${l.type ?? `Type ${l.typeCode}`} #${l.refNo} · ${l.statusName} · ${money(l.amount)} · owes ${money(l.outstanding)}`} onClose={() => onClose?.()}
+    <DetailPanel title={`${l.type ?? `Type ${l.typeCode}`} #${l.refNo} · ${l.statusName} · ${money(l.amount)} · owes ${money(l.outstanding)}`} onClose={onClose}
       actions={<Button size="small" variant="outlined" startIcon={<FiExternalLink />} onClick={() => { if (!openLoanWindow({ branchCode, clientId, typeCode: l.typeCode, refNo: l.refNo })) notifyError(new Error('The loan window could not be opened. Allow pop-ups for this app and try again.')) }}>Open in new window</Button>}>
       {body}
     </DetailPanel>

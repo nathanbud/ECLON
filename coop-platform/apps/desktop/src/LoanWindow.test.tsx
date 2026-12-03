@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LoanItem } from './api'
@@ -36,9 +36,15 @@ describe('Loan window', () => {
     show()
     expect(await screen.findByRole('heading', { level: 1, name: 'Salary Loan' })).toBeInTheDocument()
     expect(detail).toHaveBeenCalledWith(1, 7, 21, 105)
-    expect(screen.getByText('1,500.00 · 20 d')).toBeInTheDocument()
-    expect(screen.getByText('Tuition')).toBeInTheDocument()
-    expect(await screen.findByRole('table', { name: 'Repayment schedule' })).toHaveTextContent('18,000.00')
+    expect(screen.getByRole('status')).toHaveTextContent('the oldest unpaid instalment is 20 days late')
+    expect(within(screen.getByRole('region', { name: 'Purpose and security' })).getByText('Tuition')).toBeInTheDocument()
+    expect(screen.getByText('Principal repaid · 60%')).toBeInTheDocument()
+    const schedule = await screen.findByRole('table', { name: 'Repayment schedule' })
+    expect(within(schedule).getByText('Next')).toBeInTheDocument()
+    expect(within(schedule).getByRole('row', { current: 'step' })).toHaveTextContent('2,200.00')
+    expect(within(schedule).getByText('Total')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: 'Ledger (0)' }))
+    expect(screen.getByRole('table', { name: 'Loan ledger' })).toHaveTextContent('Nothing has been posted to this loan yet.')
     expect(screen.queryByRole('button', { name: 'Open in new window' })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Loan profile' }))
     expect(screen.getByRole('dialog', { name: 'Loan profile' })).toHaveTextContent('Profile of #105')
