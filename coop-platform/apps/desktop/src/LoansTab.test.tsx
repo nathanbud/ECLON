@@ -13,6 +13,8 @@ vi.mock('./api', async (orig) => ({
   getLoans: (b: number, c: number, paid: boolean) => loans(b, c, paid),
   getLoanDetail: () => detail(),
 }))
+const openWindow = vi.fn((_l: unknown) => true)
+vi.mock('./detachedWindow', () => ({ openLoanWindow: (l: unknown) => openWindow(l) }))
 vi.mock('./LoanProfileDialog', () => ({ default: ({ refNo }: { refNo: number }) => <div role="dialog" aria-label="Loan profile">Profile of #{refNo}</div> }))
 
 const loan = (o: Partial<LoanItem>): LoanItem => ({
@@ -53,5 +55,12 @@ describe('Member Loans tab', () => {
     expect(card).toHaveAttribute('aria-pressed', 'true')
     await userEvent.click(await screen.findByRole('button', { name: 'Loan profile' }))
     expect(screen.getByRole('dialog', { name: 'Loan profile' })).toHaveTextContent('Profile of #9')
+  })
+
+  it('opens the loan in a window of its own from its detail', async () => {
+    show()
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Emergency #9' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Open in new window' }))
+    expect(openWindow).toHaveBeenCalledWith({ branchCode: 1, clientId: 7, typeCode: 21, refNo: 105 })
   })
 })

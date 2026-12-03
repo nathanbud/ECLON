@@ -125,13 +125,14 @@ export const quietChip = {
 
 /** Glass panel holding a table, so the list tabs match the section cards. */
 /** The details of the row picked in a list, shown below the list instead of in a pop-up. It scrolls into view when it opens. */
-export function DetailPanel({ title, onClose, footer, children }: { title: ReactNode; onClose: () => void; footer?: ReactNode; children: ReactNode }) {
+export function DetailPanel({ title, onClose, footer, actions, children }: { title: ReactNode; onClose: () => void; footer?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => { ref.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }) }, [])
   return (
     <Box ref={ref} component="section" aria-label="Account details" sx={(t) => ({ mt: 2, ...glass(t) })}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 1, borderBottom: 1, borderColor: 'divider' }}>
         <Typography variant="h6" component="h3" sx={{ flex: 1 }}>{title}</Typography>
+        {actions}
         <Button size="small" onClick={onClose}>Close</Button>
       </Box>
       <Box sx={{ p: 2, overflow: 'auto' }}>{children}</Box>

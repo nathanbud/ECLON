@@ -6,6 +6,8 @@ import { fmtDate } from './profile/format'
 import TransactionDialog, { txRowProps, type TxKey } from './TransactionDialog'
 import PrintInvoice from './ServiceInvoice'
 import LoanProfileDialog from './LoanProfileDialog'
+import { openLoanWindow } from './detachedWindow'
+import { FiExternalLink } from 'react-icons/fi'
 import { askFoOverride, checkLoanPayment, getLoanDetail, getLoans, postLoanPayment, type LoanItem, type LoanPaymentBreakdown, type LoanPaymentReceipt, type LoanScheduleRow } from './api'
 import ChequeFields, { chequeSum, chequesToApi, type ChequeRow } from './ChequeFields'
 import MoneyField from './MoneyField'
@@ -217,7 +219,13 @@ function LoanCard({ l, selected, onOpen }: { l: LoanItem; selected: boolean; onO
   )
 }
 
-function LoanDetail({ branchCode, clientId, loan, onClose, onProfile }: { branchCode: number; clientId: number; loan: LoanItem; onClose: () => void; onProfile: () => void }) {
+/**
+ * One loan's facts, schedule and ledger: in a panel under the list on the Loans tab (with Open in new window), or the whole of the loan's own window
+ * (`standalone`, `LoanWindow.tsx`).
+ */
+export function LoanDetail({ branchCode, clientId, loan, onClose, onProfile, standalone = false }: {
+  branchCode: number; clientId: number; loan: LoanItem; onClose?: () => void; onProfile: () => void; standalone?: boolean
+}) {
   const [tab, setTab] = useState(0)
   const [tx, setTx] = useState<TxKey | null>(null)
   const { data, error } = useQuery({ queryKey: ['member-loan', branchCode, clientId, loan.typeCode, loan.refNo], queryFn: () => getLoanDetail(branchCode, clientId, loan.typeCode, loan.refNo) })
@@ -227,8 +235,8 @@ function LoanDetail({ branchCode, clientId, loan, onClose, onProfile }: { branch
     ['Purpose', l.purpose ?? '—'], ['Collateral', l.collateral ? `${l.collateral}${l.collateralAmount ? ` · ${money(l.collateralAmount)}` : ''}` : '—'],
     ['Principal paid', money(l.principalPaid)], ['Interest paid', money(l.interestPaid)], ['Last payment', fmtDate(l.lastPayment) ?? '—'], ['Renewals', String(l.renewals)],
   ]
-  return (
-    <DetailPanel title={`${l.type ?? `Type ${l.typeCode}`} #${l.refNo} · ${l.statusName} · ${money(l.amount)} · owes ${money(l.outstanding)}`} onClose={onClose}>
+  const body = (
+    <>
         {error && <Alert severity="error">{(error as Error).message}</Alert>}
         <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '4px 16px', mb: 1.5, fontSize: 13 }}>
           {facts.map(([k, v]) => <Box key={k}><Typography variant="body2" component="span" color="text.secondary">{k}: </Typography>{v}</Box>)}
@@ -279,6 +287,13 @@ function LoanDetail({ branchCode, clientId, loan, onClose, onProfile }: { branch
           </>
         )}
       {tx && <TransactionDialog id={{ branchCode, clientId }} tx={tx} onClose={() => setTx(null)} />}
+    </>
+  )
+  if (standalone) return body
+  return (
+    <DetailPanel title={`${l.type ?? `Type ${l.typeCode}`} #${l.refNo} · ${l.statusName} · ${money(l.amount)} · owes ${money(l.outstanding)}`} onClose={() => onClose?.()}
+      actions={<Button size="small" variant="outlined" startIcon={<FiExternalLink />} onClick={() => { if (!openLoanWindow({ branchCode, clientId, typeCode: l.typeCode, refNo: l.refNo })) notifyError(new Error('The loan window could not be opened. Allow pop-ups for this app and try again.')) }}>Open in new window</Button>}>
+      {body}
     </DetailPanel>
   )
 }

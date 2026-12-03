@@ -28,3 +28,5 @@ See `documentation/loan-posting-map.md`.
 ## As summarised in CLAUDE.md until 2026-12-02
 
 - **Loans (phase 10, read-only so far)**: a loan is a row of `loan` (43k rows; type names in `sltype` class 12, purpose in `loanpurpose`, collateral in `collateraltype`, term unit in `term`, payment mode in `paymentmode`, amortization in `amortype`); its ledger is class 12 of `sldtl` where **event 11 is principal (release = debit, payments = credits, so outstanding = the plain sum)**, 23 interest paid, 31 service fee … Full detail: `coop-platform/documentation/state/loans-phase-10-read-only-so-far.md`.
+
+**Loan in its own window** (2026-12-03): the loan detail on the member's Loans tab has Open in new window (`openLoanWindow` in `detachedWindow.ts`, route `#/loan?b=&c=&t=&r=`, Tauri window label `loanview-*` in `src-tauri/capabilities/default.json`, `LoanWindow.tsx`): figures (amount, outstanding, past due, next due), the facts, schedule and ledger (`LoanDetail standalone`) and Loan profile; read only; sign-in from the main window, closed on sign-out. Tests: `LoanWindow.test.tsx`, `LoansTab.test.tsx`.

@@ -10,6 +10,8 @@ const CLOSE_ALL = 'coop:close-detached'
 export const LOAN_APP_ROUTE = '#/loan-application'
 export const LOAN_SETUP_ROUTE = '#/loan-setup'
 export const SETUP_SIZE = { w: 1180, h: 800 }
+export const LOAN_VIEW_ROUTE = '#/loan'
+export const LOAN_VIEW_SIZE = { w: 1180, h: 820 }
 
 export const SEARCH_SIZE = { w: 560, h: 640 }
 export const FORM_SIZE = { w: 1120, h: 780 }
@@ -45,6 +47,20 @@ export function openLoanSetupWindow(tab: 'types' | 'amortization' = 'types'): bo
       url: `index.html${hash}`, title: 'Loan Setup', visible: false, width: SETUP_SIZE.w, height: SETUP_SIZE.h, minWidth: 760, minHeight: 520, decorations: true, center: true,
     })
     w.once('tauri://error', (e) => console.error('Could not open the loan setup window', e))
+  })
+  return true
+}
+
+/** Opens one member's loan (its facts, schedule and ledger) in a window of its own, so it can be seen whole. Returns false when the window could not be opened. */
+export function openLoanWindow(loan: { branchCode: number; clientId: number; typeCode: number; refNo: number }): boolean {
+  const q = new URLSearchParams({ b: String(loan.branchCode), c: String(loan.clientId), t: String(loan.typeCode), r: String(loan.refNo) })
+  const hash = `${LOAN_VIEW_ROUTE}?${q}`
+  if (!inTauri) return window.open(`${window.location.pathname}${hash}`, '_blank', `popup,width=${LOAN_VIEW_SIZE.w},height=${LOAN_VIEW_SIZE.h}`) != null
+  import('@tauri-apps/api/webviewWindow').then(({ WebviewWindow }) => {
+    const w = new WebviewWindow(`loanview-${Date.now()}`, {
+      url: `index.html${hash}`, title: `Loan #${loan.refNo}`, visible: false, width: LOAN_VIEW_SIZE.w, height: LOAN_VIEW_SIZE.h, minWidth: 720, minHeight: 480, decorations: true, center: true,
+    })
+    w.once('tauri://error', (e) => console.error('Could not open the loan window', e))
   })
   return true
 }

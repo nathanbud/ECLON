@@ -5,7 +5,8 @@
   "windows": [
     "main",
     "loanapp-*",
-    "loansetup-*"
+    "loansetup-*",
+    "loanview-*"
   ],
   "permissions": [
     "core:default",
