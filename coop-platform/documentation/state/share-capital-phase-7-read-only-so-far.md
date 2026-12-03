@@ -11,3 +11,5 @@ New control numbers use `Db.nextControlNumber` (`ORDER BY ... LIMIT 1 FOR UPDATE
 ## As summarised in CLAUDE.md until 2026-12-02
 
 - **Share capital (phase 7, read-only so far)**: legacy share capital is subsidiary ledger class 31: accounts in `sc` (type names in `sltype`: Paid up Share Cap, Dep for Cap Subs, preferred types), movements in `sldtl` (credits negative, no stored balance; balance = -SUM(AMT) per type and reference number), event 11. `GET /api/members/{b}/{c}/shares` and `.../shares/{type}/{ref}` (ledger history with running balance); … Full detail: `coop-platform/documentation/state/share-capital-phase-7-read-only-so-far.md`.
+
+**Share Capital tab layout** (2026-12-03): figures (total, on hold) and one card per account as on the Loans and Savings tabs (shared `ui/AccountCard.tsx`), with a bar towards the type's minimum share capital (green reached, amber short); `profile/ShareCapital.test.tsx`.
