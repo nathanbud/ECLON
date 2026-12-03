@@ -1,4 +1,4 @@
-import { alpha, Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, LinearProgress, Switch, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography } from '@mui/material'
+import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, LinearProgress, Switch, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography } from '@mui/material'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { DetailPanel } from './profile/fields'
@@ -14,8 +14,7 @@ import { useRequestKey } from './ui/requestKey'
 import { notifyError } from './ui/notices'
 import { Loading } from './ui/Loading'
 import { Hinted } from './appleUi'
-import { LIGHT } from './glass'
-import { SURFACE_RADIUS } from './theme'
+import { AccountCard, CardFigure, CardList, Figure, FigureRow } from './ui/AccountCard'
 
 const money = (n: number | null | undefined) => moneyOr(n, '—')
 const num = tabular
@@ -35,7 +34,7 @@ export default function LoansTab({ branchCode, clientId }: { branchCode: number;
   const toggle = (l: LoanItem) => setOpen(isOpen(l) ? null : l)
   return (
     <>
-      <Box sx={{ display: 'flex', alignItems: 'stretch', gap: 1, mb: 1.5, flexWrap: 'wrap' }}>
+      <FigureRow end={<FormControlLabel control={<Switch size="small" checked={paid} onChange={(e) => setPaid(e.target.checked)} />} label="Show paid loans" />}>
         {data && (
           <>
             <Figure label="Outstanding principal" value={money(data.totalOutstanding)} />
@@ -43,13 +42,12 @@ export default function LoansTab({ branchCode, clientId }: { branchCode: number;
             <Figure label={paid ? 'Loans' : 'Loans with a balance'} value={String(data.loans.length)} />
           </>
         )}
-        <FormControlLabel sx={{ ml: 'auto', alignSelf: 'center' }} control={<Switch size="small" checked={paid} onChange={(e) => setPaid(e.target.checked)} />} label="Show paid loans" />
-      </Box>
+      </FigureRow>
       {data && data.loans.length === 0 && <Typography color="text.secondary" sx={{ py: 2, textAlign: 'center' }}>{paid ? 'This member has no loans.' : 'This member has no loans with a balance.'}</Typography>}
       {data && data.loans.length > 0 && (
-        <Box component="ul" aria-label="Loans" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 0.75 }}>
+        <CardList label="Loans">
           {data.loans.map((l) => <LoanCard key={`${l.typeCode}-${l.refNo}`} l={l} selected={isOpen(l)} onOpen={() => toggle(l)} />)}
-        </Box>
+        </CardList>
       )}
       {open && <LoanDetail key={`${open.typeCode}-${open.refNo}`} branchCode={branchCode} clientId={clientId} loan={open} onClose={() => setOpen(null)} onProfile={() => setProfile(open)} />}
       {profile && <LoanProfileDialog branchCode={branchCode} clientId={clientId} typeCode={profile.typeCode} refNo={profile.refNo} onClose={() => setProfile(null)} />}
@@ -191,19 +189,6 @@ export function LoanPaymentDialog({ clientId, loan, initialAmount = '', initialE
   )
 }
 
-/** One summary figure above the list: a small label and the amount. */
-function Figure({ label, value, tone }: { label: string; value: string; tone?: 'error' }) {
-  return (
-    <Box sx={(t) => ({
-      px: 1.5, py: 1, minWidth: 150, borderRadius: `${SURFACE_RADIUS}px`, border: 1,
-      borderColor: tone ? alpha(t.palette[tone].main, 0.4) : 'divider', bgcolor: tone ? alpha(t.palette[tone].main, 0.06) : 'transparent',
-    })}>
-      <Typography variant="caption" component="p" color="text.secondary" sx={{ fontWeight: 600 }}>{label}</Typography>
-      <Typography variant="h6" component="p" color={tone ? `${tone}.main` : 'text.primary'} sx={num}>{value}</Typography>
-    </Box>
-  )
-}
-
 /**
  * One loan as a full-width card: its name and terms, how much of the principal is repaid, what is owed and what falls due next. The whole card opens the loan's
  * detail (click, Enter or Space); the Loan profile is opened from there.
@@ -214,19 +199,8 @@ function LoanCard({ l, selected, onOpen }: { l: LoanItem; selected: boolean; onO
   const late = l.pastDuePrincipal > 0
   const terms = [`${l.terms} ${l.termUnit?.toLowerCase() ?? ''}`.trim(), l.paymentMode?.toLowerCase(), l.interestRate == null ? null : `${l.interestRate.toFixed(2)}%`].filter(Boolean).join(' · ')
   return (
-    <Box component="li">
-    <Box role="button" tabIndex={0} aria-label={`Open ${name} #${l.refNo}`} aria-pressed={selected}
-      onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen() } }}
-      sx={(t) => ({
-        display: 'grid', alignItems: 'center', columnGap: 2, rowGap: 1, px: 1.5, py: 1.25, cursor: 'pointer',
-        gridTemplateColumns: { xs: '1fr', md: 'minmax(220px, 1.5fr) minmax(170px, 1fr) minmax(130px, auto) minmax(140px, auto)' },
-        borderRadius: `${SURFACE_RADIUS}px`, border: 1,
-        borderColor: selected ? 'primary.main' : late ? alpha(t.palette.error.main, 0.4) : 'divider',
-        bgcolor: selected ? alpha(t.palette.primary.main, 0.08) : t.palette.mode === 'dark' ? 'rgba(255,255,255,0.03)' : LIGHT.paper,
-        transition: 'border-color 120ms, background-color 120ms',
-        '&:hover': { borderColor: selected ? 'primary.main' : 'text.disabled' },
-        '&:focus-visible': { outline: `3px solid ${alpha(t.palette.primary.main, 0.5)}`, outlineOffset: 1 },
-      })}>
+    <AccountCard name={`Open ${name} #${l.refNo}`} selected={selected} attention={late} onOpen={onOpen}
+      columns="minmax(220px, 1.5fr) minmax(170px, 1fr) minmax(130px, auto) minmax(140px, auto)">
       <Box sx={{ minWidth: 0 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
           <Typography variant="subtitle2" component="p">{name}</Typography>
@@ -241,19 +215,9 @@ function LoanCard({ l, selected, onOpen }: { l: LoanItem; selected: boolean; onO
           sx={{ height: 6, borderRadius: 3, bgcolor: 'action.hover' }} />
         <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 0.5, ...num }}>{money(l.amount - l.outstanding)} of {money(l.amount)} repaid</Typography>
       </Box>
-      <Box sx={{ textAlign: { md: 'right' } }}>
-        <Typography variant="caption" component="p" color="text.secondary">Outstanding</Typography>
-        <Typography variant="subtitle2" component="p" sx={num}>{money(l.outstanding)}</Typography>
-        {late && <Typography variant="caption" component="p" color="error" sx={num}>{money(l.pastDuePrincipal)} past due · {l.daysPastDue} d</Typography>}
-      </Box>
-      <Box sx={{ textAlign: { md: 'right' } }}>
-        <Typography variant="caption" component="p" color="text.secondary">Next due</Typography>
-        {l.nextDueDate
-          ? <><Typography variant="subtitle2" component="p">{fmtDate(l.nextDueDate)}</Typography><Typography variant="caption" component="p" color="text.secondary" sx={num}>{money((l.nextDuePrincipal ?? 0) + (l.nextDueInterest ?? 0))}</Typography></>
-          : <Typography variant="subtitle2" component="p" color="text.secondary">—</Typography>}
-      </Box>
-    </Box>
-    </Box>
+      <CardFigure label="Outstanding" value={money(l.outstanding)} sub={late ? `${money(l.pastDuePrincipal)} past due · ${l.daysPastDue} d` : undefined} subTone="error" />
+      <CardFigure label="Next due" value={l.nextDueDate ? fmtDate(l.nextDueDate) : '—'} sub={l.nextDueDate ? money((l.nextDuePrincipal ?? 0) + (l.nextDueInterest ?? 0)) : undefined} />
+    </AccountCard>
   )
 }
 

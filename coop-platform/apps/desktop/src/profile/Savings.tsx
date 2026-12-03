@@ -3,8 +3,8 @@ import TransactionDialog, { txRowProps, type TxKey } from '../TransactionDialog'
 import { useEffect, useState } from 'react'
 import { askFoOverride, checkSavingsWithdrawal, getSavings, getSavingsHistory, postSavingsDeposit, postSavingsWithdrawal, type SavingsAccount, type SavingsReceipt, type SavingsWithdrawalCheck } from '../api'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Table, TableBody, TableCell, TableHead, TableRow, TextField, FormControlLabel, Switch } from '@mui/material'
-import { DetailPanel, EmptyState, TableCard } from './fields'
+import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Table, TableBody, TableCell, TableHead, TableRow, TextField, FormControlLabel, Switch, Typography } from '@mui/material'
+import { DetailPanel, EmptyState } from './fields'
 import { FiInfo } from 'react-icons/fi'
 import { CoMakerNote } from './CoMakerNote'
 import { fmtDate, peso } from './format'
@@ -15,6 +15,8 @@ import { useRequestKey } from '../ui/requestKey'
 import { notifyError } from '../ui/notices'
 import { Loading } from '../ui/Loading'
 import { Hinted } from '../appleUi'
+import { AccountCard, CardFigure, CardList, Figure, FigureRow } from '../ui/AccountCard'
+import { tabular } from '../ui/format'
 
 export function SavingsTab({ id, teller = false }: { id: Id; teller?: boolean }) {
   const [open, setOpen] = useState<{ typeCode: number; refNo: number } | null>(null)
@@ -23,59 +25,51 @@ export function SavingsTab({ id, teller = false }: { id: Id; teller?: boolean })
   if (error) return <Alert severity="error">{(error as Error).message}</Alert>
   if (isLoading) return <Loading what="the savings accounts" />
   if (!data || data.accounts.length === 0) return <EmptyState icon={<FiInfo />} title="No savings" hint="This member has no savings accounts." />
-  const num = { fontVariantNumeric: 'tabular-nums' } as const
+  const uncleared = data.accounts.reduce((n, a) => n + a.uncleared, 0)
+  const isOpen = (a: SavingsAccount) => open?.typeCode === a.typeCode && open.refNo === a.refNo
+  const toggle = (a: SavingsAccount) => setOpen(isOpen(a) ? null : { typeCode: a.typeCode, refNo: a.refNo })
   const closedCount = data.accounts.filter((a) => a.status !== 15).length
   const shown = showClosed ? data.accounts : data.accounts.filter((a) => a.status === 15)
   return (
     <>
       <CoMakerNote id={id} />
-      {closedCount > 0 && <FormControlLabel sx={{ mb: 0.5 }} control={<Switch size="small" checked={showClosed} onChange={(_, v) => setShowClosed(v)} />} label={`Show closed and dormant accounts (${closedCount})`} />}
-      <TableCard>
-        <Table size="small" aria-label="Savings accounts">
-          <TableHead>
-            <TableRow>
-              <TableCell>Type</TableCell>
-              {!teller && <><TableCell>Account no.</TableCell><TableCell>Opened</TableCell><TableCell>Status</TableCell><TableCell>Last activity</TableCell>
-              <TableCell align="right">Rate %</TableCell><TableCell align="right">Balance</TableCell><TableCell align="right">Uncleared</TableCell><TableCell align="right">On hold</TableCell></>}
-              <TableCell align="right">Available</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {shown.map((a) => (
-              <TableRow key={`${a.typeCode}-${a.refNo}`} hover selected={open?.typeCode === a.typeCode && open.refNo === a.refNo} sx={{ cursor: 'pointer' }} onClick={() => setOpen(open?.typeCode === a.typeCode && open.refNo === a.refNo ? null : { typeCode: a.typeCode, refNo: a.refNo })}>
-                <TableCell>{a.type ?? `Type ${a.typeCode}`}</TableCell>
-                {!teller && (<>
-                  <TableCell>{a.refNoText ?? a.refNo}</TableCell>
-                  <TableCell>{fmtDate(a.opened) ?? '—'}</TableCell><TableCell>{a.statusName}</TableCell><TableCell>{fmtDate(a.lastActivity) ?? '—'}</TableCell>
-                  <TableCell align="right" sx={num}>{a.interestRate == null ? '—' : a.interestRate.toFixed(2)}</TableCell>
-                  <TableCell align="right" sx={num}>{peso(a.balance)}</TableCell>
-                  <TableCell align="right" sx={num}>{a.uncleared ? peso(a.uncleared) : '—'}</TableCell>
-                  <TableCell align="right" sx={num}>{a.held ? peso(a.held) : '—'}</TableCell>
-                </>)}
-                <TableCell align="right" sx={num}>{peso(a.available)}</TableCell>
-              </TableRow>
-            ))}
-            <TableRow>
-              {teller ? (
-                <>
-                  <TableCell sx={{ fontWeight: 700 }}>Total available</TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 700, ...num }}>{peso(shown.reduce((n, a) => n + a.available, 0))}</TableCell>
-                </>
-              ) : (
-                <>
-                  <TableCell colSpan={6} sx={{ fontWeight: 700 }}>Total savings</TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 700, ...num }}>{peso(data.totalBalance)}</TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 700, ...num }}>{data.accounts.some((a) => a.uncleared) ? peso(data.accounts.reduce((n, a) => n + a.uncleared, 0)) : '—'}</TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 700, ...num }}>{data.totalHeld ? peso(data.totalHeld) : '—'}</TableCell>
-                  <TableCell />
-                </>
-              )}
-            </TableRow>
-          </TableBody>
-        </Table>
-      </TableCard>
+      <FigureRow end={closedCount > 0 && <FormControlLabel control={<Switch size="small" checked={showClosed} onChange={(_, v) => setShowClosed(v)} />} label={`Show closed and dormant accounts (${closedCount})`} />}>
+        {!teller && <Figure label="Total savings" value={peso(data.totalBalance)} />}
+        {!teller && data.totalHeld > 0 && <Figure label="On hold" value={peso(data.totalHeld)} />}
+        {!teller && uncleared > 0 && <Figure label="Uncleared cheques" value={peso(uncleared)} />}
+        <Figure label="Available" value={peso(shown.reduce((n, a) => n + a.available, 0))} />
+      </FigureRow>
+      <CardList label="Savings accounts">
+        {shown.map((a) => <SavingsCard key={`${a.typeCode}-${a.refNo}`} a={a} teller={teller} selected={isOpen(a)} onOpen={() => toggle(a)} />)}
+      </CardList>
       {open && <SavingsHistory key={`${open.typeCode}-${open.refNo}`} id={id} typeCode={open.typeCode} refNo={open.refNo} onClose={() => setOpen(null)} />}
     </>
+  )
+}
+
+/**
+ * One savings account as a full-width card, as on the Loans tab: its name, number and status with when it opened and last moved; the balance with what is
+ * held or not yet cleared; and what the member can draw. At the teller window only the name and what is available.
+ */
+function SavingsCard({ a, teller, selected, onOpen }: { a: SavingsAccount; teller: boolean; selected: boolean; onOpen: () => void }) {
+  const name = a.type ?? `Type ${a.typeCode}`
+  const no = a.refNoText ?? String(a.refNo)
+  const facts = [a.opened && `Opened ${fmtDate(a.opened)}`, a.lastActivity && `last activity ${fmtDate(a.lastActivity)}`, a.interestRate != null && `${a.interestRate.toFixed(2)}%`].filter(Boolean).join(' · ')
+  const withheld = [a.held > 0 && `${peso(a.held)} on hold`, a.uncleared > 0 && `${peso(a.uncleared)} uncleared`].filter(Boolean).join(' · ')
+  return (
+    <AccountCard name={`Open ${name} ${no}`} selected={selected} onOpen={onOpen}
+      columns={teller ? 'minmax(200px, 1fr) minmax(140px, auto)' : 'minmax(220px, 1.5fr) minmax(170px, 1fr) minmax(140px, auto)'}>
+      <Box sx={{ minWidth: 0 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+          <Typography variant="subtitle2" component="p">{name}</Typography>
+          <Typography variant="body2" component="span" color="text.secondary" sx={tabular}>{no}</Typography>
+          {!teller && <Chip size="small" variant="outlined" label={a.statusName} color={a.status === 15 ? 'success' : 'default'} />}
+        </Box>
+        {!teller && facts && <Typography variant="body2" color="text.secondary">{facts}</Typography>}
+      </Box>
+      {!teller && <CardFigure label="Balance" value={peso(a.balance)} sub={withheld || 'Nothing held'} />}
+      <CardFigure label="Available" value={peso(a.available)} />
+    </AccountCard>
   )
 }
 
