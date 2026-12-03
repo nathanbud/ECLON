@@ -53,12 +53,12 @@ function DateLeaf({ iso, tone }: { iso: string; tone: Tone }) {
   const part = (o: Intl.DateTimeFormatOptions) => d.toLocaleDateString('en-GB', o)
   return (
     <Box aria-hidden sx={(t) => ({
-      width: 76, flex: 'none', textAlign: 'center', overflow: 'hidden', borderRadius: `${SURFACE_RADIUS}px`, border: 1, borderColor: 'divider',
+      width: 64, flex: 'none', textAlign: 'center', overflow: 'hidden', borderRadius: `${SURFACE_RADIUS}px`, border: 1, borderColor: 'divider',
       bgcolor: t.palette.mode === 'dark' ? 'rgba(255,255,255,0.06)' : LIGHT.paper,
     })}>
       <Typography variant="overline" component="p" sx={(t) => ({ py: 0.25, color: toneColor(t, tone), bgcolor: alpha(toneColor(t, tone), 0.12) })}>{part({ weekday: 'short' })}</Typography>
-      <Typography variant="h2" component="p" sx={{ pt: 0.5 }}>{d.getDate()}</Typography>
-      <Typography variant="caption" component="p" color="text.secondary" sx={{ pb: 0.75, textTransform: 'uppercase', fontWeight: 600 }}>{part({ month: 'short', year: 'numeric' })}</Typography>
+      <Typography variant="h3" component="p" sx={{ pt: 0.25 }}>{d.getDate()}</Typography>
+      <Typography variant="caption" component="p" color="text.secondary" sx={{ pb: 0.5, textTransform: 'uppercase', fontWeight: 600 }}>{part({ month: 'short', year: 'numeric' })}</Typography>
     </Box>
   )
 }
@@ -66,8 +66,8 @@ function DateLeaf({ iso, tone }: { iso: string; tone: Tone }) {
 /** The heading of a card: a small icon square, the title, a line saying how it stands, and its actions on the right. */
 function CardHead({ icon, tone = 'neutral', title, status, children }: { icon: ReactNode; tone?: Tone; title: string; status?: ReactNode; children?: ReactNode }) {
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, pt: 1.75, pb: 1.25, flexWrap: 'wrap' }}>
-      <Mark tone={tone} icon={icon} size={32} />
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 1.5, pt: 1.25, pb: 1, flexWrap: 'wrap' }}>
+      <Mark tone={tone} icon={icon} size={28} />
       <Box sx={{ flex: 1, minWidth: 180 }}>
         <Typography variant="h6" component="h2">{title}</Typography>
         {status && <Typography variant="body2" color="text.secondary">{status}</Typography>}
@@ -78,7 +78,7 @@ function CardHead({ icon, tone = 'neutral', title, status, children }: { icon: R
 }
 
 /** The list the End Day checks and the end-of-day jobs sit in: one full-width card under another. */
-const tileGrid = { listStyle: 'none', m: 0, px: 2, pb: 2, pt: 0.25, display: 'grid', gap: 1, gridTemplateColumns: '1fr' } as const
+const tileGrid = { listStyle: 'none', m: 0, px: 1.5, pb: 1.5, pt: 0, display: 'grid', gap: 0.75, gridTemplateColumns: '1fr' } as const
 
 /** One full-width card of a status list: what it is about, what was found, and a chip saying how it stands; the card takes its status colour only when it needs attention. */
 function StatusTile({ name, tone, calm, icon, label, detail, detailColor = 'text.secondary', chip, foot }: {
@@ -87,10 +87,10 @@ function StatusTile({ name, tone, calm, icon, label, detail, detailColor = 'text
   return (
     <Box component="li" aria-label={name}
       sx={(t) => ({
-        display: 'flex', alignItems: 'center', gap: 1.5, py: 1.25, px: 1.5, minWidth: 0, borderRadius: `${SURFACE_RADIUS}px`, border: 1,
+        display: 'flex', alignItems: 'center', gap: 1.25, py: 0.75, px: 1.25, minWidth: 0, borderRadius: `${SURFACE_RADIUS}px`, border: 1,
         borderColor: calm ? 'divider' : alpha(toneColor(t, tone), 0.45), bgcolor: alpha(toneColor(t, tone), calm ? 0.05 : 0.08),
       })}>
-      <Mark tone={tone} icon={icon} size={30} />
+      <Mark tone={tone} icon={icon} size={26} />
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography variant="subtitle2" component="p">{label}</Typography>
         {detail && <Typography variant="body2" color={detailColor}>{detail}</Typography>}
@@ -141,10 +141,10 @@ function DayHero({ s }: { s: BusinessDayState }) {
         background: `linear-gradient(110deg, ${alpha(toneColor(t, tone), t.palette.mode === 'dark' ? 0.2 : 0.12)} 0%, ${alpha(toneColor(t, tone), 0.03)} 65%), ${t.palette.mode === 'dark' ? 'rgba(40,40,46,0.6)' : LIGHT.panel}`,
         backdropFilter: 'blur(24px) saturate(180%)',
       })}>
-      <Box sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+      <Box sx={{ p: 1.5, display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
         <DateLeaf iso={s.open?.date ?? s.calendarDate} tone={tone} />
         <Box sx={{ flex: 1, minWidth: 220 }}>
-          <Typography variant="h3" component="p">{s.open ? s.open.words : 'No business day is open'}</Typography>
+          <Typography variant="h4" component="p">{s.open ? s.open.words : 'No business day is open'}</Typography>
           <Typography color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.5 }}>
             <Box component="span" aria-hidden sx={{ display: 'inline-flex', fontSize: 15 }}>{s.open ? <FiClock /> : <FiLock />}</Box>
             {s.open ? `Started by ${s.open.openedBy} at ${s.open.openedAt}.`
@@ -154,16 +154,16 @@ function DayHero({ s }: { s: BusinessDayState }) {
         <Chip color={s.open ? (behind ? 'warning' : 'success') : 'default'} icon={s.open ? <FiUnlock /> : <FiLock />} label={s.open ? 'Open for posting' : 'Posting closed'} />
       </Box>
       {behind && (
-        <Typography role="status" sx={{ mx: 2, mb: 2, display: 'flex', gap: 0.75, alignItems: 'flex-start', color: 'warning.main' }}>
+        <Typography role="status" sx={{ mx: 1.5, mb: 1.5, display: 'flex', gap: 0.75, alignItems: 'flex-start', color: 'warning.main' }}>
           <Box component="span" aria-hidden sx={{ display: 'inline-flex', fontSize: 15, mt: '2px' }}><FiAlertTriangle /></Box>
           The open business day is not today ({s.calendarDate}). Postings are still dated {s.open!.words}. End it and start today when that day's work is done.
         </Typography>
       )}
-      {!s.inUse && <Typography color="text.secondary" sx={{ mx: 2, mb: 2 }}>This server does not require a business day; postings carry the calendar date.</Typography>}
+      {!s.inUse && <Typography color="text.secondary" sx={{ mx: 1.5, mb: 1.5 }}>This server does not require a business day; postings carry the calendar date.</Typography>}
       {!s.open && (
         <Box sx={(t) => ({ borderTop: 1, borderColor: 'divider', bgcolor: t.palette.mode === 'dark' ? 'rgba(0,0,0,0.12)' : alpha(LIGHT.paper, 0.6) })}>
           {s.mayStart ? <StartPanel key={s.suggested ?? ''} s={s} />
-            : <Typography sx={{ p: 2 }} color="text.secondary">Your account does not have the Start Day right. An administrator gives it in Settings &gt; Users, tab Transactions, Business day.</Typography>}
+            : <Typography sx={{ p: 1.5 }} color="text.secondary">Your account does not have the Start Day right. An administrator gives it in Settings &gt; Users, tab Transactions, Business day.</Typography>}
         </Box>
       )}
     </Box>
@@ -186,8 +186,8 @@ function StartPanel({ s }: { s: BusinessDayState }) {
   const ready = !!date && !!check.data && !problem && (warnings.length === 0 || confirmed)
   const min = s.lastClosed ? plusDays(s.lastClosed.date, 1) : undefined
   return (
-    <Box sx={{ p: 2 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1.5 }}>
+    <Box sx={{ px: 1.5, py: 1.25 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1 }}>
         <Typography variant="subtitle2" component="h2">Start Day</Typography>
         <AboutNote label="What starting does">Opening a day lets the branch post again. Everything posted until End Day carries the date you open, even after midnight.</AboutNote>
       </Box>
@@ -237,12 +237,12 @@ function EndPanel({ s }: { s: BusinessDayState }) {
   return (
     <Box role="group" aria-label="End Day"
       sx={(t) => ({
-        display: 'flex', flexDirection: 'column', gap: 1.25, p: 2, minWidth: 0,
+        display: 'flex', flexDirection: 'column', gap: 1, p: 1.5, minWidth: 0,
         borderRadius: `${SURFACE_RADIUS}px`, border: 1, borderColor: alpha(toneColor(t, tone), 0.35),
         background: `linear-gradient(110deg, ${alpha(toneColor(t, tone), t.palette.mode === 'dark' ? 0.18 : 0.1)} 0%, ${alpha(toneColor(t, tone), 0.02)} 70%), ${t.palette.mode === 'dark' ? 'rgba(40,40,46,0.6)' : LIGHT.panel}`,
       })}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
-        <Mark tone={tone} icon={<FiShield />} size={32} />
+        <Mark tone={tone} icon={<FiShield />} size={28} />
         <Typography variant="h6" component="h2">{failing.length === 0 ? 'Ready to end the day' : 'Not ready to end the day'}</Typography>
       </Box>
       {failing.length === 0
@@ -344,9 +344,10 @@ function DrawerRule() {
   const policyOn = q.data?.policyOn
   if (!q.data?.available && !admin) return null
   return (
+    <Box sx={{ flex: { md: '1 1 0' }, minWidth: 0 }}>
     <Surface label="Business day rules">
       <CardHead icon={<FiSliders />} title="Rules" />
-      <Box sx={{ px: 2, py: 1.5, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', borderTop: 1, borderColor: 'divider' }}>
+      <Box sx={{ px: 1.5, py: 1, display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', borderTop: 1, borderColor: 'divider' }}>
         <Box sx={{ flex: 1, minWidth: 240 }}>
           <Typography variant="subtitle2" component="p">Open the drawer before cash</Typography>
           <Typography variant="body2" color="text.secondary">
@@ -363,6 +364,7 @@ function DrawerRule() {
           onRun={(reason) => setDrawerOpenPolicy(asking, reason).then(() => { void qc.invalidateQueries({ queryKey: ['drawer-open'] }) })} />
       )}
     </Surface>
+    </Box>
   )
 }
 
@@ -378,10 +380,10 @@ export default function BusinessDayPage() {
   const [reopening, setReopening] = useState(false)
   const s = q.data
   return (
-    <Box component="main" sx={(t) => ({ minHeight: 'calc(100dvh - 44px)', p: { xs: 2, md: 3 }, background: appBackground(t) })}>
+    <Box component="main" sx={(t) => ({ minHeight: 'calc(100dvh - 44px)', p: 2, background: appBackground(t) })}>
       <Box sx={{ maxWidth: 1200, mx: 'auto' }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, mb: 2.5 }}>
-          <Mark tone="primary" icon={<FiCalendar />} size={36} />
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
+          <Mark tone="primary" icon={<FiCalendar />} size={28} />
           <ScreenTitle title="Business Day">
             The branch posts on one business day at a time. Start Day opens it in the morning; End Day checks the drawers and the books and closes it.
             While no day is open, nothing can be posted.
@@ -392,9 +394,9 @@ export default function BusinessDayPage() {
           <DatabaseChangeNotice>The business day is not set up in this database yet; until it is, postings carry the calendar date.</DatabaseChangeNotice>
         )}
         {s && s.available && (
-          <Stack spacing={2}>
+          <Stack spacing={1.5}>
             {/* The day's status takes three quarters of the top row and End Day the last quarter; stacked on a narrow window, and the status alone while no day is open. */}
-            <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: s.open ? '3fr 1fr' : '1fr' }, alignItems: 'stretch' }}>
+            <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', md: s.open ? '3fr 1fr' : '1fr' }, alignItems: 'stretch' }}>
               <DayHero s={s} />
               {s.open && <EndPanel s={s} />}
             </Box>
@@ -402,15 +404,16 @@ export default function BusinessDayPage() {
             {s.open && (
               <>
                 {/* Checks and jobs side by side, one column each; stacked on a narrow window. */}
-                <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, alignItems: 'stretch' }}>
+                <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, alignItems: 'stretch' }}>
                   <ChecksCard s={s} checking={q.isFetching} onCheck={() => void qc.invalidateQueries({ queryKey: ['business-day'] })} />
                   <JobsPanel s={s} />
                 </Box>
               </>
             )}
 
-            <DrawerRule />
-
+            {/* Recent days take three quarters of the row and the rules the last quarter, as in the top row; stacked on a narrow window. */}
+            <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 1.5, alignItems: { md: 'flex-start' } }}>
+            <Box sx={{ flex: { md: '3 1 0' }, minWidth: 0 }}>
             <Surface label="Recent business days">
               <CardHead icon={<FiClock />} title="Recent days" status={s.legacyDate ? `The old system's own business date was ${s.legacyDate}; it is not changed from here.` : undefined}>
                 {s.mayReopen && <Button size="small" variant="outlined" color="warning" onClick={() => setReopening(true)}>Reopen {s.lastClosed?.words}</Button>}
@@ -435,6 +438,9 @@ export default function BusinessDayPage() {
                 </TableBody>
               </Table>
             </Surface>
+            </Box>
+            <DrawerRule />
+            </Box>
           </Stack>
         )}
       </Box>
