@@ -17,12 +17,15 @@ import { SURFACE_RADIUS } from './theme'
 const money = (n: number | null | undefined) => moneyOr(n, '—')
 const statusColor = (l: LoanItem) => (l.status === 11 ? 'success' : l.status === 12 || l.status === 13 ? 'error' : 'default')
 
-/** A titled group of label-over-value facts in the side card. */
+/** One group of the details band: its sections sit side by side on a wide window (a line between them) and stack on a narrow one. */
+const group = { px: 1.75, py: 1.25, minWidth: 0, borderColor: 'divider', borderTop: { xs: 1, md: 0 }, borderLeft: { xs: 0, md: 1 }, '&:first-of-type': { borderTop: 0, borderLeft: 0 } } as const
+
+/** A titled group of label-over-value facts in the details band. */
 function Facts({ title, rows }: { title: string; rows: [string, ReactNode][] }) {
   return (
-    <Box component="section" aria-label={title} sx={{ px: 1.75, py: 1.25, borderTop: 1, borderColor: 'divider', '&:first-of-type': { borderTop: 0 } }}>
+    <Box component="section" aria-label={title} sx={group}>
       <Typography variant="overline" component="h2" color="text.secondary">{title}</Typography>
-      <Box component="dl" sx={{ m: 0, mt: 0.5, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 12px' }}>
+      <Box component="dl" sx={{ m: 0, mt: 0.5, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: '8px 16px' }}>
         {rows.map(([k, v]) => (
           <Box key={k} sx={{ minWidth: 0 }}>
             <Typography component="dt" variant="caption" color="text.secondary">{k}</Typography>
@@ -34,15 +37,17 @@ function Facts({ title, rows }: { title: string; rows: [string, ReactNode][] }) 
   )
 }
 
-/** The side card: the loan's terms, what it is for and what secures it, what has been paid, its co-makers and remarks. */
+/** The details band under the figures, full width: the loan's terms, what it is for and what secures it, what has been paid, its co-makers and remarks. */
 function LoanFacts({ l, d }: { l: LoanItem; d: LoanDetailData }) {
+  const extra = (d.coMakers.length > 0 ? 1 : 0) + (d.remarks ? 1 : 0)
   return (
     <Surface label="Loan details">
       {l.pastDuePrincipal > 0 && (
-        <Typography role="status" variant="body2" color="error" sx={(t) => ({ px: 1.75, py: 1, bgcolor: alpha(t.palette.error.main, 0.07), borderBottom: 1, borderColor: 'divider' })}>
+        <Typography role="status" variant="body2" color="error" sx={(t) => ({ px: 1.75, py: 0.75, bgcolor: alpha(t.palette.error.main, 0.07), borderBottom: 1, borderColor: 'divider' })}>
           Principal past due {money(l.pastDuePrincipal)}; the oldest unpaid instalment is {l.daysPastDue} days late.
         </Typography>
       )}
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: `minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1.4fr)${' minmax(0, 1.2fr)'.repeat(extra)}` } }}>
       <Facts title="Terms" rows={[
         ['Released', fmtDate(l.date) ?? '—'], ['Term', `${l.terms} ${l.termUnit?.toLowerCase() ?? ''}`.trim()],
         ['First due', fmtDate(l.firstDue) ?? '—'], ['Matures', fmtDate(l.maturity) ?? '—'],
@@ -56,7 +61,7 @@ function LoanFacts({ l, d }: { l: LoanItem; d: LoanDetailData }) {
         ['Principal paid', money(l.principalPaid)], ['Interest paid', money(l.interestPaid)], ['Last payment', fmtDate(l.lastPayment) ?? '—'],
       ]} />
       {d.coMakers.length > 0 && (
-        <Box component="section" aria-label="Co-makers" sx={{ px: 1.75, py: 1.25, borderTop: 1, borderColor: 'divider' }}>
+        <Box component="section" aria-label="Co-makers" sx={group}>
           <Typography variant="overline" component="h2" color="text.secondary">Co-makers</Typography>
           <Box component="ul" sx={{ m: 0, mt: 0.5, p: 0, listStyle: 'none', display: 'grid', gap: 0.75 }}>
             {d.coMakers.map((c, i) => (
@@ -69,18 +74,20 @@ function LoanFacts({ l, d }: { l: LoanItem; d: LoanDetailData }) {
         </Box>
       )}
       {d.remarks && (
-        <Box component="section" aria-label="Remarks" sx={{ px: 1.75, py: 1.25, borderTop: 1, borderColor: 'divider' }}>
+        <Box component="section" aria-label="Remarks" sx={group}>
           <Typography variant="overline" component="h2" color="text.secondary">Remarks</Typography>
           <Typography variant="body2" sx={{ mt: 0.5, whiteSpace: 'pre-wrap' }}>{d.remarks}</Typography>
         </Box>
       )}
+      </Box>
     </Surface>
   )
 }
 
 /**
  * One member's loan in a window of its own (Member profile > Accounts > Loans, Open in new window), so it can be seen whole: the figures and how much is
- * repaid across the top, the loan's details down the side, and the schedule and ledger filling the rest, their headers fixed while the rows scroll.
+ * repaid across the top, the loan's details in a full-width band under them, and the schedule and ledger filling the rest, their headers fixed while
+ * the rows scroll.
  * Read only, like the Loans tab; the Loan profile opens from the header. It asks the main window for the sign-in, so signing out there closes this one too.
  */
 export default function LoanWindow() {
@@ -97,7 +104,7 @@ export default function LoanWindow() {
   const counts = d ? { paid: d.schedule.filter((s) => s.state === 'PAID').length, late: d.schedule.filter((s) => s.state === 'PAST_DUE').length } : null
   const next = d ? d.schedule[nextDueIndex(d.schedule)] : undefined
   return (
-    <Box component="main" sx={(th) => ({ height: '100dvh', display: 'flex', flexDirection: 'column', gap: 1.5, p: 2, background: appBackground(th), overflow: 'hidden' })}>
+    <Box component="main" sx={(th) => ({ height: '100dvh', display: 'flex', flexDirection: 'column', gap: 1.5, p: 2, background: appBackground(th), overflow: 'auto' })}>
       {!valid && <Typography color="error" role="alert">This window was opened without a loan to show. Close it and open the loan again from the member's Loans tab.</Typography>}
       {valid && !l && <LoadingBlock q={query} what="the loan" />}
       {l && d && (
@@ -129,9 +136,10 @@ export default function LoanWindow() {
             </Box>
           </Box>
 
-          <Box sx={{ flex: 1, minHeight: 0, display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', md: '320px minmax(0, 1fr)' }, gridTemplateRows: { xs: 'auto minmax(360px, 1fr)', md: 'minmax(0, 1fr)' }, overflow: { xs: 'auto', md: 'visible' } }}>
-            <Box sx={{ minHeight: 0, overflow: 'auto' }}><LoanFacts l={l} d={d} /></Box>
-            <Box sx={(th) => ({ minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', borderRadius: `${SURFACE_RADIUS}px` , border: 1, borderColor: 'divider', bgcolor: alpha(th.palette.background.paper, 0.6) })}>
+          <Box sx={{ flex: 'none' }}><LoanFacts l={l} d={d} /></Box>
+
+          <Box sx={{ flex: 1, minHeight: 280, display: 'flex' }}>
+            <Box sx={(th) => ({ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', borderRadius: `${SURFACE_RADIUS}px` , border: 1, borderColor: 'divider', bgcolor: alpha(th.palette.background.paper, 0.6) })}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, borderBottom: 1, borderColor: 'divider', flex: 'none', flexWrap: 'wrap' }}>
                 <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ flex: 1 }} aria-label="Schedule and ledger">
                   <Tab label={`Schedule (${d.schedule.length})`} />
