@@ -1,4 +1,4 @@
-import { alpha, Box, Typography } from '@mui/material'
+import { alpha, Box, LinearProgress, Typography } from '@mui/material'
 import type { ReactNode } from 'react'
 import { LIGHT } from '../glass'
 import { SURFACE_RADIUS } from '../theme'
@@ -38,29 +38,43 @@ export function CardList({ label, children }: { label: string; children: ReactNo
 }
 
 /**
- * One account as a full-width card. `columns` is the grid of its parts on a wide window (they stack below `md`); `attention` gives it a faint red edge (a late loan).
- * The card is a button inside the list item, so the list still reads as a list.
+ * One account as a full-width card. `columns` is the grid of its parts on a wide window (they stack below `md`); `attention` gives it a faint red edge (a late
+ * loan). The clickable part is a button inside the list item, so the list still reads as a list; `actions` (the teller's own buttons on a time deposit) sit under
+ * it in the same frame, outside the button, since a button may not hold another.
  */
-export function AccountCard({ name, selected, attention, columns, onOpen, children }: {
-  name: string; selected: boolean; attention?: boolean; columns: string; onOpen: () => void; children: ReactNode
+export function AccountCard({ name, selected, attention, columns, onOpen, actions, children }: {
+  name: string; selected: boolean; attention?: boolean; columns: string; onOpen: () => void; actions?: ReactNode; children: ReactNode
 }) {
   return (
-    <Box component="li">
+    <Box component="li"
+      sx={(t) => ({
+        borderRadius: `${SURFACE_RADIUS}px`, border: 1, overflow: 'hidden',
+        borderColor: selected ? 'primary.main' : attention ? alpha(t.palette.error.main, 0.4) : 'divider',
+        bgcolor: selected ? alpha(t.palette.primary.main, 0.08) : t.palette.mode === 'dark' ? 'rgba(255,255,255,0.03)' : LIGHT.paper,
+        transition: 'border-color 120ms, background-color 120ms',
+        '&:hover': { borderColor: selected ? 'primary.main' : 'text.disabled' },
+        '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+      })}>
       <Box role="button" tabIndex={0} aria-label={name} aria-pressed={selected}
         onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen() } }}
         sx={(t) => ({
           display: 'grid', alignItems: 'center', columnGap: 2, rowGap: 1, px: 1.5, py: 1.25, cursor: 'pointer',
-          gridTemplateColumns: { xs: '1fr', md: columns },
-          borderRadius: `${SURFACE_RADIUS}px`, border: 1,
-          borderColor: selected ? 'primary.main' : attention ? alpha(t.palette.error.main, 0.4) : 'divider',
-          bgcolor: selected ? alpha(t.palette.primary.main, 0.08) : t.palette.mode === 'dark' ? 'rgba(255,255,255,0.03)' : LIGHT.paper,
-          transition: 'border-color 120ms, background-color 120ms',
-          '&:hover': { borderColor: selected ? 'primary.main' : 'text.disabled' },
-          '&:focus-visible': { outline: `3px solid ${alpha(t.palette.primary.main, 0.5)}`, outlineOffset: 1 },
-          '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+          gridTemplateColumns: { xs: '1fr', md: columns }, borderRadius: `${SURFACE_RADIUS}px`,
+          '&:focus-visible': { outline: `3px solid ${alpha(t.palette.primary.main, 0.5)}`, outlineOffset: -3 },
         })}>
         {children}
       </Box>
+      {actions && <Box sx={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 0.75, px: 1.5, py: 0.75, borderTop: 1, borderColor: 'divider' }}>{actions}</Box>}
+    </Box>
+  )
+}
+
+/** A bar for how far along something is (principal repaid, a term run, a minimum reached), with one line under it. Colour is status: green, amber or red. */
+export function CardBar({ value, label, tone, children }: { value: number; label: string; tone: 'success' | 'warning' | 'error' | 'primary'; children: ReactNode }) {
+  return (
+    <Box sx={{ minWidth: 0 }}>
+      <LinearProgress variant="determinate" value={Math.min(100, Math.max(0, value))} color={tone} aria-label={label} sx={{ height: 6, borderRadius: 3, bgcolor: 'action.hover' }} />
+      <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 0.5, ...tabular }}>{children}</Typography>
     </Box>
   )
 }

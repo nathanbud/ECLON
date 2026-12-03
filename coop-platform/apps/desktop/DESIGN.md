@@ -303,6 +303,11 @@ inside buttons and fields, 18 px in alerts.
   surfaces, never `#fff` or a new hex.
 
 ### Tables & Lists
+- **A member's accounts are cards, not tables** (Share Capital, Savings, Time Deposits, Loans, and any account tab added later): `src/ui/AccountCard.tsx`.
+  `FigureRow` of `Figure`s (totals; red or amber only for something to act on) with the list's switch on the right, then a `CardList` of one full-width
+  `AccountCard` per account: name, number and status chip with one line of facts; a `CardBar` for how far along it is (repaid, term run, minimum reached);
+  `CardFigure`s on the right (balance, available, next due). The card opens the account's detail (click, Enter, Space); buttons of its own go in `actions`,
+  under it, never inside it. Below `md` the parts stack.
 - Head in footnote, 600, secondary colour; rows in body size with a divider under each.
 - A row that opens something opens it from anywhere on the row; its switches and buttons keep only their own job (`keepToControl`). It takes
   keyboard focus (`tabIndex={0}`, Enter opens it) and shows it with `{components.table-row-focus}`, set in the theme.

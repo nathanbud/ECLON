@@ -1,4 +1,4 @@
-import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, LinearProgress, Switch, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography } from '@mui/material'
+import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Switch, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography } from '@mui/material'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { DetailPanel } from './profile/fields'
@@ -14,7 +14,7 @@ import { useRequestKey } from './ui/requestKey'
 import { notifyError } from './ui/notices'
 import { Loading } from './ui/Loading'
 import { Hinted } from './appleUi'
-import { AccountCard, CardFigure, CardList, Figure, FigureRow } from './ui/AccountCard'
+import { AccountCard, CardBar, CardFigure, CardList, Figure, FigureRow } from './ui/AccountCard'
 
 const money = (n: number | null | undefined) => moneyOr(n, '—')
 const num = tabular
@@ -210,11 +210,7 @@ function LoanCard({ l, selected, onOpen }: { l: LoanItem; selected: boolean; onO
         </Box>
         <Typography variant="body2" color="text.secondary">Released {fmtDate(l.date) ?? '—'}{terms && ` · ${terms}`}</Typography>
       </Box>
-      <Box sx={{ minWidth: 0 }}>
-        <LinearProgress variant="determinate" value={repaid} color={late ? 'error' : 'success'} aria-label={`${name} #${l.refNo} repaid`}
-          sx={{ height: 6, borderRadius: 3, bgcolor: 'action.hover' }} />
-        <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 0.5, ...num }}>{money(l.amount - l.outstanding)} of {money(l.amount)} repaid</Typography>
-      </Box>
+      <CardBar value={repaid} tone={late ? 'error' : 'success'} label={`${name} #${l.refNo} repaid`}>{money(l.amount - l.outstanding)} of {money(l.amount)} repaid</CardBar>
       <CardFigure label="Outstanding" value={money(l.outstanding)} sub={late ? `${money(l.pastDuePrincipal)} past due · ${l.daysPastDue} d` : undefined} subTone="error" />
       <CardFigure label="Next due" value={l.nextDueDate ? fmtDate(l.nextDueDate) : '—'} sub={l.nextDueDate ? money((l.nextDuePrincipal ?? 0) + (l.nextDueInterest ?? 0)) : undefined} />
     </AccountCard>
