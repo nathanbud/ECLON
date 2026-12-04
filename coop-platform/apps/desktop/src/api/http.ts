@@ -106,7 +106,7 @@ export function friendlyError(status: number, serverMessage?: string | null): st
  * shown as it is. Otherwise see {@link friendlyError}.
  */
 /** A right the person can request, sent with a refusal (AccessNeeded on the server): kind, the transaction type, and the right in words. */
-export interface AccessNeed { kind: 'TRANSACTION' | 'DRAWER'; trCode: number | null; what: string }
+export interface AccessNeed { kind: 'TRANSACTION' | 'DRAWER' | 'DEPARTMENT' | 'FRONT_OFFICE'; trCode: number | null; what: string }
 
 // The rights recent refusals said were missing, by their words: screens pass a refusal on as its text (notifyError(e.message)), and the pop-up
 // looks the words up here to offer Request access. Only the last few are kept.

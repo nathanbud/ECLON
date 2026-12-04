@@ -33,7 +33,8 @@ class AccessRequestController {
     record Row(long id, String username, String name, String level, String kind, Integer trCode, String what, String reason, String status,
                String requestedAt, String decidedBy, String decidedAt, String note, String applied, String assignment, int tellerNumber, int suggestedNumber) {}
 
-    record Decision(boolean approve, String note, Integer tellerNumber) {}
+    /** department: for a DEPARTMENT request, the one the administrator gives. */
+    record Decision(boolean approve, String note, Integer tellerNumber, Integer department) {}
 
     static final String TABLE = "ecis_access_request";
     private static final String NOT_SET_UP = DatabaseChanges.notSetUp("access requests");
@@ -62,8 +63,9 @@ class AccessRequestController {
         String problem = AccessRequestRules.requestProblem(req.kind(), req.trCode(), req.reason());
         if (problem != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, problem);
         String me = auth.getName();
-        List<Object[]> person = jdbc.query("SELECT AccessBR_CODE, AccessID, COALESCE(AccessTellerNumber, 0), COALESCE(AccessIsHeadCashier, 0), AccessCurrAssign FROM access WHERE AccessUserName = ? LIMIT 1",
-            (rs, i) -> new Object[] {rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4) == 1, rs.getString(5)}, me);
+        List<Object[]> person = jdbc.query("SELECT AccessBR_CODE, AccessID, COALESCE(AccessTellerNumber, 0), COALESCE(AccessIsHeadCashier, 0), AccessCurrAssign,"
+            + " COALESCE(AccessDepartment, 0), COALESCE(AccessCanAccessFrontOffice, 0) FROM access WHERE AccessUserName = ? LIMIT 1",
+            (rs, i) -> new Object[] {rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4) == 1, rs.getString(5), rs.getInt(6), rs.getInt(7)}, me);
         if (person.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Your account is not in this cooperative's list of users, so it cannot be given rights here. Nothing was sent. Sign in with your own user account.");
         Object[] p = person.get(0);
         Integer code = AccessRequestRules.TRANSACTION.equals(req.kind()) ? req.trCode() : null;
@@ -72,6 +74,10 @@ class AccessRequestController {
             if (known == null || known == 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Transaction type " + code + " is not in this cooperative's list of types. Nothing was sent. Reload the window and try again.");
             List<Integer> has = jdbc.query("SELECT CAN_NEW FROM access_trans WHERE BR_CODE = ? AND USERID = ? AND TR_CODE = ?", (rs, i) -> rs.getInt(1), p[0], p[1], code);
             if (!has.isEmpty() && has.get(0) == 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "You already have New on this transaction type, so nothing was sent. Reload the window to see it.");
+        } else if (AccessRequestRules.DEPARTMENT.equals(req.kind())) {
+            if ((Integer) p[5] > 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Your account already has a department, so nothing was sent. Reload the window to see it.");
+        } else if (AccessRequestRules.FRONT_OFFICE.equals(req.kind())) {
+            if ((Integer) p[6] == 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "You already have front office access, so nothing was sent. Reload the window to see it.");
         } else if (DrawerSetup.problem((Integer) p[2], (Boolean) p[3], (String) p[4]) == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You already have a cash drawer, so nothing was sent. Reload the window to see it.");
         }
@@ -140,7 +146,12 @@ class AccessRequestController {
         if (note != null && note.length() > AccessRequestRules.MAX_TEXT) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, AccessRequestRules.rejectProblem(note));
         int[] ids = jdbc.query("SELECT AccessBR_CODE, AccessID FROM access WHERE AccessUserName = ? FOR UPDATE", (rs, i) -> new int[] {rs.getInt(1), rs.getInt(2)}, r.username())
             .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "That user is no longer in the list of users. Nothing was changed. Reject the request instead."));
-        String applied = AccessRequestRules.TRANSACTION.equals(r.kind()) ? giveNew(by, r, ids) : giveDrawer(by, r, ids, d.tellerNumber());
+        String applied = switch (r.kind()) {
+            case AccessRequestRules.TRANSACTION -> giveNew(by, r, ids);
+            case AccessRequestRules.DEPARTMENT -> giveDepartment(by, r, ids, d.department());
+            case AccessRequestRules.FRONT_OFFICE -> giveFrontOffice(by, r, ids);
+            default -> giveDrawer(by, r, ids, d.tellerNumber());
+        };
         jdbc.update("UPDATE " + TABLE + " SET status = 'APPROVED', decided_by = ?, decided_at = ?, decision_note = ?, applied = ? WHERE id = ?", by, now(), note, applied, id);
         AuditLog.write(jdbc, by, "access.request.approved", "access_request", String.valueOf(id), "PENDING", applied, note);
         return row(id);
@@ -184,6 +195,28 @@ class AccessRequestController {
         return done.length() == 0 ? "Cash drawer was already set up" : "Cash drawer: " + done;
     }
 
+    /** The department the administrator chose, when the person has none; one of the cooperative's departments that is switched on. */
+    private String giveDepartment(String by, Row r, int[] ids, Integer department) {
+        int current = jdbc.queryForObject("SELECT COALESCE(AccessDepartment, 0) FROM access WHERE AccessID = ? AND AccessBR_CODE = ?", Integer.class, ids[1], ids[0]);
+        if (current > 0) return "Department " + current + " was already set";
+        List<Boolean> off = department == null ? List.of() : jdbc.query("SELECT COALESCE(DeptIsDisabled, 0) FROM dept WHERE DeptID = ?", (rs, i) -> rs.getInt(1) == 1, department);
+        String p = AccessRequestRules.departmentProblem(department, off.isEmpty() ? null : off.get(0));
+        if (p != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, p);
+        jdbc.update("UPDATE access SET AccessDepartment = ? WHERE AccessID = ? AND AccessBR_CODE = ?", department, ids[1], ids[0]);
+        AuditLog.write(jdbc, by, "UPDATE:AccessDepartment", "user", r.username(), String.valueOf(current), String.valueOf(department), "access request " + r.id());
+        List<String> name = jdbc.query("SELECT DeptDesc FROM dept WHERE DeptID = ?", (rs, i) -> rs.getString(1), department);
+        return "Department " + department + (name.isEmpty() || name.get(0) == null ? "" : " (" + name.get(0).trim() + ")") + " set";
+    }
+
+    /** Front office access switched on, and nothing else. */
+    private String giveFrontOffice(String by, Row r, int[] ids) {
+        int current = jdbc.queryForObject("SELECT COALESCE(AccessCanAccessFrontOffice, 0) FROM access WHERE AccessID = ? AND AccessBR_CODE = ?", Integer.class, ids[1], ids[0]);
+        if (current == 1) return "Front office access was already on";
+        jdbc.update("UPDATE access SET AccessCanAccessFrontOffice = 1 WHERE AccessID = ? AND AccessBR_CODE = ?", ids[1], ids[0]);
+        AuditLog.write(jdbc, by, "UPDATE:AccessCanAccessFrontOffice", "user", r.username(), "0", "1", "access request " + r.id());
+        return "Front office access switched on";
+    }
+
     // ---- reading ------------------------------------------------------------------------------------------------------------------
 
     private Row locked(long id) {
@@ -209,7 +242,10 @@ class AccessRequestController {
 
     /** What was asked, in words: "New on Cash Receipt (transaction type 10)" or "A cash drawer". */
     private String what(String kind, Integer code) {
-        return AccessRequestRules.TRANSACTION.equals(kind) && code != null ? "New on " + typeName(code) + " (transaction type " + code + ")" : "A cash drawer (Teller assignment and a teller number)";
+        if (AccessRequestRules.TRANSACTION.equals(kind) && code != null) return "New on " + typeName(code) + " (transaction type " + code + ")";
+        if (AccessRequestRules.DEPARTMENT.equals(kind)) return "A department on the account";
+        if (AccessRequestRules.FRONT_OFFICE.equals(kind)) return "Front office access";
+        return "A cash drawer (Teller assignment and a teller number)";
     }
 
     private String typeName(int code) {

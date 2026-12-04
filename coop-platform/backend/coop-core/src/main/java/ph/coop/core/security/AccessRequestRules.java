@@ -11,6 +11,10 @@ final class AccessRequestRules {
 
     static final String TRANSACTION = "TRANSACTION";
     static final String DRAWER = "DRAWER";
+    /** A department on the person's account (every entry carries it); the administrator chooses which. */
+    static final String DEPARTMENT = "DEPARTMENT";
+    /** Front office access switched on for the person. */
+    static final String FRONT_OFFICE = "FRONT_OFFICE";
     static final String PENDING = "PENDING";
     static final String APPROVED = "APPROVED";
     static final String REJECTED = "REJECTED";
@@ -21,7 +25,8 @@ final class AccessRequestRules {
 
     /** Why the request cannot be sent as it is, or null. */
     static String requestProblem(String kind, Integer trCode, String reason) {
-        if (!TRANSACTION.equals(kind) && !DRAWER.equals(kind)) return "Only a transaction right or a cash drawer can be requested here. Nothing was sent. Choose what you need from the teller window's notice.";
+        if (!TRANSACTION.equals(kind) && !DRAWER.equals(kind) && !DEPARTMENT.equals(kind) && !FRONT_OFFICE.equals(kind))
+            return "Only a transaction right, a cash drawer, a department or front office access can be requested here. Nothing was sent. Use the Request access button where the app said what is missing.";
         if (TRANSACTION.equals(kind) && (trCode == null || trCode <= 0)) return "Say which transaction type you need. Nothing was sent. Use the Request button beside the missing right.";
         String r = reason == null ? "" : reason.trim();
         if (r.length() < MIN_REASON) return "Write why you need it (at least " + MIN_REASON + " letters), so the administrator can decide. Nothing was sent yet.";
@@ -53,6 +58,14 @@ final class AccessRequestRules {
         boolean has = parts.stream().anyMatch((x) -> x.toLowerCase().contains("teller") || x.toLowerCase().contains("cashier"));
         if (!has) parts.add("Teller");
         return String.join(",", parts);
+    }
+
+    /** Why this department cannot be given, or null: it must be one of the cooperative's departments and not switched off. */
+    static String departmentProblem(Integer department, Boolean switchedOff) {
+        if (department == null || department <= 0) return "Choose the department to give. Nothing was changed.";
+        if (switchedOff == null) return "Department " + department + " is not in this cooperative's list. Nothing was changed. Choose another one.";
+        if (switchedOff) return "Department " + department + " is switched off. Nothing was changed. Choose another one, or switch it on in Settings > Organization > Departments.";
+        return null;
     }
 
     /** Why this teller number cannot be given, or null: it must be above 0 and not held by another person of the branch. */

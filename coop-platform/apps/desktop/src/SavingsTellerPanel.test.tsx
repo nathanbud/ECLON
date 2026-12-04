@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FoSetup } from './api'
 import MemberAccountsPanel from './SavingsTellerPanel'
@@ -10,19 +11,20 @@ vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
   getLookups: () => Promise.resolve({}),
   searchMembers: () => Promise.resolve({ content: [], totalElements: 0 }),
+  getMyAccessRequests: () => Promise.resolve([]),
 }))
 
 const member = { branchCode: 1, clientId: 42 }
 const type = (id: number, desc: string, canNew: boolean) => ({ id, desc, canFind: true, canNew })
 const setupWith = (canNew: Record<number, boolean>, canAccess = true) => ({
-  user: 'teller', canAccess, tabs: [{ key: 'receipt', label: 'Receipt', types: [type(10, 'Cash Receipt', !!canNew[10]), type(21, 'Cash Voucher', !!canNew[21]), type(23, 'Withdrawal', !!canNew[23]), type(24, 'Voucher Payment', !!canNew[24])] }],
+  user: 'teller', canAccess, defaultDept: 1, tabs: [{ key: 'receipt', label: 'Receipt', types: [type(10, 'Cash Receipt', !!canNew[10]), type(21, 'Cash Voucher', !!canNew[21]), type(23, 'Withdrawal', !!canNew[23]), type(24, 'Voucher Payment', !!canNew[24])] }],
 }) as unknown as FoSetup
 const show = (setup: FoSetup) => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(<QueryClientProvider client={qc}><AppThemeProvider><MemberAccountsPanel setup={setup} /></AppThemeProvider></QueryClientProvider>)
 }
 
-beforeEach(() => setLastTeller(null))
+beforeEach(() => { setLastTeller(null); sessionStorage.clear() })
 
 describe('opening the teller window', () => {
   it('starts with the search alone in the middle, ready to type into', () => {
@@ -44,25 +46,42 @@ describe('opening the teller window', () => {
 })
 
 describe('what the teller may not post, said when the window opens', () => {
-  it('lists each missing right with its type and where an administrator gives it', () => {
-    show(setupWith({ 21: true, 24: true }))
+  it('one missing thing is shown as it is, with its own Request access', async () => {
+    show(setupWith({ 10: true, 21: true, 24: true }))
     const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('New on Withdrawal (type 23) is not ticked')
+    expect(within(alert).queryByRole('button', { name: /details/ })).not.toBeInTheDocument()
+    expect(await within(alert).findByRole('button', { name: 'Request access: New on Withdrawal (transaction type 23)' })).toBeInTheDocument()
+    expect(alert).toHaveTextContent('Settings > Users > teller')
+  })
+
+  it('several are one summary line, with the list behind Show details', async () => {
+    show({ ...setupWith({ 21: true, 24: true }), drawerProblem: 'Your account has no cash drawer: its current assignment (Clerk) is not Teller or Cashier.' })
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('Your account is missing 3 things for this window.')
+    expect(alert).not.toHaveTextContent('New on Cash Receipt')
+    const toggle = within(alert).getByRole('button', { name: 'Show details' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(toggle)
+    expect(within(alert).getByRole('button', { name: 'Hide details' })).toHaveAttribute('aria-expanded', 'true')
     expect(alert).toHaveTextContent('You cannot take deposits and payments')
     expect(alert).toHaveTextContent('New on Cash Receipt (type 10) is not ticked')
-    expect(alert).toHaveTextContent('New on Withdrawal (type 23) is not ticked')
-    expect(alert).not.toHaveTextContent('Cash Voucher')
-    expect(alert).toHaveTextContent('Settings > Users > teller > Transaction Types')
-  })
-
-  it('says when the account has no cash drawer, and which setting is missing', () => {
-    show({ ...setupWith({ 10: true, 21: true, 23: true, 24: true }), drawerProblem: 'Your account has no cash drawer: its current assignment (Clerk) is not Teller or Cashier, and it is not a head cashier. Ask an administrator to set this in Settings > Users > your account > General > Assignment.' })
-    const alert = screen.getByRole('alert')
     expect(alert).toHaveTextContent('current assignment (Clerk) is not Teller or Cashier')
-    expect(alert).toHaveTextContent('no cash can be taken in or paid out here')
+    expect(alert).not.toHaveTextContent('Cash Voucher')
+    expect(await within(alert).findAllByRole('button', { name: /^Request access/ })).toHaveLength(3)
   })
 
-  it('says so plainly when the account may not use the front office at all', () => {
+  it('names a missing department, which blocks every posting', async () => {
+    show({ ...setupWith({ 10: true, 21: true, 23: true, 24: true }), defaultDept: null })
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('Your account has no department')
+    expect(await within(alert).findByRole('button', { name: 'Request access: a department on your account' })).toBeInTheDocument()
+  })
+
+  it('says so plainly when the account may not use the front office at all, and offers to request it', async () => {
     show(setupWith({}, false))
-    expect(screen.getByRole('alert')).toHaveTextContent('Your account may not use the front office')
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('Your account may not use the front office')
+    expect(await within(alert).findByRole('button', { name: 'Request access: front office access' })).toBeInTheDocument()
   })
 })

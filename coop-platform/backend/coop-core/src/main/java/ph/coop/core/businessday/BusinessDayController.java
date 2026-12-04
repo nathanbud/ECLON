@@ -86,7 +86,7 @@ public class BusinessDayController {
     @GetMapping
     public State state(Authentication auth) {
         Person p = person(auth);
-        if (!p.maySee()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You do not work in the front office, so you cannot do this. Ask an administrator to give you front office access in Settings > Users.");
+        if (!p.maySee()) throw ph.coop.core.web.AccessNeeded.frontOffice("You do not work in the front office, so you cannot do this. Request access here, or ask an administrator to give you front office access in Settings > Users.");
         LocalDate today = day.calendarDate();
         if (!day.available()) {
             return new State(p.branch(), false, false, today.toString(), null, null, null, legacyDate(p.branch()), false, false, false, List.of(), List.of());
@@ -184,7 +184,7 @@ public class BusinessDayController {
     @GetMapping("/jobs")
     public DayEndJobs.State jobs(@RequestParam(required = false) String date, Authentication auth) {
         Person p = person(auth);
-        if (!p.maySee()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You do not work in the front office, so you cannot do this. Ask an administrator to give you front office access in Settings > Users.");
+        if (!p.maySee()) throw ph.coop.core.web.AccessNeeded.frontOffice("You do not work in the front office, so you cannot do this. Request access here, or ask an administrator to give you front office access in Settings > Users.");
         LocalDate d = date == null || date.isBlank() ? day.openDay(p.branch()).orElse(day.calendarDate()) : parse(date);
         return jobs.state(p.branch(), d);
     }

@@ -2,11 +2,11 @@ import { openKycWindow } from './detachedWindow'
 import { RequestAccess } from './ui/RequestAccess'
 import { missingTellerRights } from './tellerRights'
 import { resumedMember, setLastTeller } from './tellerResume'
-import { Avatar, Box, Button, ButtonBase, Chip, IconButton, Popover, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
+import { Avatar, Box, Button, ButtonBase, Chip, Collapse, IconButton, Popover, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FiActivity, FiAlertTriangle, FiArrowDownCircle, FiExternalLink, FiBriefcase, FiChevronLeft, FiChevronRight, FiClock, FiCreditCard, FiGrid, FiInfo, FiPercent, FiSearch, FiUser } from 'react-icons/fi'
+import { FiActivity, FiAlertTriangle, FiArrowDownCircle, FiExternalLink, FiBriefcase, FiChevronDown, FiChevronLeft, FiChevronRight, FiChevronUp, FiClock, FiCreditCard, FiGrid, FiInfo, FiPercent, FiSearch, FiUser } from 'react-icons/fi'
 import { PesoIcon } from './ui/moneyIcons'
 import { getFoTellerTotals, getKyc, getLoans, getLookups, getMember, getMembershipPolicy, getSavings, getShares, listFoTransactions, type FoSetup, type KycStatus } from './api'
 import { fullName, memberNo, statusOf, type Id } from './clients'
@@ -212,33 +212,58 @@ export function KycNotice({ id }: { id: Id }) {
  * Said as soon as the teller window opens, not after a transaction is filled in: what this person's account may not post here, and who can change it.
  * The server refuses the same things; this only tells the teller first.
  */
-export function TellerRightsNotice({ setup }: { setup: FoSetup }) {
-  if (!setup.canAccess) {
-    return <Alert severity="error">Your account may not use the front office, so nothing can be posted here. Ask an administrator to switch on front office access for you in Settings &gt; Users.</Alert>
+/** One thing the account lacks for this window, in words, and what to request for it. */
+type Gap = { key: string; text: string; kind: 'TRANSACTION' | 'DRAWER' | 'DEPARTMENT' | 'FRONT_OFFICE'; trCode?: number; what: string }
+
+function gapsOf(setup: FoSetup): Gap[] {
+  // without front office access nothing else matters here
+  if (!setup.canAccess) return [{ key: 'fo', text: 'Your account may not use the front office, so nothing can be posted here.', kind: 'FRONT_OFFICE', what: 'front office access' }]
+  const out: Gap[] = []
+  if (!setup.defaultDept || setup.defaultDept <= 0) out.push({ key: 'dept', text: 'Your account has no department, so nothing can be posted (every entry carries it).', kind: 'DEPARTMENT', what: 'a department on your account' })
+  if (setup.drawerProblem) out.push({ key: 'drawer', text: `${setup.drawerProblem} Until then no cash can be taken in or paid out here.`, kind: 'DRAWER', what: 'a cash drawer (the Teller assignment and a teller number)' })
+  for (const m of missingTellerRights(setup)) {
+    out.push({ key: `t${m.code}`, text: `You cannot ${m.what}: New on ${m.name} (type ${m.code}) is not ticked.`, kind: 'TRANSACTION', trCode: m.code, what: `New on ${m.name} (transaction type ${m.code})` })
   }
-  const missing = missingTellerRights(setup)
-  if (missing.length === 0 && !setup.drawerProblem) return null
-  return (
-    <Box sx={{ display: 'grid', gap: 1, width: '100%' }}>
-      {setup.drawerProblem && (
-        <Alert severity="warning">
-          {setup.drawerProblem} Until then no cash can be taken in or paid out here.
-          <RequestAccess kind="DRAWER" what="a cash drawer (the Teller assignment and a teller number)" />
-        </Alert>
-      )}
-      {missing.length > 0 && <Alert severity="warning">
-      <Typography variant="body2" sx={{ fontWeight: 600 }}>Your account cannot do everything here.</Typography>
-      <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.25 }}>
-        {missing.map((m) => (
-          <li key={m.code}>
-            You cannot {m.what}: New on {m.name} (type {m.code}) is not ticked.
-            <RequestAccess kind="TRANSACTION" trCode={m.code} what={`New on ${m.name} (transaction type ${m.code})`} />
-          </li>
-        ))}
-      </Box>
-      <Typography variant="body2" sx={{ mt: 0.5 }}>Request access above, or ask an administrator to tick New for {missing.length === 1 ? 'it' : 'them'} in Settings &gt; Users &gt; {setup.user} &gt; Transaction Types.</Typography>
-      </Alert>}
+  return out
+}
+
+const OPEN_KEY = 'teller.rights-details-open'
+
+/**
+ * What the account lacks for the teller window, said when it opens. One thing is shown as it is; several are one summary line with Show details,
+ * so the window stays clear (the choice is kept for the session). Each thing has its own Request access at the end of its row.
+ */
+export function TellerRightsNotice({ setup }: { setup: FoSetup }) {
+  const gaps = gapsOf(setup)
+  const [open, setOpen] = useState(() => sessionStorage.getItem(OPEN_KEY) === '1')
+  const toggle = () => setOpen((o) => { sessionStorage.setItem(OPEN_KEY, o ? '0' : '1'); return !o })
+  if (gaps.length === 0) return null
+  const blocked = !setup.canAccess || gaps.some((g) => g.kind === 'DEPARTMENT')
+  const many = gaps.length > 1
+  const rows = (
+    <Box id="teller-rights-details" component="ul" sx={{ listStyle: 'none', m: 0, p: 0, mt: many ? 1 : 0.5 }}>
+      {gaps.map((g, i) => (
+        <Box component="li" key={g.key} sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 1.5, py: 0.75, borderTop: i === 0 ? 'none' : `1px solid ${t.palette.divider}` })}>
+          <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }}>{g.text}</Typography>
+          <Box sx={{ flexShrink: 0 }}><RequestAccess inline kind={g.kind} trCode={g.trCode ?? null} what={g.what} /></Box>
+        </Box>
+      ))}
     </Box>
+  )
+  return (
+    <Alert severity={blocked ? 'error' : 'warning'} sx={{ width: '100%', '& .MuiAlert-message': { flex: 1, minWidth: 0 } }}>
+      {many ? (
+        <>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography variant="body2" sx={{ fontWeight: 600, flex: 1 }}>Your account is missing {gaps.length} things for this window.</Typography>
+            <Button size="small" color="inherit" onClick={toggle} aria-expanded={open} aria-controls="teller-rights-details"
+              endIcon={open ? <FiChevronUp aria-hidden /> : <FiChevronDown aria-hidden />}>{open ? 'Hide details' : 'Show details'}</Button>
+          </Box>
+          <Collapse in={open} unmountOnExit>{rows}</Collapse>
+        </>
+      ) : rows}
+      {(open || !many) && <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>Or ask an administrator to change it in Settings &gt; Users &gt; {setup.user}.</Typography>}
+    </Alert>
   )
 }
 

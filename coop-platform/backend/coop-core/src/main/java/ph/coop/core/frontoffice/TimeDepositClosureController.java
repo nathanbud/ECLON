@@ -252,7 +252,7 @@ class TimeDepositClosureController {
     Encoded interestEncode(@RequestBody InterestRequest req, Authentication auth) {
         access.requireNew(access.of(auth), ShareWithdrawalRules.CASH_VOUCHER);
         Person p = poster.person(auth.getName());
-        if (p.dept() <= 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Your account has no department set, so this cannot be encoded (every entry carries the department of the person who makes it). Ask an administrator to set your department in Settings > Users, then try again.");
+        if (p.dept() <= 0) throw ph.coop.core.web.AccessNeeded.department("Your account has no department set, so this cannot be encoded (every entry carries the department of the person who makes it). Request it here, or ask an administrator to set your department in Settings > Users, then try again.");
         if (!db.canInsertInto("transsum", "transdt"))
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Writing vouchers is not set up on this database.");
         return tx.execute((st) -> {
@@ -296,7 +296,7 @@ class TimeDepositClosureController {
         Perms perms = access.of(auth);
         access.requireNew(perms, ShareWithdrawalRules.CASH_VOUCHER);
         Person p = poster.person(auth.getName());
-        if (p.dept() <= 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Your account has no department set, so this cannot be encoded (every entry carries the department of the person who makes it). Ask an administrator to set your department in Settings > Users, then try again.");
+        if (p.dept() <= 0) throw ph.coop.core.web.AccessNeeded.department("Your account has no department set, so this cannot be encoded (every entry carries the department of the person who makes it). Request it here, or ask an administrator to set your department in Settings > Users, then try again.");
         if (!db.canInsertInto("transsum", "transdt", "td", "slmastersum"))
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, DatabaseChanges.notSetUp("renewing time deposits"));
         return tx.execute((st) -> {

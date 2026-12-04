@@ -1,8 +1,9 @@
-import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Table, TableBody, TableCell, TableHead, TableRow, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
+import { Box, Button, Chip, Dialog, MenuItem, DialogActions, DialogContent, DialogTitle, Table, TableBody, TableCell, TableHead, TableRow, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 import { notifyError } from './ui/notices'
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useState } from 'react'
 import { decideAccessRequest, getAccessRequests, type AccessRequest } from './api'
+import { getDepartments } from './api/departments'
 import { Hinted, PageTitle, ReasonDialog } from './appleUi'
 import { appBackground, glass } from './glass'
 import { fmtDate } from './profile/format'
@@ -16,6 +17,8 @@ const STATUS_COLOR: Record<AccessRequest['status'], 'default' | 'success' | 'err
 /** What approving changes, in words, before it is done. */
 function willChange(r: AccessRequest, number: string): string {
   if (r.kind === 'TRANSACTION') return `${r.name || r.username} gets New on this transaction type, and nothing else.`
+  if (r.kind === 'FRONT_OFFICE') return `${r.name || r.username} gets front office access switched on, and nothing else.`
+  if (r.kind === 'DEPARTMENT') return `${r.name || r.username} gets the department chosen above; every entry they make carries it.`
   const parts: string[] = []
   if (r.tellerNumber <= 0) parts.push(`teller number ${number || '?'}`)
   if (!/teller|cashier/i.test(r.assignment ?? '')) parts.push(`Teller added to the current assignment (now ${r.assignment || 'none'})`)
@@ -36,10 +39,12 @@ export default function AccessRequestsPage() {
   const [rejecting, setRejecting] = useState<AccessRequest | null>(null)
   const [number, setNumber] = useState('')
   const [note, setNote] = useState('')
+  const [dept, setDept] = useState('')
+  const depts = useQuery({ queryKey: ['departments'], queryFn: getDepartments, enabled: approving?.kind === 'DEPARTMENT' })
   const done = () => { setApproving(null); setRejecting(null); setNote(''); void qc.invalidateQueries({ queryKey: ['access-requests'] }); void qc.invalidateQueries({ queryKey: ['inbox'] }) }
   const decide = useMutation({
     mutationFn: (v: { r: AccessRequest; approve: boolean; note: string | null }) =>
-      decideAccessRequest(v.r.id, v.approve, v.note, v.r.kind === 'DRAWER' && v.r.tellerNumber <= 0 ? Number(number) || null : null),
+      decideAccessRequest(v.r.id, v.approve, v.note, v.r.kind === 'DRAWER' && v.r.tellerNumber <= 0 ? Number(number) || null : null, v.r.kind === 'DEPARTMENT' && v.approve ? Number(dept) || null : null),
     meta: { done: (d: unknown) => ((d as AccessRequest).status === 'APPROVED' ? `Approved: ${(d as AccessRequest).applied}.` : 'Rejected. The person sees why.') },
     onSuccess: done,
     onError: notifyError,
@@ -50,7 +55,7 @@ export default function AccessRequestsPage() {
   return (
     <Box sx={{ ...appBackground, minHeight: '100%', p: 3 }}>
       <PageTitle title="Access requests">
-        People ask here for a right they found missing (New on a transaction type, or a cash drawer), with their reason. Approving gives exactly that
+        People ask here for a right they found missing (New on a transaction type, a cash drawer, a department, front office access), with their reason. Approving gives exactly that
         and nothing else, and is kept in the audit log; a rejection needs a reason, which the person sees. You cannot decide your own request, and an
         administrator&apos;s request needs a super administrator.
       </PageTitle>
@@ -82,7 +87,7 @@ export default function AccessRequestsPage() {
                     {r.status === 'PENDING' ? (
                       own(r) ? <Typography variant="body2" color="text.secondary">Your own: another administrator decides it</Typography> : <>
                         <Button size="small" color="inherit" onClick={() => { setNote(''); setRejecting(r) }}>Reject…</Button>
-                        <Button size="small" variant="contained" onClick={() => { setNumber(r.tellerNumber > 0 ? '' : String(r.suggestedNumber)); setNote(''); setApproving(r) }}>Approve…</Button>
+                        <Button size="small" variant="contained" onClick={() => { setNumber(r.tellerNumber > 0 ? '' : String(r.suggestedNumber)); setDept(''); setNote(''); setApproving(r) }}>Approve…</Button>
                       </>
                     ) : (
                       <Box sx={{ textAlign: 'right' }}>
@@ -110,12 +115,17 @@ export default function AccessRequestsPage() {
                   <TextField required label="Teller number" value={number} onChange={(e) => setNumber(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))} />
                 </Hinted>
               )}
+              {approving.kind === 'DEPARTMENT' && (
+                <TextField select required label="Department" value={dept} onChange={(e) => setDept(e.target.value)}>
+                  {(depts.data?.departments ?? []).filter((x) => !x.disabled).map((x) => <MenuItem key={x.id} value={String(x.id)}>{x.id} · {x.name}</MenuItem>)}
+                </TextField>
+              )}
               <Typography>{willChange(approving, number)}</Typography>
               <TextField label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} slotProps={{ htmlInput: { maxLength: 500 } }} />
             </DialogContent>
             <DialogActions sx={{ px: 3, pb: 2 }}>
               <Button color="inherit" onClick={() => setApproving(null)} disabled={decide.isPending}>Cancel</Button>
-              <Button type="submit" variant="contained" disabled={decide.isPending || (approving.kind === 'DRAWER' && approving.tellerNumber <= 0 && !(Number(number) > 0))}>Approve</Button>
+              <Button type="submit" variant="contained" disabled={decide.isPending || (approving.kind === 'DRAWER' && approving.tellerNumber <= 0 && !(Number(number) > 0)) || (approving.kind === 'DEPARTMENT' && !dept)}>Approve</Button>
             </DialogActions>
           </form>
         )}

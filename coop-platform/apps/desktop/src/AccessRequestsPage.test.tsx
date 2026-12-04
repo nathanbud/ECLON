@@ -14,6 +14,7 @@ const req = (id: number, extra: Partial<AccessRequest>): AccessRequest => ({
   status: 'PENDING', requestedAt: '2026-12-04T09:05:00', decidedBy: null, decidedAt: null, note: null, applied: null, assignment: 'Clerk', tellerNumber: 0, suggestedNumber: 4, ...extra,
 })
 let rows: AccessRequest[] = []
+vi.mock('./api/departments', () => ({ getDepartments: async () => ({ departments: [{ id: 2, name: 'Main office', disabled: false }, { id: 5, name: 'Closed branch', disabled: true }] }) }))
 vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
   getAccessRequests: async () => rows,
@@ -36,7 +37,7 @@ describe('Access requests', () => {
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).getByText(/gets New on this transaction type, and nothing else/)).toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }))
-    await waitFor(() => expect(decide).toHaveBeenCalledWith(1, true, null, null))
+    await waitFor(() => expect(decide).toHaveBeenCalledWith(1, true, null, null, null))
     expect(await screen.findByText(/Approved: New on Cash Receipt \(type 10\) given/)).toBeInTheDocument()
   })
 
@@ -49,7 +50,7 @@ describe('Access requests', () => {
     expect(within(dialog).getByLabelText(/Teller number/)).toHaveValue('4')
     expect(within(dialog).getByText(/teller number 4 and Teller added to the current assignment \(now Clerk\)/)).toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }))
-    await waitFor(() => expect(decide).toHaveBeenCalledWith(2, true, null, 4))
+    await waitFor(() => expect(decide).toHaveBeenCalledWith(2, true, null, 4, null))
   })
 
   it('rejects only with a reason', async () => {
@@ -61,7 +62,7 @@ describe('Access requests', () => {
     expect(within(dialog).getByRole('button', { name: 'Reject' })).toBeDisabled()
     await userEvent.type(within(dialog).getByLabelText(/Reason/), 'Not a teller')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Reject' }))
-    await waitFor(() => expect(decide).toHaveBeenCalledWith(3, false, 'Not a teller', null))
+    await waitFor(() => expect(decide).toHaveBeenCalledWith(3, false, 'Not a teller', null, null))
   })
 
   it('does not offer to decide one’s own request', async () => {
@@ -69,5 +70,19 @@ describe('Access requests', () => {
     show()
     expect(await screen.findByText(/another administrator decides it/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Approve…' })).not.toBeInTheDocument()
+  })
+
+  it('gives a department only once one is chosen, from those switched on', async () => {
+    rows = [req(5, { kind: 'DEPARTMENT', trCode: null, what: 'A department on the account' })]
+    decide.mockResolvedValue({ ...rows[0], status: 'APPROVED', applied: 'Department 2 (Main office) set' })
+    show()
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve…' }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByRole('button', { name: 'Approve' })).toBeDisabled()
+    await userEvent.click(within(dialog).getByRole('combobox', { name: /Department/ }))
+    expect(screen.queryByRole('option', { name: /Closed branch/ })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('option', { name: '2 · Main office' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }))
+    await waitFor(() => expect(decide).toHaveBeenCalledWith(5, true, null, null, 2))
   })
 })

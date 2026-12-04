@@ -59,9 +59,9 @@ class AccessRequestFlowTest {
         assertEquals(asked.id(), requests.ask(new AccessRequestController.Request("TRANSACTION", 10, "asking again for it"), teller).id(), "one waiting request per right");
         assertTrue(requests.list("PENDING").stream().anyMatch((r) -> r.id() == asked.id()));
 
-        var e = assertThrows(ResponseStatusException.class, () -> requests.decide(asked.id(), new AccessRequestController.Decision(false, " ", null), admin));
+        var e = assertThrows(ResponseStatusException.class, () -> requests.decide(asked.id(), new AccessRequestController.Decision(false, " ", null, null), admin));
         assertEquals(400, e.getStatusCode().value());
-        var approved = requests.decide(asked.id(), new AccessRequestController.Decision(true, "ok", null), admin);
+        var approved = requests.decide(asked.id(), new AccessRequestController.Decision(true, "ok", null, null), admin);
         assertEquals("APPROVED", approved.status());
         assertEquals(1, canNew("itest_req"));
         assertEquals(0, jdbc.queryForObject("SELECT x.CAN_POST FROM access_trans x JOIN access a ON x.BR_CODE = a.AccessBR_CODE AND x.USERID = a.AccessID WHERE a.AccessUserName = 'itest_req' AND x.TR_CODE = 10", Integer.class), "nothing but New");
@@ -69,11 +69,36 @@ class AccessRequestFlowTest {
 
         var drawer = requests.ask(new AccessRequestController.Request("DRAWER", null, "I am the new teller"), teller);
         assertTrue(drawer.suggestedNumber() > 0);
-        assertEquals(400, assertThrows(ResponseStatusException.class, () -> requests.decide(drawer.id(), new AccessRequestController.Decision(true, null, 0), admin)).getStatusCode().value());
-        requests.decide(drawer.id(), new AccessRequestController.Decision(true, null, drawer.suggestedNumber()), admin);
+        assertEquals(400, assertThrows(ResponseStatusException.class, () -> requests.decide(drawer.id(), new AccessRequestController.Decision(true, null, 0, null), admin)).getStatusCode().value());
+        requests.decide(drawer.id(), new AccessRequestController.Decision(true, null, drawer.suggestedNumber(), null), admin);
         assertEquals("Clerk,Teller", jdbc.queryForObject("SELECT AccessCurrAssign FROM access WHERE AccessUserName = 'itest_req'", String.class));
         assertEquals(drawer.suggestedNumber(), jdbc.queryForObject("SELECT AccessTellerNumber FROM access WHERE AccessUserName = 'itest_req'", Integer.class));
         assertEquals(2, requests.mine(teller).stream().filter((r) -> "APPROVED".equals(r.status())).count());
+    }
+
+    @Test void aDepartmentIsTheOneTheAdministratorChoosesAndFrontOfficeOnlySwitchesOn() {
+        assumeTrue(db.tableExists("ecis_access_request"), "V066 has not been run");
+        user("itest_req", "USER");
+        user("itest_admin", "ADMIN");
+        Authentication teller = as("itest_req", "ROLE_USER");
+        Authentication admin = as("itest_admin", "ROLE_ADMIN");
+        Integer dept = jdbc.queryForObject("SELECT MIN(DeptID) FROM dept WHERE COALESCE(DeptIsDisabled, 0) = 0", Integer.class);
+        assumeTrue(dept != null, "no department is switched on");
+
+        var asked = requests.ask(new AccessRequestController.Request("DEPARTMENT", null, "My postings are refused for no department"), teller);
+        assertEquals("A department on the account", asked.what());
+        assertEquals(400, assertThrows(ResponseStatusException.class, () -> requests.decide(asked.id(), new AccessRequestController.Decision(true, null, null, null), admin)).getStatusCode().value(), "a department must be chosen");
+        assertEquals(400, assertThrows(ResponseStatusException.class, () -> requests.decide(asked.id(), new AccessRequestController.Decision(true, null, null, 987654), admin)).getStatusCode().value(), "only one of the cooperative's");
+        requests.decide(asked.id(), new AccessRequestController.Decision(true, null, null, dept), admin);
+        assertEquals(dept, jdbc.queryForObject("SELECT AccessDepartment FROM access WHERE AccessUserName = 'itest_req'", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'UPDATE:AccessDepartment' AND entity_id = 'itest_req'", Integer.class));
+        assertEquals(409, assertThrows(ResponseStatusException.class, () -> requests.ask(new AccessRequestController.Request("DEPARTMENT", null, "asking once more"), teller)).getStatusCode().value(), "already has one");
+
+        jdbc.update("UPDATE access SET AccessCanAccessFrontOffice = 0 WHERE AccessUserName = 'itest_req'");
+        var fo = requests.ask(new AccessRequestController.Request("FRONT_OFFICE", null, "I work at the teller window"), teller);
+        requests.decide(fo.id(), new AccessRequestController.Decision(true, null, null, null), admin);
+        assertEquals(1, jdbc.queryForObject("SELECT AccessCanAccessFrontOffice FROM access WHERE AccessUserName = 'itest_req'", Integer.class));
+        assertEquals("Clerk", jdbc.queryForObject("SELECT AccessCurrAssign FROM access WHERE AccessUserName = 'itest_req'", String.class), "nothing else changed");
     }
 
     @Test void theRequesterCanWithdrawButNotDecide() {
@@ -81,7 +106,7 @@ class AccessRequestFlowTest {
         user("itest_req", "USER");
         Authentication teller = as("itest_req", "ROLE_ADMIN");
         var asked = requests.ask(new AccessRequestController.Request("TRANSACTION", 10, "I take loan payments at the window"), teller);
-        assertEquals(403, assertThrows(ResponseStatusException.class, () -> requests.decide(asked.id(), new AccessRequestController.Decision(true, null, null), teller)).getStatusCode().value());
+        assertEquals(403, assertThrows(ResponseStatusException.class, () -> requests.decide(asked.id(), new AccessRequestController.Decision(true, null, null, null), teller)).getStatusCode().value());
         assertEquals("CANCELLED", requests.cancel(asked.id(), teller).status());
     }
 }

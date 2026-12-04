@@ -27,6 +27,14 @@ public class AccessNeeded extends ResponseStatusException {
         return new AccessNeeded(message, new Need("TRANSACTION", trCode, "New on " + typeName + " (transaction type " + trCode + ")"));
     }
 
+    public static AccessNeeded department(String message) {
+        return new AccessNeeded(message, new Need("DEPARTMENT", null, "a department on your account"));
+    }
+
+    public static AccessNeeded frontOffice(String message) {
+        return new AccessNeeded(message, new Need("FRONT_OFFICE", null, "front office access"));
+    }
+
     public static AccessNeeded drawer(String message) {
         return new AccessNeeded(message, new Need("DRAWER", null, "a cash drawer (the Teller assignment and a teller number)"));
     }

@@ -38,4 +38,13 @@ class AccessRequestRulesTest {
         assertNotNull(AccessRequestRules.numberProblem(3, true));
         assertNull(AccessRequestRules.numberProblem(3, false));
     }
+
+    @Test void aDepartmentMustBeOneThatIsSwitchedOn() {
+        org.junit.jupiter.api.Assertions.assertNull(AccessRequestRules.requestProblem("DEPARTMENT", null, "no department on my account"));
+        org.junit.jupiter.api.Assertions.assertNull(AccessRequestRules.requestProblem("FRONT_OFFICE", null, "I work at the window"));
+        org.junit.jupiter.api.Assertions.assertNotNull(AccessRequestRules.departmentProblem(null, false));
+        org.junit.jupiter.api.Assertions.assertNotNull(AccessRequestRules.departmentProblem(3, null));
+        org.junit.jupiter.api.Assertions.assertNotNull(AccessRequestRules.departmentProblem(3, true));
+        org.junit.jupiter.api.Assertions.assertNull(AccessRequestRules.departmentProblem(3, false));
+    }
 }
