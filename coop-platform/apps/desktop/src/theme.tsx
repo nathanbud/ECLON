@@ -337,7 +337,17 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
           },
         },
         MuiTablePagination: { styleOverrides: { root: { fontSize: TYPE.footnote }, selectLabel: { fontSize: TYPE.footnote }, displayedRows: { fontSize: TYPE.footnote } } },
-        MuiAlert: { styleOverrides: { root: { fontSize: TYPE.body, lineHeight: 1.45, padding: '2px 12px', borderRadius: RADIUS }, icon: { fontSize: 18, marginRight: 8 } } },
+        MuiAlert: {
+          styleOverrides: {
+            root: {
+              fontSize: TYPE.body, lineHeight: 1.45, padding: '2px 12px', borderRadius: RADIUS,
+              // A word button in a notice (Business Day, Show details) is outlined in the notice's own colour, so it reads as a button and not as more of the message.
+              // The border takes the place of a pixel of padding, so it is the same size as any other button.
+              '& .MuiButton-text': { border: '1px solid color-mix(in srgb, currentColor 55%, transparent)', padding: '3px 11px', '&:hover': { borderColor: 'currentColor' } },
+            },
+            icon: { fontSize: 18, marginRight: 8 },
+          },
+        },
         MuiAlertTitle: { styleOverrides: { root: { fontSize: TYPE.body, fontWeight: 600, marginBottom: 2 } } },
 
         // ---- windows over the screen ----
