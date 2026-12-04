@@ -27,7 +27,8 @@ describe('requesting access', () => {
     ask.mockResolvedValue({ id: 1, status: 'PENDING' })
     show()
     await userEvent.click(await screen.findByRole('button', { name: 'Request access: New on Cash Receipt (transaction type 10)' }))
-    const dialog = screen.getByRole('dialog')
+    const dialog = screen.getByRole('dialog', { name: 'Request access' })
+    expect(within(dialog).getByRole('button', { name: 'About the reason' })).toBeInTheDocument()
     expect(within(dialog).getByText(/An administrator other than you approves or rejects it/)).toBeInTheDocument()
     const reason = within(dialog).getByLabelText(/Reason/)
     expect(reason.tagName).toBe('TEXTAREA') // room for a few lines
