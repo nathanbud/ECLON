@@ -64,7 +64,8 @@ export function SideScroll({ children }: { children: ReactNode }) {
 /** The square picture with a coloured frame. */
 export function Ring({ color, children }: { color: string; children: ReactNode }) {
   return (
-    <Box sx={{ width: PHOTO + 16, height: PHOTO + 16, borderRadius: `${RADIUS}px`, border: `1px solid ${color}`, p: '5px', boxSizing: 'border-box', position: 'relative', mx: 'auto' }}>
+    // the photo centred in the ring, so the gap is the same on all four sides (padding left it 5 px at the top and left and 9 px at the right and bottom)
+    <Box sx={{ width: PHOTO + 16, height: PHOTO + 16, borderRadius: `${RADIUS}px`, border: `1px solid ${color}`, boxSizing: 'border-box', position: 'relative', mx: 'auto', display: 'grid', placeItems: 'center' }}>
       {children}
     </Box>
   )
