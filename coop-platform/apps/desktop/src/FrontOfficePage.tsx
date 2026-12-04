@@ -16,7 +16,7 @@ import { ChequeReturnPanel } from './ChequeReturnPanel'
 import { TimeDepositNoticesPanel } from './TimeDepositNoticesPanel'
 import DrawerClose from './DrawerClose'
 import FoFindDialog from './FoFindDialog'
-import SavingsTellerPanel from './SavingsTellerPanel'
+import SavingsTellerPanel, { TellerRightsNotice } from './SavingsTellerPanel'
 import { useLeaveGuard } from './leaveGuard'
 import { LoanReleasePanel } from './LoanReleasePanel'
 import { VoucherPayoutPanel } from './VoucherPayoutPanel'
@@ -582,7 +582,11 @@ export default function FrontOfficePage({ onBusinessDay }: { onBusinessDay?: () 
       </Dialog>
       <ReceiptDialog detail={txn.data} user={me.username} open={receipt} onClose={() => setReceipt(false)} />
 
-      <BusinessDayNotice onOpen={onBusinessDay} />
+      {/* the page's notices side by side, each half the width when both show (one alone takes the whole row); the teller's missing rights only on the teller tab */}
+      <Box sx={{ flexShrink: 0, display: 'grid', gap: 1.25, alignItems: 'start', gridTemplateColumns: { xs: '1fr', md: 'repeat(auto-fit, minmax(320px, 1fr))' }, '&:empty': { display: 'none' } }}>
+        <BusinessDayNotice onOpen={onBusinessDay} />
+        {setup && tab === 'accounts' && <TellerRightsNotice setup={setup} />}
+      </Box>
 
       {/* Areas of work, and (only where an area has several) the kinds inside it */}
       <Box sx={(t) => ({ flexShrink: 0, ...glass(t) })}>

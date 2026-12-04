@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FoSetup } from './api'
-import MemberAccountsPanel from './SavingsTellerPanel'
+import MemberAccountsPanel, { TellerRightsNotice } from './SavingsTellerPanel'
 import { RESUME_MS, resumedMember, setLastTeller } from './tellerResume'
 import { AppThemeProvider } from './theme'
 
@@ -22,6 +22,11 @@ const setupWith = (canNew: Record<number, boolean>, canAccess = true) => ({
 const show = (setup: FoSetup) => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(<QueryClientProvider client={qc}><AppThemeProvider><MemberAccountsPanel setup={setup} /></AppThemeProvider></QueryClientProvider>)
+}
+
+const notice = (setup: FoSetup) => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={qc}><AppThemeProvider><TellerRightsNotice setup={setup} /></AppThemeProvider></QueryClientProvider>)
 }
 
 beforeEach(() => { setLastTeller(null); sessionStorage.clear() })
@@ -47,7 +52,7 @@ describe('opening the teller window', () => {
 
 describe('what the teller may not post, said when the window opens', () => {
   it('one missing thing is shown as it is, with its own Request access', async () => {
-    show(setupWith({ 10: true, 21: true, 24: true }))
+    notice(setupWith({ 10: true, 21: true, 24: true }))
     const alert = screen.getByRole('alert')
     expect(alert).toHaveTextContent('New on Withdrawal (type 23) is not ticked')
     expect(within(alert).queryByRole('button', { name: /details/ })).not.toBeInTheDocument()
@@ -56,7 +61,7 @@ describe('what the teller may not post, said when the window opens', () => {
   })
 
   it('several are one summary line, with the list behind Show details', async () => {
-    show({ ...setupWith({ 21: true, 24: true }), drawerProblem: 'Your account has no cash drawer: its current assignment (Clerk) is not Teller or Cashier.' })
+    notice({ ...setupWith({ 21: true, 24: true }), drawerProblem: 'Your account has no cash drawer: its current assignment (Clerk) is not Teller or Cashier.' })
     const alert = screen.getByRole('alert')
     expect(alert).toHaveTextContent('Your account is missing 3 things for this window.')
     expect(alert).not.toHaveTextContent('New on Cash Receipt')
@@ -72,14 +77,14 @@ describe('what the teller may not post, said when the window opens', () => {
   })
 
   it('names a missing department, which blocks every posting', async () => {
-    show({ ...setupWith({ 10: true, 21: true, 23: true, 24: true }), defaultDept: null })
+    notice({ ...setupWith({ 10: true, 21: true, 23: true, 24: true }), defaultDept: null })
     const alert = screen.getByRole('alert')
     expect(alert).toHaveTextContent('Your account has no department')
     expect(await within(alert).findByRole('button', { name: 'Request access: a department on your account' })).toBeInTheDocument()
   })
 
   it('says so plainly when the account may not use the front office at all, and offers to request it', async () => {
-    show(setupWith({}, false))
+    notice(setupWith({}, false))
     const alert = screen.getByRole('alert')
     expect(alert).toHaveTextContent('Your account may not use the front office')
     expect(await within(alert).findByRole('button', { name: 'Request access: front office access' })).toBeInTheDocument()
