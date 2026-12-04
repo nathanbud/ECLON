@@ -75,7 +75,8 @@ function Signed() {
   const { view, tab } = place
   // A loan application saved in its own window refreshes the lists here.
   useEffect(() => {
-    const stop = serveDetachedWindows(() => { qc.invalidateQueries({ queryKey: ['member-loans'] }); qc.invalidateQueries({ queryKey: ['loan-applications'] }); qc.invalidateQueries({ queryKey: ['loan-releases'] }) })
+    const stop = serveDetachedWindows(() => { qc.invalidateQueries({ queryKey: ['member-loans'] }); qc.invalidateQueries({ queryKey: ['loan-applications'] }); qc.invalidateQueries({ queryKey: ['loan-releases'] }) },
+      () => { qc.invalidateQueries({ queryKey: ['kyc'] }); qc.invalidateQueries({ queryKey: ['kyc-review'] }) })
     return () => { void stop.then((f) => f()) }
   }, [qc])
   // The open client lives here so the app-wide search can open a profile from any screen.

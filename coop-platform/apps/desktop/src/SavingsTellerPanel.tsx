@@ -1,7 +1,8 @@
+import { openKycWindow } from './detachedWindow'
 import { Alert, Avatar, Box, Button, ButtonBase, Chip, IconButton, Popover, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useRef, useState } from 'react'
-import { FiActivity, FiAlertTriangle, FiArrowDownCircle, FiBriefcase, FiChevronLeft, FiChevronRight, FiClock, FiCreditCard, FiGrid, FiInfo, FiPercent, FiSearch, FiUser } from 'react-icons/fi'
+import { FiActivity, FiAlertTriangle, FiArrowDownCircle, FiExternalLink, FiBriefcase, FiChevronLeft, FiChevronRight, FiClock, FiCreditCard, FiGrid, FiInfo, FiPercent, FiSearch, FiUser } from 'react-icons/fi'
 import { PesoIcon } from './ui/moneyIcons'
 import { getFoTellerTotals, getKyc, getLoans, getLookups, getMember, getMembershipPolicy, getSavings, getShares, listFoTransactions, type FoSetup, type KycStatus } from './api'
 import { displayName, memberNo, statusOf, type Id } from './clients'
@@ -195,6 +196,9 @@ export function KycNotice({ id }: { id: Id }) {
         slotProps={{ paper: { sx: { maxWidth: 340 } } }}
       >
         <Alert severity={severity}>{text}</Alert>
+        <Box sx={{ px: 1, pb: 1, display: 'flex', justifyContent: 'flex-end' }}>
+          <Button size="small" startIcon={<FiExternalLink aria-hidden />} onClick={() => { setAnchor(null); openKycWindow(id) }}>Open KYC record</Button>
+        </Box>
       </Popover>
     </>
   )

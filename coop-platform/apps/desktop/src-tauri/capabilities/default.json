@@ -6,7 +6,8 @@
     "main",
     "loanapp-*",
     "loansetup-*",
-    "loanview-*"
+    "loanview-*",
+    "kyc-*"
   ],
   "permissions": [
     "core:default",

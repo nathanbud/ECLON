@@ -16,6 +16,8 @@ vi.mock('./api', async (orig) => ({
   getKyc: () => kyc(),
   getMembershipPolicy: () => policy(),
 }))
+const openKyc = vi.fn(() => true)
+vi.mock('./detachedWindow', async (orig) => ({ ...(await orig<typeof import('./detachedWindow')>()), openKycWindow: (m: unknown) => openKyc(m) }))
 
 const counts = { EXPIRED: 2, INCOMPLETE: 1, REVIEW_DUE: 0, NONE: 120, COMPLETE: 7 }
 const page = (status: KycStatus, rows: KycReview['rows'], total = rows.length): KycReview => ({ counts, status, page: 0, size: 50, total, rows })
@@ -84,6 +86,15 @@ describe('the teller’s KYC notice', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'KYC: withdrawals stopped, show why' }))
     const alert = await screen.findByRole('alert')
     expect(within(alert).getByText(/no KYC record\. Withdrawals are stopped/)).toBeInTheDocument()
+  })
+
+  it('opens the member’s KYC record in its own window from the pop-up', async () => {
+    kyc.mockResolvedValue({ status: 'NONE' })
+    policy.mockResolvedValue({ returningPaysShareCapital: false, kycBlocksWithdrawals: false })
+    show(<KycNotice id={{ branchCode: 1, clientId: 9 }} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'KYC needs attention, show why' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Open KYC record' }))
+    expect(openKyc).toHaveBeenCalledWith({ branchCode: 1, clientId: 9 })
   })
 
   it('only notes an overdue review', async () => {

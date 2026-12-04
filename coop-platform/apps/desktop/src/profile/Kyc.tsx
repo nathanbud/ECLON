@@ -35,7 +35,7 @@ function suggested(risk: string | null): string | null {
  * Know Your Customer: the ID the member presented (with a scan), where their money comes from, whether they hold a public position, how risky they are rated and when the record is next
  * looked at. Saved straight away by someone allowed to edit members, and every change is in the audit log with the ID number hidden. The status shows at the top and in the side panel.
  */
-export function KycTab({ id, canImages }: { id: Id; canImages: boolean }) {
+export function KycTab({ id, canImages, onSaved }: { id: Id; canImages: boolean; onSaved?: () => void }) {
   const qc = useQueryClient()
   const canEdit = useMe().canEdit
   const { data, error, isLoading } = useQuery({ queryKey: ['kyc', id.branchCode, id.clientId], queryFn: () => getKyc(id.branchCode, id.clientId), staleTime: 60_000 })
@@ -65,6 +65,7 @@ export function KycTab({ id, canImages }: { id: Id; canImages: boolean }) {
     try {
       const saved = await saveKyc(id.branchCode, id.clientId, form)
       qc.setQueryData(['kyc', id.branchCode, id.clientId], saved)
+      onSaved?.()
       setMessage({ ok: true, text: 'Saved. The change is recorded in the audit log.' })
     } catch (e) {
       setMessage({ ok: false, text: (e as Error).message })
@@ -80,6 +81,7 @@ export function KycTab({ id, canImages }: { id: Id; canImages: boolean }) {
     try {
       await uploadKycScan(id.branchCode, id.clientId, f)
       refresh()
+      onSaved?.()
       setMessage({ ok: true, text: 'ID scan saved.' })
     } catch (e) {
       setMessage({ ok: false, text: (e as Error).message })
