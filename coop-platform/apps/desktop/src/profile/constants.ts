@@ -31,13 +31,30 @@ export const GROUPS: { label: string; tabs: number[] }[] = [
 export const GROUP_KEYS: Record<string, string> = { Info: 'I', Accounts: 'A', Other: 'O' }
 
 /**
+ * The key that opens each Accounts section directly, by the section's name: C Share Capital, S Savings, T Time Deposits, L Loans, B Billing, P Pledges / Insurances.
+ * None may repeat a group key (I, A, O) or the app's own H and M.
+ */
+export const SECTION_KEYS: Record<string, string> = {
+  'Share Capital': 'C', Savings: 'S', 'Time Deposits': 'T', Loans: 'L', Billing: 'B', 'Pledges / Insurances': 'P',
+}
+
+type KeyPress = { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean }
+const plainKey = (e: KeyPress) => (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat ? null : e.key.toUpperCase())
+
+/**
  * Which group a key press asks for: the index in {@code groups}, or -1 when it is not one of the group keys or a modifier is held (so Ctrl+A and the like are left alone).
  * Whether the person is typing or a dialog is open is for the caller, which can see the page.
  */
-export function groupForKey(e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean }, groups: { label: string }[]): number {
-  if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return -1
-  const key = e.key.toUpperCase()
-  return groups.findIndex((g) => GROUP_KEYS[g.label] === key)
+export function groupForKey(e: KeyPress, groups: { label: string }[]): number {
+  const key = plainKey(e)
+  return key ? groups.findIndex((g) => GROUP_KEYS[g.label] === key) : -1
+}
+
+/** Which section a key press asks for: its index in TABS, or -1 when no shown section has that key (a section switched off or absent has none). Same rules as groupForKey. */
+export function sectionForKey(e: KeyPress, groups: { tabs: number[] }[]): number {
+  const key = plainKey(e)
+  if (!key) return -1
+  return groups.flatMap((g) => g.tabs).find((i) => SECTION_KEYS[TABS[i]] === key) ?? -1
 }
 
 // ---- the other tabs -----------------------------------------------------------------------------------------------

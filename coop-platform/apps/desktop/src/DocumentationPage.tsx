@@ -23,6 +23,7 @@ const SHORTCUTS: { area: string; rows: [string, string][] }[] = [
       ['Alt+M', 'Open the Member Profile menu in the title bar.'],
       [`${MOD}F`, 'Find a member.'],
       ['I, A, O', 'Open Member info, Accounts or Other in the profile (the first section of each). Does nothing while you type, hold Ctrl, Alt or Shift, or have a dialog open. The key is shown on each entry of the menu.'],
+      ['C, S, T, L, B, P', 'Open an Accounts section directly: Share Capital, Savings, Time Deposits, Loans, Billing, Pledges / Insurances. Same rules as I, A and O; the key is shown on each entry.'],
       [`${MOD}N`, 'New: register a new member (when you may edit members and are not already editing). The New Member button under the finder does the same.'],
       [`${MOD}E`, 'Edit the open profile (when you may edit it and no change is waiting).'],
       [`${MOD}S`, 'Save the changes. A Membership Officer’s changes apply at once and are logged; anyone else’s are sent to a Membership Officer for approval.'],

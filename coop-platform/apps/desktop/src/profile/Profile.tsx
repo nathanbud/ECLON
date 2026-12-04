@@ -1,5 +1,5 @@
 import { getMember, type Lookups, type Member } from '../api'
-import { BLANK_MEMBER, FRESH_GROUPS, GROUPS, GROUP_KEYS, TABS, TAB_KEYS, groupForKey } from './constants'
+import { BLANK_MEMBER, FRESH_GROUPS, GROUPS, GROUP_KEYS, SECTION_KEYS, TABS, TAB_KEYS, groupForKey, sectionForKey } from './constants'
 import { SECTION_FEATURE, featureOn, useFeaturesOff } from '../ui/features'
 import { BillingTab, DetailsTab, HistoryTab, MembershipTab, PersonalTab } from './InfoTabs'
 import { BeneficiariesTab } from './Beneficiaries'
@@ -36,6 +36,13 @@ function TabContent({ tab, m, lk, canImages }: { tab: number; m: Member; lk?: Lo
   if (key === 'documents') return <DocumentsPanel entityType="MEMBER" entityId={String(m.id.clientId)} />
   if (key === 'loans') return <LoansTab branchCode={m.id.branchCode} clientId={m.id.clientId} />
   return <DetailsTab id={m.id} tab={key} title={TABS[tab]} lk={lk} />
+}
+
+/** The key that opens a menu entry, shown at its right end; `dark` on the lit (selected) entry. */
+function KeyCap({ k, dark }: { k: string; dark: boolean }) {
+  return (
+    <Box component="kbd" aria-hidden sx={{ fontFamily: 'inherit', fontSize: 11, fontWeight: 600, lineHeight: 1, px: 0.6, py: 0.35, borderRadius: `${RADIUS}px`, border: `1px solid ${dark ? 'rgba(0,0,0,0.25)' : SIDE.line}`, opacity: 0.8 }}>{k}</Box>
+  )
 }
 
 /** What each group is called in the main menu, and its icon. `ownPage` is for a group whose first section is the entry itself rather than a row in its sub-menu (none now). */
@@ -84,9 +91,7 @@ function SideTabs({ groups, tab, onChange }: { groups: { label: string; tabs: nu
             >
               <Box aria-hidden sx={{ display: 'flex', fontSize: 17, flexShrink: 0, width: 20, justifyContent: 'center' }}>{main.icon}</Box>
               <Box component="span" sx={{ flex: 1, minWidth: 0 }}>{main.label}</Box>
-              {GROUP_KEYS[g.label] && (
-                <Box component="kbd" aria-hidden sx={{ fontFamily: 'inherit', fontSize: 11, fontWeight: 600, lineHeight: 1, px: 0.6, py: 0.35, borderRadius: `${RADIUS}px`, border: `1px solid ${mainActive ? 'rgba(0,0,0,0.25)' : SIDE.line}`, opacity: 0.8 }}>{GROUP_KEYS[g.label]}</Box>
-              )}
+              {GROUP_KEYS[g.label] && <KeyCap k={GROUP_KEYS[g.label]} dark={mainActive} />}
               {subs.length > 0 && <Box aria-hidden sx={{ display: 'flex', fontSize: 15, opacity: 0.8 }}>{open ? <FiChevronDown /> : <FiChevronRight />}</Box>}
             </ButtonBase>
             {open && subs.length > 0 && (
@@ -105,7 +110,13 @@ function SideTabs({ groups, tab, onChange }: { groups: { label: string; tabs: nu
                   '& .MuiTab-root.Mui-selected': { backgroundColor: SIDE.selected, color: SIDE.selectedText, fontWeight: 600 },
                 }}
               >
-                {subs.map((i) => <Tab key={TABS[i]} value={i} icon={tabIcon(TAB_KEYS[i])} iconPosition="start" label={TABS[i]} disableRipple />)}
+                {subs.map((i) => {
+                  const k = SECTION_KEYS[TABS[i]]
+                  const label = k
+                    ? <Box component="span" sx={{ flex: 1, display: 'flex', alignItems: 'center', gap: 1 }}><Box component="span" sx={{ flex: 1 }}>{TABS[i]}</Box><KeyCap k={k} dark={i === tab} /></Box>
+                    : TABS[i]
+                  return <Tab key={TABS[i]} value={i} icon={tabIcon(TAB_KEYS[i])} iconPosition="start" label={label} aria-keyshortcuts={k} disableRipple />
+                })}
               </Tabs>
             )}
           </Box>
@@ -136,16 +147,17 @@ export function Profile({ id, lk, canPhoto = false, onNotice, fresh = false, new
     if (want !== null && groups.some((g) => g.tabs.includes(want))) setTab(want)
   }, [id, groups])
 
-  // I, A and O open Member info, Accounts and Other (their first section). Like H and M, they do nothing while typing or with a dialog or menu open.
+  // I, A and O open Member info, Accounts and Other (their first section); C, S, T, L, B and P open an Accounts section directly. Like H and M, they do nothing while typing or with a dialog or menu open.
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const g = groupForKey(e, groups)
-      if (g < 0) return
+      const s = g < 0 ? sectionForKey(e, groups) : -1
+      if (g < 0 && s < 0) return
       const t = e.target as HTMLElement | null
       if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return
       if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return
       e.preventDefault()
-      setTab(groups[g].tabs[0])
+      setTab(g >= 0 ? groups[g].tabs[0] : s)
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
