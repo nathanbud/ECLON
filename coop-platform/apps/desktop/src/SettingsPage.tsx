@@ -46,6 +46,7 @@ const categories: Category[] = [
     id: 'people', label: 'Users and Access', icon: <FiUsers />, color: tint.blue[0],
     items: [
       { label: 'Users', note: 'Temporary passwords, levels, permissions and who may do loans alone', icon: <FiUserCheck />, color: tint.blue[0], view: 'users', who: 'admin' },
+      { label: 'Access requests', note: 'Rights people asked for from where they found them missing, to approve or reject', icon: <FiUserCheck />, color: tint.blue[0], view: 'accessrequests', who: 'admin' },
       { label: 'Approval workflows', note: 'Extra approvals for purchases and stock adjustments, and the amounts they start at', icon: <FiGitMerge />, color: tint.orange[0], view: 'workflows', who: 'accountant' },
     ],
   },

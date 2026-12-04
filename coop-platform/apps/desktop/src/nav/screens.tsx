@@ -135,6 +135,7 @@ export const SCREENS: Screen[] = [
 
   // administration
   { id: 'settings', label: 'Settings', note: 'Administrator controls in one place', domain: 'admin', icon: <FiSettings />, view: 'settings', who: 'settings', tile: true, keywords: 'settings preferences configuration administrator' },
+  { id: 'accessrequests', label: 'Access requests', note: 'Rights people asked for, to approve or reject', domain: 'admin', icon: <FiUserCheck />, view: 'accessrequests', who: 'admin', keywords: 'access request permission right approve reject teller drawer transaction new' },
   { id: 'users', label: 'Users', note: 'Temporary passwords, levels, roles and permissions', domain: 'admin', icon: <FiUserCheck />, view: 'users', who: 'admin', keywords: 'users accounts passwords sign in roles membership officer' },
   { id: 'accounttypes', label: 'Account Types', note: 'Savings, deposit, share capital, receivable and payable types and their ledger accounts', domain: 'admin', icon: <FiLayers />, view: 'accounttypes', who: 'admin', keywords: 'sl types subsidiary ledger savings time deposit share capital interest rate minimum balance gl control' },
   { id: 'loansetup', label: 'Loan Setup', note: 'Loan types, purposes, collateral and co-maker holds', domain: 'admin', icon: <FiSliders />, view: 'loansetup', who: 'admin', keywords: 'loan types purposes collateral setup' },

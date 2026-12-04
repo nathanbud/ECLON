@@ -252,6 +252,16 @@ class InboxController implements ph.coop.core.connection.OnConnectionSwitch {
             }, branch).stream().filter(java.util.Objects::nonNull).toList());
         }
 
+        // access requests: an administrator decides them, never their own (an administrator's own account needs a super administrator, checked on deciding)
+        if (admin && has("ecis_access_request")) {
+            out.addAll(jdbc.query("""
+                    SELECT r.username, r.kind, r.tr_code, r.requested_at, t.TransTypeDesc FROM ecis_access_request r LEFT JOIN transtype t ON t.TransTypeID = r.tr_code
+                    WHERE r.status = 'PENDING' AND r.username <> ? ORDER BY r.requested_at, r.id
+                    """, (rs, i) -> new Item("ACCESS_REQUEST", "Access request",
+                        ("DRAWER".equals(rs.getString(2)) ? "A cash drawer" : "New on " + clean(rs.getString(5), "type " + rs.getInt(3))) + " for " + rs.getString(1),
+                        rs.getString(1), iso(rs.getTimestamp(4)), "accessrequests", null), me));
+        }
+
         // the business day: nothing posts until it is started, and a day left open past its date is still waiting to be ended
         if (businessDay.inUse()) {
             int branch = st == null ? 1 : st.branch();

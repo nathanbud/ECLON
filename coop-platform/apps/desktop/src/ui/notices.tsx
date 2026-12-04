@@ -1,4 +1,6 @@
 import { Box, IconButton, Portal, Snackbar, Typography, alpha, useTheme } from '@mui/material'
+import { needFor, type AccessNeed } from '../api/http'
+import { RequestAccess } from './RequestAccess'
 import { Alert } from './Alert'
 import { CopyMessageButton } from './copyMessage'
 import { messageForAdmin } from './copyText'
@@ -27,7 +29,7 @@ declare module '@tanstack/react-query' {
 }
 
 export type NoticeKind = 'success' | 'error' | 'info'
-type Notice = { text: string; kind: NoticeKind }
+type Notice = { text: string; kind: NoticeKind; need?: AccessNeed }
 
 let last = { text: '', kind: '' as string, at: 0 }
 
@@ -36,7 +38,8 @@ export function notify(text: string, kind: NoticeKind = 'success') {
   const now = Date.now()
   if (text === last.text && kind === last.kind && now - last.at < 1000) return
   last = { text, kind, at: now }
-  window.dispatchEvent(new CustomEvent<Notice>(EVENT, { detail: { text, kind } }))
+  // a refusal for a right the person can request carries it, so the pop-up offers Request access
+  window.dispatchEvent(new CustomEvent<Notice>(EVENT, { detail: { text, kind, need: kind === 'error' ? needFor(text) : undefined } }))
 }
 
 /** A refused or failed action, popped up instead of shown inside the screen. */
@@ -66,7 +69,7 @@ export function Notices() {
   // Each notice is put in a portal of its own, made when it appears, at the end of the page: an open dialog hides everything that was on the page
   // when it opened from screen readers (aria-hidden), so a notice rendered in place was silent over a dialog. One made after the dialog is not hidden.
   if (!notice) return null
-  if (notice.kind === 'error') return <Portal key={seq}><RefusalCard text={notice.text} onClose={() => setNotice(null)} /></Portal>
+  if (notice.kind === 'error') return <Portal key={seq}><RefusalCard text={notice.text} need={notice.need} onClose={() => setNotice(null)} /></Portal>
   return (
     <Portal key={seq}>
       <Snackbar open autoHideDuration={5000} onClose={(_, reason) => { if (reason === 'timeout') setNotice(null) }}
@@ -86,16 +89,18 @@ const REFUSAL_MS = 12000
  * It closes by itself after 12 s (not while the pointer is on it), or with its close button; nothing behind it is blocked. Copy puts the words on the
  * clipboard to send to an administrator.
  */
-function RefusalCard({ text, onClose }: { text: string; onClose: () => void }) {
+function RefusalCard({ text, need, onClose }: { text: string; need?: AccessNeed; onClose: () => void }) {
   const t = useTheme()
   const dark = t.palette.mode === 'dark'
   const red = t.palette.error.main
   const [hover, setHover] = useState(false)
+  // while the request dialog is open the card steps aside (its dialog stays) and does not close by itself
+  const [asking, setAsking] = useState(false)
   useEffect(() => {
-    if (hover) return
+    if (hover || asking) return
     const id = window.setTimeout(onClose, REFUSAL_MS)
     return () => window.clearTimeout(id)
-  }, [hover, onClose])
+  }, [hover, asking, onClose])
   const surface = glass(t, { elevated: true })
   return (
     <Box sx={{ position: 'fixed', inset: 0, zIndex: t.zIndex.tooltip + 1, display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -104,7 +109,7 @@ function RefusalCard({ text, onClose }: { text: string; onClose: () => void }) {
         sx={{
           ...surface,
           backdropFilter: 'blur(28px) saturate(190%)',
-          pointerEvents: 'auto', display: 'flex', alignItems: 'flex-start', gap: 1.5, maxWidth: 520, width: '100%', px: 2.5, py: 2,
+          pointerEvents: 'auto', display: 'flex', visibility: asking ? 'hidden' : 'visible', alignItems: 'flex-start', gap: 1.5, maxWidth: 520, width: '100%', px: 2.5, py: 2,
           borderRadius: '16px',
           borderTop: `1px solid ${alpha(t.palette.common.white, dark ? 0.28 : 0.9)}`,
           boxShadow: [
@@ -130,6 +135,7 @@ function RefusalCard({ text, onClose }: { text: string; onClose: () => void }) {
         <Box sx={{ flex: 1, minWidth: 0, pt: 0.25 }}>
           <Typography sx={{ fontSize: 15, fontWeight: 600, mb: 0.25 }}>This could not be done</Typography>
           <Typography sx={{ fontSize: 13 }} color="text.secondary">{text}</Typography>
+          {need && <RequestAccess kind={need.kind} trCode={need.trCode} what={need.what} onAsking={setAsking} onSent={onClose} />}
         </Box>
         <Box sx={{ display: 'flex', mt: -0.5, mr: -1, color: 'text.secondary' }}>
           <CopyMessageButton text={() => messageForAdmin(text, 'This could not be done')} />

@@ -1,4 +1,5 @@
 import { openKycWindow } from './detachedWindow'
+import { RequestAccess } from './ui/RequestAccess'
 import { missingTellerRights } from './tellerRights'
 import { resumedMember, setLastTeller } from './tellerResume'
 import { Avatar, Box, Button, ButtonBase, Chip, IconButton, Popover, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
@@ -219,13 +220,23 @@ export function TellerRightsNotice({ setup }: { setup: FoSetup }) {
   if (missing.length === 0 && !setup.drawerProblem) return null
   return (
     <Box sx={{ display: 'grid', gap: 1, width: '100%' }}>
-      {setup.drawerProblem && <Alert severity="warning">{setup.drawerProblem} Until then no cash can be taken in or paid out here.</Alert>}
+      {setup.drawerProblem && (
+        <Alert severity="warning">
+          {setup.drawerProblem} Until then no cash can be taken in or paid out here.
+          <RequestAccess kind="DRAWER" what="a cash drawer (the Teller assignment and a teller number)" />
+        </Alert>
+      )}
       {missing.length > 0 && <Alert severity="warning">
       <Typography variant="body2" sx={{ fontWeight: 600 }}>Your account cannot do everything here.</Typography>
       <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.25 }}>
-        {missing.map((m) => <li key={m.code}>You cannot {m.what}: New on {m.name} (type {m.code}) is not ticked.</li>)}
+        {missing.map((m) => (
+          <li key={m.code}>
+            You cannot {m.what}: New on {m.name} (type {m.code}) is not ticked.
+            <RequestAccess kind="TRANSACTION" trCode={m.code} what={`New on ${m.name} (transaction type ${m.code})`} />
+          </li>
+        ))}
       </Box>
-      <Typography variant="body2" sx={{ mt: 0.5 }}>Ask an administrator to tick New for {missing.length === 1 ? 'it' : 'them'} in Settings &gt; Users &gt; {setup.user} &gt; Transaction Types.</Typography>
+      <Typography variant="body2" sx={{ mt: 0.5 }}>Request access above, or ask an administrator to tick New for {missing.length === 1 ? 'it' : 'them'} in Settings &gt; Users &gt; {setup.user} &gt; Transaction Types.</Typography>
       </Alert>}
     </Box>
   )

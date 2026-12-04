@@ -1,0 +1,87 @@
+package ph.coop.core.security;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import ph.coop.core.db.Db;
+
+/**
+ * A teller asks for New on Cash Receipt and for a cash drawer; an administrator rejects without a reason (refused), then approves, and exactly that
+ * is changed and audited. Temporary users, everything rolled back. Needs V066; runs only when DB_PASSWORD is set.
+ */
+@SpringBootTest(properties = {"DEV_API_USER=itest", "DEV_API_PASSWORD=itest-unused", "coop.drawer-snapshot.on-start=false"})
+@EnabledIfEnvironmentVariable(named = "DB_PASSWORD", matches = ".+")
+@Transactional
+@WithMockUser(username = "itest_admin", roles = {"ADMIN"})
+class AccessRequestFlowTest {
+
+    @Autowired AccessRequestController requests;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired Db db;
+
+    private void user(String name, String level) {
+        db.insertReturningId("INSERT INTO access (AccessPOSLocation, AccessUserName, AccessFName, AccessLName, AccessLevel, AccessBR_CODE, AccessIsDisabled, AccessStartDay, AccessEndDay, AccessIsHeadCashier, AccessTellerNumber, AccessCurrAssign)"
+            + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", "AccessID", null, name, "Itest", name, level, 1, 0, 0, 0, 0, 0, "Clerk");
+    }
+
+    private static Authentication as(String name, String role) {
+        return new TestingAuthenticationToken(name, null, List.of(new SimpleGrantedAuthority(role)));
+    }
+
+    private int canNew(String name) {
+        return jdbc.queryForObject("SELECT x.CAN_NEW FROM access_trans x JOIN access a ON x.BR_CODE = a.AccessBR_CODE AND x.USERID = a.AccessID WHERE a.AccessUserName = ? AND x.TR_CODE = 10", Integer.class, name);
+    }
+
+    @Test void askedRightsAreGivenOnlyWhenAnotherAdministratorApproves() {
+        assumeTrue(db.tableExists("ecis_access_request"), "V066 has not been run");
+        user("itest_req", "USER");
+        user("itest_admin", "ADMIN");
+        Authentication teller = as("itest_req", "ROLE_USER");
+        Authentication admin = as("itest_admin", "ROLE_ADMIN");
+
+        var asked = requests.ask(new AccessRequestController.Request("TRANSACTION", 10, "I take loan payments at the window"), teller);
+        assertEquals("PENDING", asked.status());
+        assertTrue(asked.what().contains("transaction type 10"), asked.what());
+        assertEquals(asked.id(), requests.ask(new AccessRequestController.Request("TRANSACTION", 10, "asking again for it"), teller).id(), "one waiting request per right");
+        assertTrue(requests.list("PENDING").stream().anyMatch((r) -> r.id() == asked.id()));
+
+        var e = assertThrows(ResponseStatusException.class, () -> requests.decide(asked.id(), new AccessRequestController.Decision(false, " ", null), admin));
+        assertEquals(400, e.getStatusCode().value());
+        var approved = requests.decide(asked.id(), new AccessRequestController.Decision(true, "ok", null), admin);
+        assertEquals("APPROVED", approved.status());
+        assertEquals(1, canNew("itest_req"));
+        assertEquals(0, jdbc.queryForObject("SELECT x.CAN_POST FROM access_trans x JOIN access a ON x.BR_CODE = a.AccessBR_CODE AND x.USERID = a.AccessID WHERE a.AccessUserName = 'itest_req' AND x.TR_CODE = 10", Integer.class), "nothing but New");
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'TRANS:10:CAN_NEW' AND entity_id = 'itest_req'", Integer.class));
+
+        var drawer = requests.ask(new AccessRequestController.Request("DRAWER", null, "I am the new teller"), teller);
+        assertTrue(drawer.suggestedNumber() > 0);
+        assertEquals(400, assertThrows(ResponseStatusException.class, () -> requests.decide(drawer.id(), new AccessRequestController.Decision(true, null, 0), admin)).getStatusCode().value());
+        requests.decide(drawer.id(), new AccessRequestController.Decision(true, null, drawer.suggestedNumber()), admin);
+        assertEquals("Clerk,Teller", jdbc.queryForObject("SELECT AccessCurrAssign FROM access WHERE AccessUserName = 'itest_req'", String.class));
+        assertEquals(drawer.suggestedNumber(), jdbc.queryForObject("SELECT AccessTellerNumber FROM access WHERE AccessUserName = 'itest_req'", Integer.class));
+        assertEquals(2, requests.mine(teller).stream().filter((r) -> "APPROVED".equals(r.status())).count());
+    }
+
+    @Test void theRequesterCanWithdrawButNotDecide() {
+        assumeTrue(db.tableExists("ecis_access_request"), "V066 has not been run");
+        user("itest_req", "USER");
+        Authentication teller = as("itest_req", "ROLE_ADMIN");
+        var asked = requests.ask(new AccessRequestController.Request("TRANSACTION", 10, "I take loan payments at the window"), teller);
+        assertEquals(403, assertThrows(ResponseStatusException.class, () -> requests.decide(asked.id(), new AccessRequestController.Decision(true, null, null), teller)).getStatusCode().value());
+        assertEquals("CANCELLED", requests.cancel(asked.id(), teller).status());
+    }
+}

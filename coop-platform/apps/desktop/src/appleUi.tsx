@@ -155,11 +155,13 @@ export function ReasonDialog({ open, title, intro, confirm, danger, busy, error,
   return (
     <Dialog open={open} onClose={busy ? undefined : onCancel} fullWidth maxWidth="xs" aria-labelledby="reason-title" slotProps={{ transition: { onExited: () => setReason('') } }}>
       <DialogTitle id="reason-title" sx={{ pb: 0.5 }}>{title}</DialogTitle>
-      <form onSubmit={(e) => { e.preventDefault(); if (ready) onConfirm(reason.trim()) }}>
+      <form onSubmit={(e) => { e.preventDefault(); if (ready) onConfirm(reason.trim()) }}
+        // a reason is several lines now, so Enter starts a new line; Ctrl+Enter sends it
+        onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && ready) { e.preventDefault(); onConfirm(reason.trim()) } }}>
         <DialogContent sx={{ display: 'grid', gap: 1.75, pt: 1 }}>
           {intro && <Typography color="text.secondary">{intro}</Typography>}
           {children}
-          <Hinted tip="Kept in the audit log"><TextField required autoFocus={!children} label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} /></Hinted>
+          <Hinted tip="Kept in the audit log"><TextField required autoFocus={!children} label="Reason" multiline minRows={3} maxRows={8} value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} /></Hinted>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button color="inherit" onClick={onCancel} disabled={busy}>Cancel</Button>

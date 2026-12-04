@@ -83,7 +83,7 @@ class SavingsInterestController {
     }
 
     private static void requireNew(Perms p) {
-        if (!p.canNew(CODE)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You may not create interest vouchers (transaction type " + CODE + "), so nothing was saved. Ask an administrator to tick New for it in Settings > Users > your account > Transaction Types.");
+        if (!p.canNew(CODE)) throw ph.coop.core.web.AccessNeeded.transaction("You may not create interest vouchers (transaction type " + CODE + "), so nothing was saved. Request access here, or ask an administrator to tick New for it in Settings > Users > your account > Transaction Types.", CODE, "interest vouchers");
     }
 
     private LocalDate quarterEnd(String text) {

@@ -1,0 +1,64 @@
+package ph.coop.core.security;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/** The rules of an access request, without the database: what may be asked, who may decide it, and what approving changes. */
+final class AccessRequestRules {
+
+    private AccessRequestRules() {}
+
+    static final String TRANSACTION = "TRANSACTION";
+    static final String DRAWER = "DRAWER";
+    static final String PENDING = "PENDING";
+    static final String APPROVED = "APPROVED";
+    static final String REJECTED = "REJECTED";
+    static final String CANCELLED = "CANCELLED";
+
+    static final int MIN_REASON = 5;
+    static final int MAX_TEXT = 500;
+
+    /** Why the request cannot be sent as it is, or null. */
+    static String requestProblem(String kind, Integer trCode, String reason) {
+        if (!TRANSACTION.equals(kind) && !DRAWER.equals(kind)) return "Only a transaction right or a cash drawer can be requested here. Nothing was sent. Choose what you need from the teller window's notice.";
+        if (TRANSACTION.equals(kind) && (trCode == null || trCode <= 0)) return "Say which transaction type you need. Nothing was sent. Use the Request button beside the missing right.";
+        String r = reason == null ? "" : reason.trim();
+        if (r.length() < MIN_REASON) return "Write why you need it (at least " + MIN_REASON + " letters), so the administrator can decide. Nothing was sent yet.";
+        if (r.length() > MAX_TEXT) return "Keep the reason under " + MAX_TEXT + " letters. Nothing was sent yet. Shorten it and send again.";
+        return null;
+    }
+
+    /**
+     * Why this person may not decide the request, or null. Nobody decides their own request; an administrator's account is changed only by a super
+     * administrator (the same rule as editing users, {@link UserEditRules#problem}).
+     */
+    static String deciderProblem(String decider, String deciderLevel, String requester, String requesterLevel) {
+        if (decider.equalsIgnoreCase(requester)) return "You cannot decide your own request. Nothing was changed. Another administrator must approve or reject it.";
+        String p = UserEditRules.problem(decider, deciderLevel, requester, requesterLevel, false);
+        return p == null ? null : p + " Nothing was changed.";
+    }
+
+    /** Why a rejection cannot be saved, or null: it says why, so the requester knows what to do. */
+    static String rejectProblem(String note) {
+        String n = note == null ? "" : note.trim();
+        if (n.length() < 3) return "Write why it is rejected, so the person knows what to do. Nothing was changed yet.";
+        if (n.length() > MAX_TEXT) return "Keep the note under " + MAX_TEXT + " letters. Nothing was changed yet. Shorten it and try again.";
+        return null;
+    }
+
+    /** The current assignment with Teller added, unless it already gives a drawer (Teller or Cashier). Kept as stored: comma separated. */
+    static String withTeller(String assignment) {
+        List<String> parts = new ArrayList<>(Arrays.stream(assignment == null ? new String[0] : assignment.split(",")).map(String::trim).filter((x) -> !x.isEmpty()).toList());
+        boolean has = parts.stream().anyMatch((x) -> x.toLowerCase().contains("teller") || x.toLowerCase().contains("cashier"));
+        if (!has) parts.add("Teller");
+        return String.join(",", parts);
+    }
+
+    /** Why this teller number cannot be given, or null: it must be above 0 and not held by another person of the branch. */
+    static String numberProblem(Integer number, boolean takenByOther) {
+        if (number == null || number <= 0) return "Give the person a teller number above 0. Nothing was changed. The next free number is suggested.";
+        if (takenByOther) return "Teller number " + number + " is already another person's. Nothing was changed. Choose a free number.";
+        return null;
+    }
+}

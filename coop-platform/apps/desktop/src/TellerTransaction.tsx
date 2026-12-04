@@ -1,6 +1,7 @@
 import { Box, Button, InputAdornment, MenuItem, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
+import { RequestAccess } from './ui/RequestAccess'
 import { Alert } from './ui/Alert'
-import { mayCreate, rightNeeded, tellerCode } from './tellerRights'
+import { mayCreate, rightNeeded, tellerCode, typeName } from './tellerRights'
 import { FiCheckCircle, FiRepeat } from 'react-icons/fi'
 import { IconChip } from './appleUi'
 import { tileFill } from './theme'
@@ -107,7 +108,12 @@ export default function TellerTransaction({ id, preset, only = null, onShowAll }
           <ToggleButtonGroup exclusive fullWidth size="small" value={activeMode} aria-label="What to do" onChange={(_, v) => { if (v) setMode(v) }}>
             {modes.map((m) => <ToggleButton key={m.value} value={m.value} sx={{ textTransform: 'none' }}>{m.label}</ToggleButton>)}
           </ToggleButtonGroup>
-          {!allowed && code != null && <Alert severity="warning">{rightNeeded(setup, code)}</Alert>}
+          {!allowed && code != null && (
+            <Alert severity="warning">
+              {rightNeeded(setup, code)}
+              {setup?.canAccess && <RequestAccess kind="TRANSACTION" trCode={code} what={`New on ${typeName(setup, code)} (transaction type ${code})`} />}
+            </Alert>
+          )}
           <Label>Amount</Label>
           <MoneyField
             hiddenLabel value={amount} onValueChange={setAmount} placeholder="0.00"

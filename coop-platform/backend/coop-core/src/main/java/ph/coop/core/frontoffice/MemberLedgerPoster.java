@@ -175,7 +175,7 @@ class MemberLedgerPoster {
                        String auditAction, String username, String auditDetail, List<Cheque> cheques) {
         int branch = p.branch();
         List<Integer> events = HandoverController.eventsOf(p.head(), p.assignment());
-        if (p.number() <= 0 || events.isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, HandoverController.drawerProblem(p.number(), p.head(), p.assignment()));
+        if (p.number() <= 0 || events.isEmpty()) throw ph.coop.core.web.AccessNeeded.drawer(HandoverController.drawerProblem(p.number(), p.head(), p.assignment()));
         if (p.dept() <= 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Your account has no department set, so this cannot be posted (every entry carries the department of the person who makes it). Ask an administrator to set your department in Settings > Users, then try again.");
         int event = events.get(0);
         try {

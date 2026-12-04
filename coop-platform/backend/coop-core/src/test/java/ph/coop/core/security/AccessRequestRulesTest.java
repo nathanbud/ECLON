@@ -1,0 +1,41 @@
+package ph.coop.core.security;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+/** What may be asked, who may decide it, and what approving a cash drawer changes. */
+class AccessRequestRulesTest {
+
+    @Test void aRequestNamesWhatItAsksForAndWhy() {
+        assertNull(AccessRequestRules.requestProblem("TRANSACTION", 10, "I take loan payments"));
+        assertNull(AccessRequestRules.requestProblem("DRAWER", null, "New teller at the window"));
+        assertNotNull(AccessRequestRules.requestProblem("TRANSACTION", null, "I take loan payments"));
+        assertNotNull(AccessRequestRules.requestProblem("ADMIN", null, "make me an administrator"));
+        assertTrue(AccessRequestRules.requestProblem("DRAWER", null, "pls").contains("at least 5 letters"));
+    }
+
+    @Test void nobodyDecidesTheirOwnAndOnlyASuperAdministratorChangesAnAdministrator() {
+        assertTrue(AccessRequestRules.deciderProblem("ana", "ADMIN", "ana", "ADMIN").startsWith("You cannot decide your own request"));
+        assertNull(AccessRequestRules.deciderProblem("ana", "ADMIN", "ben", "USER"));
+        assertNotNull(AccessRequestRules.deciderProblem("ana", "ADMIN", "cy", "ADMIN"));
+        assertNull(AccessRequestRules.deciderProblem("root", "SUPERADMIN", "cy", "ADMIN"));
+    }
+
+    @Test void aRejectionSaysWhy() {
+        assertNotNull(AccessRequestRules.rejectProblem(" "));
+        assertNull(AccessRequestRules.rejectProblem("Not a teller"));
+    }
+
+    @Test void approvingADrawerAddsTellerOnceAndNeedsAFreeNumber() {
+        assertEquals("Clerk,Teller", AccessRequestRules.withTeller("Clerk"));
+        assertEquals("Teller", AccessRequestRules.withTeller(null));
+        assertEquals("Cashier,Clerk", AccessRequestRules.withTeller("Cashier, Clerk"));
+        assertNotNull(AccessRequestRules.numberProblem(0, false));
+        assertNotNull(AccessRequestRules.numberProblem(3, true));
+        assertNull(AccessRequestRules.numberProblem(3, false));
+    }
+}
