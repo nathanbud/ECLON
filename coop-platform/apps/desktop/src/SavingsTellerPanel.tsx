@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { FiActivity, FiAlertTriangle, FiArrowDownCircle, FiExternalLink, FiBriefcase, FiChevronLeft, FiChevronRight, FiClock, FiCreditCard, FiGrid, FiInfo, FiPercent, FiSearch, FiUser } from 'react-icons/fi'
 import { PesoIcon } from './ui/moneyIcons'
 import { getFoTellerTotals, getKyc, getLoans, getLookups, getMember, getMembershipPolicy, getSavings, getShares, listFoTransactions, type FoSetup, type KycStatus } from './api'
-import { displayName, memberNo, statusOf, type Id } from './clients'
+import { fullName, memberNo, statusOf, type Id } from './clients'
 import MemberSearchBox from './MemberSearchBox'
 import { money } from './FoTransactionForm'
 import { IconChip } from './appleUi'
@@ -218,10 +218,11 @@ function MemberCard({ id, lk }: { id: Id; lk: ReturnType<typeof getLookups> exte
   return (
     <Card title="Member information" icon={<FiUser />} color={tileFill.blue}>
       <Box sx={{ display: 'flex', gap: 1.75, alignItems: 'center', mb: 1.5 }}>
-        <Avatar src={photo ?? undefined} alt={m ? `Photo of ${displayName(m)}` : ''} sx={(t) => ({ width: 76, height: 76, borderRadius: '50%', flexShrink: 0, bgcolor: t.palette.mode === 'dark' ? '#3A3A3C' : '#E5E7EB', color: 'text.secondary' })}><FiUser size={34} aria-hidden /></Avatar>
+        <Avatar src={photo ?? undefined} alt={m ? `Photo of ${fullName(m)}` : ''} sx={(t) => ({ width: 76, height: 76, borderRadius: '50%', flexShrink: 0, bgcolor: t.palette.mode === 'dark' ? '#3A3A3C' : '#E5E7EB', color: 'text.secondary' })}><FiUser size={34} aria-hidden /></Avatar>
         <Box sx={{ minWidth: 0, flex: 1 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.75, minWidth: 0 }}>
-            <Typography variant="h5" component="p" sx={{ minWidth: 0 }} noWrap>{m ? displayName(m) : '…'}</Typography>
+          {/* the whole name, wrapping onto a second line when long, so the teller can match it to the member's ID */}
+          <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 0.75, minWidth: 0 }}>
+            <Typography variant="h5" component="p" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{m ? fullName(m) : '…'}</Typography>
             {status && <Chip size="small" label={status.label} color={status.kind === 'default' ? 'default' : status.kind} variant="outlined" sx={{ flexShrink: 0 }} />}
             <KycNotice id={id} />
           </Box>
