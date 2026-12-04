@@ -7,7 +7,8 @@ import { Surface } from './appleUi'
 import { appBackground } from './glass'
 import LoanProfileDialog from './LoanProfileDialog'
 import { LedgerTable, nextDueIndex, ScheduleTable } from './LoansTab'
-import { LoanToolsList, useLoanTools } from './loanTools/LoanTools'
+import { useLoanTools } from './loanTools/LoanTools'
+import { LoanToolsMenu } from './loanTools/LoanToolsMenu'
 import { fmtDate } from './profile/format'
 import TransactionDialog, { type TxKey } from './TransactionDialog'
 import { CardBar, Figure } from './ui/AccountCard'
@@ -106,7 +107,7 @@ export default function LoanWindow() {
   const d = query.data
   const l = d?.loan
   // The tools need the loan; until it has loaded they have nothing to work on (the keys then do nothing harmful: the dialogs wait for it).
-  const tools = useLoanTools({ branchCode: b, clientId: c, loan: l ?? PLACEHOLDER, detail: d, showTab: setTab })
+  const tools = useLoanTools({ branchCode: b, clientId: c, loan: l ?? PLACEHOLDER, detail: d, showTab: (t) => setTab(t) })
   const repaid = l && l.amount > 0 ? ((l.amount - l.outstanding) / l.amount) * 100 : 0
   const counts = d ? { paid: d.schedule.filter((s) => s.state === 'PAID').length, late: d.schedule.filter((s) => s.state === 'PAST_DUE').length } : null
   const next = d ? d.schedule[nextDueIndex(d.schedule)] : undefined
@@ -129,6 +130,7 @@ export default function LoanWindow() {
                 Released {fmtDate(l.date) ?? '—'} · {l.terms} {l.termUnit?.toLowerCase() ?? ''}{l.paymentMode ? `, ${l.paymentMode.toLowerCase()}` : ''} · matures {fmtDate(l.maturity) ?? '—'}
               </Typography>
             </Box>
+            <LoanToolsMenu variant="button" loan={`${l.type ?? `Type ${l.typeCode}`} #${l.refNo}`} onRun={tools.run} />
             <Button variant="outlined" onClick={() => setProfile(true)}>Loan profile</Button>
           </Box>
 
@@ -151,7 +153,6 @@ export default function LoanWindow() {
                 <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ flex: 1 }} aria-label="Schedule and ledger">
                   <Tab label={`Schedule (${d.schedule.length})`} />
                   <Tab label={`Ledger (${d.entries.length}${d.entriesTruncated ? '+' : ''})`} />
-                  <Tab label="Tools" />
                 </Tabs>
                 {tab === 0 && counts && (
                   <Box sx={{ display: 'flex', gap: 0.75 }}>
@@ -164,7 +165,6 @@ export default function LoanWindow() {
               <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
                 {tab === 0 && <ScheduleTable rows={d.schedule} window />}
                 {tab === 1 && <Box sx={{ p: d.entriesTruncated ? 1 : 0 }}><LedgerTable entries={d.entries} truncated={d.entriesTruncated} onTx={setTx} window /></Box>}
-                {tab === 2 && <LoanToolsList onRun={tools.run} />}
               </Box>
             </Box>
           </Box>

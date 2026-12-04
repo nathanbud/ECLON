@@ -5,6 +5,8 @@ import { useMe } from './session'
 import { getCapabilities, getLookups, getMember, getPendingChange, submitChange } from './api'
 import { useLeaveGuard } from './leaveGuard'
 import { ACTIONS, ClientMenu, closeMatch, mod } from './profile/ClientMenu'
+import { LoanToolsMenu } from './loanTools/LoanToolsMenu'
+import { useOpenLoan } from './loanTools/openLoan'
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material'
 import { appBackground, glass } from './glass'
 import { ToolbarPortal } from './toolbarSlot'
@@ -110,6 +112,7 @@ export default function ClientProfilePage({ selected, onSelect }: { selected: Id
     Cancel: editing && !saving ? cancel : undefined,
   }
   const actions = ACTIONS.map((a) => ({ ...a, run: runs[a.label] }))
+  const openLoan = useOpenLoan()
   const closeRun = caps?.edit && selected && member && (member.accountStatus ?? 1) !== 3 && !editing && !registering && !advanced ? () => setClosing(true) : undefined
 
   // Keyboard: Ctrl/Cmd+F runs Find; the other shortcuts run their action while it is possible.
@@ -132,7 +135,10 @@ export default function ClientProfilePage({ selected, onSelect }: { selected: Id
   return (
     <Box sx={(t) => ({ display: 'flex', flexDirection: 'column', height: 'calc(100dvh - 44px)', background: appBackground(t) })}>
       {/* The title-bar menu carries Find Client plus the record actions. */}
-      <ToolbarPortal><ClientMenu onFind={find} actions={actions} editOn={!!caps?.edit} pendingNote={pending ? 'A change is waiting for approval.' : null} onCloseMembership={closeRun} /></ToolbarPortal>
+      <ToolbarPortal>
+        <ClientMenu onFind={find} actions={actions} editOn={!!caps?.edit} pendingNote={pending ? 'A change is waiting for approval.' : null} onCloseMembership={closeRun} />
+        {selected && <LoanToolsMenu loan={openLoan?.label ?? null} onRun={(id) => openLoan?.run(id)} />}
+      </ToolbarPortal>
       <FindClientDialog open={finding} onClose={() => setFinding(false)} lk={lk} onPick={(id) => { setFinding(false); onSelect(id) }} />
 
       <Dialog open={discarding} onClose={() => setDiscarding(false)} aria-labelledby="discard-title">

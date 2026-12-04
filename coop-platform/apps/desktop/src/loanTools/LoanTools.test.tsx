@@ -7,6 +7,8 @@ import LoansTab from '../LoansTab'
 import { AppThemeProvider } from '../theme'
 import { loanToolFor } from './tools'
 import { paymentsOf } from './LoanTools'
+import { LoanToolsMenu } from './LoanToolsMenu'
+import { useOpenLoan } from './openLoan'
 
 const loans = vi.fn()
 const detail = vi.fn()
@@ -39,13 +41,22 @@ const data: LoanDetail = {
   entriesTruncated: false,
 }
 
+/** The Loan menu as the profile's title bar has it: working on the loan open on the Loans tab. */
+function TitleBarMenu() {
+  const open = useOpenLoan()
+  return <LoanToolsMenu loan={open?.label ?? null} onRun={(id) => open?.run(id)} />
+}
 function show() {
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AppThemeProvider><LoansTab branchCode={1} clientId={7} /></AppThemeProvider></QueryClientProvider>)
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AppThemeProvider><TitleBarMenu /><LoansTab branchCode={1} clientId={7} /></AppThemeProvider></QueryClientProvider>)
 }
 async function openLoan() {
   show()
   await userEvent.click(await screen.findByRole('button', { name: 'Open Salary Loan #105' }))
-  await screen.findByRole('tab', { name: 'Tools' })
+  await screen.findByRole('tab', { name: 'Ledger' })
+}
+async function fromMenu(item: RegExp) {
+  await userEvent.click(screen.getByRole('button', { name: 'Loan menu (Alt+L)' }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: item }))
 }
 
 describe('Loan tools', () => {
@@ -59,7 +70,7 @@ describe('Loan tools', () => {
     const k = (code: string, o: Partial<KeyboardEvent> = {}) => loanToolFor({ code, altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, repeat: false, ...o })
     expect(k('KeyD')).toBe('daysLate')
     expect(k('KeyD', { shiftKey: true })).toBe('paymentsLate')
-    expect(k('Digit3')).toBe('tools')
+    expect(k('Digit3')).toBeNull()
     expect(k('KeyP', { ctrlKey: true })).toBeNull()
     expect(k('KeyQ')).toBeNull()
   })
@@ -71,12 +82,26 @@ describe('Loan tools', () => {
     expect(p[1]).toMatchObject({ documentNo: 'OR-1', principal: 2000, interest: 120, total: 2120 })
   })
 
-  it('lists every tool with its key on the Tools tab, and Alt+3 opens it', async () => {
+  it('waits, greyed, in the title bar until a loan is open, then lists every tool with its key for that loan', async () => {
+    show()
+    await userEvent.keyboard('{Alt>}l{/Alt}')
+    let menu = await screen.findByRole('menu')
+    expect(menu).toHaveTextContent('Open a loan on Accounts > Loans to use these.')
+    expect(within(menu).getAllByRole('menuitem')[0]).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Salary Loan #105' }))
+    await userEvent.keyboard('{Alt>}l{/Alt}')
+    menu = await screen.findByRole('menu')
+    expect(menu).toHaveTextContent('Salary Loan #105')
+    expect(within(menu).getAllByRole('menuitem')).toHaveLength(11)
+    expect(within(menu).getByRole('menuitem', { name: /Loan payment history/ })).toHaveTextContent('Alt+Y')
+    expect(screen.queryByRole('tab', { name: 'Tools' })).toBeNull()
+  })
+
+  it('runs a tool from the menu on the open loan', async () => {
     await openLoan()
-    await userEvent.keyboard('{Alt>}3{/Alt}')
-    const list = screen.getByRole('list', { name: 'Loan tools' })
-    expect(within(list).getAllByRole('button')).toHaveLength(11)
-    expect(within(list).getByRole('button', { name: /Loan payment history/ })).toHaveTextContent('Alt+Y')
+    await fromMenu(/Transaction receipt/)
+    expect(await screen.findByRole('dialog', { name: 'Transaction receipt' })).toHaveTextContent('OR-2')
   })
 
   it('shows the payment history from its key', async () => {
@@ -97,8 +122,7 @@ describe('Loan tools', () => {
 
   it('drafts a past-due notice to the member, says the wording needs approval, and can print it', async () => {
     await openLoan()
-    await userEvent.click(screen.getByRole('tab', { name: 'Tools' }))
-    await userEvent.click(within(screen.getByRole('list', { name: 'Loan tools' })).getByRole('button', { name: /Notices and letters/ }))
+    await fromMenu(/Notices and letters/)
     const dialog = await screen.findByRole('dialog', { name: 'Notices and letters' })
     expect(within(dialog).getByRole('status')).toHaveTextContent('Draft wording')
     const letter = within(dialog).getByRole('document', { name: 'Letter' })

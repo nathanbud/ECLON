@@ -15,7 +15,7 @@ import { Segmented } from '../appleUi'
 import { moneyOr, tabular } from '../ui/format'
 import { LoadingRow } from '../ui/Loading'
 import { PrintButton, PrintSheet, sheetCell, sheetNum } from '../ui/PrintSheet'
-import { LOAN_TOOLS, loanToolFor, TOOLS_TAB_KEYS, type LoanToolId } from './tools'
+import { loanToolFor, type LoanToolId } from './tools'
 
 const money = (n: number | null | undefined) => moneyOr(n, '—')
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
@@ -24,8 +24,8 @@ const loanName = (l: LoanItem) => `${l.type ?? `Type ${l.typeCode}`} #${l.refNo}
 export const memberName = (m: Member | undefined) => (m ? m.accountName || [m.firstName, m.middleName, m.lastName, m.suffix].filter(Boolean).join(' ') : '')
 export const memberAddress = (m: Member | undefined) => (m ? [m.houseNo, m.subdivision, m.street, m.barangay, m.city, m.province].filter(Boolean).join(', ') : '')
 
-/** What the tools work on: the loan, its detail once loaded, and a way to show the loan's Schedule (0), Ledger (1) or Tools (2) tab. */
-export interface LoanToolsContext { branchCode: number; clientId: number; loan: LoanItem; detail: LoanDetail | undefined; showTab: (t: 0 | 1 | 2) => void }
+/** What the tools work on: the loan, its detail once loaded, and a way to show the loan's Schedule (0) or Ledger (1) tab. */
+export interface LoanToolsContext { branchCode: number; clientId: number; loan: LoanItem; detail: LoanDetail | undefined; showTab: (t: 0 | 1) => void }
 
 /**
  * The loan's tools and their keys: returns `run` (for the Tools tab's list) and the dialog of the tool that is open. The keys work while the loan is on
@@ -48,40 +48,13 @@ export function useLoanTools(ctx: LoanToolsContext) {
       const id = loanToolFor(e)
       if (!id || document.querySelector('.MuiDialog-root')) return
       e.preventDefault()
-      if (id === 'tools') ref.current.showTab(2)
-      else runRef.current(id)
+      runRef.current(id)
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
   }, [])
   const dialog = open ? <ToolDialog id={open} ctx={ctx} onClose={() => setOpen(null)} /> : null
   return { run, dialog }
-}
-
-/** The Tools tab: each tool as a row with what it does and its key. */
-export function LoanToolsList({ onRun }: { onRun: (id: LoanToolId) => void }) {
-  return (
-    <Box>
-      <Box component="ul" aria-label="Loan tools" sx={{ listStyle: 'none', m: 0, p: 0.75, display: 'grid', gap: 0.5, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
-        {LOAN_TOOLS.map((t) => (
-          <Box component="li" key={t.id}>
-            <Box component="button" type="button" onClick={() => onRun(t.id)} aria-keyshortcuts={t.keys.replace('Shift+Alt', 'Alt+Shift')}
-              sx={(th) => ({
-                all: 'unset', boxSizing: 'border-box', width: '100%', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 1.5, px: 1.25, py: 1, borderRadius: 1,
-                '&:hover': { bgcolor: th.palette.action.hover }, '&:focus-visible': { outline: `3px solid ${alpha(th.palette.primary.main, 0.5)}` },
-              })}>
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography variant="subtitle2" component="span" sx={{ display: 'block' }}>{t.label}</Typography>
-                <Typography variant="body2" component="span" color="text.secondary" sx={{ display: 'block' }}>{t.note}</Typography>
-              </Box>
-              <Box component="kbd" sx={(th) => ({ flex: 'none', fontFamily: 'inherit', typography: 'caption', fontWeight: 600, color: 'text.secondary', px: 0.75, py: 0.25, borderRadius: 0.75, border: 1, borderColor: 'divider', bgcolor: th.palette.action.hover })}>{t.keys}</Box>
-            </Box>
-          </Box>
-        ))}
-      </Box>
-      <Typography variant="caption" component="p" color="text.secondary" sx={{ px: 2, pb: 1 }}>{TOOLS_TAB_KEYS} opens this tab; Alt+1 and Alt+2 open Schedule and Ledger.</Typography>
-    </Box>
-  )
 }
 
 function Shell({ title, onClose, children, actions, wide }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode; wide?: boolean }) {

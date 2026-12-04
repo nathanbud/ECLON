@@ -1,7 +1,7 @@
 /**
- * The loan tools of Member profile > Accounts > Loans (the Tools tab of a loan, in its panel and in its own window) and their keys. Alt with a letter,
+ * The loan tools of a member's loan (the Loan menu in the title bar beside Member Profile, and in a loan's own window) and their keys. Alt with a letter,
  * like a menu-bar mnemonic, so they never fire while typing a plain letter and never clash with the profile's single-letter keys (H, M, I, A, O) or the
- * browser's Ctrl keys (Ctrl+P, Ctrl+L, Ctrl+T, Ctrl+R are the browser's own in a web window). Alt+1, Alt+2 and Alt+3 switch the loan's tabs.
+ * browser's Ctrl keys (Ctrl+P, Ctrl+L, Ctrl+T, Ctrl+R are the browser's own in a web window). Alt+1 and Alt+2 switch the loan's tabs.
  */
 export type LoanToolId = 'worksheet' | 'letters' | 'ledger' | 'printSchedule' | 'schedule' | 'history' | 'payments' | 'report' | 'daysLate' | 'paymentsLate' | 'receipt'
 
@@ -30,13 +30,9 @@ export const LOAN_TOOLS: LoanTool[] = [
   { id: 'receipt', label: 'Transaction receipt', note: 'Print a receipt again for a payment on this loan.', keys: 'Alt+R', code: 'KeyR' },
 ]
 
-/** Alt+3 opens the Tools tab itself. */
-export const TOOLS_TAB_KEYS = 'Alt+3'
-
-/** The tool, or the tab ('tools'), a key press asks for; null when it is not one of ours. */
-export function loanToolFor(e: { code: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; repeat: boolean }): LoanToolId | 'tools' | null {
+/** The tool a key press asks for; null when it is not one of ours. */
+export function loanToolFor(e: { code: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; repeat: boolean }): LoanToolId | null {
   if (!e.altKey || e.ctrlKey || e.metaKey || e.repeat) return null
-  if (e.code === 'Digit3' && !e.shiftKey) return 'tools'
   const t = LOAN_TOOLS.find((x) => x.code === e.code && !!x.shift === e.shiftKey)
   return t ? t.id : null
 }
