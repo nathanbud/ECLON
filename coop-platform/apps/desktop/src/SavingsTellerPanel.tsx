@@ -2,7 +2,7 @@ import { openKycWindow } from './detachedWindow'
 import { RequestAccess } from './ui/RequestAccess'
 import { missingTellerRights } from './tellerRights'
 import { resumedMember, setLastTeller } from './tellerResume'
-import { Avatar, Box, Button, ButtonBase, Chip, IconButton, Popover, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
+import { Avatar, Box, Button, ButtonBase, Chip, IconButton, Popover, useTheme, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -24,6 +24,7 @@ import { ShareCapitalTab } from './profile/ShareCapital'
 import { TimeDepositsTab } from './profile/TimeDeposits'
 import { LoadingBlock } from './ui/Loading'
 import { tileFill, SURFACE_RADIUS, RADIUS } from './theme'
+import { Ring } from './profile/ProfileHeader'
 
 const SECTIONS = ['Savings', 'Share Capital', 'Loans', 'Time Deposits'] as const
 type Section = (typeof SECTIONS)[number]
@@ -276,6 +277,9 @@ export function TellerRightsNotice({ setup }: { setup: FoSetup }) {
   )
 }
 
+/** The photo on the teller's member card (the profile's is larger). */
+const TELLER_PHOTO = 76
+
 function MemberCard({ id, lk }: { id: Id; lk: ReturnType<typeof getLookups> extends Promise<infer T> ? T | undefined : never }) {
   const member = useQuery({ queryKey: ['member', id], queryFn: () => getMember(id.branchCode, id.clientId) })
   const photo = useMemberImage('photo', id)
@@ -285,11 +289,17 @@ function MemberCard({ id, lk }: { id: Id; lk: ReturnType<typeof getLookups> exte
   const m = member.data
   const status = m ? statusOf(m, lk) : null
   const type = m?.clientType != null ? lk?.clientType?.[m.clientType] : null
+  const theme = useTheme()
   const loanBalance = loans.data ? (Array.isArray(loans.data) ? loans.data : []).reduce((n, l) => n + (l.outstanding ?? 0), 0) : null
   return (
     <Card title="Member information" icon={<FiUser />} color={tileFill.blue}>
       <Box sx={{ display: 'flex', gap: 1.75, alignItems: 'center', mb: 1.5 }}>
-        <Avatar src={photo ?? undefined} alt={m ? `Photo of ${fullName(m)}` : ''} sx={(t) => ({ width: 76, height: 76, borderRadius: '50%', flexShrink: 0, bgcolor: t.palette.mode === 'dark' ? '#3A3A3C' : '#E5E7EB', color: 'text.secondary' })}><FiUser size={34} aria-hidden /></Avatar>
+        {/* the profile's frame: the photo centred in a ring in the member's status colour */}
+        <Box sx={{ flexShrink: 0 }}>
+          <Ring size={TELLER_PHOTO} color={status?.kind === 'success' ? theme.palette.success.main : status?.kind === 'warning' ? theme.palette.warning.main : theme.palette.divider}>
+            <Avatar variant="square" src={photo ?? undefined} alt={m ? `Photo of ${fullName(m)}` : ''} sx={(t) => ({ width: TELLER_PHOTO, height: TELLER_PHOTO, borderRadius: '2px', bgcolor: t.palette.mode === 'dark' ? '#3A3A3C' : '#E5E7EB', color: 'text.secondary' })}><FiUser size={34} aria-hidden /></Avatar>
+          </Ring>
+        </Box>
         <Box sx={{ minWidth: 0, flex: 1 }}>
           {/* the whole name, wrapping onto a second line when long, so the teller can match it to the member's ID */}
           <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 0.75, minWidth: 0 }}>

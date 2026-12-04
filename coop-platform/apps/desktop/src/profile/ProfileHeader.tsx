@@ -62,10 +62,11 @@ export function SideScroll({ children }: { children: ReactNode }) {
 }
 
 /** The square picture with a coloured frame. */
-export function Ring({ color, children }: { color: string; children: ReactNode }) {
+/** A photo's frame in the member's status colour; size is the photo's (the ring adds an even 7 px gap and its 1 px line around it). */
+export function Ring({ color, children, size = PHOTO }: { color: string; children: ReactNode; size?: number }) {
   return (
     // the photo centred in the ring, so the gap is the same on all four sides (padding left it 5 px at the top and left and 9 px at the right and bottom)
-    <Box sx={{ width: PHOTO + 16, height: PHOTO + 16, borderRadius: `${RADIUS}px`, border: `1px solid ${color}`, boxSizing: 'border-box', position: 'relative', mx: 'auto', display: 'grid', placeItems: 'center' }}>
+    <Box sx={{ width: size + 16, height: size + 16, borderRadius: `${RADIUS}px`, border: `1px solid ${color}`, boxSizing: 'border-box', position: 'relative', mx: 'auto', display: 'grid', placeItems: 'center' }}>
       {children}
     </Box>
   )
