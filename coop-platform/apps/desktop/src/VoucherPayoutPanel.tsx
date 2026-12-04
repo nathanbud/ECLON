@@ -1,4 +1,6 @@
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from '@mui/material'
+import { VOUCHER_PAYOUT } from './tellerRights'
+import { RightButton } from './ui/RightButton'
 import { SupervisorAsk } from './Overrides'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
@@ -43,7 +45,7 @@ export function VoucherPayoutPanel() {
             <Typography>{r.client ?? `Member ${r.clientId}`} · {money(r.balance)}</Typography>
             <Typography variant="body2" color="text.secondary" noWrap>Client {r.clientId} · payable account {r.refNo}{r.lastCredit ? ` · last credited ${r.lastCredit}` : ''}</Typography>
           </Box>
-          <Button size="small" variant="contained" onClick={() => setPaying(r)}>Pay out</Button>
+          <RightButton code={VOUCHER_PAYOUT} size="small" variant="contained" onClick={() => setPaying(r)}>Pay out</RightButton>
         </Box>
       ))}
       {paying && <PayDialog payable={paying} onClose={() => setPaying(null)} />}

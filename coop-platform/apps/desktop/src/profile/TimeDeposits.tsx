@@ -1,4 +1,6 @@
 import { type Id } from '../clients'
+import { CASH_RECEIPT, CASH_VOUCHER } from '../tellerRights'
+import { RightButton } from '../ui/RightButton'
 import TransactionDialog, { txRowProps, type TxKey } from '../TransactionDialog'
 import { useState, type ReactNode } from 'react'
 import { getTimeDepositHistory, getTimeDeposits, type TimeDeposit } from '../api'
@@ -73,9 +75,9 @@ export function TimeDepositsTab({ id, teller = false }: { id: Id; teller?: boole
     if (!teller) return undefined
     const four = [1, 2, 3, 4].includes(d.typeCode)
     const b = <>
-      {d.status === 'ACTIVE' && (d.typeCode === 2 || d.typeCode === 4) && <Button size="small" onClick={() => setInterestFor(d)}>Withdraw interest</Button>}
-      {d.status === 'ACTIVE' && four && <Button size="small" color="warning" onClick={() => setClosing({ d, mode: 'PAYOUT' })}>Pre-terminate</Button>}
-      {d.status === 'MATURED' && four && <><Button size="small" onClick={() => setClosing({ d, mode: 'PAYOUT' })}>Pay out</Button><Button size="small" onClick={() => setClosing({ d, mode: 'RENEW' })}>Renew</Button></>}
+      {d.status === 'ACTIVE' && (d.typeCode === 2 || d.typeCode === 4) && <RightButton code={CASH_VOUCHER} size="small" onClick={() => setInterestFor(d)}>Withdraw interest</RightButton>}
+      {d.status === 'ACTIVE' && four && <RightButton code={CASH_VOUCHER} size="small" color="warning" onClick={() => setClosing({ d, mode: 'PAYOUT' })}>Pre-terminate</RightButton>}
+      {d.status === 'MATURED' && four && <><RightButton code={CASH_VOUCHER} size="small" onClick={() => setClosing({ d, mode: 'PAYOUT' })}>Pay out</RightButton><RightButton code={CASH_VOUCHER} size="small" onClick={() => setClosing({ d, mode: 'RENEW' })}>Renew</RightButton></>}
     </>
     return (d.status === 'ACTIVE' || d.status === 'MATURED') && four ? b : undefined
   }
@@ -83,7 +85,7 @@ export function TimeDepositsTab({ id, teller = false }: { id: Id; teller?: boole
     <>
       <FigureRow end={
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          {teller && <Button size="small" variant="outlined" startIcon={<FiPlus />} onClick={() => setPlacing(true)}>Place a time deposit</Button>}
+          {teller && <RightButton code={CASH_RECEIPT} size="small" variant="outlined" startIcon={<FiPlus />} onClick={() => setPlacing(true)}>Place a time deposit</RightButton>}
           <FormControlLabel control={<Switch size="small" checked={showClosed} onChange={(_, v) => setShowClosed(v)} />} label="Show closed certificates" />
           <AboutNote>
             Interest at maturity is an estimate: the rate over the term on a 30-day month, 360-day year. A renewal also carries a 10.00 certificate fee. A running Lock In pays its
