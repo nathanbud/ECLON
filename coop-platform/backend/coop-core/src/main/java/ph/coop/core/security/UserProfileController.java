@@ -307,6 +307,9 @@ class UserProfileController {
         return r.get(0)[1] == 1 ? "Allowed (Cash Voucher: New and Find)." : "Allowed (Cash Voucher: New). Switch on Find too, to see the vouchers waiting.";
     }
 
+    /** Assignments always offered, whether or not anyone holds them yet. Teller and Cashier are the ones the cash drawer depends on. */
+    static final List<String> STANDARD_ASSIGNMENTS = List.of("Teller", "Cashier", "Accountant", "Bookkeeper", "Clerk", "Credit Manager", "Loan Officer", "Manager", "Membership Head");
+
     /** The choices for a field, value to label, or null when it is free text, a number, a date or a switch. */
     private Map<String, String> optionsFor(Spec s) {
         if (s.how() == null) return null;
@@ -314,8 +317,9 @@ class UserProfileController {
         switch (s.how()) {
             case "level" -> UserEditRules.levels().forEach((l) -> out.put(l, l));
             case "assignment" -> {
-                // The old app keeps no list of its own, so the choices are the assignments already in use.
-                Set<String> names = new java.util.TreeSet<>();
+                // The old app keeps no list of its own: the usual assignments (Teller and Cashier give a cash drawer, so a new cooperative must be able to
+                // choose them before anyone holds them), and any other assignment already in use.
+                Set<String> names = new java.util.TreeSet<>(STANDARD_ASSIGNMENTS);
                 jdbc.query("SELECT DISTINCT AccessCurrAssign FROM access WHERE AccessCurrAssign IS NOT NULL", (rs) -> {
                     for (String part : rs.getString(1).split(",")) if (!part.isBlank()) names.add(part.trim());
                 });
