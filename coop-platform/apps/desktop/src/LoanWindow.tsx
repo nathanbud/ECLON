@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { FiFileText } from 'react-icons/fi'
 import { getLoanDetail, type LoanDetail as LoanDetailData, type LoanItem } from './api'
 import { Surface } from './appleUi'
-import { appBackground } from './glass'
+import { appBackground, LIGHT } from './glass'
 import LoanProfileDialog from './LoanProfileDialog'
 import { LedgerTable, nextDueIndex, ScheduleTable } from './LoansTab'
 import { useLoanTools } from './loanTools/LoanTools'
@@ -117,6 +117,13 @@ export default function LoanWindow() {
       {valid && !l && <LoadingBlock q={query} what="the loan" />}
       {l && d && (
         <>
+          {/* A menu bar like the main window's title bar, with the Loan menu (Alt+L) working on this loan. */}
+          <Box component="nav" aria-label="Menu bar" sx={(th) => ({
+            mx: -2, mt: -2, px: 1, minHeight: 36, flex: 'none', display: 'flex', alignItems: 'center', gap: 0.5, borderBottom: 1, borderColor: 'divider',
+            bgcolor: th.palette.mode === 'dark' ? 'rgba(30,30,34,0.8)' : LIGHT.bar, backdropFilter: 'blur(20px)',
+          })}>
+            <LoanToolsMenu loan={`${l.type ?? `Type ${l.typeCode}`} #${l.refNo}`} onRun={tools.run} />
+          </Box>
           <Box component="header" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flexWrap: 'wrap', flex: 'none' }}>
             <Box aria-hidden sx={(th) => ({ width: 36, height: 36, display: 'grid', placeItems: 'center', borderRadius: `${SURFACE_RADIUS}px`, color: th.palette.primary.main, bgcolor: alpha(th.palette.primary.main, 0.12), fontSize: 18 })}><FiFileText /></Box>
             <Box sx={{ flex: 1, minWidth: 200 }}>
@@ -130,7 +137,6 @@ export default function LoanWindow() {
                 Released {fmtDate(l.date) ?? '—'} · {l.terms} {l.termUnit?.toLowerCase() ?? ''}{l.paymentMode ? `, ${l.paymentMode.toLowerCase()}` : ''} · matures {fmtDate(l.maturity) ?? '—'}
               </Typography>
             </Box>
-            <LoanToolsMenu variant="button" loan={`${l.type ?? `Type ${l.typeCode}`} #${l.refNo}`} onRun={tools.run} />
             <Button variant="outlined" onClick={() => setProfile(true)}>Loan profile</Button>
           </Box>
 

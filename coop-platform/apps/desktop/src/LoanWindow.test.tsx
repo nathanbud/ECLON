@@ -11,7 +11,7 @@ vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
   getLoanDetail: (b: number, c: number, t: number, r: number) => detail(b, c, t, r),
 }))
-vi.mock('./LoanProfileDialog', () => ({ default: ({ refNo }: { refNo: number }) => <div role="dialog" aria-label="Loan profile">Profile of #{refNo}</div> }))
+vi.mock('./LoanProfileDialog', () => ({ default: ({ refNo }: { refNo: number }) => <div role="dialog" aria-label="Loan profile">Profile of #{refNo}</div>, WorksheetActions: () => null }))
 
 const loan: LoanItem = {
   typeCode: 21, type: 'Salary Loan', refNo: 105, status: 11, statusName: 'Current', amount: 50000, date: '2026-01-15', terms: 12, termUnit: 'Months',
@@ -46,6 +46,10 @@ describe('Loan window', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Ledger (0)' }))
     expect(screen.getByRole('table', { name: 'Loan ledger' })).toHaveTextContent('Nothing has been posted to this loan yet.')
     expect(screen.queryByRole('button', { name: 'Open in new window' })).toBeNull()
+    const bar = screen.getByRole('navigation', { name: 'Menu bar' })
+    await userEvent.click(within(bar).getByRole('button', { name: 'Loan menu (Alt+L)' }))
+    expect(await screen.findByRole('menu')).toHaveTextContent('Salary Loan #105')
+    await userEvent.keyboard('{Escape}')
     await userEvent.click(screen.getByRole('button', { name: 'Loan profile' }))
     expect(screen.getByRole('dialog', { name: 'Loan profile' })).toHaveTextContent('Profile of #105')
   })
