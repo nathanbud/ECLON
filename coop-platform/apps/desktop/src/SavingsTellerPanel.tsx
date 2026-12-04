@@ -1,7 +1,8 @@
 import { openKycWindow } from './detachedWindow'
+import { resumedMember, setLastTeller } from './tellerResume'
 import { Alert, Avatar, Box, Button, ButtonBase, Chip, IconButton, Popover, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { FiActivity, FiAlertTriangle, FiArrowDownCircle, FiExternalLink, FiBriefcase, FiChevronLeft, FiChevronRight, FiClock, FiCreditCard, FiGrid, FiInfo, FiPercent, FiSearch, FiUser } from 'react-icons/fi'
 import { PesoIcon } from './ui/moneyIcons'
 import { getFoTellerTotals, getKyc, getLoans, getLookups, getMember, getMembershipPolicy, getSavings, getShares, listFoTransactions, type FoSetup, type KycStatus } from './api'
@@ -334,7 +335,11 @@ function TodayCard({ setup }: { setup: FoSetup }) {
  */
 export default function MemberAccountsPanel({ setup }: { setup: FoSetup }) {
   const { data: lk } = useQuery({ queryKey: ['lookups'], queryFn: getLookups, staleTime: 300_000 /* re-read every 5 minutes, like the server, so a value added to a lookup table appears */ })
-  const [id, setIdState] = useState<Id | null>(null)
+  // back within a few minutes: the same member is still open; the first time, or after a long while, the window starts at the search
+  const [id, setIdState] = useState<Id | null>(() => resumedMember(Date.now()))
+  const currentMember = useRef<Id | null>(id)
+  useEffect(() => { currentMember.current = id }, [id])
+  useEffect(() => () => { setLastTeller({ id: currentMember.current, at: Date.now() }) }, [])
   /** The kind chosen under Go to account; the transaction panel then offers only accounts of that kind. A new member starts with all of them. */
   const [only, setOnly] = useState<TellerOnly>(null)
   const setId = (next: Id | null) => { setIdState(next); setOnly(null) }
@@ -348,6 +353,18 @@ export default function MemberAccountsPanel({ setup }: { setup: FoSetup }) {
   const [cols, setColsState] = useState<number[]>(storedCols)
   const container = useRef<HTMLDivElement>(null)
   const setCols = (c: number[]) => setColsState(c)
+
+  // No member yet: nothing but the search, in the middle of the window, ready to type into.
+  if (!id) {
+    return (
+      <Box component="section" aria-labelledby="teller-start" sx={{ minHeight: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1.5, px: 2, pb: '8vh' }}>
+        <IconChip icon={<FiSearch />} color={tileFill.blue} size={44} />
+        <Typography id="teller-start" variant="h5" component="h2">Who is at the window?</Typography>
+        <MemberSearchBox lk={lk} onPick={setId} width="min(560px, 100%)" autoFocus />
+        <Typography variant="body2" color="text.secondary">Type a name or member number, then ↑ ↓ and Enter to open the member.</Typography>
+      </Box>
+    )
+  }
 
   return (
     <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1.25 }}>

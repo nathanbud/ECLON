@@ -14,7 +14,7 @@ const searchable = (q: string) => q.length >= 2 || /^\d+$/.test(q)
  * A search field that finds the member where it stands: type a name or member ID and the matches drop down under the field; Enter or a click picks one. Used on the teller
  * window so no second search window opens. Active members only unless the switch is on, as in Find Client.
  */
-export default function MemberSearchBox({ onPick, lk, width = '100%' }: { onPick: (id: Id) => void; lk?: Lookups; width?: string | number | object }) {
+export default function MemberSearchBox({ onPick, lk, width = '100%', autoFocus = false }: { onPick: (id: Id) => void; lk?: Lookups; width?: string | number | object; autoFocus?: boolean }) {
   const listId = useId()
   const [input, setInput] = useState('')
   const [q, setQ] = useState('')
@@ -51,7 +51,7 @@ export default function MemberSearchBox({ onPick, lk, width = '100%' }: { onPick
     <ClickAwayListener onClickAway={() => setOpen(false)}>
       <Box sx={{ position: 'relative', width }}>
         <TextField
-          size="small" fullWidth value={input} placeholder="Search member by name or member number…"
+          size="small" fullWidth autoFocus={autoFocus} value={input} placeholder="Search member by name or member number…"
           // the teller's main way in: taller and with larger type than an ordinary field, the corner radius unchanged
           sx={{ '& .MuiOutlinedInput-root': { minHeight: 42, fontSize: 15, pl: 1.5 }, '& .MuiInputAdornment-root svg': { fontSize: 17 } }}
           onChange={(e) => { setInput(e.target.value); setActive(0); setOpen(true) }} onFocus={() => setOpen(true)} onKeyDown={onKeyDown}
