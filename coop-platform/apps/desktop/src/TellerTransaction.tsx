@@ -32,6 +32,13 @@ const MODES: Record<TellerKind, { value: TellerMode; label: string }[]> = {
 }
 const QUICK = [500, 1000, 5000, 10000]
 
+/** A typical remark for each kind of transaction, as the cooperative's tellers write them; only a hint, the box stays empty until typed in. */
+const REMARK_EXAMPLE: Record<TellerKind, Partial<Record<TellerMode, string>>> = {
+  savings: { deposit: 'e.g. monthly savings deposit', withdraw: 'e.g. withdrawal for tuition fees' },
+  share: { payment: 'e.g. additional share capital', withdraw: 'e.g. partial withdrawal of share capital' },
+  loan: { payment: 'e.g. amortization for this month' },
+}
+
 interface Option { key: string; kind: TellerKind; label: string; sub: string; savings?: SavingsAccount; share?: ShareAccount; loan?: LoanItem }
 
 /**
@@ -125,7 +132,7 @@ export default function TellerTransaction({ id, preset, only = null, onShowAll }
             <Button size="small" variant="outlined" onClick={() => setAmount('')} sx={{ minWidth: 0, px: 0.5 }}>Clear</Button>
           </Box>
           <Label>Remarks (optional)</Label>
-          <TextField size="small" hiddenLabel value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="e.g. monthly savings" slotProps={{ htmlInput: { 'aria-label': 'Remarks (optional)' } }} />
+          <TextField size="small" hiddenLabel value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder={(option && activeMode && REMARK_EXAMPLE[option.kind][activeMode]) || 'e.g. what the member said it is for'} slotProps={{ htmlInput: { 'aria-label': 'Remarks (optional)' } }} />
           <Button variant="contained" size="large" startIcon={<FiCheckCircle />} disabled={!ok} onClick={() => option && activeMode && setDialog({ option, mode: activeMode, amount, remarks })} sx={{ mt: 0.75 }}>
             Post {activeMode === 'withdraw' ? 'withdrawal' : activeMode === 'deposit' ? 'deposit' : 'payment'}{ok ? ` of ${money(value)}` : ''}
           </Button>

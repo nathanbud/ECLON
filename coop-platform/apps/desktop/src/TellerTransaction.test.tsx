@@ -76,3 +76,19 @@ describe('a posting the teller may not create', () => {
     rights = null
   })
 })
+
+describe('the remark example', () => {
+  it('follows the account and what is done with it', async () => {
+    show('savings')
+    const remarks = await screen.findByRole('textbox', { name: 'Remarks (optional)' })
+    expect(remarks).toHaveAttribute('placeholder', 'e.g. monthly savings deposit')
+    await userEvent.click(screen.getByRole('button', { name: 'Withdraw' }))
+    expect(remarks).toHaveAttribute('placeholder', 'e.g. withdrawal for tuition fees')
+  })
+
+  it('suggests an amortization for a loan payment', async () => {
+    show('loan')
+    expect(await screen.findByRole('textbox', { name: 'Remarks (optional)' })).toHaveAttribute('placeholder', 'e.g. amortization for this month')
+  })
+})
+
