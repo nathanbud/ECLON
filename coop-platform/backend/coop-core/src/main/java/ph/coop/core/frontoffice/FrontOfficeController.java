@@ -32,7 +32,8 @@ class FrontOfficeController {
 
     /** The person's own limits from the legacy setup, so the window can warn before an amount goes over them. */
     record Setup(String user, String systemDate, boolean canAccess, int branch, List<Tab> tabs, List<Denom> denominations,
-                 BigDecimal maxWithdrawal, BigDecimal disbursementLimit, Integer defaultDept, String cashAccount, String cashAccountDesc) {}
+                 BigDecimal maxWithdrawal, BigDecimal disbursementLimit, Integer defaultDept, String cashAccount, String cashAccountDesc,
+                 String drawerProblem) {}
 
     record Account(String code, String description) {}
 
@@ -85,11 +86,15 @@ class FrontOfficeController {
             tabs.add(new Tab(t.key(), t.label(), t.types().stream().map((id) -> new TypeInfo(id, names.getOrDefault(id, "Type " + id), p.canFind(id), p.canNew(id))).toList()));
         }
         List<Denom> denoms = jdbc.query("SELECT ID, TYPE, DESCR, AMOUNT FROM denomtype ORDER BY AMOUNT DESC", (rs, i) -> new Denom(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getBigDecimal(4)));
-        List<Object[]> own = jdbc.query("SELECT AccessMaxWithdrawal, AccessDisbursementLimit, AccessDepartment FROM access WHERE AccessUserName = ? LIMIT 1",
-            (rs, i) -> new Object[] {rs.getBigDecimal(1), rs.getBigDecimal(2), rs.getObject(3)}, auth.getName());
-        Object[] o = own.isEmpty() ? new Object[] {null, null, null} : own.get(0);
+        List<Object[]> own = jdbc.query("SELECT AccessMaxWithdrawal, AccessDisbursementLimit, AccessDepartment, COALESCE(AccessTellerNumber, 0), COALESCE(AccessIsHeadCashier, 0), AccessCurrAssign"
+                + " FROM access WHERE AccessUserName = ? LIMIT 1",
+            (rs, i) -> new Object[] {rs.getBigDecimal(1), rs.getBigDecimal(2), rs.getObject(3), rs.getInt(4), rs.getInt(5), rs.getString(6)}, auth.getName());
+        Object[] o = own.isEmpty() ? new Object[] {null, null, null, 0, 0, null} : own.get(0);
+        // said when the teller window opens, so the teller does not find out only after filling in a transaction
+        String drawerProblem = own.isEmpty() ? null : HandoverController.drawerProblem((Integer) o[3], (Integer) o[4] == 1, (String) o[5]);
         return new Setup(auth.getName(), businessDay.today(p.branch()).toString(), p.access(), p.branch(), tabs, denoms,
-            (BigDecimal) o[0], (BigDecimal) o[1], o[2] == null ? null : ((Number) o[2]).intValue(), TELLER_CASH_ACCOUNT, cashAccountName(p.branch()));
+            (BigDecimal) o[0], (BigDecimal) o[1], o[2] == null ? null : ((Number) o[2]).intValue(), TELLER_CASH_ACCOUNT, cashAccountName(p.branch()),
+            drawerProblem == null ? null : drawerProblem.replace(" Nothing was posted.", ""));
     }
 
     /** Accounts of the chart that can be used on an entry. */

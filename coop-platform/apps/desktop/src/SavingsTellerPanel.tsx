@@ -215,15 +215,18 @@ export function TellerRightsNotice({ setup }: { setup: FoSetup }) {
     return <Alert severity="error">Your account may not use the front office, so nothing can be posted here. Ask an administrator to switch on front office access for you in Settings &gt; Users.</Alert>
   }
   const missing = missingTellerRights(setup)
-  if (missing.length === 0) return null
+  if (missing.length === 0 && !setup.drawerProblem) return null
   return (
-    <Alert severity="warning" sx={{ width: '100%' }}>
+    <Box sx={{ display: 'grid', gap: 1, width: '100%' }}>
+      {setup.drawerProblem && <Alert severity="warning">{setup.drawerProblem} Until then no cash can be taken in or paid out here.</Alert>}
+      {missing.length > 0 && <Alert severity="warning">
       <Typography variant="body2" sx={{ fontWeight: 600 }}>Your account cannot do everything here.</Typography>
       <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.25 }}>
         {missing.map((m) => <li key={m.code}>You cannot {m.what}: New on {m.name} (type {m.code}) is not ticked.</li>)}
       </Box>
       <Typography variant="body2" sx={{ mt: 0.5 }}>Ask an administrator to tick New for {missing.length === 1 ? 'it' : 'them'} in Settings &gt; Users &gt; {setup.user} &gt; Transaction Types.</Typography>
-    </Alert>
+      </Alert>}
+    </Box>
   )
 }
 

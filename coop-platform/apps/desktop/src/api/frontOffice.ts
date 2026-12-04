@@ -11,6 +11,8 @@ export interface FoSetup {
   maxWithdrawal: number | null; disbursementLimit: number | null; defaultDept: number | null
   /** The ledger account a teller's cash goes through, and its name. */
   cashAccount: string; cashAccountDesc: string
+  /** Why this person has no cash drawer (no teller number, or not assigned Teller or Cashier), or null when they have one. */
+  drawerProblem?: string | null
 }
 
 export interface FoSummary {

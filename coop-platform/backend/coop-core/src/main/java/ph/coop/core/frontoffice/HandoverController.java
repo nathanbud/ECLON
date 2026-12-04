@@ -106,6 +106,21 @@ class HandoverController {
     }
 
     /** The kinds of drawer this person works from, the one they mostly use first. */
+    /**
+     * Why this person has no cash drawer, in words that say which setting is missing and where to change it, or null when they have one.
+     * A drawer needs a teller or cashier number and either the Teller or Cashier assignment or the Head cashier switch.
+     */
+    public static String drawerProblem(int number, boolean head, String assignment) {
+        boolean noNumber = number <= 0;
+        boolean noRole = eventsOf(head, assignment).isEmpty();
+        if (!noNumber && !noRole) return null;
+        String now = assignment == null || assignment.isBlank() ? "none" : assignment;
+        String what = noNumber && noRole ? "it has no teller or cashier number, and its current assignment (" + now + ") is not Teller or Cashier"
+            : noNumber ? "it has no teller or cashier number"
+            : "its current assignment (" + now + ") is not Teller or Cashier, and it is not a head cashier";
+        return "Your account has no cash drawer: " + what + ". Nothing was posted. Ask an administrator to set this in Settings > Users > your account > General > Assignment.";
+    }
+
     static List<Integer> eventsOf(boolean head, String assignment) {
         String a = assignment == null ? "" : assignment.toLowerCase();
         List<Integer> e = new ArrayList<>();

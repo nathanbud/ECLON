@@ -54,6 +54,13 @@ describe('what the teller may not post, said when the window opens', () => {
     expect(alert).toHaveTextContent('Settings > Users > teller > Transaction Types')
   })
 
+  it('says when the account has no cash drawer, and which setting is missing', () => {
+    show({ ...setupWith({ 10: true, 21: true, 23: true, 24: true }), drawerProblem: 'Your account has no cash drawer: its current assignment (Clerk) is not Teller or Cashier, and it is not a head cashier. Ask an administrator to set this in Settings > Users > your account > General > Assignment.' })
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('current assignment (Clerk) is not Teller or Cashier')
+    expect(alert).toHaveTextContent('no cash can be taken in or paid out here')
+  })
+
   it('says so plainly when the account may not use the front office at all', () => {
     show(setupWith({}, false))
     expect(screen.getByRole('alert')).toHaveTextContent('Your account may not use the front office')
