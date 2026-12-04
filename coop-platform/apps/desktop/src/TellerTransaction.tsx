@@ -1,7 +1,7 @@
 import { Box, Button, InputAdornment, MenuItem, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
-import { RequestAccess } from './ui/RequestAccess'
+import { Explained } from './ui/Explained'
 import { Alert } from './ui/Alert'
-import { mayCreate, rightNeeded, tellerCode, typeName } from './tellerRights'
+import { mayCreate, postHeldBack, tellerCode } from './tellerRights'
 import { FiCheckCircle, FiRepeat } from 'react-icons/fi'
 import { IconChip } from './appleUi'
 import { tileFill } from './theme'
@@ -151,12 +151,6 @@ export default function TellerTransaction({ id, preset, only = null, onShowAll }
           <ToggleButtonGroup exclusive fullWidth size="small" value={activeMode} aria-label="What to do" onChange={(_, v) => { if (v) setMode(v) }}>
             {modes.map((m) => <ToggleButton key={m.value} value={m.value} sx={{ textTransform: 'none' }}>{m.label}</ToggleButton>)}
           </ToggleButtonGroup>
-          {!allowed && code != null && (
-            <Alert severity="warning">
-              {rightNeeded(setup, code)}
-              {setup?.canAccess && <RequestAccess kind="TRANSACTION" trCode={code} what={`New on ${typeName(setup, code)} (transaction type ${code})`} />}
-            </Alert>
-          )}
           <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1 }}>
             <Label>Amount</Label>
             {due && (
@@ -188,9 +182,15 @@ export default function TellerTransaction({ id, preset, only = null, onShowAll }
           </Box>
           <Label>Remarks (optional)</Label>
           <TextField size="small" hiddenLabel value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder={(option && activeMode && REMARK_EXAMPLE[option.kind][activeMode]) || 'e.g. what the member said it is for'} slotProps={{ htmlInput: { 'aria-label': 'Remarks (optional)' } }} />
-          <Button variant="contained" size="large" startIcon={<FiCheckCircle />} disabled={!ok} onClick={() => option && activeMode && setDialog({ option, mode: activeMode, amount, remarks })} sx={{ mt: 0.75 }}>
-            Post {activeMode === 'withdraw' ? 'withdrawal' : activeMode === 'deposit' ? 'deposit' : 'payment'}{ok ? ` of ${money(value)}` : ''}
-          </Button>
+          {/* a missing right is said once, in the notice at the top of the window (TellerRightsNotice); here Post only says why it is held back */}
+          <Box sx={{ display: 'grid', mt: 0.75 }}>
+            <Explained id="teller-post-why" why={!allowed && code != null ? postHeldBack(setup, code) : ''}>
+              <Button variant="contained" size="large" startIcon={<FiCheckCircle />} disabled={!ok} onClick={() => option && activeMode && setDialog({ option, mode: activeMode, amount, remarks })}
+                aria-describedby={!allowed && code != null ? 'teller-post-why' : undefined} sx={{ width: '100%' }}>
+                Post {activeMode === 'withdraw' ? 'withdrawal' : activeMode === 'deposit' ? 'deposit' : 'payment'}{ok ? ` of ${money(value)}` : ''}
+              </Button>
+            </Explained>
+          </Box>
         </Box>
       )}
       {dialog?.option.savings && (

@@ -68,13 +68,14 @@ describe('teller transaction accounts', () => {
 })
 
 describe('a posting the teller may not create', () => {
-  it('says so before the amount is typed, and does not let it be posted', async () => {
+  it('holds back Post with the reason, leaving the warning to the notice at the top of the window', async () => {
     rights = { 21: true, 23: true }
     show('loan')
-    expect(await screen.findByText(/You may not create a Cash Receipt \(transaction type 10\)/)).toBeInTheDocument()
-    expect(screen.getByText(/tick New for it in Settings > Users > your account > Transaction Types/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Due today, ₱1,000.00' })) // a loan offers what is due (no check without the right: the loan list's figures)
-    expect(screen.getByRole('button', { name: /Post payment/ })).toBeDisabled()
+    await userEvent.click(await screen.findByRole('button', { name: 'Due today, ₱1,000.00' })) // a loan offers what is due (no check without the right: the loan list's figures)
+    const post = screen.getByRole('button', { name: /Post payment/ })
+    expect(post).toBeDisabled()
+    expect(post).toHaveAccessibleDescription('You may not create a Cash Receipt (transaction type 10). See the notice at the top of the window to request it.')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument() // said once, at the top
     rights = null
   })
 })

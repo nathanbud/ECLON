@@ -33,6 +33,12 @@ export function rightNeeded(setup: FoSetup | undefined, code: number): string {
   return `You may not create a ${typeName(setup, code)} (transaction type ${code}), so this cannot be posted. Ask an administrator to tick New for it in Settings > Users > your account > Transaction Types.`
 }
 
+/** Why a teller form's Post is held back, in a line: the notice at the top of the window says the rest and offers Request access. */
+export function postHeldBack(setup: FoSetup | undefined, code: number): string {
+  if (setup && !setup.canAccess) return 'Your account may not use the front office. See the notice at the top of the window to request it.'
+  return `You may not create a ${typeName(setup, code)} (transaction type ${code}). See the notice at the top of the window to request it.`
+}
+
 /** The teller actions this person cannot do, for the notice shown when the window opens. */
 export function missingTellerRights(setup: FoSetup | undefined) {
   if (!setup) return []
