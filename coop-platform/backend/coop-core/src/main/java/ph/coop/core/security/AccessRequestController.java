@@ -78,7 +78,7 @@ class AccessRequestController {
             if ((Integer) p[5] > 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Your account already has a department, so nothing was sent. Reload the window to see it.");
         } else if (AccessRequestRules.FRONT_OFFICE.equals(req.kind())) {
             if ((Integer) p[6] == 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "You already have front office access, so nothing was sent. Reload the window to see it.");
-        } else if (DrawerSetup.problem((Integer) p[2], (Boolean) p[3], (String) p[4]) == null) {
+        } else if (DrawerSetup.problem(jdbc, (Integer) p[2], (Boolean) p[3], (String) p[4]) == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You already have a cash drawer, so nothing was sent. Reload the window to see it.");
         }
         List<Long> waiting = jdbc.query("SELECT id FROM " + TABLE + " WHERE username = ? AND kind = ? AND status = 'PENDING' AND (CAST(? AS CHAR) IS NULL OR tr_code = ?) ORDER BY id",
@@ -179,9 +179,10 @@ class AccessRequestController {
         String before = r.assignment() == null ? "" : r.assignment();
         String after = AccessRequestRules.withTeller(before);
         int current = r.tellerNumber();
-        if (current <= 0) {
+        // no number, or one that is not a drawer of this cooperative (the ledger would refuse its cash entries): a drawer's number is given
+        if (current <= 0 || !DrawerSetup.isDrawer(jdbc, current)) {
             Integer taken = number == null ? 0 : jdbc.queryForObject("SELECT COUNT(*) FROM access WHERE AccessBR_CODE = ? AND AccessTellerNumber = ? AND AccessID <> ?", Integer.class, ids[0], number, ids[1]);
-            String p = AccessRequestRules.numberProblem(number, taken != null && taken > 0);
+            String p = AccessRequestRules.numberProblem(number, number != null && DrawerSetup.isDrawer(jdbc, number), taken != null && taken > 0);
             if (p != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, p);
             jdbc.update("UPDATE access SET AccessTellerNumber = ? WHERE AccessID = ? AND AccessBR_CODE = ?", number, ids[1], ids[0]);
             AuditLog.write(jdbc, by, "UPDATE:AccessTellerNumber", "user", r.username(), String.valueOf(current), String.valueOf(number), "access request " + r.id());
@@ -234,10 +235,15 @@ class AccessRequestController {
         Integer code = rs.getObject(6) == null ? null : rs.getInt(6);
         int branch = rs.getInt(16);
         int number = rs.getInt(15);
-        int suggested = AccessRequestRules.DRAWER.equals(kind) && number <= 0
-            ? jdbc.queryForObject("SELECT COALESCE(MAX(AccessTellerNumber), 0) + 1 FROM access WHERE AccessBR_CODE = ?", Integer.class, branch) : number;
+        int suggested = AccessRequestRules.DRAWER.equals(kind) && (number <= 0 || !DrawerSetup.isDrawer(jdbc, number)) ? freeDrawer(branch) : number;
         return new Row(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), kind, code, what(kind, code), rs.getString(7), rs.getString(8),
             iso(rs.getTimestamp(9)), rs.getString(10), iso(rs.getTimestamp(11)), rs.getString(12), rs.getString(13), rs.getString(14), number, suggested);
+    }
+
+    /** The lowest cash drawer number nobody of the branch holds, or 0 when every drawer is held. */
+    private int freeDrawer(int branch) {
+        java.util.Set<Integer> held = new java.util.HashSet<>(jdbc.queryForList("SELECT AccessTellerNumber FROM access WHERE AccessBR_CODE = ? AND AccessTellerNumber > 0 ORDER BY 1", Integer.class, branch));
+        return DrawerSetup.drawerNumbers(jdbc).stream().filter((n) -> !held.contains(n)).findFirst().orElse(0);
     }
 
     /** What was asked, in words: "New on Cash Receipt (transaction type 10)" or "A cash drawer". */

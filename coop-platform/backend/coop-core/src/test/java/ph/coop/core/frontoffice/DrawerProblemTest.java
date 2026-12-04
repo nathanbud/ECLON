@@ -24,4 +24,15 @@ class DrawerProblemTest {
         String both = HandoverController.drawerProblem(0, false, null);
         assertTrue(both.contains("no teller or cashier number") && both.contains("(none)"), both);
     }
+
+    @Test void aNumberThatIsNotOneOfTheCooperativesDrawers() {
+        String m = DrawerSetup.problem(1, false, false, "Teller");
+        assertTrue(m.contains("teller number, 1, is not one of this cooperative's cash drawers"), m);
+        assertNull(DrawerSetup.problem(31, true, false, "Teller"));
+    }
+
+    @Test void onlyCodesKeptForCashAreDrawers() {
+        assertTrue(DrawerSetup.forCash("11xx,1101,1102,1103"));
+        assertTrue(!DrawerSetup.forCash("12xx,13xx,26xx,") && !DrawerSetup.forCash(null));
+    }
 }

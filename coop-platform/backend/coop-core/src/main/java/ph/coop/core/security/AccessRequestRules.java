@@ -68,9 +68,10 @@ final class AccessRequestRules {
         return null;
     }
 
-    /** Why this teller number cannot be given, or null: it must be above 0 and not held by another person of the branch. */
-    static String numberProblem(Integer number, boolean takenByOther) {
+    /** Why this teller number cannot be given, or null: it must be one of the cooperative's cash drawers and not held by another person of the branch. */
+    static String numberProblem(Integer number, boolean isDrawer, boolean takenByOther) {
         if (number == null || number <= 0) return "Give the person a teller number above 0. Nothing was changed. The next free number is suggested.";
+        if (!isDrawer) return "Teller number " + number + " is not one of this cooperative's cash drawers (Settings > Products > Account types, Cash drawers). Nothing was changed. The next free drawer is suggested.";
         if (takenByOther) return "Teller number " + number + " is already another person's. Nothing was changed. Choose a free number.";
         return null;
     }

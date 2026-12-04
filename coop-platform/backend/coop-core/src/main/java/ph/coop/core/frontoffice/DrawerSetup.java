@@ -1,8 +1,13 @@
 package ph.coop.core.frontoffice;
 
+import java.util.List;
+import org.springframework.jdbc.core.JdbcTemplate;
+
 /**
  * Whether a person has a cash drawer: a teller or cashier number above 0, and the Teller or Cashier assignment or the Head cashier switch
- * (Settings > Users > General > Assignment). The same rule {@link HandoverController#eventsOf} uses to find a person's drawers.
+ * (Settings > Users > General > Assignment). The same rule {@link HandoverController#eventsOf} uses to find a person's drawers. The number must also be
+ * one of the cooperative's cash drawers: a code of the old status list (`cts_type`) kept for cash (class 11, such as 31 to 94), which every cash entry
+ * carries; any other number is refused by the ledger.
  */
 public final class DrawerSetup {
 
@@ -13,8 +18,45 @@ public final class DrawerSetup {
         return !HandoverController.eventsOf(head, assignment).isEmpty();
     }
 
-    /** Why this person has no cash drawer, in words that say which setting is missing and where to change it, or null when they have one. */
+    /** Whether {@code number} is one of the cooperative's cash drawer numbers (a `cts_type` code kept for cash, not 99). */
+    public static boolean isDrawer(JdbcTemplate jdbc, int number) {
+        if (number <= 0 || number == 99) return false;
+        List<String> active = jdbc.queryForList("SELECT CTS_TypeActive FROM cts_type WHERE CTS_TypeCode = ?", String.class, number);
+        return !active.isEmpty() && forCash(active.get(0));
+    }
+
+    /** The cooperative's cash drawer numbers, lowest first. */
+    public static List<Integer> drawerNumbers(JdbcTemplate jdbc) {
+        return jdbc.query("SELECT CTS_TypeCode, CTS_TypeActive FROM cts_type ORDER BY CTS_TypeCode", (rs, i) -> forCash(rs.getString(2)) ? rs.getInt(1) : null)
+            .stream().filter((n) -> n != null && n != 99).toList();
+    }
+
+    /** The "active" text of a `cts_type` row lists the classes it applies to (such as 11xx,1101): cash is class 11. */
+    static boolean forCash(String active) {
+        if (active == null) return false;
+        for (String part : active.split(",")) if (part.trim().startsWith("11")) return true;
+        return false;
+    }
+
+    /** As {@link #problem(int, boolean, boolean, String)}, reading whether the number is a drawer. */
+    public static String problem(JdbcTemplate jdbc, int number, boolean head, String assignment) {
+        return problem(number, number <= 0 || isDrawer(jdbc, number), head, assignment);
+    }
+
+    /** As below, for a number known to be a drawer (or none). */
     public static String problem(int number, boolean head, String assignment) {
+        return problem(number, true, head, assignment);
+    }
+
+    /**
+     * Why this person has no cash drawer, in words that say which setting is missing and where to change it, or null when they have one.
+     * {@code known} says whether the number is one of the cooperative's cash drawers.
+     */
+    public static String problem(int number, boolean known, boolean head, String assignment) {
+        if (number > 0 && !known) {
+            return "Your account has no cash drawer: its teller number, " + number + ", is not one of this cooperative's cash drawers. Nothing was posted."
+                + " Request a drawer here, or ask an administrator to give you one of the drawers' numbers (Settings > Products > Account types, Cash drawers).";
+        }
         boolean noNumber = number <= 0;
         boolean noRole = !hasRole(head, assignment);
         if (!noNumber && !noRole) return null;

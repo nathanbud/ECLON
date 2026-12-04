@@ -53,6 +53,18 @@ describe('Access requests', () => {
     await waitFor(() => expect(decide).toHaveBeenCalledWith(2, true, null, 4, null))
   })
 
+  it('gives a drawer number in place of a teller number that is not one of the cash drawers', async () => {
+    rows = [req(4, { kind: 'DRAWER', trCode: null, what: 'A cash drawer', assignment: 'Teller', tellerNumber: 1, suggestedNumber: 32 })]
+    decide.mockResolvedValue({ ...rows[0], status: 'APPROVED', applied: 'Cash drawer: teller number 32' })
+    show()
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve…' }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByLabelText(/Teller number/)).toHaveValue('32')
+    expect(within(dialog).getByText(/teller number 32 \(their 1 is not a cash drawer\)/)).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }))
+    await waitFor(() => expect(decide).toHaveBeenCalledWith(4, true, null, 32, null))
+  })
+
   it('rejects only with a reason', async () => {
     rows = [req(3, {})]
     decide.mockResolvedValue({ ...rows[0], status: 'REJECTED' })

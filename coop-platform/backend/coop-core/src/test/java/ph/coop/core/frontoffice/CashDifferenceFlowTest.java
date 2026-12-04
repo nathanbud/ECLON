@@ -65,7 +65,7 @@ class CashDifferenceFlowTest {
         List<Map<String, Object>> t = jdbc.queryForList("""
                 SELECT a.AccessID, a.AccessUserName, a.AccessTellerNumber FROM access a
                 WHERE a.AccessCurrAssign LIKE '%Teller%' AND COALESCE(a.AccessIsHeadCashier, 0) = 0 AND COALESCE(a.AccessIsDisabled, 0) = 0
-                  AND a.AccessTellerNumber > 0 AND a.AccessBR_CODE = 1 AND COALESCE(a.AccessCanAccessFrontOffice, 0) = 1 AND COALESCE(a.AccessDepartment, 0) > 0
+                  AND a.AccessTellerNumber IN (SELECT CTS_TypeCode FROM cts_type WHERE CTS_TypeActive LIKE '11%' AND CTS_TypeCode <> 99) AND a.AccessBR_CODE = 1 AND COALESCE(a.AccessCanAccessFrontOffice, 0) = 1 AND COALESCE(a.AccessDepartment, 0) > 0
                 ORDER BY a.AccessID LIMIT 1
                 """);
         assumeTrue(!t.isEmpty(), "no teller");
@@ -73,7 +73,7 @@ class CashDifferenceFlowTest {
         teller = (String) t.get(0).get("AccessUserName");
         tellerNumber = ((Number) t.get(0).get("AccessTellerNumber")).intValue();
         List<String> h = jdbc.queryForList("""
-                SELECT AccessUserName FROM access WHERE COALESCE(AccessIsHeadCashier, 0) = 1 AND COALESCE(AccessIsDisabled, 0) = 0 AND AccessTellerNumber > 0
+                SELECT AccessUserName FROM access WHERE COALESCE(AccessIsHeadCashier, 0) = 1 AND COALESCE(AccessIsDisabled, 0) = 0 AND AccessTellerNumber IN (SELECT CTS_TypeCode FROM cts_type WHERE CTS_TypeActive LIKE '11%' AND CTS_TypeCode <> 99)
                   AND AccessBR_CODE = 1 AND COALESCE(AccessCanAccessFrontOffice, 0) = 1 AND COALESCE(AccessDepartment, 0) > 0 AND AccessID <> ? ORDER BY AccessID LIMIT 1
                 """, String.class, tellerId);
         assumeTrue(!h.isEmpty(), "no head cashier");

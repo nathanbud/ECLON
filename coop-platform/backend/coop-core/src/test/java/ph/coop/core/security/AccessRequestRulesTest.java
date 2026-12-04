@@ -34,9 +34,10 @@ class AccessRequestRulesTest {
         assertEquals("Clerk,Teller", AccessRequestRules.withTeller("Clerk"));
         assertEquals("Teller", AccessRequestRules.withTeller(null));
         assertEquals("Cashier,Clerk", AccessRequestRules.withTeller("Cashier, Clerk"));
-        assertNotNull(AccessRequestRules.numberProblem(0, false));
-        assertNotNull(AccessRequestRules.numberProblem(3, true));
-        assertNull(AccessRequestRules.numberProblem(3, false));
+        assertNotNull(AccessRequestRules.numberProblem(0, true, false));
+        assertNotNull(AccessRequestRules.numberProblem(31, true, true));
+        assertNotNull(AccessRequestRules.numberProblem(1, false, false), "a number that is not a cash drawer of the cooperative");
+        assertNull(AccessRequestRules.numberProblem(31, true, false));
     }
 
     @Test void aDepartmentMustBeOneThatIsSwitchedOn() {

@@ -14,13 +14,19 @@ import { labelOf } from './ui/labels'
 const when = (iso: string | null) => (iso ? `${fmtDate(iso)} ${iso.slice(11, 16)}` : '')
 const STATUS_COLOR: Record<AccessRequest['status'], 'default' | 'success' | 'error' | 'warning'> = { PENDING: 'warning', APPROVED: 'success', REJECTED: 'error', CANCELLED: 'default' }
 
+/**
+ * Whether approving a cash drawer gives a teller number: the person has none, or theirs is not one of the cooperative's drawers (the server then
+ * suggests a free drawer instead of their number).
+ */
+const needsNumber = (r: AccessRequest) => r.kind === 'DRAWER' && (r.tellerNumber <= 0 || r.suggestedNumber !== r.tellerNumber)
+
 /** What approving changes, in words, before it is done. */
 function willChange(r: AccessRequest, number: string): string {
   if (r.kind === 'TRANSACTION') return `${r.name || r.username} gets New on this transaction type, and nothing else.`
   if (r.kind === 'FRONT_OFFICE') return `${r.name || r.username} gets front office access switched on, and nothing else.`
   if (r.kind === 'DEPARTMENT') return `${r.name || r.username} gets the department chosen above; every entry they make carries it.`
   const parts: string[] = []
-  if (r.tellerNumber <= 0) parts.push(`teller number ${number || '?'}`)
+  if (needsNumber(r)) parts.push(r.tellerNumber > 0 ? `teller number ${number || '?'} (their ${r.tellerNumber} is not a cash drawer)` : `teller number ${number || '?'}`)
   if (!/teller|cashier/i.test(r.assignment ?? '')) parts.push(`Teller added to the current assignment (now ${r.assignment || 'none'})`)
   return parts.length ? `${r.name || r.username} gets ${parts.join(' and ')}.` : 'The person already has a cash drawer; approving changes nothing.'
 }
@@ -44,7 +50,7 @@ export default function AccessRequestsPage() {
   const done = () => { setApproving(null); setRejecting(null); setNote(''); void qc.invalidateQueries({ queryKey: ['access-requests'] }); void qc.invalidateQueries({ queryKey: ['inbox'] }) }
   const decide = useMutation({
     mutationFn: (v: { r: AccessRequest; approve: boolean; note: string | null }) =>
-      decideAccessRequest(v.r.id, v.approve, v.note, v.r.kind === 'DRAWER' && v.r.tellerNumber <= 0 ? Number(number) || null : null, v.r.kind === 'DEPARTMENT' && v.approve ? Number(dept) || null : null),
+      decideAccessRequest(v.r.id, v.approve, v.note, needsNumber(v.r) ? Number(number) || null : null, v.r.kind === 'DEPARTMENT' && v.approve ? Number(dept) || null : null),
     meta: { done: (d: unknown) => ((d as AccessRequest).status === 'APPROVED' ? `Approved: ${(d as AccessRequest).applied}.` : 'Rejected. The person sees why.') },
     onSuccess: done,
     onError: notifyError,
@@ -87,7 +93,7 @@ export default function AccessRequestsPage() {
                     {r.status === 'PENDING' ? (
                       own(r) ? <Typography variant="body2" color="text.secondary">Your own: another administrator decides it</Typography> : <>
                         <Button size="small" color="inherit" onClick={() => { setNote(''); setRejecting(r) }}>Reject…</Button>
-                        <Button size="small" variant="contained" onClick={() => { setNumber(r.tellerNumber > 0 ? '' : String(r.suggestedNumber)); setDept(''); setNote(''); setApproving(r) }}>Approve…</Button>
+                        <Button size="small" variant="contained" onClick={() => { setNumber(needsNumber(r) && r.suggestedNumber > 0 ? String(r.suggestedNumber) : ''); setDept(''); setNote(''); setApproving(r) }}>Approve…</Button>
                       </>
                     ) : (
                       <Box sx={{ textAlign: 'right' }}>
@@ -110,8 +116,8 @@ export default function AccessRequestsPage() {
             <DialogContent sx={{ display: 'grid', gap: 1.5, pt: 1 }}>
               <Typography><b>{approving.what}</b> for {approving.name || approving.username}.</Typography>
               <Typography variant="body2" color="text.secondary">Their reason: {approving.reason}</Typography>
-              {approving.kind === 'DRAWER' && approving.tellerNumber <= 0 && (
-                <Hinted tip="Not held by anyone else of the branch. The next free number is suggested.">
+              {needsNumber(approving) && (
+                <Hinted tip="One of the cooperative’s cash drawers (Settings > Products > Account types, Cash drawers), not held by anyone else of the branch. The next free drawer is suggested.">
                   <TextField required label="Teller number" value={number} onChange={(e) => setNumber(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))} />
                 </Hinted>
               )}
@@ -125,7 +131,7 @@ export default function AccessRequestsPage() {
             </DialogContent>
             <DialogActions sx={{ px: 3, pb: 2 }}>
               <Button color="inherit" onClick={() => setApproving(null)} disabled={decide.isPending}>Cancel</Button>
-              <Button type="submit" variant="contained" disabled={decide.isPending || (approving.kind === 'DRAWER' && approving.tellerNumber <= 0 && !(Number(number) > 0)) || (approving.kind === 'DEPARTMENT' && !dept)}>Approve</Button>
+              <Button type="submit" variant="contained" disabled={decide.isPending || (needsNumber(approving) && !(Number(number) > 0)) || (approving.kind === 'DEPARTMENT' && !dept)}>Approve</Button>
             </DialogActions>
           </form>
         )}

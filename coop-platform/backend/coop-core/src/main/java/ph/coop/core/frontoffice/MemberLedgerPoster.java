@@ -175,7 +175,9 @@ class MemberLedgerPoster {
                        String auditAction, String username, String auditDetail, List<Cheque> cheques) {
         int branch = p.branch();
         List<Integer> events = HandoverController.eventsOf(p.head(), p.assignment());
-        if (p.number() <= 0 || events.isEmpty()) throw ph.coop.core.web.AccessNeeded.drawer(HandoverController.drawerProblem(p.number(), p.head(), p.assignment()));
+        // a number that is not one of the cooperative's drawers is refused by the ledger (transdt's drawer column), so it is said here, with Request access
+        String noDrawer = DrawerSetup.problem(jdbc, p.number(), p.head(), p.assignment());
+        if (noDrawer != null) throw ph.coop.core.web.AccessNeeded.drawer(noDrawer);
         if (p.dept() <= 0) throw ph.coop.core.web.AccessNeeded.department("Your account has no department set, so this cannot be posted (every entry carries the department of the person who makes it). Request it here, or ask an administrator to set your department in Settings > Users, then try again.");
         int event = events.get(0);
         try {

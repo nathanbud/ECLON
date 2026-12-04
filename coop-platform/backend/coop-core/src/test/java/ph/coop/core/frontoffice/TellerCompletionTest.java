@@ -62,7 +62,7 @@ class TellerCompletionTest {
         tellers = jdbc.query("""
                 SELECT a.AccessID, a.AccessUserName, a.AccessTellerNumber, a.AccessDepartment FROM access a
                 WHERE a.AccessBR_CODE = 1 AND a.AccessCurrAssign LIKE '%Teller%' AND COALESCE(a.AccessIsHeadCashier, 0) = 0 AND COALESCE(a.AccessIsDisabled, 0) = 0
-                  AND a.AccessTellerNumber > 0 AND COALESCE(a.AccessCanAccessFrontOffice, 0) = 1 AND COALESCE(a.AccessDepartment, 0) > 0 AND a.AccessLevel = 'USER'
+                  AND a.AccessTellerNumber IN (SELECT CTS_TypeCode FROM cts_type WHERE CTS_TypeActive LIKE '11%' AND CTS_TypeCode <> 99) AND COALESCE(a.AccessCanAccessFrontOffice, 0) = 1 AND COALESCE(a.AccessDepartment, 0) > 0 AND a.AccessLevel = 'USER'
                   AND a.AccessDisbursementLimit >= 50000 AND a.AccessMaxWithdrawal >= 50000
                   AND (SELECT COUNT(*) FROM access_trans r WHERE r.USERID = a.AccessID AND r.BR_CODE = a.AccessBR_CODE AND r.CAN_NEW = 1 AND r.TR_CODE IN (10, 21, 22, 24)) = 4
                 ORDER BY a.AccessID LIMIT 3

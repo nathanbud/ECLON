@@ -91,7 +91,7 @@ class FrontOfficeController {
             (rs, i) -> new Object[] {rs.getBigDecimal(1), rs.getBigDecimal(2), rs.getObject(3), rs.getInt(4), rs.getInt(5), rs.getString(6)}, auth.getName());
         Object[] o = own.isEmpty() ? new Object[] {null, null, null, 0, 0, null} : own.get(0);
         // said when the teller window opens, so the teller does not find out only after filling in a transaction
-        String drawerProblem = own.isEmpty() ? null : HandoverController.drawerProblem((Integer) o[3], (Integer) o[4] == 1, (String) o[5]);
+        String drawerProblem = own.isEmpty() ? null : DrawerSetup.problem(jdbc, (Integer) o[3], (Integer) o[4] == 1, (String) o[5]);
         return new Setup(auth.getName(), businessDay.today(p.branch()).toString(), p.access(), p.branch(), tabs, denoms,
             (BigDecimal) o[0], (BigDecimal) o[1], o[2] == null ? null : ((Number) o[2]).intValue(), TELLER_CASH_ACCOUNT, cashAccountName(p.branch()),
             drawerProblem == null ? null : drawerProblem.replace(" Nothing was posted.", ""));

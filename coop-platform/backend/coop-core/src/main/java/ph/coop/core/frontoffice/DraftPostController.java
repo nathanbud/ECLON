@@ -296,7 +296,8 @@ class DraftPostController {
         List<SavingsPostingController.NeedStatus> needs = new ArrayList<>();
         if (kind == Kind.OTHER_RECEIPT || kind == Kind.MIXED_PAYMENT) {
             List<Integer> events = HandoverController.eventsOf(p.head(), p.assignment());
-            if (p.number() <= 0 || events.isEmpty()) problems.add(HandoverController.drawerProblem(p.number(), p.head(), p.assignment()));
+            String noDrawer = DrawerSetup.problem(jdbc, p.number(), p.head(), p.assignment());
+            if (noDrawer != null) problems.add(noDrawer);
             else drawer = balances.of(p.branch(), new Drawer(events.get(0), p.number()));
             if (kind == Kind.MIXED_PAYMENT && amount.signum() > 0) {
                 if (drawer != null && drawer.compareTo(amount) < 0) problems.add("Your drawer holds " + money(drawer) + ", less than the " + money(amount) + " to pay out. Ask the head cashier for cash first (Cash Handover).");
