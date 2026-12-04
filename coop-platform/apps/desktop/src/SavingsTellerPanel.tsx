@@ -205,7 +205,7 @@ export function KycNotice({ id }: { id: Id }) {
   )
 }
 
-function MemberCard({ id, onChange, lk }: { id: Id; onChange: () => void; lk: ReturnType<typeof getLookups> extends Promise<infer T> ? T | undefined : never }) {
+function MemberCard({ id, lk }: { id: Id; lk: ReturnType<typeof getLookups> extends Promise<infer T> ? T | undefined : never }) {
   const member = useQuery({ queryKey: ['member', id], queryFn: () => getMember(id.branchCode, id.clientId) })
   const photo = useMemberImage('photo', id)
   const savings = useQuery({ queryKey: ['teller-savings', id], queryFn: () => getSavings(id.branchCode, id.clientId), retry: false })
@@ -216,7 +216,7 @@ function MemberCard({ id, onChange, lk }: { id: Id; onChange: () => void; lk: Re
   const type = m?.clientType != null ? lk?.clientType?.[m.clientType] : null
   const loanBalance = loans.data ? (Array.isArray(loans.data) ? loans.data : []).reduce((n, l) => n + (l.outstanding ?? 0), 0) : null
   return (
-    <Card title="Member information" icon={<FiUser />} color={tileFill.blue} action={<Button size="small" onClick={onChange}>Change member</Button>}>
+    <Card title="Member information" icon={<FiUser />} color={tileFill.blue}>
       <Box sx={{ display: 'flex', gap: 1.75, alignItems: 'center', mb: 1.5 }}>
         <Avatar src={photo ?? undefined} alt={m ? `Photo of ${displayName(m)}` : ''} sx={(t) => ({ width: 76, height: 76, borderRadius: '50%', flexShrink: 0, bgcolor: t.palette.mode === 'dark' ? '#3A3A3C' : '#E5E7EB', color: 'text.secondary' })}><FiUser size={34} aria-hidden /></Avatar>
         <Box sx={{ minWidth: 0, flex: 1 }}>
@@ -372,9 +372,7 @@ export default function MemberAccountsPanel({ setup }: { setup: FoSetup }) {
 
       <Box ref={container} sx={{ display: 'grid', alignItems: 'start', gridTemplateColumns: `${cols[0] === 0 ? '0px' : `minmax(0, ${cols[0]}fr)`} 10px ${cols[1] === 0 ? '0px' : `minmax(0, ${cols[1]}fr)`} 10px ${cols[2] === 0 ? '0px' : `minmax(0, ${cols[2]}fr)`}` }}>
         <Box className="col" sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, minWidth: 0, ...(cols[0] === 0 && { visibility: 'hidden', overflow: 'hidden' }) }}>
-          {id ? <MemberCard id={id} onChange={() => setId(null)} lk={lk} /> : (
-            <Card title="Member information" icon={<FiUser />} color={tileFill.blue}><Typography color="text.secondary">Search for the member to take a deposit from or pay a withdrawal to.</Typography></Card>
-          )}
+          <MemberCard id={id} lk={lk} />
           <Card title="Go to account" icon={<FiGrid />} color={tileFill.purple}>
             <Box sx={{ display: 'grid', gap: 0.75, gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
               {quick.map((q) => (
