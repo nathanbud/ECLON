@@ -1,7 +1,8 @@
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from '@mui/material'
+import { SupervisorAsk } from './Overrides'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { askFoOverride, checkVoucherPayout, getVoucherPayablesOf, getVoucherPayablesWaiting, postVoucherPayout, type VoucherPayable, type VoucherPayoutCheck, type VoucherPayoutReceipt } from './api'
+import { checkVoucherPayout, getVoucherPayablesOf, getVoucherPayablesWaiting, postVoucherPayout, type VoucherPayable, type VoucherPayoutCheck, type VoucherPayoutReceipt } from './api'
 import { money } from './FoTransactionForm'
 import { glass } from './glass'
 import { useRequestKey } from './ui/requestKey'
@@ -72,15 +73,8 @@ function PayDialog({ payable, onClose }: { payable: VoucherPayable; onClose: () 
     return () => { live = false; if (poll) clearInterval(poll) }
   }, [payable.clientId, payable.refNo, waitingForSupervisor, receipt])
 
-  const ask = async () => {
-    setBusy(true)
-    try {
-      for (const n of check?.needs ?? []) {
-        if (n.status === 'NONE' || n.status === 'REJECTED') await askFoOverride({ draftId: null, kind: n.kind, description: n.description, amount: n.amount, limitAmount: n.limit })
-      }
-      setCheck(await checkVoucherPayout({ clientId: payable.clientId, refNo: payable.refNo }))
-    } catch (e) { notifyError(e) } finally { setBusy(false) }
-  }
+  // after a request is sent or allowed at the window, look again so the dialog shows where it stands
+  const recheck = () => { checkVoucherPayout({ clientId: payable.clientId, refNo: payable.refNo }).then(setCheck).catch((e: Error) => setError(e.message)) }
 
   const pay = async () => {
     setBusy(true)
@@ -91,7 +85,6 @@ function PayDialog({ payable, onClose }: { payable: VoucherPayable; onClose: () 
     } catch (e) { notifyError(e) } finally { setBusy(false) }
   }
 
-  const needsAsking = !!check && check.needs.some((n) => n.status === 'NONE' || n.status === 'REJECTED')
   return (
     <Dialog open onClose={busy ? undefined : onClose} maxWidth="xs" fullWidth>
       <DialogTitle>{receipt ? 'Paid out' : 'Pay out vouchers payable'}</DialogTitle>
@@ -110,6 +103,7 @@ function PayDialog({ payable, onClose }: { payable: VoucherPayable; onClose: () 
                 <strong>{n.status === 'APPROVED' ? 'Allowed.' : n.status === 'PENDING' ? 'Waiting for a supervisor...' : n.status === 'REJECTED' ? 'Refused. You can ask again.' : 'Not asked yet.'}</strong>
               </Alert>
             ))}
+            {check && check.problems.length === 0 && <SupervisorAsk needs={check.needs} onChanged={recheck} />}
           </Box>
         )}
         {receipt && (
@@ -127,9 +121,7 @@ function PayDialog({ payable, onClose }: { payable: VoucherPayable; onClose: () 
         {receipt ? <Button onClick={onClose}>Close</Button> : (
           <>
             <Button onClick={onClose} disabled={busy}>Cancel</Button>
-            {needsAsking
-              ? <Button variant="contained" disabled={busy || (check?.problems.length ?? 0) > 0} onClick={ask}>Ask a supervisor</Button>
-              : <Button variant="contained" color="success" disabled={busy || !check || !check.ready} onClick={pay}>Pay out cash</Button>}
+            <Button variant="contained" color="success" disabled={busy || !check || !check.ready} onClick={pay}>Pay out cash</Button>
           </>
         )}
       </DialogActions>

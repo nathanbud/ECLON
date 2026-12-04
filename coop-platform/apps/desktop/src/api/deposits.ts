@@ -96,7 +96,7 @@ export interface ChequeReturnReq { year: number; ctlNo: number; seq: number; whe
 export interface ChequeReturnCheck { description: string; amount: number; approval: 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED'; problems: string[]; ready: boolean }
 export const findReturnableCheques = (number: string) => getJson<ChequeReturnCandidate[]>(`/api/front-office/cheque-returns/find?number=${encodeURIComponent(number)}`)
 export const checkChequeReturn = (b: ChequeReturnReq) => send<ChequeReturnCheck>('POST', '/api/front-office/cheque-returns/check', b)
-export const askChequeReturn = (b: ChequeReturnReq) => send<FoOverride>('POST', '/api/front-office/cheque-returns/ask', b)
+export const askChequeReturn = (b: ChequeReturnReq, askedOf?: string | null) => send<FoOverride>('POST', `/api/front-office/cheque-returns/ask${askedOf ? `?askedOf=${encodeURIComponent(askedOf)}` : ''}`, b)
 export const postChequeReturn = (b: ChequeReturnReq) => send<{ year: number; controlNo: number; documentNo: string; client: string; amount: number; where: string }>('POST', '/api/front-office/cheque-returns/post', b)
 
 // ---- time deposits (read only) ---------------------------------------------------------------------------------------
@@ -133,7 +133,7 @@ export interface TdPlaceReceipt {
 }
 export const getTdSetup = () => send<TdSetup>('GET', '/api/front-office/time-deposits/setup')
 export const checkTdPlacement = (b: TdPlaceIn) => send<TdPlaceCheck>('POST', '/api/front-office/time-deposits/check', b)
-export const askTdRate = (b: TdPlaceIn) => send<FoOverride>('POST', '/api/front-office/time-deposits/ask', b)
+export const askTdRate = (b: TdPlaceIn, askedOf?: string | null) => send<FoOverride>('POST', `/api/front-office/time-deposits/ask${askedOf ? `?askedOf=${encodeURIComponent(askedOf)}` : ''}`, b)
 export const placeTimeDeposit = (b: TdPlaceIn, key?: string) => send<TdPlaceReceipt>('POST', '/api/front-office/time-deposits', b, key)
 
 // ---- paying out and renewing a matured time deposit, and the maturity notices ---------------------------------------------

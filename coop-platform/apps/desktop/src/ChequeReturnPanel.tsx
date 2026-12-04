@@ -1,4 +1,5 @@
 import { Alert, Box, Button, MenuItem, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { SupervisorAsk } from './Overrides'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import {
@@ -39,11 +40,7 @@ export function ChequeReturnPanel() {
   const state = useQuery({
     queryKey: ['cheque-return-check', r], queryFn: () => checkChequeReturn(r!), enabled: r !== null, refetchInterval: 8_000, retry: false,
   })
-  const ask = useMutation({ meta: { done: 'Sent to a supervisor for approval.' },
-    mutationFn: () => askChequeReturn(r!),
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['cheque-return-check'] }) },
-    onError: (e) => notifyError((e as Error).message),
-  })
+  const recheck = () => { void qc.invalidateQueries({ queryKey: ['cheque-return-check'] }) }
   const post = useMutation({
     mutationFn: () => postChequeReturn(r!),
     onSuccess: (p) => {
@@ -106,13 +103,17 @@ export function ChequeReturnPanel() {
           {s?.problems.map((p) => <Alert key={p} severity="warning">{p}</Alert>)}
           {s?.approval === 'PENDING' && <Alert severity="info">Waiting for a supervisor to approve.</Alert>}
           {s?.approval === 'REJECTED' && <Alert severity="error">A supervisor rejected this. You can ask again.</Alert>}
+          {s && r && s.problems.length === 0 && s.approval !== 'APPROVED' && (
+            <SupervisorAsk needs={[{ kind: 'CHEQUE_RETURN', title: 'the returned cheque', description: s.description, amount: s.amount, limit: null, status: s.approval }]}
+              onChanged={recheck} ask={async (askedOf) => [await askChequeReturn(r, askedOf)]} />
+          )}
           <Box sx={{ display: 'flex', gap: 1 }}>
             {s?.approval === 'APPROVED'
               ? <ConfirmButton variant="contained" disabled={!s.ready || post.isPending} onConfirm={() => post.mutate()} title="Post the returned cheque?" confirmLabel="Post the return"
                   message={<>It puts <b>{money(picked.amount)}</b> back on the accounts of {picked.client} the cheque paid and writes it to the ledger, dated the open business day. This cannot be edited afterwards.</>}>
                   {post.isPending ? 'Posting…' : 'Post the return'}
                 </ConfirmButton>
-              : <Button variant="contained" disabled={!s || s.problems.length > 0 || s.approval === 'PENDING' || ask.isPending} onClick={() => ask.mutate()}>Ask a supervisor</Button>}
+              : null}
             <Button onClick={() => setPicked(null)}>Cancel</Button>
           </Box>
         </Box>

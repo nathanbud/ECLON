@@ -1,4 +1,5 @@
 import { Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, TextField, Typography } from '@mui/material'
+import { SupervisorAsk } from './Overrides'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { askTdRate, checkTdPlacement, getTdSetup, placeTimeDeposit, type TdPlaceCheck, type TdPlaceIn, type TdPlaceReceipt } from './api'
@@ -62,7 +63,8 @@ export default function TimeDepositPlaceDialog({ clientId, onClose }: { clientId
     if (t) setRate(String(t.usual))
   }
   const run = async (what: () => Promise<void>) => { setBusy(true); setError(null); try { await what() } catch (e) { notifyError(e) } finally { setBusy(false) } }
-  const ask = () => run(async () => { await askTdRate(body!); setCheck(await checkTdPlacement(body!)) })
+  // after a request is sent or allowed at the window, look again so the dialog shows where it stands
+  const recheck = () => { if (body) checkTdPlacement(body).then(setCheck).catch((e: Error) => setError(e.message)) }
   const submit = (confirmDuplicate: boolean) => run(async () => {
     try {
       const r = await placeTimeDeposit({ ...body!, confirmDuplicate }, requestKey)
@@ -129,9 +131,13 @@ export default function TimeDepositPlaceDialog({ clientId, onClose }: { clientId
               {' '}· the member pays <b>{peso(check.total)}</b>
             </Typography>
           )}
-          {check?.rateApproval === 'NONE' && <Alert severity="warning" action={<Button color="inherit" size="small" disabled={busy} onClick={() => void ask()}>Ask a supervisor</Button>}>This rate is outside what has been used for this term. A supervisor has to allow it.</Alert>}
+          {check?.rateApproval === 'NONE' && <Alert severity="warning">This rate is outside what has been used for this term. A supervisor has to allow it.</Alert>}
           {check?.rateApproval === 'PENDING' && <Alert severity="info">Waiting for a supervisor to allow this rate.</Alert>}
-          {check?.rateApproval === 'REJECTED' && <Alert severity="error" action={<Button color="inherit" size="small" disabled={busy} onClick={() => void ask()}>Ask again</Button>}>A supervisor did not allow this rate.</Alert>}
+          {check?.rateApproval === 'REJECTED' && <Alert severity="error">A supervisor did not allow this rate. You can ask again.</Alert>}
+          {body && check && check.problems.length === 0 && (check.rateApproval === 'NONE' || check.rateApproval === 'PENDING' || check.rateApproval === 'REJECTED') && (
+            <SupervisorAsk needs={[{ kind: 'TD_RATE', title: 'the rate', description: check.rateDescription ?? '', amount: body.ratePercent, limit: null, status: check.rateApproval }]}
+              onChanged={recheck} ask={async (askedOf) => [await askTdRate(body, askedOf)]} />
+          )}
           {askConfirm && <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void submit(true)}>Post anyway</Button>}>A receipt for this member was posted in the last minute (or a cheque was received before). Post another?</Alert>}
         </Box>
       </DialogContent>

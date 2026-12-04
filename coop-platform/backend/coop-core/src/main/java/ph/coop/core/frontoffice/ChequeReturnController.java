@@ -245,15 +245,20 @@ class ChequeReturnController {
         return new Check(d, c.amount(), approval, problems, problems.isEmpty() && "APPROVED".equals(approval));
     }
 
-    /** Ask a different supervisor to approve this return. */
+    /** The same, for no supervisor in particular. */
+    OverrideController.Override ask(Request req, Authentication auth) {
+        return ask(req, null, auth);
+    }
+
+    /** Ask a different supervisor to approve this return. Named in askedOf, only that supervisor may decide it. */
     @PostMapping("/ask")
-    OverrideController.Override ask(@RequestBody Request req, Authentication auth) {
+    OverrideController.Override ask(@RequestBody Request req, @org.springframework.web.bind.annotation.RequestParam(required = false) String askedOf, Authentication auth) {
         Person p = who(auth);
         Candidate c = one(p, req);
         Place pl = place(p, req, auth);
         List<String> problems = problems(c, pl, p);
         if (!problems.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, String.join(" ", problems));
-        return overrides.ask(new OverrideController.Request(null, KIND, description(c, pl), c.amount(), null), auth);
+        return overrides.ask(new OverrideController.Request(null, KIND, description(c, pl), c.amount(), null, askedOf), auth);
     }
 
     @PostMapping("/post")

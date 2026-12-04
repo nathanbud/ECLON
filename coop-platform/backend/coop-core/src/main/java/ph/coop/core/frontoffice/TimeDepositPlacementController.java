@@ -161,14 +161,19 @@ class TimeDepositPlacementController {
         return evaluate(req, context(req, auth));
     }
 
-    /** Ask a supervisor to allow a rate outside what has been used for the term. */
+    /** The same, for no supervisor in particular. */
+    OverrideController.Override ask(Request req, Authentication auth) {
+        return ask(req, null, auth);
+    }
+
+    /** Ask a supervisor to allow a rate outside what has been used for the term. Named in askedOf, only that supervisor may decide it. */
     @PostMapping("/ask")
-    OverrideController.Override ask(@RequestBody Request req, Authentication auth) {
+    OverrideController.Override ask(@RequestBody Request req, @org.springframework.web.bind.annotation.RequestParam(required = false) String askedOf, Authentication auth) {
         Ctx x = context(req, auth);
         Check c = evaluate(req, x);
         if (!c.problems().isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, String.join(" ", c.problems()));
         if (c.rateDescription() == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "This rate is one that has been used, so no approval is needed.");
-        return overrides.ask(new OverrideController.Request(null, RATE_KIND, c.rateDescription(), req.ratePercent().setScale(2, RoundingMode.HALF_UP), null), auth);
+        return overrides.ask(new OverrideController.Request(null, RATE_KIND, c.rateDescription(), req.ratePercent().setScale(2, RoundingMode.HALF_UP), null, askedOf), auth);
     }
 
     // ---- posting ------------------------------------------------------------------------------------------------------------

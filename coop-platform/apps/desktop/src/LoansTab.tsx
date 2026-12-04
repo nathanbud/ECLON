@@ -1,4 +1,5 @@
 import { alpha, Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Switch, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography } from '@mui/material'
+import { SupervisorAsk } from './Overrides'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { DetailPanel } from './profile/fields'
@@ -10,7 +11,7 @@ import { openLoanWindow } from './detachedWindow'
 import { useLoanTools } from './loanTools/LoanTools'
 import { setOpenLoan, useLoansTabShown } from './loanTools/openLoan'
 import { FiExternalLink } from 'react-icons/fi'
-import { askFoOverride, checkLoanPayment, getLoanDetail, getLoans, postLoanPayment, type LoanItem, type LoanLedgerEntry, type LoanPaymentBreakdown, type LoanPaymentReceipt, type LoanScheduleRow } from './api'
+import { checkLoanPayment, getLoanDetail, getLoans, postLoanPayment, type LoanItem, type LoanLedgerEntry, type LoanPaymentBreakdown, type LoanPaymentReceipt, type LoanScheduleRow } from './api'
 import ChequeFields, { chequeSum, chequesToApi, type ChequeRow } from './ChequeFields'
 import MoneyField from './MoneyField'
 import { moneyOr, tabular } from './ui/format'
@@ -165,15 +166,8 @@ export function LoanPaymentDialog({ clientId, loan, initialAmount = '', initialE
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [valid, value, penaltyTyped, waiting, receipt, chequesTotal])
 
-  const ask = async () => {
-    const a = check?.approval
-    if (!a) return
-    setBusy(true); setError(null)
-    try {
-      await askFoOverride({ draftId: null, kind: a.kind, description: a.description, amount: a.amount, limitAmount: null })
-      setCheck(await checkLoanPayment(body))
-    } catch (e) { notifyError(e) } finally { setBusy(false) }
-  }
+  // after a request is sent or allowed at the window, look again so the dialog shows where it stands
+  const recheck = () => { checkLoanPayment(body).then(setCheck).catch((e: Error) => setError(e.message)) }
 
   const submit = async (confirmDuplicate: boolean) => {
     setBusy(true); setError(null)
@@ -226,6 +220,7 @@ export function LoanPaymentDialog({ clientId, loan, initialAmount = '', initialE
               </Alert>
             )}
             {check && check.problems.map((p) => <Alert key={p} severity="error">{p}</Alert>)}
+            {check?.approval && check.problems.length === 0 && <SupervisorAsk needs={[{ ...check.approval, limit: null }]} onChanged={recheck} />}
             <Hinted tip="Up to 8 letters or digits. Left empty, the system numbers it."><TextField label="Receipt number (optional)" value={receiptNo} onChange={(e) => setReceiptNo(e.target.value)} /></Hinted>
             <TextField label="Explanation (optional)" value={explanation} onChange={(e) => setExplanation(e.target.value)} placeholder="LOAN PAYMENT" />
             <Box sx={{ fontSize: 12 }}>Cash goes into your own drawer and is posted to the ledger at once.</Box>
@@ -257,9 +252,7 @@ export function LoanPaymentDialog({ clientId, loan, initialAmount = '', initialE
             <Button onClick={onClose} disabled={busy}>Cancel</Button>
             {askConfirm
               ? <Button variant="contained" color="warning" disabled={busy} onClick={() => submit(true)}>Post anyway</Button>
-              : check?.approval && (check.approval.status === 'NONE' || check.approval.status === 'REJECTED') && check.problems.length === 0
-                ? <Button variant="contained" disabled={busy} onClick={ask}>Ask a supervisor</Button>
-                : <Button variant="contained" disabled={busy || !valid || !check || !check.ready} onClick={() => submit(false)}>Post payment</Button>}
+              : <Button variant="contained" disabled={busy || !valid || !check || !check.ready} onClick={() => submit(false)}>Post payment</Button>}
           </>
         )}
       </DialogActions>

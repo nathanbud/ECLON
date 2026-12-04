@@ -1,7 +1,8 @@
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { SupervisorAsk } from './Overrides'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { askFoOverride, checkFoDraftPost, getBankCashBanks, postFoDraft, type DraftPostIn, type DraftPostPlan, type DraftPosted } from './api'
+import { checkFoDraftPost, getBankCashBanks, postFoDraft, type DraftPostIn, type DraftPostPlan, type DraftPosted } from './api'
 import ChequeFields, { chequesToApi, type ChequeRow } from './ChequeFields'
 import { ConfirmButton } from './ui/dialogs'
 import { money } from './ui/format'
@@ -54,14 +55,8 @@ export default function DraftPostDialog({ draftId, payor, onClose, onPosted }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftId, inputs, waiting])
 
-  const ask = async () => {
-    if (!plan) return
-    setBusy(true)
-    try {
-      for (const n of plan.needs) if (n.status === 'NONE' || n.status === 'REJECTED') await askFoOverride({ draftId: null, kind: n.kind, description: n.description, amount: n.amount, limitAmount: n.limit })
-      setPlan(await checkFoDraftPost(draftId, body()))
-    } catch (e) { notifyError(e) } finally { setBusy(false) }
-  }
+  // after a request is sent or allowed at the window, look again so the dialog shows where it stands
+  const recheck = () => { checkFoDraftPost(draftId, body()).then(setPlan).catch((e: Error) => setError(e.message)) }
 
   const post = async () => {
     setBusy(true)
@@ -71,7 +66,6 @@ export default function DraftPostDialog({ draftId, payor, onClose, onPosted }: {
   }
 
   const waits = plan?.kind === 'CASH_VOUCHER' || plan?.kind === 'CHECK_VOUCHER'
-  const needsAsking = !!plan && plan.needs.some((n) => n.status === 'NONE' || n.status === 'REJECTED')
   return (
     <Dialog open onClose={busy ? undefined : onClose} maxWidth="sm" fullWidth aria-labelledby="draft-post-title">
       <DialogTitle id="draft-post-title">{plan?.kindWords ? `Post: ${plan.kindWords}` : 'Post the draft'}</DialogTitle>
@@ -123,6 +117,7 @@ export default function DraftPostDialog({ draftId, payor, onClose, onPosted }: {
                 <strong>{n.status === 'APPROVED' ? 'Allowed.' : n.status === 'PENDING' ? 'Waiting for a supervisor…' : n.status === 'REJECTED' ? 'Refused. You can ask again.' : 'Not asked yet.'}</strong>
               </Alert>
             ))}
+            {plan.problems.length === 0 && <SupervisorAsk needs={plan.needs} onChanged={recheck} />}
           </Box>
         )}
         {/* the check could not be made: shown here, like a list that could not load; a refused action pops up (notifyError) */}
@@ -130,9 +125,7 @@ export default function DraftPostDialog({ draftId, payor, onClose, onPosted }: {
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={busy}>Cancel</Button>
-        {needsAsking
-          ? <Button variant="contained" disabled={busy || (plan?.problems.length ?? 0) > 0} onClick={() => { void ask() }}>Ask a supervisor</Button>
-          : (
+        {(
             <ConfirmButton
               variant="contained" color={waits ? 'primary' : 'success'} disabled={busy || !plan?.ready}
               title={waits ? 'Send for approval?' : 'Post it now?'}

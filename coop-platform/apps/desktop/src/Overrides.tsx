@@ -57,9 +57,9 @@ const waiting = (n: OverrideNeed) => n.status !== 'APPROVED'
 /**
  * For the teller, under what a supervisor has to allow: send the request to a named supervisor (it pops up on their screen) or to any supervisor, or
  * have a supervisor who is at the window allow it here with their own username and password. Only supervisors who may allow the amount are offered.
- * onChanged runs after each step, so the caller checks again.
+ * onChanged runs after each step, so the caller checks again. ask replaces the plain request for a screen whose server makes it (cheque returns, time deposit rates).
  */
-export function SupervisorAsk({ needs, onChanged }: { needs: OverrideNeed[]; onChanged: () => void }) {
+export function SupervisorAsk({ needs, onChanged, ask }: { needs: OverrideNeed[]; onChanged: () => void; ask?: (askedOf: string | null) => Promise<FoOverride[]> }) {
   const open = needs.filter(waiting)
   const amount = Math.max(0, ...open.map((n) => n.amount))
   const approvers = useQuery({ queryKey: ['override-approvers', amount], queryFn: () => getOverrideApprovers(amount), enabled: open.length > 0 && amount > 0, staleTime: 60_000 })
@@ -70,7 +70,9 @@ export function SupervisorAsk({ needs, onChanged }: { needs: OverrideNeed[]; onC
   const [busy, setBusy] = useState(false)
   if (open.length === 0) return null
 
+  // a screen with its own way of asking (a cheque return, a time deposit rate) passes it in; the rest ask for each need
   const askAll = async (askedOf: string | null) => {
+    if (ask) return ask(askedOf)
     const made: FoOverride[] = []
     for (const n of open) made.push(await askFoOverride({ draftId: null, kind: n.kind, description: n.description, amount: n.amount, limitAmount: n.limit, askedOf }))
     return made
