@@ -18,7 +18,7 @@ As of 2026-11-19. Modules follow the ECIS.pdf boundaries.
 | [Savings](#savings) | Built | Profile > Savings, Front Office > Teller, Passbook |
 | [Time deposits](#time-deposits) | Built | Front Office > Teller, TD Maturities, TD Accruals |
 | [Loans](#loans) | Built (penalty rule unconfirmed) | Loan Module, Loan Setup |
-| [Cash and teller](#cash-and-teller) | Built | Front Office |
+| [Cash and teller](#cash-and-teller) | Built | Front Office; Settings > Products > Teller limits |
 | [Accounting](#accounting) | Built | Accounting, Back Office, Chart of Accounts |
 | [Dividends and patronage refund](#dividends-and-patronage-refund) | Built | Accounting > Dividends |
 | [Treasury and banks](#treasury-and-banks) | Partly built | Accounting > Banks, Front Office > Handover |
@@ -40,7 +40,7 @@ As of 2026-11-19. Modules follow the ECIS.pdf boundaries.
 ## Foundation and platform
 
 Built:
-- Backend (Spring Boot, Java 21) and desktop app (Tauri 2, React, MUI) with installers (.exe and .msi, WebView2 embedded).
+- Backend (Spring Boot, Java 25) and desktop app (Tauri 2, React, MUI) with installers (.exe and .msi, WebView2 embedded).
 - Runs on PostgreSQL (the default since 2026-11-08) or the old MySQL 5.6 database, same code; portable SQL enforced by `PortableSqlTest`. See [postgresql-later.md](state/postgresql-later.md).
 - Choosing the database a server connects to, and the server a desktop connects to. See [database-connection…](state/database-connection-choose-where-the-server-connects.md).
 - Migrations (`scripts/migrate-postgres.ps1`, MySQL `scripts/migrate.ps1`), backup of the app's own data (Settings > System > Backup), versioning (`scripts/bump-version.ps1`).

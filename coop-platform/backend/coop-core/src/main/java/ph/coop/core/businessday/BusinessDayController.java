@@ -175,6 +175,8 @@ public class BusinessDayController {
             AuditLog.write(jdbc, p.username(), failed.isEmpty() ? "business.day.end" : "business.day.end.override", "ecis_business_day", p.branch() + "/" + open,
                 "OPEN", "CLOSED" + (failedText == null ? "" : "; failed: " + failedText), why);
         });
+        // supervisor approvals not used today lapse with the day (after it closed, so a database without the override table cannot spoil the close)
+        ph.coop.core.frontoffice.OverrideLapse.lapse(jdbc, p.branch(), p.username());
         return state(auth);
     }
 

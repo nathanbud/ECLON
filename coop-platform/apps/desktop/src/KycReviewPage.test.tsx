@@ -16,7 +16,7 @@ vi.mock('./api', async (orig) => ({
   getKyc: () => kyc(),
   getMembershipPolicy: () => policy(),
 }))
-const openKyc = vi.fn(() => true)
+const openKyc = vi.fn((_member: unknown) => true)
 vi.mock('./detachedWindow', async (orig) => ({ ...(await orig<typeof import('./detachedWindow')>()), openKycWindow: (m: unknown) => openKyc(m) }))
 
 const counts = { EXPIRED: 2, INCOMPLETE: 1, REVIEW_DUE: 0, NONE: 120, COMPLETE: 7 }

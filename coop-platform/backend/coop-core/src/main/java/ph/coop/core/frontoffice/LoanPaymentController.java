@@ -196,7 +196,7 @@ class LoanPaymentController {
     private String approvalStatus(Person p, BigDecimal diff, String description) {
         if (!db.tableExists("ecis_fo_override") || !db.columnExists("ecis_fo_override", "used_ref")) return "NONE";
         List<String> latest = jdbc.queryForList("""
-                SELECT status FROM ecis_fo_override WHERE branch_code = ? AND kind = ? AND requested_by = ? AND amount = ? AND description = ? AND used_ref IS NULL
+                SELECT status FROM ecis_fo_override WHERE branch_code = ? AND kind = ? AND requested_by = ? AND amount = ? AND description = ? AND used_ref IS NULL AND status <> 'LAPSED'
                 ORDER BY id DESC LIMIT 1
                 """, String.class, p.branch(), PENALTY_KIND, p.id(), diff, description);
         return latest.isEmpty() ? "NONE" : latest.get(0);

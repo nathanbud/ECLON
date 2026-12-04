@@ -1,7 +1,7 @@
 import { type Id } from '../clients'
 import TransactionDialog, { txRowProps, type TxKey } from '../TransactionDialog'
 import { useEffect, useState } from 'react'
-import { askFoOverride, checkSavingsWithdrawal, getSavings, getSavingsHistory, postSavingsDeposit, postSavingsWithdrawal, type SavingsAccount, type SavingsReceipt, type SavingsWithdrawalCheck } from '../api'
+import { checkSavingsWithdrawal, getSavings, getSavingsHistory, postSavingsDeposit, postSavingsWithdrawal, type SavingsAccount, type SavingsReceipt, type SavingsWithdrawalCheck } from '../api'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Table, TableBody, TableCell, TableHead, TableRow, TextField, FormControlLabel, Switch, Typography } from '@mui/material'
 import { DetailPanel, EmptyState } from './fields'
@@ -15,6 +15,7 @@ import { useRequestKey } from '../ui/requestKey'
 import { notifyError } from '../ui/notices'
 import { Loading } from '../ui/Loading'
 import { Hinted } from '../appleUi'
+import { SupervisorAsk } from '../Overrides'
 import { AccountCard, CardFigure, CardList, Figure, FigureRow } from '../ui/AccountCard'
 import { tabular } from '../ui/format'
 
@@ -102,15 +103,8 @@ export function SavingsCashDialog({ id, account, mode, initialAmount = '', initi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [withdraw, valid, value, waiting, receipt])
 
-  const ask = async () => {
-    setBusy(true); setError(null)
-    try {
-      for (const n of check?.needs ?? []) {
-        if (n.status === 'NONE' || n.status === 'REJECTED') await askFoOverride({ draftId: null, kind: n.kind, description: n.description, amount: n.amount, limitAmount: n.limit })
-      }
-      setCheck(await checkSavingsWithdrawal(body))
-    } catch (e) { notifyError(e) } finally { setBusy(false) }
-  }
+  // after a request is sent or allowed at the window, look again so the dialog shows where it stands
+  const recheck = () => { checkSavingsWithdrawal(body).then(setCheck).catch((e: Error) => setError(e.message)) }
 
   const submit = async (confirmDuplicate: boolean) => {
     setBusy(true); setError(null)
@@ -128,7 +122,6 @@ export function SavingsCashDialog({ id, account, mode, initialAmount = '', initi
     } finally { setBusy(false) }
   }
 
-  const needsAsking = withdraw && !!check && check.needs.some((n) => n.status === 'NONE' || n.status === 'REJECTED')
   const blocked = withdraw && (!check || !check.ready)
   return (
     <Dialog open onClose={busy ? undefined : onClose} maxWidth="xs" fullWidth>
@@ -149,6 +142,7 @@ export function SavingsCashDialog({ id, account, mode, initialAmount = '', initi
                 <strong>{n.status === 'APPROVED' ? 'Allowed.' : n.status === 'PENDING' ? 'Waiting for a supervisor...' : n.status === 'REJECTED' ? 'Refused. You can ask again.' : 'Not asked yet.'}</strong>
               </Alert>
             ))}
+            {withdraw && check && check.problems.length === 0 && <SupervisorAsk needs={check.needs} onChanged={recheck} />}
           </Box>
         )}
         {receipt && (
@@ -174,9 +168,7 @@ export function SavingsCashDialog({ id, account, mode, initialAmount = '', initi
             <Button onClick={onClose} disabled={busy}>Cancel</Button>
             {askConfirm
               ? <Button variant="contained" color="warning" disabled={busy} onClick={() => submit(true)}>Post anyway</Button>
-              : needsAsking
-                ? <Button variant="contained" disabled={busy || (check?.problems.length ?? 0) > 0} onClick={ask}>Ask a supervisor</Button>
-                : <Button variant="contained" disabled={busy || !valid || blocked} onClick={() => submit(false)}>{withdraw ? 'Post withdrawal' : 'Post deposit'}</Button>}
+              : <Button variant="contained" disabled={busy || !valid || blocked} onClick={() => submit(false)}>{withdraw ? 'Post withdrawal' : 'Post deposit'}</Button>}
           </>
         )}
       </DialogActions>

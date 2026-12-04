@@ -62,9 +62,11 @@ class VoucherPayoutController {
     private final TransactionTemplate tx;
 
     private final ph.coop.core.accounting.ProductRoles roles;
+    private final TellerLimits limits;
 
     VoucherPayoutController(JdbcTemplate jdbc, Db db, Clock clock, FrontOfficeAccess access, MemberLedgerPoster poster, DrawerBalances balances, PlatformTransactionManager txm, ph.coop.core.businessday.BusinessDay businessDay,
-                            ph.coop.core.accounting.ProductRoles roles) {
+                            ph.coop.core.accounting.ProductRoles roles, TellerLimits limits) {
+        this.limits = limits;
         this.roles = roles;
 
         this.businessDay = businessDay;
@@ -182,7 +184,7 @@ class VoucherPayoutController {
         BigDecimal balance = balanceOf(p.branch(), req.clientId(), req.refNo());
         List<Integer> events = HandoverController.eventsOf(p.head(), p.assignment());
         BigDecimal cash = events.isEmpty() || p.number() <= 0 ? BigDecimal.ZERO : balances.of(p.branch(), new Drawer(events.get(0), p.number()));
-        BigDecimal limit = p.disbursementLimit().min(p.maxWithdrawal());
+        BigDecimal limit = limits.payOutLimit(p);
         VoucherPayoutRules.Check rules = VoucherPayoutRules.check(balance, status.get(0) == null ? 0 : status.get(0), c.status(), cash, limit);
         Payable payable = new Payable(req.clientId(), c.name(), req.refNo(), status.get(0) == null ? 0 : status.get(0), balance, null);
         List<NeedStatus> needs = new ArrayList<>();
@@ -202,7 +204,7 @@ class VoucherPayoutController {
         String status = "NONE";
         if (db.tableExists("ecis_fo_override") && db.columnExists("ecis_fo_override", "used_ref")) {
             List<String> latest = jdbc.queryForList("""
-                    SELECT status FROM ecis_fo_override WHERE branch_code = ? AND kind = ? AND requested_by = ? AND amount = ? AND description = ? AND used_ref IS NULL
+                    SELECT status FROM ecis_fo_override WHERE branch_code = ? AND kind = ? AND requested_by = ? AND amount = ? AND description = ? AND used_ref IS NULL AND status <> 'LAPSED'
                     ORDER BY id DESC LIMIT 1
                     """, String.class, p.branch(), n.kind(), p.id(), a.balance(), description);
             if (!latest.isEmpty()) status = latest.get(0);

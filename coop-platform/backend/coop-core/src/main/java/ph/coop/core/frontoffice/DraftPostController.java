@@ -79,9 +79,12 @@ class DraftPostController {
     private final TransactionTemplate tx;
 
     private final ph.coop.core.accounting.ProductRoles roles;
+    private final TellerLimits limits;
 
     DraftPostController(JdbcTemplate jdbc, Db db, Clock clock, FrontOfficeAccess access, MemberLedgerPoster poster, DrawerBalances balances, BankCashController banks,
-                        Ledger ledger, KycGate kyc, ObjectMapper json, PlatformTransactionManager txm, ph.coop.core.accounting.ProductRoles roles) {
+                        Ledger ledger, KycGate kyc, ObjectMapper json, PlatformTransactionManager txm, ph.coop.core.accounting.ProductRoles roles,
+                        TellerLimits limits) {
+        this.limits = limits;
         this.roles = roles;
         this.jdbc = jdbc;
         this.db = db;
@@ -297,8 +300,8 @@ class DraftPostController {
             else drawer = balances.of(p.branch(), new Drawer(events.get(0), p.number()));
             if (kind == Kind.MIXED_PAYMENT && amount.signum() > 0) {
                 if (drawer != null && drawer.compareTo(amount) < 0) problems.add("Your drawer holds " + money(drawer) + ", less than the " + money(amount) + " to pay out. Ask the head cashier for cash first (Cash Handover).");
-                BigDecimal limit = p.disbursementLimit().min(p.maxWithdrawal());
-                // as for a voucher payment: over the smaller of the two limits (a limit of 0 means every payment) a supervisor allows it first
+                BigDecimal limit = limits.payOutLimit(p);
+                // as for a voucher payment: over the person's pay-out limit (their own, else their kind's in Teller limits) a supervisor allows it first
                 if (amount.compareTo(limit) > 0) needs.add(need(p, amount, limit, id));
             }
             if (kind == Kind.OTHER_RECEIPT && in.cheques() != null && !in.cheques().isEmpty()) {
@@ -357,7 +360,7 @@ class DraftPostController {
         String status = "NONE";
         if (db.tableExists("ecis_fo_override") && db.columnExists("ecis_fo_override", "used_ref")) {
             List<String> latest = jdbc.queryForList("""
-                    SELECT status FROM ecis_fo_override WHERE branch_code = ? AND kind = ? AND requested_by = ? AND amount = ? AND description = ? AND used_ref IS NULL
+                    SELECT status FROM ecis_fo_override WHERE branch_code = ? AND kind = ? AND requested_by = ? AND amount = ? AND description = ? AND used_ref IS NULL AND status <> 'LAPSED'
                     ORDER BY id DESC LIMIT 1
                     """, String.class, p.branch(), VoucherPayoutRules.LIMIT_KIND, p.id(), amount, description);
             if (!latest.isEmpty()) status = latest.get(0);
