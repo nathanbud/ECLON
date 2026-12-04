@@ -34,7 +34,7 @@ const SHORTCUTS: { area: string; rows: [string, string][] }[] = [
     // Read from the same list the Tools tab shows, so the two never disagree.
     area: 'A member’s loan (Accounts > Loans, or the loan’s own window)',
     rows: [
-      ['Alt+L', 'Open the Loan menu: beside Member Profile in the title bar (it works on the loan open on Accounts > Loans), or Loan tools in a loan’s own window. Each tool below is in it with its key.'],
+      ['Alt+L', 'Open the Loan menu: beside Member Profile in the title bar while Accounts > Loans is on screen (it works on the loan open there), or Loan tools in a loan’s own window. Each tool below is in it with its key.'],
       ['Alt+1, Alt+2', 'Show the loan’s Schedule or Ledger tab.'],
       ...LOAN_TOOLS.filter((t) => t.id !== 'schedule' && t.id !== 'ledger').map((t): [string, string] => [t.keys, `${t.label}: ${t.note.charAt(0).toLowerCase()}${t.note.slice(1)}`]),
     ],

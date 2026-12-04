@@ -8,7 +8,7 @@ import PrintInvoice from './ServiceInvoice'
 import LoanProfileDialog from './LoanProfileDialog'
 import { openLoanWindow } from './detachedWindow'
 import { useLoanTools } from './loanTools/LoanTools'
-import { setOpenLoan } from './loanTools/openLoan'
+import { setOpenLoan, useLoansTabShown } from './loanTools/openLoan'
 import { FiExternalLink } from 'react-icons/fi'
 import { askFoOverride, checkLoanPayment, getLoanDetail, getLoans, postLoanPayment, type LoanItem, type LoanLedgerEntry, type LoanPaymentBreakdown, type LoanPaymentReceipt, type LoanScheduleRow } from './api'
 import ChequeFields, { chequeSum, chequesToApi, type ChequeRow } from './ChequeFields'
@@ -28,6 +28,7 @@ const stateColor: Record<LoanScheduleRow['state'], 'success' | 'warning' | 'erro
 
 /** A member's loans: what is owed, what is late, and the schedule and ledger behind each. New applications are made only from the Loan Application tile. */
 export default function LoansTab({ branchCode, clientId }: { branchCode: number; clientId: number; teller?: boolean }) {
+  useLoansTabShown() // the Loan menu in the title bar shows while this tab is on screen
   const [paid, setPaid] = useState(false)
   const [open, setOpen] = useState<LoanItem | null>(null)
   const [profile, setProfile] = useState<LoanItem | null>(null)

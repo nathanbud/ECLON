@@ -137,7 +137,8 @@ export default function ClientProfilePage({ selected, onSelect }: { selected: Id
       {/* The title-bar menu carries Find Client plus the record actions. */}
       <ToolbarPortal>
         <ClientMenu onFind={find} actions={actions} editOn={!!caps?.edit} pendingNote={pending ? 'A change is waiting for approval.' : null} onCloseMembership={closeRun} />
-        {selected && <LoanToolsMenu loan={openLoan?.label ?? null} onRun={(id) => openLoan?.run(id)} />}
+        {/* Only while the member's Accounts > Loans is on screen. */}
+        {selected && openLoan.loansTab && <LoanToolsMenu loan={openLoan.loan?.label ?? null} onRun={(id) => openLoan.loan?.run(id)} />}
       </ToolbarPortal>
       <FindClientDialog open={finding} onClose={() => setFinding(false)} lk={lk} onPick={(id) => { setFinding(false); onSelect(id) }} />
 

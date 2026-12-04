@@ -44,7 +44,7 @@ const data: LoanDetail = {
 /** The Loan menu as the profile's title bar has it: working on the loan open on the Loans tab. */
 function TitleBarMenu() {
   const open = useOpenLoan()
-  return <LoanToolsMenu loan={open?.label ?? null} onRun={(id) => open?.run(id)} />
+  return open.loansTab ? <LoanToolsMenu loan={open.loan?.label ?? null} onRun={(id) => open.loan?.run(id)} /> : null
 }
 function show() {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AppThemeProvider><TitleBarMenu /><LoansTab branchCode={1} clientId={7} /></AppThemeProvider></QueryClientProvider>)
@@ -64,6 +64,14 @@ describe('Loan tools', () => {
     loans.mockReset(); detail.mockReset()
     loans.mockResolvedValue({ loans: [loan], totalOutstanding: 8000, totalPastDue: 2000, asOf: '2026-12-04' })
     detail.mockResolvedValue(data)
+  })
+
+  it('shows the Loan menu only while the Loans tab is on screen', async () => {
+    const { unmount } = render(<QueryClientProvider client={new QueryClient()}><AppThemeProvider><TitleBarMenu /></AppThemeProvider></QueryClientProvider>)
+    expect(screen.queryByRole('button', { name: 'Loan menu (Alt+L)' })).toBeNull()
+    unmount()
+    show()
+    expect(await screen.findByRole('button', { name: 'Loan menu (Alt+L)' })).toBeInTheDocument()
   })
 
   it('reads Alt keys by key position, keeps Shift apart, and ignores Ctrl', () => {
