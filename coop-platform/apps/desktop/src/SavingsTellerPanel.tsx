@@ -1,7 +1,7 @@
-import { Alert, Avatar, Box, Button, ButtonBase, Chip, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
+import { Alert, Avatar, Box, Button, ButtonBase, Chip, IconButton, Popover, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useRef, useState } from 'react'
-import { FiActivity, FiArrowDownCircle, FiBriefcase, FiChevronLeft, FiChevronRight, FiClock, FiCreditCard, FiGrid, FiInfo, FiPercent, FiSearch, FiUser } from 'react-icons/fi'
+import { FiActivity, FiAlertTriangle, FiArrowDownCircle, FiBriefcase, FiChevronLeft, FiChevronRight, FiClock, FiCreditCard, FiGrid, FiInfo, FiPercent, FiSearch, FiUser } from 'react-icons/fi'
 import { PesoIcon } from './ui/moneyIcons'
 import { getFoTellerTotals, getKyc, getLoans, getLookups, getMember, getMembershipPolicy, getSavings, getShares, listFoTransactions, type FoSetup, type KycStatus } from './api'
 import { displayName, memberNo, statusOf, type Id } from './clients'
@@ -172,14 +172,31 @@ const KYC_TEXT: Partial<Record<KycStatus, string>> = {
 export function KycNotice({ id }: { id: Id }) {
   const kyc = useQuery({ queryKey: ['kyc', id.branchCode, id.clientId], queryFn: () => getKyc(id.branchCode, id.clientId), retry: false })
   const policy = useQuery({ queryKey: ['membership-policy'], queryFn: getMembershipPolicy, retry: false })
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const s = kyc.data?.status
   if (!s || s === 'COMPLETE') return null
-  if (s === 'REVIEW_DUE') return <Alert severity="info" sx={{ mt: 1 }}>KYC review is overdue{kyc.data?.nextReview ? ` (due ${fmtDate(kyc.data.nextReview)})` : ''}. Withdrawals are not affected.</Alert>
-  const blocking = policy.data?.kycBlocksWithdrawals ?? false
+  const blocking = s !== 'REVIEW_DUE' && (policy.data?.kycBlocksWithdrawals ?? false)
+  const severity = s === 'REVIEW_DUE' ? 'info' : blocking ? 'error' : 'warning'
+  const text = s === 'REVIEW_DUE'
+    ? `KYC review is overdue${kyc.data?.nextReview ? ` (due ${fmtDate(kyc.data.nextReview)})` : ''}. Withdrawals are not affected.`
+    : `${KYC_TEXT[s]} ${blocking ? 'Withdrawals are stopped until it is put right (Member info > KYC).' : 'Ask for the member’s ID and record it (Member info > KYC).'}`
+  // Only the sign shows beside the name; the reason opens on a click, so the card stays short.
   return (
-    <Alert severity={blocking ? 'error' : 'warning'} sx={{ mt: 1 }}>
-      {KYC_TEXT[s]} {blocking ? 'Withdrawals are stopped until it is put right (Member info > KYC).' : 'Ask for the member’s ID and record it (Member info > KYC).'}
-    </Alert>
+    <>
+      <IconButton
+        size="small" color={severity} aria-label={blocking ? 'KYC: withdrawals stopped, show why' : 'KYC needs attention, show why'} aria-haspopup="dialog"
+        title={blocking ? 'KYC: withdrawals stopped' : 'KYC needs attention'} onClick={(e) => setAnchor(e.currentTarget)} sx={{ flexShrink: 0 }}
+      >
+        <FiAlertTriangle aria-hidden />
+      </IconButton>
+      <Popover
+        open={!!anchor} anchorEl={anchor} onClose={() => setAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+        slotProps={{ paper: { sx: { maxWidth: 340 } } }}
+      >
+        <Alert severity={severity}>{text}</Alert>
+      </Popover>
+    </>
   )
 }
 
@@ -201,6 +218,7 @@ function MemberCard({ id, onChange, lk }: { id: Id; onChange: () => void; lk: Re
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.75, minWidth: 0 }}>
             <Typography variant="h5" component="p" sx={{ minWidth: 0 }} noWrap>{m ? displayName(m) : '…'}</Typography>
             {status && <Chip size="small" label={status.label} color={status.kind === 'default' ? 'default' : status.kind} variant="outlined" sx={{ flexShrink: 0 }} />}
+            <KycNotice id={id} />
           </Box>
           <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', columnGap: 1.5, rowGap: 0.25 }}>
             <Fact label="Member no.">{memberNo(id)}</Fact>
@@ -214,7 +232,6 @@ function MemberCard({ id, onChange, lk }: { id: Id; onChange: () => void; lk: Re
         <Balance label="Share capital" icon={<FiPercent />} value={shares.data ? shares.data.totalBalance : shares.isError ? 0 : null} color={tileFill.blue} />
         <Balance label="Loans owed" icon={<PesoIcon />} value={loanBalance} color={tileFill.orange} />
       </Box>
-      <KycNotice id={id} />
     </Card>
   )
 }
