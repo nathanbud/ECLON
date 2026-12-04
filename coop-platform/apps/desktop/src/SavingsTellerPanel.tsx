@@ -2,7 +2,7 @@ import { openKycWindow } from './detachedWindow'
 import { RequestAccess } from './ui/RequestAccess'
 import { missingTellerRights } from './tellerRights'
 import { resumedMember, setLastTeller } from './tellerResume'
-import { Avatar, Box, Button, ButtonBase, Chip, Collapse, IconButton, Popover, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
+import { Avatar, Box, Button, ButtonBase, Chip, IconButton, Popover, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -227,21 +227,22 @@ function gapsOf(setup: FoSetup): Gap[] {
   return out
 }
 
-const OPEN_KEY = 'teller.rights-details-open'
-
 /**
  * What the account lacks for the teller window, said when it opens. One thing is shown as it is; several are one summary line with Show details,
- * so the window stays clear (the choice is kept for the session). Each thing has its own Request access at the end of its row.
+ * which opens the list over the page (anchored under the notice, so nothing below moves; Esc or a click outside closes it). Each thing has its
+ * own Request access at the end of its row.
  */
 export function TellerRightsNotice({ setup }: { setup: FoSetup }) {
   const gaps = gapsOf(setup)
-  const [open, setOpen] = useState(() => sessionStorage.getItem(OPEN_KEY) === '1')
-  const toggle = () => setOpen((o) => { sessionStorage.setItem(OPEN_KEY, o ? '0' : '1'); return !o })
+  const anchor = useRef<HTMLDivElement>(null)
+  // the notice the list opens under, taken when Show details is pressed (its width is the list's)
+  const [shownAt, setShownAt] = useState<HTMLDivElement | null>(null)
+  const open = !!shownAt
   if (gaps.length === 0) return null
   const blocked = !setup.canAccess || gaps.some((g) => g.kind === 'DEPARTMENT')
   const many = gaps.length > 1
   const rows = (
-    <Box id="teller-rights-details" component="ul" sx={{ listStyle: 'none', m: 0, p: 0, mt: many ? 1 : 0.5 }}>
+    <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, mt: many ? 0 : 0.5 }}>
       {gaps.map((g, i) => (
         <Box component="li" key={g.key} sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 1.5, py: 0.75, borderTop: i === 0 ? 'none' : `1px solid ${t.palette.divider}` })}>
           <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }}>{g.text}</Typography>
@@ -250,19 +251,27 @@ export function TellerRightsNotice({ setup }: { setup: FoSetup }) {
       ))}
     </Box>
   )
+  const footer = <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>Or ask an administrator to change it in Settings &gt; Users &gt; {setup.user}.</Typography>
   return (
-    <Alert severity={blocked ? 'error' : 'warning'} sx={{ width: '100%', '& .MuiAlert-message': { flex: 1, minWidth: 0 } }}>
+    <Alert ref={anchor} severity={blocked ? 'error' : 'warning'} sx={{ width: '100%', '& .MuiAlert-message': { flex: 1, minWidth: 0 } }}>
       {many ? (
         <>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Typography variant="body2" sx={{ fontWeight: 600, flex: 1 }}>Your account is missing {gaps.length} things for this window.</Typography>
-            <Button size="small" color="inherit" onClick={toggle} aria-expanded={open} aria-controls="teller-rights-details"
+            <Button size="small" color="inherit" onClick={() => setShownAt(open ? null : anchor.current)} aria-expanded={open} aria-controls="teller-rights-details" aria-haspopup="dialog"
               endIcon={open ? <FiChevronUp aria-hidden /> : <FiChevronDown aria-hidden />}>{open ? 'Hide details' : 'Show details'}</Button>
           </Box>
-          <Collapse in={open} unmountOnExit>{rows}</Collapse>
+          {/* over the page, the notice's width, just under it: the page below does not move */}
+          <Popover
+            open={open} anchorEl={shownAt} onClose={() => setShownAt(null)}
+            anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+            slotProps={{ paper: { id: 'teller-rights-details', role: 'dialog', 'aria-label': 'What your account is missing', sx: (th) => ({ ...glass(th), mt: 0.5, px: 1.75, py: 1, width: shownAt?.offsetWidth, maxWidth: 'calc(100vw - 32px)', maxHeight: '60vh', overflow: 'auto' }) } }}
+          >
+            {rows}
+            {footer}
+          </Popover>
         </>
-      ) : rows}
-      {(open || !many) && <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>Or ask an administrator to change it in Settings &gt; Users &gt; {setup.user}.</Typography>}
+      ) : <>{rows}{footer}</>}
     </Alert>
   )
 }

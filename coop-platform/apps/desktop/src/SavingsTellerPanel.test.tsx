@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FoSetup } from './api'
@@ -68,12 +68,16 @@ describe('what the teller may not post, said when the window opens', () => {
     const toggle = within(alert).getByRole('button', { name: 'Show details' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     await userEvent.click(toggle)
-    expect(within(alert).getByRole('button', { name: 'Hide details' })).toHaveAttribute('aria-expanded', 'true')
-    expect(alert).toHaveTextContent('You cannot take deposits and payments')
-    expect(alert).toHaveTextContent('New on Cash Receipt (type 10) is not ticked')
-    expect(alert).toHaveTextContent('current assignment (Clerk) is not Teller or Cashier')
-    expect(alert).not.toHaveTextContent('Cash Voucher')
-    expect(await within(alert).findAllByRole('button', { name: /^Request access/ })).toHaveLength(3)
+    // the list opens over the page, not inside the notice, so nothing below it moves
+    const details = await screen.findByRole('dialog', { name: 'What your account is missing' })
+    expect(alert).not.toContainElement(details)
+    expect(details).toHaveTextContent('You cannot take deposits and payments')
+    expect(details).toHaveTextContent('New on Cash Receipt (type 10) is not ticked')
+    expect(details).toHaveTextContent('current assignment (Clerk) is not Teller or Cashier')
+    expect(details).not.toHaveTextContent('Cash Voucher')
+    expect(await within(details).findAllByRole('button', { name: /^Request access/ })).toHaveLength(3)
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'What your account is missing' })).not.toBeInTheDocument())
   })
 
   it('names a missing department, which blocks every posting', async () => {
