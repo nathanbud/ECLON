@@ -8,7 +8,7 @@ let setup: object = {}
 vi.mock('../api', async (orig) => ({ ...(await orig<typeof import('../api')>()), getFoSetup: async () => setup }))
 
 const rights = (canNew: Record<number, boolean>, drawerProblem: string | null = null) => ({
-  user: 'teller', canAccess: true, drawerProblem,
+  user: 'teller', canAccess: true, drawerProblem, defaultDept: 1,
   tabs: [{ key: 'receipt', label: 'Receipt', types: [{ id: 10, desc: 'Cash Receipt', canFind: true, canNew: !!canNew[10] }, { id: 21, desc: 'Cash Voucher', canFind: true, canNew: !!canNew[21] }] }],
 })
 
@@ -28,7 +28,13 @@ describe('a teller button that needs a right', () => {
   it('is disabled with the reason when the person has no cash drawer', async () => {
     setup = rights({ 21: true }, 'Your account has no cash drawer: it has no teller or cashier number.')
     show(21)
-    expect(await screen.findByRole('button', { name: 'Pay out', description: /no cash drawer/ })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'Pay out', description: 'Your account has no cash drawer. See the notice at the top of the window to request it.' })).toBeDisabled()
+  })
+
+  it('is disabled with a line pointing to the notice when the account has no department', async () => {
+    setup = { ...rights({ 21: true }), defaultDept: null }
+    show(21)
+    expect(await screen.findByRole('button', { name: 'Pay out', description: 'Your account has no department, so nothing can be posted. See the notice at the top of the window to request it.' })).toBeDisabled()
   })
 
   it('can be used when the person has the right and a drawer', async () => {

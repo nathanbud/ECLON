@@ -6,11 +6,12 @@ import { AppThemeProvider } from './theme'
 import TellerTransaction, { type TellerOnly } from './TellerTransaction'
 
 let rights: Record<number, boolean> | null = null
+let extra: object = {}
 let check: () => Promise<unknown> = async () => ({ pastDuePrincipal: 1000, daysPastDue: 12, interestDue: 152.4, suggestedPenalty: 25, payoff: 18652.4 })
 vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
   getFoSetup: async () => rights === null ? Promise.reject(new Error('not loaded')) : ({
-    user: 'teller', canAccess: true, tabs: [{ key: 'receipt', label: 'Receipt', types: [10, 21, 23].map((id) => ({ id, desc: id === 10 ? 'Cash Receipt' : id === 21 ? 'Cash Voucher' : 'Withdrawal', canFind: true, canNew: !!rights![id] })) }],
+    ...{ user: 'teller', canAccess: true, defaultDept: 1 }, ...extra, tabs: [{ key: 'receipt', label: 'Receipt', types: [10, 21, 23].map((id) => ({ id, desc: id === 10 ? 'Cash Receipt' : id === 21 ? 'Cash Voucher' : 'Withdrawal', canFind: true, canNew: !!rights![id] })) }],
   }),
   getSavings: async () => ({ totalBalance: 3000, accounts: [
     { typeCode: 1, refNo: 10, refNoText: '0010736-300.00', type: 'SD - Regular', status: 15, statusName: 'Active', balance: 2520.23, available: 2520.23, held: 0, uncleared: 0 },
@@ -68,6 +69,17 @@ describe('teller transaction accounts', () => {
 })
 
 describe('a posting the teller may not create', () => {
+  it('holds back Post when the account has no cash drawer or no department, pointing to the notice at the top', async () => {
+    rights = { 10: true, 21: true, 23: true }
+    extra = { drawerProblem: 'Your account has no cash drawer: it has no teller or cashier number.' }
+    show('savings')
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Amount' }), '500')
+    expect(screen.getByRole('button', { name: /Post deposit/ })).toHaveAccessibleDescription('Your account has no cash drawer. See the notice at the top of the window to request it.')
+    expect(screen.getByRole('button', { name: /Post deposit/ })).toBeDisabled()
+    extra = {}
+    rights = null
+  })
+
   it('holds back Post with the reason, leaving the warning to the notice at the top of the window', async () => {
     rights = { 21: true, 23: true }
     show('loan')

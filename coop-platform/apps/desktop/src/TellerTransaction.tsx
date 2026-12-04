@@ -1,7 +1,7 @@
 import { Box, Button, InputAdornment, MenuItem, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 import { Explained } from './ui/Explained'
 import { Alert } from './ui/Alert'
-import { mayCreate, postHeldBack, tellerCode } from './tellerRights'
+import { heldBack, tellerCode } from './tellerRights'
 import { FiCheckCircle, FiRepeat } from 'react-icons/fi'
 import { IconChip } from './appleUi'
 import { tileFill } from './theme'
@@ -110,7 +110,9 @@ export default function TellerTransaction({ id, preset, only = null, onShowAll }
   // the rights the teller window loaded when it opened: a kind of posting this person may not create is said here, before the amount is typed
   const { data: setup } = useQuery({ queryKey: ['fo-setup'], queryFn: getFoSetup, staleTime: 5 * 60_000 })
   const code = option && activeMode ? tellerCode(option.kind, activeMode) : null
-  const allowed = code == null || mayCreate(setup, code)
+  // what the account lacks (front office access, a department, the right, a cash drawer) holds Post back; it is said in full only at the top
+  const blockedBy = code == null ? '' : heldBack(setup, code)
+  const allowed = !blockedBy
   const value = Number(amount)
   // a loan payment: what the member owes today, from the same check the payment uses (interest to today, the suggested penalty, the pay-off)
   const payingLoan = option?.kind === 'loan' && activeMode === 'payment' ? option.loan : undefined
@@ -184,9 +186,9 @@ export default function TellerTransaction({ id, preset, only = null, onShowAll }
           <TextField size="small" hiddenLabel value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder={(option && activeMode && REMARK_EXAMPLE[option.kind][activeMode]) || 'e.g. what the member said it is for'} slotProps={{ htmlInput: { 'aria-label': 'Remarks (optional)' } }} />
           {/* a missing right is said once, in the notice at the top of the window (TellerRightsNotice); here Post only says why it is held back */}
           <Box sx={{ display: 'grid', mt: 0.75 }}>
-            <Explained id="teller-post-why" why={!allowed && code != null ? postHeldBack(setup, code) : ''}>
+            <Explained id="teller-post-why" why={blockedBy}>
               <Button variant="contained" size="large" startIcon={<FiCheckCircle />} disabled={!ok} onClick={() => option && activeMode && setDialog({ option, mode: activeMode, amount, remarks })}
-                aria-describedby={!allowed && code != null ? 'teller-post-why' : undefined} sx={{ width: '100%' }}>
+                aria-describedby={blockedBy ? 'teller-post-why' : undefined} sx={{ width: '100%' }}>
                 Post {activeMode === 'withdraw' ? 'withdrawal' : activeMode === 'deposit' ? 'deposit' : 'payment'}{ok ? ` of ${money(value)}` : ''}
               </Button>
             </Explained>

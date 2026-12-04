@@ -27,16 +27,21 @@ export function typeName(setup: FoSetup | undefined, code: number): string {
   return `type ${code}`
 }
 
-/** The sentence that says what is missing and who can fix it. */
-export function rightNeeded(setup: FoSetup | undefined, code: number): string {
-  if (setup && !setup.canAccess) return 'Your account may not use the front office, so nothing can be posted here. Ask an administrator to switch on front office access for you in Settings > Users.'
-  return `You may not create a ${typeName(setup, code)} (transaction type ${code}), so this cannot be posted. Ask an administrator to tick New for it in Settings > Users > your account > Transaction Types.`
-}
+const SEE_TOP = 'See the notice at the top of the window to request it.'
 
-/** Why a teller form's Post is held back, in a line: the notice at the top of the window says the rest and offers Request access. */
-export function postHeldBack(setup: FoSetup | undefined, code: number): string {
-  if (setup && !setup.canAccess) return 'Your account may not use the front office. See the notice at the top of the window to request it.'
-  return `You may not create a ${typeName(setup, code)} (transaction type ${code}). See the notice at the top of the window to request it.`
+/**
+ * Why a teller action (a form's Post, a section's button) is held back by what the account lacks, in one line, or '' when nothing does. The rule is
+ * one place: what is missing is said in full, with Request access, only in the notice at the top of the window (TellerRightsNotice); every
+ * action held back by it says this line and points there. cash: the action takes in or pays out cash, so it needs a cash drawer.
+ * Not known yet (no setup): nothing is held back, the server still decides.
+ */
+export function heldBack(setup: FoSetup | undefined, code: number, cash = true): string {
+  if (!setup) return ''
+  if (!setup.canAccess) return `Your account may not use the front office. ${SEE_TOP}`
+  if (!setup.defaultDept || setup.defaultDept <= 0) return `Your account has no department, so nothing can be posted. ${SEE_TOP}`
+  if (!mayCreate(setup, code)) return `You may not create a ${typeName(setup, code)} (transaction type ${code}). ${SEE_TOP}`
+  if (cash && setup.drawerProblem) return `Your account has no cash drawer. ${SEE_TOP}`
+  return ''
 }
 
 /** The teller actions this person cannot do, for the notice shown when the window opens. */
