@@ -1,0 +1,137 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { LoanDetail, LoanItem, LoanLedgerEntry } from '../api'
+import LoansTab from '../LoansTab'
+import { AppThemeProvider } from '../theme'
+import { loanToolFor } from './tools'
+import { paymentsOf } from './LoanTools'
+
+const loans = vi.fn()
+const detail = vi.fn()
+vi.mock('../api', async (orig) => ({
+  ...(await orig<typeof import('../api')>()),
+  getLoans: (b: number, c: number, paid: boolean) => loans(b, c, paid),
+  getLoanDetail: () => detail(),
+  getMember: () => Promise.resolve({ id: { branchCode: 1, clientId: 7 }, firstName: 'Ana', middleName: null, lastName: 'Cruz', suffix: null, accountName: null,
+    houseNo: '12', subdivision: null, street: 'Mabini St.', barangay: 'San Roque', city: 'Tarlac City', province: 'Tarlac' }),
+  getBranding: () => Promise.resolve({ coopName: 'Sample Coop', tagline: null, hasLogo: false, version: '1' }),
+}))
+vi.mock('../session', () => ({ useMe: () => ({ username: 'ben', name: 'Ben Uy', roles: [], admin: false, branchCode: 1 }) }))
+vi.mock('../LoanProfileDialog', () => ({ default: () => null, WorksheetActions: () => <p>Worksheet controls</p> }))
+vi.mock('../detachedWindow', () => ({ openLoanWindow: () => true }))
+
+const entry = (o: Partial<LoanLedgerEntry>): LoanLedgerEntry => ({ date: '2026-02-15', event: 11, eventName: 'Principal', transactionCode: 10, transaction: 'Cash Receipt', documentNo: 'OR-1', debit: 0, credit: 0, principalBalance: null, controlNo: 5, ...o })
+const loan: LoanItem = {
+  typeCode: 21, type: 'Salary Loan', refNo: 105, status: 11, statusName: 'Current', amount: 12000, date: '2026-01-15', terms: 6, termUnit: 'Months', paymentMode: 'Monthly',
+  interestRate: 12, amortization: 'Diminishing', firstDue: '2026-02-15', maturity: '2026-07-15', purpose: null, collateral: null, collateralAmount: null, restructured: false,
+  renewals: 0, outstanding: 8000, principalPaid: 4000, interestPaid: 200, pastDuePrincipal: 2000, daysPastDue: 40, nextDueDate: '2026-12-15', nextDuePrincipal: 2000,
+  nextDueInterest: 80, lastPayment: '2026-03-15',
+}
+const row = (dueDate: string, state: 'PAID' | 'PAST_DUE' | 'UPCOMING', principalPaid = 0) => ({ dueDate, principalDue: 2000, interestDue: 100, principalBalance: 0, state, principalPaid })
+const data: LoanDetail = {
+  loan, remarks: null, coMakers: [{ clientId: 9, name: 'Carla Reyes', address: 'Capas, Tarlac' }],
+  schedule: [row('2026-02-15', 'PAID', 2000), row('2026-03-15', 'PAID', 2000), row('2026-10-25', 'PAST_DUE'), row('2026-12-15', 'UPCOMING')],
+  entries: [entry({ event: 11, eventName: 'Release', debit: 12000, transaction: 'Cash Voucher', documentNo: 'CV-1', date: '2026-01-15', principalBalance: 12000 }),
+    entry({ credit: 2000, principalBalance: 10000 }), entry({ event: 23, eventName: 'Interest', credit: 120 }),
+    entry({ date: '2026-03-15', documentNo: 'OR-2', controlNo: 6, credit: 2000, principalBalance: 8000 })],
+  entriesTruncated: false,
+}
+
+function show() {
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AppThemeProvider><LoansTab branchCode={1} clientId={7} /></AppThemeProvider></QueryClientProvider>)
+}
+async function openLoan() {
+  show()
+  await userEvent.click(await screen.findByRole('button', { name: 'Open Salary Loan #105' }))
+  await screen.findByRole('tab', { name: 'Tools' })
+}
+
+describe('Loan tools', () => {
+  beforeEach(() => {
+    loans.mockReset(); detail.mockReset()
+    loans.mockResolvedValue({ loans: [loan], totalOutstanding: 8000, totalPastDue: 2000, asOf: '2026-12-04' })
+    detail.mockResolvedValue(data)
+  })
+
+  it('reads Alt keys by key position, keeps Shift apart, and ignores Ctrl', () => {
+    const k = (code: string, o: Partial<KeyboardEvent> = {}) => loanToolFor({ code, altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, repeat: false, ...o })
+    expect(k('KeyD')).toBe('daysLate')
+    expect(k('KeyD', { shiftKey: true })).toBe('paymentsLate')
+    expect(k('Digit3')).toBe('tools')
+    expect(k('KeyP', { ctrlKey: true })).toBeNull()
+    expect(k('KeyQ')).toBeNull()
+  })
+
+  it('groups a loan’s credits into payments, newest first', () => {
+    const p = paymentsOf(data.entries)
+    expect(p).toHaveLength(2)
+    expect(p[0]).toMatchObject({ documentNo: 'OR-2', principal: 2000, total: 2000 })
+    expect(p[1]).toMatchObject({ documentNo: 'OR-1', principal: 2000, interest: 120, total: 2120 })
+  })
+
+  it('lists every tool with its key on the Tools tab, and Alt+3 opens it', async () => {
+    await openLoan()
+    await userEvent.keyboard('{Alt>}3{/Alt}')
+    const list = screen.getByRole('list', { name: 'Loan tools' })
+    expect(within(list).getAllByRole('button')).toHaveLength(11)
+    expect(within(list).getByRole('button', { name: /Loan payment history/ })).toHaveTextContent('Alt+Y')
+  })
+
+  it('shows the payment history from its key', async () => {
+    await openLoan()
+    await userEvent.keyboard('{Alt>}y{/Alt}')
+    const dialog = await screen.findByRole('dialog', { name: 'Loan payment history' })
+    expect(within(dialog).getByRole('table', { name: 'Loan payments' })).toHaveTextContent('Total (2 payments)')
+    expect(within(dialog).getByRole('table', { name: 'Loan payments' })).toHaveTextContent('4,120.00')
+  })
+
+  it('counts the days and payments delayed', async () => {
+    await openLoan()
+    await userEvent.keyboard('{Alt>}{Shift>}d{/Shift}{/Alt}')
+    const dialog = await screen.findByRole('dialog', { name: 'Number of payments delayed' })
+    expect(within(dialog).getByRole('group', { name: 'Payments delayed' })).toHaveTextContent('1of 4 instalments · 2,000.00 principal unpaid')
+    expect(within(dialog).getByRole('group', { name: 'Days delayed' })).toHaveTextContent('40')
+  })
+
+  it('drafts a past-due notice to the member, says the wording needs approval, and can print it', async () => {
+    await openLoan()
+    await userEvent.click(screen.getByRole('tab', { name: 'Tools' }))
+    await userEvent.click(within(screen.getByRole('list', { name: 'Loan tools' })).getByRole('button', { name: /Notices and letters/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Notices and letters' })
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Draft wording')
+    const letter = within(dialog).getByRole('document', { name: 'Letter' })
+    expect(await within(letter).findByText('Ana Cruz')).toBeInTheDocument()
+    expect(letter).toHaveTextContent('2,000.00 in principal past due')
+    expect(within(dialog).getByRole('button', { name: 'Print' })).toBeEnabled()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Notice to co-maker' }))
+    expect(letter).toHaveTextContent('Carla Reyes')
+  })
+
+  it('will not print a past-due letter for a loan with nothing past due', async () => {
+    detail.mockResolvedValue({ ...data, loan: { ...loan, pastDuePrincipal: 0, daysPastDue: 0 } })
+    await openLoan()
+    await userEvent.keyboard('{Alt>}n{/Alt}')
+    const dialog = await screen.findByRole('dialog', { name: 'Notices and letters' })
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('nothing past due')
+    expect(within(dialog).getByRole('button', { name: 'Print' })).toBeDisabled()
+  })
+
+  it('reports this loan’s transactions between two dates with totals', async () => {
+    await openLoan()
+    await userEvent.keyboard('{Alt>}t{/Alt}')
+    const dialog = await screen.findByRole('dialog', { name: 'Transaction report' })
+    const sheet = within(dialog).getByRole('document', { name: 'Transaction report' })
+    expect(sheet).toHaveTextContent('Total (4 entries)')
+    expect(sheet).toHaveTextContent('12,000.00')
+  })
+
+  it('Alt+2 shows the ledger and Alt+1 the schedule', async () => {
+    await openLoan()
+    await userEvent.keyboard('{Alt>}2{/Alt}')
+    expect(screen.getByRole('table', { name: 'Loan ledger' })).toBeInTheDocument()
+    await userEvent.keyboard('{Alt>}1{/Alt}')
+    expect(screen.getByRole('table', { name: 'Repayment schedule' })).toBeInTheDocument()
+  })
+})

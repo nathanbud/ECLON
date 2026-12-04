@@ -15,7 +15,7 @@ function F({ label, value, align, bold }: { label: string; value: ReactNode; ali
 }
 
 /** The Interest and Penalty Computation Worksheet as of a date, saved as a PDF or an Excel file. */
-function WorksheetActions({ branchCode, clientId, typeCode, refNo }: { branchCode: number; clientId: number; typeCode: number; refNo: number }) {
+export function WorksheetActions({ branchCode, clientId, typeCode, refNo }: { branchCode: number; clientId: number; typeCode: number; refNo: number }) {
   const today = new Date().toISOString().slice(0, 10)
   const [asOf, setAsOf] = useState(today)
   const [busy, setBusy] = useState<'pdf' | 'xlsx' | null>(null)

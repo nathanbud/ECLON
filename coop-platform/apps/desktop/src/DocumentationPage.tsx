@@ -2,6 +2,7 @@ import { Box, Table, TableBody, TableCell, TableHead, TableRow, Typography } fro
 import type { ReactNode } from 'react'
 import { RADIUS } from './theme'
 import { appBackground, glass } from './glass'
+import { LOAN_TOOLS } from './loanTools/tools'
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
 const MOD = isMac ? '⌘' : 'Ctrl+'
@@ -27,6 +28,14 @@ const SHORTCUTS: { area: string; rows: [string, string][] }[] = [
       [`${MOD}S`, 'Save the changes. A Membership Officer’s changes apply at once and are logged; anyone else’s are sent to a Membership Officer for approval.'],
       ['Esc', 'Cancel editing (while editing; otherwise Esc goes back).'],
       [`${MOD}${isMac ? '⇧' : 'Shift+'}C`, 'Close Membership: ask to close the open member (when you may edit members and the member is not closed).'],
+    ],
+  },
+  {
+    // Read from the same list the Tools tab shows, so the two never disagree.
+    area: 'A member’s loan (Accounts > Loans, or the loan’s own window)',
+    rows: [
+      ['Alt+1, Alt+2, Alt+3', 'Show the loan’s Schedule, Ledger or Tools tab.'],
+      ...LOAN_TOOLS.filter((t) => t.id !== 'schedule' && t.id !== 'ledger').map((t): [string, string] => [t.keys, `${t.label}: ${t.note.charAt(0).toLowerCase()}${t.note.slice(1)}`]),
     ],
   },
   {

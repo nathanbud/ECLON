@@ -7,6 +7,7 @@ import TransactionDialog, { txRowProps, type TxKey } from './TransactionDialog'
 import PrintInvoice from './ServiceInvoice'
 import LoanProfileDialog from './LoanProfileDialog'
 import { openLoanWindow } from './detachedWindow'
+import { LoanToolsList, useLoanTools } from './loanTools/LoanTools'
 import { FiExternalLink } from 'react-icons/fi'
 import { askFoOverride, checkLoanPayment, getLoanDetail, getLoans, postLoanPayment, type LoanItem, type LoanLedgerEntry, type LoanPaymentBreakdown, type LoanPaymentReceipt, type LoanScheduleRow } from './api'
 import ChequeFields, { chequeSum, chequesToApi, type ChequeRow } from './ChequeFields'
@@ -298,6 +299,7 @@ function LoanDetail({ branchCode, clientId, loan, onClose, onProfile }: { branch
   const [tx, setTx] = useState<TxKey | null>(null)
   const { data, error } = useQuery({ queryKey: ['member-loan', branchCode, clientId, loan.typeCode, loan.refNo], queryFn: () => getLoanDetail(branchCode, clientId, loan.typeCode, loan.refNo) })
   const l = data?.loan ?? loan
+  const tools = useLoanTools({ branchCode, clientId, loan: l, detail: data, showTab: setTab })
   const facts: [string, string][] = [
     ['Released', fmtDate(l.date) ?? '—'], ['First due', fmtDate(l.firstDue) ?? '—'], ['Matures', fmtDate(l.maturity) ?? '—'], ['Interest', `${l.interestRate == null ? '—' : l.interestRate.toFixed(2)}% · ${l.amortization ?? '—'}`],
     ['Purpose', l.purpose ?? '—'], ['Collateral', l.collateral ? `${l.collateral}${l.collateralAmount ? ` · ${money(l.collateralAmount)}` : ''}` : '—'],
@@ -313,11 +315,13 @@ function LoanDetail({ branchCode, clientId, loan, onClose, onProfile }: { branch
         {data && data.coMakers.length > 0 && <Box sx={{ fontSize: 13, mb: 1 }}>Co-makers: {data.coMakers.map((c) => c.name ?? `client ${c.clientId}`).join('; ')}</Box>}
         {data?.remarks && <Box sx={{ fontSize: 13, mb: 1 }}>Remarks: {data.remarks}</Box>}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-          <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ flex: 1 }}><Tab label="Schedule" /><Tab label="Ledger" /></Tabs>
+          <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ flex: 1 }}><Tab label="Schedule" /><Tab label="Ledger" /><Tab label="Tools" /></Tabs>
           <Button size="small" variant="outlined" onClick={onProfile}>Loan profile</Button>
         </Box>
         {data && tab === 0 && <ScheduleTable rows={data.schedule} />}
         {data && tab === 1 && <LedgerTable entries={data.entries} truncated={data.entriesTruncated} onTx={setTx} />}
+        {tab === 2 && <LoanToolsList onRun={tools.run} />}
+        {tools.dialog}
       {tx && <TransactionDialog id={{ branchCode, clientId }} tx={tx} onClose={() => setTx(null)} />}
     </>
   )
