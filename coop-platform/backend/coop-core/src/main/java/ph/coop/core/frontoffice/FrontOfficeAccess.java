@@ -81,7 +81,11 @@ public class FrontOfficeAccess {
     }
 
     void requireNew(Perms p, int type) {
-        if (!ALL_TYPES.contains(type) || !p.canNew(type)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot create this type of transaction.");
+        if (!ALL_TYPES.contains(type) || !p.canNew(type)) {
+            String name = typeNames().getOrDefault(type, "type " + type);
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You may not create a " + name + " (transaction type " + type + "), so nothing was posted. "
+                + "Ask an administrator to tick New for it in Settings > Users > your account > Transaction Types.");
+        }
     }
 
     Map<Integer, String> typeNames() {

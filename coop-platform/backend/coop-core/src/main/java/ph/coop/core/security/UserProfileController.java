@@ -264,10 +264,12 @@ class UserProfileController {
     /** What this person may do with each type of transaction. */
     @GetMapping("/transaction-types")
     TransactionPermissions transactionTypes(@PathVariable String username, Authentication auth) {
-        String cols = String.join(", ", TRANSACTION_COLUMNS.stream().map((c) -> "x." + c).toList());
-        List<Row> rows = jdbc.query("SELECT x.TR_CODE, COALESCE(t.TransTypeDesc, CONCAT('Type ', x.TR_CODE)), " + cols
-                + " FROM access a JOIN access_trans x ON x.BR_CODE = a.AccessBR_CODE AND x.USERID = a.AccessID"
-                + " LEFT JOIN transtype t ON t.TransTypeID = x.TR_CODE WHERE a.AccessUserName = ? ORDER BY t.TransTypeDesc",
+        // every transaction type, so a right can be given that the person never had (a user made without copied permissions has none)
+        String cols = String.join(", ", TRANSACTION_COLUMNS.stream().map((c) -> "COALESCE(x." + c + ", 0)").toList());
+        List<Row> rows = jdbc.query("SELECT t.TransTypeID, COALESCE(t.TransTypeDesc, CONCAT('Type ', t.TransTypeID)), " + cols
+                + " FROM access a CROSS JOIN transtype t"
+                + " LEFT JOIN access_trans x ON x.BR_CODE = a.AccessBR_CODE AND x.USERID = a.AccessID AND x.TR_CODE = t.TransTypeID"
+                + " WHERE a.AccessUserName = ? ORDER BY t.TransTypeDesc, t.TransTypeID",
             (rs, i) -> {
                 List<Boolean> flags = new ArrayList<>();
                 for (int k = 0; k < TRANSACTION_COLUMNS.size(); k++) flags.add(rs.getInt(3 + k) == 1);
@@ -438,7 +440,14 @@ class UserProfileController {
             for (TransChange c : req.changes()) {
                 List<Integer> now = jdbc.query("SELECT " + c.column() + " FROM access_trans WHERE BR_CODE = ? AND USERID = ? AND TR_CODE = ? FOR UPDATE",
                     (rs, i) -> rs.getInt(1), branch, userId, c.code());
-                if (now.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This person has no setting for transaction type " + c.code() + ".");
+                if (now.isEmpty()) {
+                    // never set for this person: start the type with nothing allowed, then give what was ticked
+                    Integer known = jdbc.queryForObject("SELECT COUNT(*) FROM transtype WHERE TransTypeID = ?", Integer.class, c.code());
+                    if (known == null || known == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction type " + c.code() + " is not in this cooperative's list of types. Nothing was saved. Reload the page and choose again.");
+                    jdbc.update("INSERT INTO access_trans (BR_CODE, USERID, TR_CODE, " + String.join(", ", TRANSACTION_COLUMNS) + ") VALUES (?, ?, ?"
+                        + ", 0".repeat(TRANSACTION_COLUMNS.size()) + ")", branch, userId, c.code());
+                    now = List.of(0);
+                }
                 int next = c.allowed() ? 1 : 0;
                 if (now.get(0) == next) continue;
                 jdbc.update("UPDATE access_trans SET " + c.column() + " = ? WHERE BR_CODE = ? AND USERID = ? AND TR_CODE = ?", next, branch, userId, c.code());
