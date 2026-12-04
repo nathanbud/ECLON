@@ -1,4 +1,5 @@
-import { Alert, Box, Button, TextField, Typography } from '@mui/material'
+import { Box, Button, TextField, Typography } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { closeFoDrawer, getFoHandoverMine, type FoCloseResult, type FoSetup } from './api'

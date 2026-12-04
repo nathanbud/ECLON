@@ -33,6 +33,7 @@ sizes). Paths below are under `coop-platform/apps/desktop/src` unless they say o
 | Title and what the screen is for | `ScreenTitle` (or `PageTitle`) from `appleUi.tsx`, the explanation in its ⓘ | a paragraph under the title |
 | Explaining a field | `Hinted tip=...` around it; `helperText` only for its error, a limit or a live figure | long helper text |
 | Explaining how part of a screen works | `AboutNote` | a blue box |
+| An error or warning box | `Alert` from `ui/Alert` (adds Copy on errors and warnings, keeps close and actions; `ui/Alert.test.tsx` fails on an import from `@mui/material`) | MUI's `Alert` directly |
 | A list loading or failing | `LoadingRow` as the first row of the table body (`LoadingBlock` outside a table) | a Skeleton, a blank area, a separate error box |
 | A list reloading with old figures on screen | `BusyArea busy=...`, `placeholderData: keepPreviousData` | nothing (people act on figures about to change) |
 | An action that worked | `meta: { done: '...' }` on the mutation, or `notify(text)` (`ui/notices.tsx`) | a Snackbar of the screen's own |

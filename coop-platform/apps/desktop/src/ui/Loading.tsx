@@ -1,4 +1,5 @@
-import { Alert, Box, LinearProgress, TableCell, TableRow, Typography, type SxProps, type Theme } from '@mui/material'
+import { Box, LinearProgress, TableCell, TableRow, Typography, type SxProps, type Theme } from '@mui/material'
+import { Alert } from './Alert'
 import { useIsFetching, useIsMutating } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 

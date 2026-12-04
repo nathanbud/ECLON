@@ -1,4 +1,5 @@
-import { Alert, Box, Button, Chip, MenuItem, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { Box, Button, Chip, MenuItem, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { getTdMaturities, type TdNotice } from './api'

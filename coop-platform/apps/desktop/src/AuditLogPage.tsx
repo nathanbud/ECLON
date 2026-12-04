@@ -1,6 +1,5 @@
-import {
-  Alert, Box, Button, Chip, Collapse, IconButton, InputAdornment, MenuItem, Table, TableBody, TableCell, TableHead, TablePagination, TableRow, TextField, Typography,
-} from '@mui/material'
+import { Box, Button, Chip, Collapse, IconButton, InputAdornment, MenuItem, Table, TableBody, TableCell, TableHead, TablePagination, TableRow, TextField, Typography } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { DatabaseChangeNotice } from './DatabaseChangeNotice'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Fragment, useEffect, useState } from 'react'

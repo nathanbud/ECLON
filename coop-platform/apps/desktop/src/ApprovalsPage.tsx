@@ -1,4 +1,5 @@
-import { Alert, Box, Button, Chip, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
+import { Box, Button, Chip, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useQuery } from '@tanstack/react-query'
 import { FiCheckCircle } from 'react-icons/fi'
 import { getInbox, listChanges, type InboxItem } from './api'

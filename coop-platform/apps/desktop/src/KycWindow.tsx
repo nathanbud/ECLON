@@ -1,4 +1,5 @@
-import { Alert, Box, Typography } from '@mui/material'
+import { Box, Typography } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { getCapabilities, getMember } from './api'

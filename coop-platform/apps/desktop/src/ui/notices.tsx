@@ -1,4 +1,7 @@
-import { Alert, Box, IconButton, Portal, Snackbar, Typography, alpha, useTheme } from '@mui/material'
+import { Box, IconButton, Portal, Snackbar, Typography, alpha, useTheme } from '@mui/material'
+import { Alert } from './Alert'
+import { CopyMessageButton } from './copyMessage'
+import { messageForAdmin } from './copyText'
 import { FiAlertCircle, FiX } from 'react-icons/fi'
 import { glass } from '../glass'
 import { MutationCache } from '@tanstack/react-query'
@@ -80,7 +83,8 @@ const REFUSAL_MS = 12000
 /**
  * A refusal in the middle of the window, over everything (dialogs too), without covering or dimming the screen: a frosted glass card (the app's
  * {@code glass()} surface, blurred more) that tilts up into place with depth (perspective, layered shadows, a light top edge) and a red mark.
- * It closes by itself after 12 s (not while the pointer is on it), or with its close button; nothing behind it is blocked.
+ * It closes by itself after 12 s (not while the pointer is on it), or with its close button; nothing behind it is blocked. Copy puts the words on the
+ * clipboard to send to an administrator.
  */
 function RefusalCard({ text, onClose }: { text: string; onClose: () => void }) {
   const t = useTheme()
@@ -127,7 +131,10 @@ function RefusalCard({ text, onClose }: { text: string; onClose: () => void }) {
           <Typography sx={{ fontSize: 15, fontWeight: 600, mb: 0.25 }}>This could not be done</Typography>
           <Typography sx={{ fontSize: 13 }} color="text.secondary">{text}</Typography>
         </Box>
-        <IconButton size="small" aria-label="Close" onClick={onClose} sx={{ mt: -0.5, mr: -1 }}><FiX /></IconButton>
+        <Box sx={{ display: 'flex', mt: -0.5, mr: -1, color: 'text.secondary' }}>
+          <CopyMessageButton text={() => messageForAdmin(text, 'This could not be done')} />
+          <IconButton size="small" aria-label="Close" onClick={onClose}><FiX /></IconButton>
+        </Box>
       </Box>
     </Box>
   )

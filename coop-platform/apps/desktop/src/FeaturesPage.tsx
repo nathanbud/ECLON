@@ -1,4 +1,5 @@
-import { Alert, Box, Button, Stack, Switch, TextField, Typography } from '@mui/material'
+import { Box, Button, Stack, Switch, TextField, Typography } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { getFeatures, saveFeatures, type FeatureRow } from './api/features'

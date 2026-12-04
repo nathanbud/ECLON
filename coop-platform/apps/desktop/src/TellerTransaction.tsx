@@ -1,4 +1,5 @@
-import { Alert, Box, Button, InputAdornment, MenuItem, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
+import { Box, Button, InputAdornment, MenuItem, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { mayCreate, rightNeeded, tellerCode } from './tellerRights'
 import { FiCheckCircle, FiRepeat } from 'react-icons/fi'
 import { IconChip } from './appleUi'

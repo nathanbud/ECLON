@@ -1,4 +1,5 @@
-import { Alert, Box, Button, Stack, TextField, Typography, type Theme } from '@mui/material'
+import { Box, Button, Stack, TextField, Typography, type Theme } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { FiTrash2, FiUpload } from 'react-icons/fi'

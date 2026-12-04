@@ -1,4 +1,5 @@
-import { Alert, Box, Chip, CircularProgress, Dialog, TextField, ToggleButton, ToggleButtonGroup, Typography, type Theme } from '@mui/material'
+import { Box, Chip, CircularProgress, Dialog, TextField, ToggleButton, ToggleButtonGroup, Typography, type Theme } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { listFoDrafts, listFoTransactions, type FoDraftRow, type FoSetup, type FoSummary } from './api'

@@ -1,4 +1,5 @@
-import { Alert, Button, type AlertColor } from '@mui/material'
+import { Button, type AlertColor } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useQuery } from '@tanstack/react-query'
 import { useContext, useState, type ReactNode } from 'react'
 import { getSchemaStatus } from './api'

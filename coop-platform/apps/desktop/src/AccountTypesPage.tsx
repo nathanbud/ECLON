@@ -1,7 +1,5 @@
-import {
-  Alert, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, List, ListItemButton, ListSubheader, MenuItem, Stack, Switch,
-  Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
-} from '@mui/material'
+import { Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, List, ListItemButton, ListSubheader, MenuItem, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { FiPlus, FiTrash2 } from 'react-icons/fi'

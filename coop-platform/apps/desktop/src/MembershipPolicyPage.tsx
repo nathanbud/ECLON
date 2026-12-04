@@ -1,4 +1,5 @@
-import { Alert, Box, FormControlLabel, Switch, TextField, Typography } from '@mui/material'
+import { Box, FormControlLabel, Switch, TextField, Typography } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { changeMembershipPolicy, getMembershipPolicy, type MembershipPolicy } from './api'

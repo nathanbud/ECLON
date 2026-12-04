@@ -1,4 +1,5 @@
-import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
+import { Button, Dialog, DialogActions, DialogContent, DialogTitle, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useState } from 'react'
 import OneTimePassword from './OneTimePassword'
 import { issueTemporaryPassword, type AdminUser, type TemporaryPassword } from './api'

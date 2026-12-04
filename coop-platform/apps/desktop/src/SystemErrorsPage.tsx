@@ -1,4 +1,5 @@
-import { Alert, Box, Button, Chip, Collapse, IconButton, InputAdornment, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { Box, Button, Chip, Collapse, IconButton, InputAdornment, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useQuery } from '@tanstack/react-query'
 import { Fragment, useMemo, useState } from 'react'
 import { FiChevronDown, FiChevronRight, FiRefreshCw, FiSearch } from 'react-icons/fi'

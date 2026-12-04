@@ -1,4 +1,5 @@
-import { Alert, Autocomplete, Box, Button, Chip, MenuItem, TextField, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, Typography } from '@mui/material'
+import { Autocomplete, Box, Button, Chip, MenuItem, TextField, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, Typography } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { getCoMakerAccounts, getLoans, getMember, getSavings, searchMembers, type Member } from './api'

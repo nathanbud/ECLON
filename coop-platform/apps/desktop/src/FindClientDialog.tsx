@@ -1,4 +1,5 @@
-import { Alert, Avatar, Box, Chip, CircularProgress, Dialog, FormControlLabel, IconButton, InputAdornment, Skeleton, Switch, TextField, Typography, type Theme, alpha } from '@mui/material'
+import { Avatar, Box, Chip, CircularProgress, Dialog, FormControlLabel, IconButton, InputAdornment, Skeleton, Switch, TextField, Typography, type Theme, alpha } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { FiCornerDownLeft, FiSearch, FiUser, FiX } from 'react-icons/fi'

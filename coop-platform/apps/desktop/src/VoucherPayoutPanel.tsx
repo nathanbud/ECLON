@@ -1,4 +1,5 @@
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from '@mui/material'
+import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { VOUCHER_PAYOUT } from './tellerRights'
 import { RightButton } from './ui/RightButton'
 import { SupervisorAsk } from './Overrides'

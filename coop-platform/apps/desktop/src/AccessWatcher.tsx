@@ -1,4 +1,5 @@
-import { Alert, AlertTitle, Box, Snackbar, Typography } from '@mui/material'
+import { AlertTitle, Box, Snackbar, Typography } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { getMyAccess, restoreSession, type Me, type MyAccess } from './api'

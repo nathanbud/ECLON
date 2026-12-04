@@ -1,7 +1,5 @@
-import {
-  Alert, Box, Button, ButtonBase, Checkbox, Chip, Dialog, DialogActions, DialogContent, FormControlLabel, GlobalStyles, IconButton, Stack, Switch, Table, TableBody,
-  TableCell, TableHead, TableRow, TextField, Typography,
-} from '@mui/material'
+import { Box, Button, ButtonBase, Checkbox, Chip, Dialog, DialogActions, DialogContent, FormControlLabel, GlobalStyles, IconButton, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { FiDownload, FiFileText, FiPlus, FiPrinter, FiTrash2 } from 'react-icons/fi'

@@ -1,4 +1,5 @@
-import { Alert, Box, Button, CircularProgress, IconButton, InputAdornment, TextField, Typography } from '@mui/material'
+import { Box, Button, CircularProgress, IconButton, InputAdornment, TextField, Typography } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useState, type FormEvent } from 'react'
 import { FiCheck, FiEye, FiEyeOff } from 'react-icons/fi'
 import { changeOwnPassword, currentPassword, signIn, signOut, type Me } from './api'

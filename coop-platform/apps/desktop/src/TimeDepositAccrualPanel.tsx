@@ -1,4 +1,5 @@
-import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, MenuItem, TextField, Typography } from '@mui/material'
+import { Box, Button, Checkbox, Chip, FormControlLabel, MenuItem, TextField, Typography } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { approveAccrual, encodeAccrual, getAccrualPreview, getAccrualVouchers, postAccrual, type AccrualGroup, type AccrualVoucher } from './api'

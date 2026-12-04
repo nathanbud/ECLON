@@ -1,6 +1,5 @@
-import {
-  Alert, Container, Paper, Table, TableBody, TableCell, TableContainer, TableFooter, TableHead, TableRow, TextField,
-} from '@mui/material'
+import { Container, Paper, Table, TableBody, TableCell, TableContainer, TableFooter, TableHead, TableRow, TextField } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { getTrialBalance } from './api'
