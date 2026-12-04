@@ -5,8 +5,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { AppThemeProvider } from './theme'
 import TellerTransaction, { type TellerOnly } from './TellerTransaction'
 
+let rights: Record<number, boolean> | null = null
 vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
+  getFoSetup: async () => rights === null ? Promise.reject(new Error('not loaded')) : ({
+    user: 'teller', canAccess: true, tabs: [{ key: 'receipt', label: 'Receipt', types: [10, 21, 23].map((id) => ({ id, desc: id === 10 ? 'Cash Receipt' : id === 21 ? 'Cash Voucher' : 'Withdrawal', canFind: true, canNew: !!rights![id] })) }],
+  }),
   getSavings: async () => ({ totalBalance: 3000, accounts: [
     { typeCode: 1, refNo: 10, refNoText: '0010736-300.00', type: 'SD - Regular', status: 15, statusName: 'Active', balance: 2520.23, available: 2520.23, held: 0, uncleared: 0 },
     { typeCode: 4, refNo: 11, refNoText: '0010736-301.00', type: 'SD - Kaya', status: 15, statusName: 'Active', balance: 500, available: 500, held: 0, uncleared: 0 },
@@ -58,5 +62,17 @@ describe('teller transaction accounts', () => {
     show('td')
     expect(await screen.findByText(/in the Time Deposits section below/)).toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: 'Account' })).not.toBeInTheDocument()
+  })
+})
+
+describe('a posting the teller may not create', () => {
+  it('says so before the amount is typed, and does not let it be posted', async () => {
+    rights = { 21: true, 23: true }
+    show('loan')
+    expect(await screen.findByText(/You may not create a Cash Receipt \(transaction type 10\)/)).toBeInTheDocument()
+    expect(screen.getByText(/tick New for it in Settings > Users > your account > Transaction Types/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '₱1,000' }))
+    expect(screen.getByRole('button', { name: /Post payment/ })).toBeDisabled()
+    rights = null
   })
 })

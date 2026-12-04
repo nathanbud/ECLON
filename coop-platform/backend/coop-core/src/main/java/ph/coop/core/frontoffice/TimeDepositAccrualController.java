@@ -85,7 +85,7 @@ class TimeDepositAccrualController {
     }
 
     private static void requireNew(Perms p) {
-        if (!p.canNew(CODE)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot create interest accrual vouchers.");
+        if (!p.canNew(CODE)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You may not create interest accrual vouchers (transaction type " + CODE + "), so nothing was saved. Ask an administrator to tick New for it in Settings > Users > your account > Transaction Types.");
     }
 
     private Group group(String text) {

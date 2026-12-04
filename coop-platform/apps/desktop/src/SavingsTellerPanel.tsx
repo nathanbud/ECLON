@@ -1,4 +1,5 @@
 import { openKycWindow } from './detachedWindow'
+import { missingTellerRights } from './tellerRights'
 import { resumedMember, setLastTeller } from './tellerResume'
 import { Alert, Avatar, Box, Button, ButtonBase, Chip, IconButton, Popover, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
@@ -205,6 +206,27 @@ export function KycNotice({ id }: { id: Id }) {
   )
 }
 
+/**
+ * Said as soon as the teller window opens, not after a transaction is filled in: what this person's account may not post here, and who can change it.
+ * The server refuses the same things; this only tells the teller first.
+ */
+export function TellerRightsNotice({ setup }: { setup: FoSetup }) {
+  if (!setup.canAccess) {
+    return <Alert severity="error">Your account may not use the front office, so nothing can be posted here. Ask an administrator to switch on front office access for you in Settings &gt; Users.</Alert>
+  }
+  const missing = missingTellerRights(setup)
+  if (missing.length === 0) return null
+  return (
+    <Alert severity="warning" sx={{ width: '100%' }}>
+      <Typography variant="body2" sx={{ fontWeight: 600 }}>Your account cannot do everything here.</Typography>
+      <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.25 }}>
+        {missing.map((m) => <li key={m.code}>You cannot {m.what}: New on {m.name} (type {m.code}) is not ticked.</li>)}
+      </Box>
+      <Typography variant="body2" sx={{ mt: 0.5 }}>Ask an administrator to tick New for {missing.length === 1 ? 'it' : 'them'} in Settings &gt; Users &gt; {setup.user} &gt; Transaction Types.</Typography>
+    </Alert>
+  )
+}
+
 function MemberCard({ id, lk }: { id: Id; lk: ReturnType<typeof getLookups> extends Promise<infer T> ? T | undefined : never }) {
   const member = useQuery({ queryKey: ['member', id], queryFn: () => getMember(id.branchCode, id.clientId) })
   const photo = useMemberImage('photo', id)
@@ -363,6 +385,7 @@ export default function MemberAccountsPanel({ setup }: { setup: FoSetup }) {
         <Typography id="teller-start" variant="h5" component="h2">Who is at the window?</Typography>
         <MemberSearchBox lk={lk} onPick={setId} width="min(560px, 100%)" autoFocus />
         <Typography variant="body2" color="text.secondary">Type a name or member number, then ↑ ↓ and Enter to open the member.</Typography>
+        <Box sx={{ width: 'min(560px, 100%)', mt: 1 }}><TellerRightsNotice setup={setup} /></Box>
       </Box>
     )
   }
@@ -370,6 +393,7 @@ export default function MemberAccountsPanel({ setup }: { setup: FoSetup }) {
   return (
     <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
       <MemberSearchBox lk={lk} onPick={setId} width={{ xs: '100%', md: '60%', lg: '50%' }} />
+      <TellerRightsNotice setup={setup} />
 
       <Box ref={container} sx={{ display: 'grid', alignItems: 'start', gridTemplateColumns: `${cols[0] === 0 ? '0px' : `minmax(0, ${cols[0]}fr)`} 10px ${cols[1] === 0 ? '0px' : `minmax(0, ${cols[1]}fr)`} 10px ${cols[2] === 0 ? '0px' : `minmax(0, ${cols[2]}fr)`}` }}>
         <Box className="col" sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, minWidth: 0, ...(cols[0] === 0 && { visibility: 'hidden', overflow: 'hidden' }) }}>
