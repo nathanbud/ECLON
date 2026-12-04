@@ -46,7 +46,7 @@ describe('Loan window', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Ledger (0)' }))
     expect(screen.getByRole('table', { name: 'Loan ledger' })).toHaveTextContent('Nothing has been posted to this loan yet.')
     expect(screen.queryByRole('button', { name: 'Open in new window' })).toBeNull()
-    const bar = screen.getByRole('navigation', { name: 'Menu bar' })
+    const bar = screen.getByRole('navigation', { name: 'Title bar' })
     await userEvent.click(within(bar).getByRole('button', { name: 'Loan menu (Alt+L)' }))
     expect(await screen.findByRole('menu')).toHaveTextContent('Salary Loan #105')
     await userEvent.keyboard('{Escape}')
