@@ -182,7 +182,8 @@ class AccessRequestController {
         // no number, or one that is not a drawer of this cooperative (the ledger would refuse its cash entries): a drawer's number is given
         if (current <= 0 || !DrawerSetup.isDrawer(jdbc, current)) {
             Integer taken = number == null ? 0 : jdbc.queryForObject("SELECT COUNT(*) FROM access WHERE AccessBR_CODE = ? AND AccessTellerNumber = ? AND AccessID <> ?", Integer.class, ids[0], number, ids[1]);
-            String p = AccessRequestRules.numberProblem(number, number != null && DrawerSetup.isDrawer(jdbc, number), taken != null && taken > 0);
+            boolean added = number != null && DrawerSetup.added(jdbc, ids[0]).stream().anyMatch((x) -> x.number() == number);
+            String p = AccessRequestRules.numberProblem(number, added, taken != null && taken > 0);
             if (p != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, p);
             jdbc.update("UPDATE access SET AccessTellerNumber = ? WHERE AccessID = ? AND AccessBR_CODE = ?", number, ids[1], ids[0]);
             AuditLog.write(jdbc, by, "UPDATE:AccessTellerNumber", "user", r.username(), String.valueOf(current), String.valueOf(number), "access request " + r.id());
@@ -240,10 +241,9 @@ class AccessRequestController {
             iso(rs.getTimestamp(9)), rs.getString(10), iso(rs.getTimestamp(11)), rs.getString(12), rs.getString(13), rs.getString(14), number, suggested);
     }
 
-    /** The lowest cash drawer number nobody of the branch holds, or 0 when every drawer is held. */
+    /** The lowest drawer added for the branch that nobody holds, or 0 when there is none (every drawer held, or none added yet). */
     private int freeDrawer(int branch) {
-        java.util.Set<Integer> held = new java.util.HashSet<>(jdbc.queryForList("SELECT AccessTellerNumber FROM access WHERE AccessBR_CODE = ? AND AccessTellerNumber > 0 ORDER BY 1", Integer.class, branch));
-        return DrawerSetup.drawerNumbers(jdbc).stream().filter((n) -> !held.contains(n)).findFirst().orElse(0);
+        return DrawerSetup.free(jdbc, branch, null).stream().mapToInt(DrawerSetup.Added::number).findFirst().orElse(0);
     }
 
     /** What was asked, in words: "New on Cash Receipt (transaction type 10)" or "A cash drawer". */

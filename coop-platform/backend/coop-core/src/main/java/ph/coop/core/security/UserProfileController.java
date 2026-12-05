@@ -1,6 +1,7 @@
 package ph.coop.core.security;
 
 
+import ph.coop.core.frontoffice.DrawerSetup;
 import ph.coop.core.audit.AuditLog;import ph.coop.core.db.Db;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.ArrayList;
@@ -84,7 +85,9 @@ class UserProfileController {
             t("Last name", "AccessLName"), t("First name", "AccessFName"), t("Middle name", "AccessMName"), t("Suffix", "AccessSName"),
             t("SMS number", "AccessSMSNumber"), t("Username", "AccessUserName"), l("Level", "AccessLevel", "level")));
         general.put("Assignment", List.of(
-            list("Current assignment", "AccessCurrAssign", "assignment"), n("Teller / cashier no.", "AccessTellerNumber"),
+            list("Current assignment", "AccessCurrAssign", "assignment"),
+            new Spec("Teller / cashier no.", "AccessTellerNumber", "text", "drawer",
+                "The person's cash drawer: one added in " + ph.coop.core.frontoffice.DrawerSetup.WHERE + " that nobody else holds. Leave it empty for no drawer."),
             b("Head cashier", "AccessIsHeadCashier"), t("Passbook initial", "AccessPassbookInitial")));
         general.put("Access", List.of(
             b("Access disabled", "AccessIsDisabled"), b("Can access consolidated data", "AccessCanAccessConso"), d("Access expiry date", "AccessExpiryDate"),
@@ -238,7 +241,7 @@ class UserProfileController {
         TABS.forEach((tab, sections) -> {
             List<Section> list = new ArrayList<>();
             sections.forEach((title, specs) -> list.add(new Section(title, specs.stream().filter(this::present)
-                .map((s) -> s.kind().equals("note") ? new Field(s.label(), noteValue(s, name), "note", s.column(), false, null, null, s.hint()) : field(s, row.get(s.column()), canEdit)).toList())));
+                .map((s) -> s.kind().equals("note") ? new Field(s.label(), noteValue(s, name), "note", s.column(), false, null, null, s.hint()) : field(s, row.get(s.column()), canEdit, name)).toList())));
             tabs.put(tab, list);
         });
 
@@ -279,9 +282,10 @@ class UserProfileController {
         return new TransactionPermissions(TRANSACTION_LABELS, TRANSACTION_COLUMNS, note == null, note, rows);
     }
 
-    private Field field(Spec s, String raw, boolean canEdit) {
+    private Field field(Spec s, String raw, boolean canEdit, String username) {
         String v = raw == null || raw.isBlank() || raw.startsWith("0000-00-00") ? null : raw.trim();
-        Map<String, String> choices = optionsFor(s);
+        if (DRAWER.equals(s.how()) && "0".equals(v)) v = null; // 0 is no drawer
+        Map<String, String> choices = optionsFor(s, username, v);
         String shown = v;
         if (v != null && s.kind().equals("list")) {
             shown = String.join(", ", java.util.Arrays.stream(v.split(",")).map(String::trim).filter((x) -> !x.isEmpty())
@@ -310,11 +314,22 @@ class UserProfileController {
     /** Assignments always offered, whether or not anyone holds them yet. Teller and Cashier are the ones the cash drawer depends on. */
     static final List<String> STANDARD_ASSIGNMENTS = List.of("Teller", "Cashier", "Accountant", "Bookkeeper", "Clerk", "Credit Manager", "Loan Officer", "Manager", "Membership Head");
 
-    /** The choices for a field, value to label, or null when it is free text, a number, a date or a switch. */
-    private Map<String, String> optionsFor(Spec s) {
+    private static final String DRAWER = "drawer";
+
+    /**
+     * The choices for a field, value to label, or null when it is free text, a number, a date or a switch. {@code username} is the person edited and
+     * {@code current} their stored value: a cash drawer is chosen from the branch's drawers nobody else holds, and a number they hold that is not a
+     * drawer stays shown as such until it is changed.
+     */
+    private Map<String, String> optionsFor(Spec s, String username, String current) {
         if (s.how() == null) return null;
         Map<String, String> out = new LinkedHashMap<>();
         switch (s.how()) {
+            case DRAWER -> {
+                List<Integer> branch = jdbc.queryForList("SELECT AccessBR_CODE FROM access WHERE AccessUserName = ? LIMIT 1", Integer.class, username);
+                if (!branch.isEmpty()) DrawerSetup.free(jdbc, branch.get(0), username).forEach((d) -> out.putIfAbsent(String.valueOf(d.number()), d.label()));
+                if (current != null && !out.containsKey(current)) out.put(current, current + " (not a cash drawer of this branch)");
+            }
             case "level" -> UserEditRules.levels().forEach((l) -> out.put(l, l));
             case "assignment" -> {
                 // The old app keeps no list of its own: the usual assignments (Teller and Cashier give a cash drawer, so a new cooperative must be able to
@@ -371,7 +386,7 @@ class UserProfileController {
         for (var e : req.changes().entrySet()) {
             Spec spec = SPECS.get(e.getKey());
             if (spec == null || NOT_EDITABLE.contains(spec.column())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The field '" + e.getKey() + "' cannot be edited.");
-            Map<String, String> choices = optionsFor(spec);
+            Map<String, String> choices = optionsFor(spec, username, null);
             try {
                 clean.put(spec.column(), UserEditRules.normalize(spec.label(), spec.kind().equals("list") ? "text" : spec.kind(),
                     choices == null ? null : choices.keySet(), spec.kind().equals("list"), columnLengths().get(spec.column()),
@@ -410,6 +425,12 @@ class UserProfileController {
                 if (!sameValue(spec, current.get(e.getKey()), e.getValue())) changed.put(e.getKey(), e.getValue());
             }
             if (changed.isEmpty()) return new EditResult(0);
+            // two administrators giving the same free drawer at once: the second is told, nothing is saved
+            if (changed.get("AccessTellerNumber") != null) {
+                Integer others = jdbc.queryForObject("SELECT COUNT(*) FROM access WHERE AccessTellerNumber = ? AND AccessUserName <> ? AND AccessBR_CODE = (SELECT AccessBR_CODE FROM access WHERE AccessUserName = ?)",
+                    Integer.class, Integer.valueOf(changed.get("AccessTellerNumber")), current.get("AccessUserName"), current.get("AccessUserName"));
+                if (others != null && others > 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Drawer " + changed.get("AccessTellerNumber") + " was just given to someone else. Nothing was saved. Reload the account and choose another drawer.");
+            }
 
             String sets = String.join(", ", changed.keySet().stream().map((c) -> c + " = ?").toList());
             List<Object> args = new ArrayList<>(changed.values());

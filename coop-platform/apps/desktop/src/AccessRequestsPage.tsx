@@ -117,7 +117,7 @@ export default function AccessRequestsPage() {
               <Typography><b>{approving.what}</b> for {approving.name || approving.username}.</Typography>
               <Typography variant="body2" color="text.secondary">Their reason: {approving.reason}</Typography>
               {needsNumber(approving) && (
-                <Hinted tip="One of the cooperative’s cash drawers (Settings > Products > Account types, Cash drawers), not held by anyone else of the branch. The next free drawer is suggested.">
+                <Hinted tip="A drawer added in Settings > Accounting > Cash and teller drawers that nobody else of the branch holds. The lowest free one is suggested.">
                   <TextField required label="Teller number" value={number} onChange={(e) => setNumber(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))} />
                 </Hinted>
               )}

@@ -53,6 +53,16 @@ class UserProfileEditTest {
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'UPDATE:AccessIsDisabled' AND entity_id = ?", Integer.class, person));
     }
 
+    /** The teller number is chosen from the branch's free drawers: a number that is not one (2 is never a drawer) is refused; empty is no drawer. */
+    @Test void theTellerNumberIsOnlyAFreeDrawer() {
+        String was = stored("AccessTellerNumber");
+        var e = org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
+            profiles.edit(person, new UserProfileController.EditRequest(Map.of("AccessTellerNumber", new UserProfileController.Change(was, "2"))), tester));
+        assertEquals(400, e.getStatusCode().value());
+        profiles.edit(person, new UserProfileController.EditRequest(Map.of("AccessTellerNumber", new UserProfileController.Change(was, ""))), tester);
+        assertEquals(null, stored("AccessTellerNumber"));
+    }
+
     /** The longest column names: their audit action (UPDATE:<column>) once overflowed the 40 characters the audit log held, and the save failed. */
     @Test void savesTheSettingsWithTheLongestNames() {
         for (String column : List.of("AccessCanEditClientSourcesOfIncome", "AccessCanOverrideModifyCheckStatusRemarks")) {
