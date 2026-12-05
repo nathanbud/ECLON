@@ -70,7 +70,11 @@ class TimeDepositPlacementController {
     private final OverrideController overrides;
     private final TransactionTemplate tx;
 
-    TimeDepositPlacementController(JdbcTemplate jdbc, Db db, Clock clock, FrontOfficeAccess access, MemberLedgerPoster poster, OverrideController overrides, PlatformTransactionManager txm, ph.coop.core.businessday.BusinessDay businessDay) {
+    private final ph.coop.core.config.Policies policies;
+
+    TimeDepositPlacementController(JdbcTemplate jdbc, Db db, Clock clock, FrontOfficeAccess access, MemberLedgerPoster poster, OverrideController overrides, PlatformTransactionManager txm, ph.coop.core.businessday.BusinessDay businessDay,
+            ph.coop.core.config.Policies policies) {
+        this.policies = policies;
 
         this.businessDay = businessDay;
         this.jdbc = jdbc;
@@ -113,7 +117,7 @@ class TimeDepositPlacementController {
                 SELECT SLTypeSLT_CODE, SLTypeM_DESC, COALESCE(SLTypeMIN_BAL, 0) FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ? AND COALESCE(SLTypeIsDisabled, 0) = 0
                 ORDER BY SLTypeSLT_CODE
                 """, (rs, i) -> new TypeSetup(rs.getInt(1), rs.getString(2), rs.getBigDecimal(3), new ArrayList<>(termsOf(perms.branch(), rs.getInt(1)).values())), perms.branch(), CLASS_TD);
-        return new Setup(types.stream().filter((t) -> !t.terms().isEmpty()).toList(), TimeDepositPlacementRules.CERTIFICATE_FEE);
+        return new Setup(types.stream().filter((t) -> !t.terms().isEmpty()).toList(), ph.coop.core.config.Policies.decimalNow(ph.coop.core.config.Policies.TD_CERTIFICATE_FEE));
     }
 
     // ---- checking and asking ------------------------------------------------------------------------------------------------
@@ -145,7 +149,7 @@ class TimeDepositPlacementController {
     private Check evaluate(Request req, Ctx x) {
         BigDecimal amount = req.amount() == null ? null : req.amount().setScale(Math.max(2, req.amount().scale()), RoundingMode.UNNECESSARY);
         List<String> problems = new ArrayList<>(TimeDepositPlacementRules.check(amount, x.minAmount(), req.termDays(), req.ratePercent(), x.terms(), x.client().status(), x.typeEnabled()));
-        BigDecimal fee = req.certificate() ? TimeDepositPlacementRules.CERTIFICATE_FEE : BigDecimal.ZERO;
+        BigDecimal fee = req.certificate() ? ph.coop.core.config.Policies.decimalNow(ph.coop.core.config.Policies.TD_CERTIFICATE_FEE) : BigDecimal.ZERO;
         BigDecimal total = amount == null ? fee : amount.add(fee);
         TermRates known = x.terms().get(req.termDays());
         boolean needs = problems.isEmpty() && TimeDepositPlacementRules.rateNeedsApproval(req.ratePercent(), known);
@@ -214,7 +218,7 @@ class TimeDepositPlacementController {
             String account = poster.glAccount(p.branch(), CLASS_TD, req.typeCode(), 11, ACTIVE);
             List<MemberLine> lines = new ArrayList<>();
             lines.add(new MemberLine(CLASS_TD, req.typeCode(), ref, 11, ACTIVE, account, amount.negate()));
-            if (fee.signum() > 0) lines.add(new MemberLine(0, 0, 0, 0, 0, TimeDepositPlacementRules.FEE_ACCOUNT, fee.negate()));
+            if (fee.signum() > 0) lines.add(new MemberLine(0, 0, 0, 0, 0, policies.account(ph.coop.core.config.Policies.TD_CERTIFICATE_INCOME, "the certificate fee"), fee.negate()));
             String explanation = req.explanation() == null || req.explanation().isBlank() ? "NEW TD " + req.termDays() + " DAYS" : req.explanation();
             Posted r = poster.postVoucher(Direction.IN, p, req.clientId(), explanation, req.receiptNo(), req.confirmDuplicate(), lines, "td.placement.post", auth.getName(),
                 "certificate " + req.typeCode() + "/" + ref + " amount " + amount.toPlainString() + " fee " + fee.toPlainString() + " term " + req.termDays() + " days rate " + req.ratePercent().stripTrailingZeros().toPlainString()

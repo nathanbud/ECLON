@@ -155,8 +155,10 @@ class TimeDepositAccrualController {
         Person p = poster.person(auth.getName());
         Group g = group(in.group());
         LocalDate to = periodEnd(g, in.to());
-        List<Integer> wanted = in.types() == null || in.types().isEmpty() ? g.types() : in.types();
-        if (!g.types().containsAll(wanted)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Those types do not belong to this kind of accrual.");
+        List<Integer> wanted = in.types() == null || in.types().isEmpty() ? run.types(g) : in.types();
+        if (wanted.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "No time deposit type is named " + (g == Group.LOCK_IN ? "Lock In" : "Short Term") + ", so there is nothing to accrue. An administrator names the types in Settings > System > Policies.");
+        if (!run.types(g).containsAll(wanted)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Those types do not belong to this kind of accrual.");
+        String expense = run.expenseAccount("the time deposit accrual");
         return tx.execute((st) -> {
             PostingPeriods.requireOpen(jdbc, p.branch(), to);
             // a run posts on its own period-end date, but only while the branch has a business day open
@@ -197,7 +199,7 @@ class TimeDepositAccrualController {
                         perDept.merge(c.dept(), c.interest(), BigDecimal::add);
                     }
                     for (Map.Entry<Integer, BigDecimal> d : perDept.entrySet()) {
-                        rows.add(new Object[] {p.branch(), year, MODULE, CODE, ctl, seq++, d.getKey(), TimeDepositAccrualRun.EXPENSE_ACCOUNT, null, null, null, null, null, null, null, null, d.getValue(), p.id(), PENDING});
+                        rows.add(new Object[] {p.branch(), year, MODULE, CODE, ctl, seq++, d.getKey(), expense, null, null, null, null, null, null, null, null, d.getValue(), p.id(), PENDING});
                     }
                     jdbc.batchUpdate(sql, rows);
                     out.add(new VoucherRow(year, ctl, docNo, type, rows.size(), part.stream().map(Credit::interest).reduce(BigDecimal.ZERO, BigDecimal::add), p.id(), null, "WAITING FOR APPROVAL"));
@@ -211,9 +213,9 @@ class TimeDepositAccrualController {
     /** The explanation the old run wrote: the period, the accrual type, the certificate type and the expense account. */
     private String explanation(Plan plan, int type) {
         DateTimeFormatter f = DateTimeFormatter.ofPattern("MM/dd/yyyy");
-        String acct = TimeDepositAccrualRun.EXPENSE_ACCOUNT;
+        String acct = run.expenseAccount("the time deposit accrual");
         return "Accrued Interest on Deposits (Computer Generated) - A.D.B. Computed for the period :: " + plan.from().format(f) + " to " + plan.to().format(f) + " :: \nParameters:\nAccrual Type: "
-            + plan.group().accrualType + "\n" + typeName(type) + "\n    Int. Rate: 0.00% p.a. IntExpAcct: " + acct.substring(0, 3) + "." + acct.substring(3) + " Interest expense on time deposit \n    WTax Rate: 0.00% WTaxAcct:  \n";
+            + plan.group().accrualType + "\n" + typeName(type) + "\n    Int. Rate: 0.00% p.a. IntExpAcct: " + (acct.length() > 3 ? acct.substring(0, 3) + "." + acct.substring(3) : acct) + " Interest expense on time deposit \n    WTax Rate: 0.00% WTaxAcct:  \n";
     }
 
     @GetMapping("/vouchers")

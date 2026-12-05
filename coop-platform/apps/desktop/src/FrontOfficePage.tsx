@@ -390,8 +390,8 @@ export default function FrontOfficePage({ onBusinessDay }: { onBusinessDay?: () 
     member.slt = a.slt
     member.dept = form.dept
     const cash = newLine()
-    cash.accountCode = setup?.cashAccount ?? '10003'
-    cash.accountDesc = setup?.cashAccountDesc ?? 'Cash on hand - tellers'
+    cash.accountCode = setup?.cashAccount ?? ''
+    cash.accountDesc = setup?.cashAccountDesc ?? ''
     cash.dept = form.dept
     if (quickSide === 'credit') { member.credit = amount; cash.debit = amount } else { member.debit = amount; cash.credit = amount }
     const kept = form.lines.filter((x) => x.accountCode || num(x.debit) || num(x.credit))
@@ -408,7 +408,7 @@ export default function FrontOfficePage({ onBusinessDay }: { onBusinessDay?: () 
     const amount = Math.abs(difference).toFixed(2)
     if (difference > 0) l.credit = amount
     else l.debit = amount
-    if (cash) { l.accountCode = setup?.cashAccount ?? '10003'; l.accountDesc = setup?.cashAccountDesc ?? 'Cash on hand - tellers' }
+    if (cash) { l.accountCode = setup?.cashAccount ?? ''; l.accountDesc = setup?.cashAccountDesc ?? '' }
     setForm({ ...form, lines: [...form.lines.filter((x) => x.accountCode || num(x.debit) || num(x.credit)), l] })
     setFocusKey(l.key)
     setDirty(true)

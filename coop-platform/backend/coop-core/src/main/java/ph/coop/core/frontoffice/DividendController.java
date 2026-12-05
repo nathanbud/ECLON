@@ -228,7 +228,7 @@ class DividendController {
                     rows.add(new Object[] {p.branch(), year, MODULE, CODE, ctl, seq++, p.dept(), gl, c.clientId(), c.slc(), c.typeCode(), c.refNo(), 11, CTS, cutoff.toString(), 1, c.amount().negate(), p.id(), PENDING});
                     sum = sum.add(c.amount());
                 }
-                rows.add(new Object[] {p.branch(), year, MODULE, CODE, ctl, seq, p.dept(), DividendRun.FUND_ACCOUNT, null, null, null, null, null, null, null, null, sum, p.id(), PENDING});
+                rows.add(new Object[] {p.branch(), year, MODULE, CODE, ctl, seq, p.dept(), run.fundAccount("the dividend vouchers"), null, null, null, null, null, null, null, null, sum, p.id(), PENDING});
                 jdbc.batchUpdate(sql, rows);
                 out.add(new VoucherRow(year, ctl, docNo, rows.size(), sum, p.id(), null, "WAITING FOR APPROVAL"));
             }
@@ -241,10 +241,10 @@ class DividendController {
 
     private String explanation(LocalDate cutoff, BigDecimal dividendRate, BigDecimal patronageRate, String approvalRef) {
         DateTimeFormatter f = DateTimeFormatter.ofPattern("MM/dd/yyyy");
-        String fund = jdbc.queryForList("SELECT COADesc FROM coa WHERE COAID = ?", String.class, DividendRun.FUND_ACCOUNT).stream().findFirst().orElse("");
+        String fund = jdbc.queryForList("SELECT COADesc FROM coa WHERE COAID = ?", String.class, run.fundAccount("the dividend vouchers")).stream().findFirst().orElse("");
         return "Dividend and Patronage Refund Transaction (Computer Generated)\nTransactions Cut-Off: " + cutoff.format(f)
-            + "\nInt. on Share Capital Fund GL Acct: " + DividendRun.FUND_ACCOUNT + " - " + fund
-            + "\nPatronage Refund Fund GL Acct: " + DividendRun.FUND_ACCOUNT + " - " + fund
+            + "\nInt. on Share Capital Fund GL Acct: " + run.fundAccount("the dividend vouchers") + " - " + fund
+            + "\nPatronage Refund Fund GL Acct: " + run.fundAccount("the dividend vouchers") + " - " + fund
             + "\nDividend Rate: " + dividendRate.toPlainString() + "% Patronage Refund Rate: " + patronageRate.toPlainString() + "%"
             + (approvalRef != null ? "\nAllocation approved by: " + approvalRef : "");
     }
@@ -323,7 +323,7 @@ class DividendController {
         if (lines.stream().map(Line::amount).reduce(BigDecimal.ZERO, BigDecimal::add).signum() != 0) problems.add("The voucher does not balance.");
         if (lines.stream().anyMatch((l) -> l.slc() != null && ((l.slc() != 22 && l.slc() != 29 && l.slc() != 31) || l.event() == null || l.event() != 11 || l.client() == null || l.slt() == null || l.ref() == null)))
             problems.add("This is not a dividend voucher.");
-        if (lines.stream().noneMatch((l) -> DividendRun.FUND_ACCOUNT.equals(l.account()) && l.slc() == null)) problems.add("This is not a dividend voucher.");
+        if (lines.stream().noneMatch((l) -> run.fundAccount("the dividend vouchers").equals(l.account()) && l.slc() == null)) problems.add("This is not a dividend voucher.");
         return problems;
     }
 

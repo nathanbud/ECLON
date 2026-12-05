@@ -46,7 +46,6 @@ import ph.coop.core.organization.Units;
 @RequestMapping("/api/financial-statements")
 class FinancialStatementController {
 
-    private static final int FIRST_YEAR = 2013;
     private static final int MAX_RANGE_DAYS = 400;
     /** Legacy transaction type 98 (Profit Loss Summ): one-sided running rows on the net surplus for the period account, left out as in the trial balance. */
     private static final int PROFIT_LOSS_SUMMARY = ClosedBooks.PROFIT_LOSS_SUMMARY;
@@ -88,7 +87,13 @@ class FinancialStatementController {
 
     // ---- year balances ----
 
-    /** Sums each finished year (FIRST_YEAR up to last year) once, in the background, for the whole branch and per department. Safe to call again; built years are skipped. */
+    /** The first year of this database's ledger (its oldest entry), or this year when it has none. */
+    private int firstYear(int branchCode) {
+        Integer y = jdbc.queryForObject("SELECT MIN(TR_YEAR) FROM transsum WHERE TR_BRCODE = ?", Integer.class, branchCode);
+        return y == null ? LocalDate.now().getYear() : y;
+    }
+
+    /** Sums each finished year (the ledger's first year up to last year) once, in the background, for the whole branch and per department. Safe to call again; built years are skipped. */
     @PostMapping("/balances/build")
     @PreAuthorize("hasRole('ADMIN')")
     Map<String, String> build(@RequestParam int branchCode, Authentication auth) {
@@ -99,7 +104,7 @@ class FinancialStatementController {
         boolean perUnit = deptBalancesStored();
         worker.submit(() -> {
             try {
-                for (int y = FIRST_YEAR; y < LocalDate.now().getYear(); y++) {
+                for (int y = firstYear(branchCode); y < LocalDate.now().getYear(); y++) {
                     buildYear(branchCode, y, user);
                     if (perUnit) buildDeptYear(branchCode, y, user);
                 }
@@ -458,11 +463,12 @@ class FinancialStatementController {
     /** Net per account as at a date: finished years from the stored balances, the current year live; {@code depts} null for the whole branch. */
     private Map<String, BigDecimal> netAsOf(int branchCode, LocalDate asOf, Collection<Integer> depts) {
         int year = asOf.getYear();
-        if (year < FIRST_YEAR) throw bad("The ledger starts in " + FIRST_YEAR + ".");
+        int first = firstYear(branchCode);
+        if (year < first) throw bad("This cooperative's ledger starts in " + first + ", so there is nothing before it to show.");
         if (depts != null && !deptBalancesStored()) throw new ResponseStatusException(HttpStatus.CONFLICT, DatabaseChanges.notSetUp("Statements for a single unit or consolidation"));
         String builtTable = depts == null ? "ecis_gl_year_built" : "ecis_gl_year_dept_built";
         List<Integer> built = jdbc.queryForList("SELECT tr_year FROM " + builtTable + " WHERE branch_code = ?", Integer.class, branchCode);
-        for (int y = FIRST_YEAR; y < year; y++) {
+        for (int y = first; y < year; y++) {
             if (!built.contains(y)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "The balances for " + y + (depts == null ? "" : " by unit") + " are not built yet, so this statement "
                     + "cannot be made. An administrator presses Build balances on Accounting > Statements (it runs in the background, a few minutes per year).");

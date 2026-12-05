@@ -57,6 +57,9 @@ class BankCashController {
     private final DrawerBalances balances;
     private final TransactionTemplate tx;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    CashAccounts cashAccounts;
+
     BankCashController(FrontOfficeAccess access, MemberLedgerPoster poster, JdbcTemplate jdbc, Db db, Clock clock, DrawerBalances balances, PlatformTransactionManager txm, ph.coop.core.businessday.BusinessDay businessDay) {
 
         this.businessDay = businessDay;
@@ -147,7 +150,7 @@ class BankCashController {
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
                     """, branch, year, MODULE, code, ctl, docNo, day.toString(), now.format(DateTimeFormatter.ofPattern("HH:mm:ss")), day.format(DateTimeFormatter.BASIC_ISO_DATE),
                 explanation, Timestamp.valueOf(now));
-            String vaultAccount = cheques ? HandoverRules.chequeAccount(HandoverRules.VAULT) : HandoverRules.account(HandoverRules.VAULT);
+            String vaultAccount = cheques ? cashAccounts.cheques(branch, HandoverRules.VAULT, HandoverRules.VAULT_NUMBER) : cashAccounts.cash(branch, HandoverRules.VAULT, HandoverRules.VAULT_NUMBER);
             int vaultType = cheques ? 3 : 1, vaultEvent = cheques ? HandoverRules.chequeEvent(HandoverRules.VAULT) : HandoverRules.VAULT;
             String sql = """
                     INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, DTSLC_CODE, DTSLT_CODE, DTREF_NO,

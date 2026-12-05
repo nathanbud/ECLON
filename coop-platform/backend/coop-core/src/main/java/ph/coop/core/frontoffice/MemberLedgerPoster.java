@@ -70,6 +70,9 @@ class MemberLedgerPoster {
     private final java.time.Clock clock;
     private final Ledger ledger;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    CashAccounts cashAccounts;
+
     MemberLedgerPoster(JdbcTemplate jdbc, java.time.Clock clock, Ledger ledger, ph.coop.core.businessday.BusinessDay businessDay) {
 
         this.businessDay = businessDay;
@@ -186,7 +189,7 @@ class MemberLedgerPoster {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
         }
         // The ledger writes the voucher (documentation/design/posting-engine.md); the screen's request key keeps a second press from posting again.
-        CashVoucher.Teller teller = new CashVoucher.Teller(p.id(), p.dept(), p.number(), event, HandoverRules.account(event), event == 52 ? "100112" : "100113");
+        CashVoucher.Teller teller = new CashVoucher.Teller(p.id(), p.dept(), p.number(), event, cashAccounts.cash(p.branch(), event, p.number()), cashAccounts.cheques(p.branch(), event, p.number()));
         Ledger.Posted v = ledger.writeCash(new CashVoucher(RequestKeys.current(auditAction, username), username, branch, direction.module, direction.code,
             direction == Direction.IN, clientId, explanationText, receiptNo, confirmDuplicate, teller, lines.stream().map(MemberLedgerPoster::toLedger).toList(),
             cheques.stream().map(MemberLedgerPoster::toLedger).toList(), auditAction, auditDetail, payorName));

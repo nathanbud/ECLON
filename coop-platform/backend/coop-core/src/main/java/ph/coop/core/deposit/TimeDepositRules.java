@@ -12,7 +12,10 @@ import java.time.LocalDate;
 public final class TimeDepositRules {
 
     /** The renewal certificate fee of the old rollover: credited to 442202 and taken from the new certificate, so the interest rolled in is the term interest less this (1,181 of 1,629 real rollovers). */
-    public static final BigDecimal ROLLOVER_FEE = new BigDecimal("10.00");
+    /** The flat fee a rollover with a charge takes from the interest (Settings > System > Policies). */
+    public static BigDecimal rolloverFee() {
+        return ph.coop.core.config.Policies.decimalNow(ph.coop.core.config.Policies.TD_ROLLOVER_FEE);
+    }
 
     private TimeDepositRules() {}
 
@@ -36,14 +39,14 @@ public final class TimeDepositRules {
     }
 
     /** What a closing would pay as interest: a Lock In pays a year at a time (balance x rate), the others the whole term. */
-    public static BigDecimal maturityInterest(int typeCode, BigDecimal amount, BigDecimal ratePercent, int termDays) {
-        if (typeCode == 2 || typeCode == 4) return amount == null || ratePercent == null ? BigDecimal.ZERO : amount.multiply(ratePercent).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+    public static BigDecimal maturityInterest(boolean lockIn, BigDecimal amount, BigDecimal ratePercent, int termDays) {
+        if (lockIn) return amount == null || ratePercent == null ? BigDecimal.ZERO : amount.multiply(ratePercent).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
         return termInterest(amount, ratePercent, termDays);
     }
 
     /** What a rollover credits as interest into the new certificate: the term interest less the flat fee, never below zero. */
     public static BigDecimal rolledInterest(BigDecimal amount, BigDecimal ratePercent, int termDays) {
-        return termInterest(amount, ratePercent, termDays).subtract(ROLLOVER_FEE).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+        return termInterest(amount, ratePercent, termDays).subtract(rolloverFee()).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
     }
 
     /** The name of a ledger event on a time deposit. 71 is the interest accrued at year end; 72 is seen rarely and its meaning is not known. */

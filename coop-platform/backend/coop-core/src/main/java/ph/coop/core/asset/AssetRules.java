@@ -13,8 +13,6 @@ final class AssetRules {
     private AssetRules() {}
 
     static final BigDecimal MAX_AMOUNT = new BigDecimal("999999999999.99");
-    /** The old chart's account for a loss on the sale of property and equipment. */
-    static final String LOSS_ACCOUNT = "6004108";
 
     /** Cost less the salvage value kept at the end of the life. */
     static BigDecimal depreciable(BigDecimal cost, BigDecimal salvage) {

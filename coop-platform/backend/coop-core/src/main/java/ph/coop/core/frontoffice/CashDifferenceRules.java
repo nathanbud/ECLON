@@ -57,12 +57,12 @@ final class CashDifferenceRules {
     }
 
     /** Why an account cannot be used for shortages or overages, or null. {@code tag} is the chart's S (summary) or D (detail). */
-    static String accountProblem(String which, String account, boolean exists, String tag, boolean switchedOff) {
+    static String accountProblem(String which, String account, boolean exists, String tag, boolean switchedOff, java.util.Set<String> cashAccounts) {
         if (account == null || account.isBlank()) return "Choose the " + which + " account; both are needed before a difference can be posted. Nothing was saved.";
         if (!exists) return "Account " + account + " is not in the chart of accounts, so it cannot be the " + which + " account. Choose one from the list; nothing was saved.";
         if ("S".equals(tag)) return "Account " + account + " is a summary account and takes no postings. Choose a detail account under it as the " + which + " account; nothing was saved.";
         if (switchedOff) return "Account " + account + " is switched off. Switch it on in Chart of Accounts, or choose another as the " + which + " account; nothing was saved.";
-        if (account.equals(HandoverRules.account(HandoverRules.VAULT)) || account.equals(HandoverRules.account(HandoverRules.CASHIER)) || account.equals(HandoverRules.account(HandoverRules.TELLER)))
+        if (cashAccounts.contains(account))
             return "Account " + account + " is where the drawers keep their cash, so it cannot hold the " + which + ". Choose a receivable, payable, expense or income account; nothing was saved.";
         return null;
     }

@@ -700,7 +700,7 @@ class DistributionController {
                 byAccount.merge(gl, rs.getBigDecimal(3), BigDecimal::add);
             }, b.id());
             List<List<String>> rows = new ArrayList<>();
-            rows.add(row(DividendRun.FUND_ACCOUNT, accountName(b.branch(), DividendRun.FUND_ACCOUNT), money(b.total()), ""));
+            rows.add(row(run.fundAccount("the dividend vouchers"), accountName(b.branch(), run.fundAccount("the dividend vouchers")), money(b.total()), ""));
             for (var e : byAccount.entrySet()) rows.add(row(e.getKey(), accountName(b.branch(), e.getKey()), "", money(e.getValue())));
             rows.add(row("", "Total", money(b.total()), money(byAccount.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add))));
             sections.add(new Section("Entries the vouchers will carry (not encoded yet)", row("Account", "Name", "Debit", "Credit"), rows,
@@ -763,10 +763,10 @@ class DistributionController {
         rec.add(row("Credits to members' accounts", money(credited)));
         if (b.voucherFirst() != null) {
             BigDecimal debits = jdbc.queryForObject("SELECT COALESCE(SUM(DTAMT), 0) FROM transdt WHERE DTTR_BRCODE = ? AND DTTR_YEAR = ? AND DTTR_MODULE = 6 AND DTTR_CODE = ? AND DTTR_CTLNO BETWEEN ? AND ? AND DTACCT_CODE = ?",
-                BigDecimal.class, b.branch(), b.voucherYear(), CODE, b.voucherFirst(), b.voucherLast(), DividendRun.FUND_ACCOUNT);
+                BigDecimal.class, b.branch(), b.voucherYear(), CODE, b.voucherFirst(), b.voucherLast(), run.fundAccount("the dividend vouchers"));
             BigDecimal posted = jdbc.queryForObject("SELECT COALESCE(SUM(DTAMT), 0) FROM transdt WHERE DTTR_BRCODE = ? AND DTTR_YEAR = ? AND DTTR_MODULE = 6 AND DTTR_CODE = ? AND DTTR_CTLNO BETWEEN ? AND ? AND DTACCT_CODE = ? AND DTUPD_TAG = 1",
-                BigDecimal.class, b.branch(), b.voucherYear(), CODE, b.voucherFirst(), b.voucherLast(), DividendRun.FUND_ACCOUNT);
-            rec.add(row("Vouchers: debit of " + DividendRun.FUND_ACCOUNT, money(debits)));
+                BigDecimal.class, b.branch(), b.voucherYear(), CODE, b.voucherFirst(), b.voucherLast(), run.fundAccount("the dividend vouchers"));
+            rec.add(row("Vouchers: debit of " + run.fundAccount("the dividend vouchers"), money(debits)));
             rec.add(row("Of it posted to the ledger", money(posted)));
         }
         if (b.iscAllocation() != null) rec.add(row("Interest on share capital: allocated less distributed", money(b.iscAllocation().subtract(b.totalIsc()))));

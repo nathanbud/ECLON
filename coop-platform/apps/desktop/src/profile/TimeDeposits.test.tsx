@@ -19,7 +19,7 @@ vi.mock('../TimeDepositPlaceDialog', () => ({ default: () => null }))
 
 const td = (o: Partial<TimeDeposit>): TimeDeposit => ({
   typeCode: 1, type: 'Regular Time Deposit', refNo: 11, certificate: 'TD-0011', placed: '2026-10-01', maturity: '2027-01-29', termDays: 120, ratePercent: 6,
-  principal: 100000, balance: 100000, accruedInterest: 1000, estimatedInterest: 2000, status: 'ACTIVE', remarks: null, ...o,
+  principal: 100000, balance: 100000, accruedInterest: 1000, estimatedInterest: 2000, status: 'ACTIVE', remarks: null, kind: 'SHORT_TERM', ...o,
 })
 
 function show(teller = false) {

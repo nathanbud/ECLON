@@ -69,6 +69,9 @@ class ChequeReturnController {
     private final DrawerBalances balances;
     private final TransactionTemplate tx;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    CashAccounts cashAccounts;
+
     ChequeReturnController(JdbcTemplate jdbc, Db db, Clock clock, MemberLedgerPoster poster, BankCashController banks, OverrideController overrides, DrawerBalances balances,
                            PlatformTransactionManager txm, ph.coop.core.businessday.BusinessDay businessDay) {
 
@@ -195,11 +198,11 @@ class ChequeReturnController {
                 if (r.event() == null || r.number() == null || (r.event() != HandoverRules.CASHIER && r.event() != HandoverRules.TELLER))
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose the cashier or teller who holds the cheque.");
                 Drawer d = new Drawer(r.event(), r.number());
-                return new Place(d.label(), HandoverRules.chequeAccount(d.event()), 3, HandoverRules.chequeEvent(d.event()), d.number(), balances.chequesOf(p.branch(), d));
+                return new Place(d.label(), cashAccounts.cheques(p.branch(), d.event(), d.number()), 3, HandoverRules.chequeEvent(d.event()), d.number(), balances.chequesOf(p.branch(), d));
             }
             case "VAULT": {
                 Drawer d = new Drawer(HandoverRules.VAULT, HandoverRules.VAULT_NUMBER);
-                return new Place("Vault", HandoverRules.chequeAccount(d.event()), 3, HandoverRules.chequeEvent(d.event()), d.number(), balances.chequesOf(p.branch(), d));
+                return new Place("Vault", cashAccounts.cheques(p.branch(), d.event(), d.number()), 3, HandoverRules.chequeEvent(d.event()), d.number(), balances.chequesOf(p.branch(), d));
             }
             case "BANK": {
                 BankCashController.BankRow b = banks.banks(auth).stream().filter((x) -> r.bankId() != null && x.bankId() == r.bankId()).findFirst()

@@ -41,10 +41,7 @@ class HandoverRulesTest {
     }
 
     @Test
-    void chequeAccountsAndEventsFollowTheOldChart() {
-        assertEquals("100111", HandoverRules.chequeAccount(50));
-        assertEquals("100112", HandoverRules.chequeAccount(52));
-        assertEquals("100113", HandoverRules.chequeAccount(53));
+    void chequeEventsFollowTheOldChart() {
         assertEquals(51, HandoverRules.chequeEvent(50));
         assertEquals(53, HandoverRules.chequeEvent(53));
     }
@@ -101,9 +98,6 @@ class HandoverRulesTest {
     void typeAccountsAndTiming() {
         assertEquals(31, HandoverRules.trCode(VAULT));
         assertEquals(32, HandoverRules.trCode(HEAD));
-        assertEquals("10001", HandoverRules.account(50));
-        assertEquals("10002", HandoverRules.account(52));
-        assertEquals("10003", HandoverRules.account(53));
         assertTrue(HandoverRules.postsAtOnce(VAULT, HEAD));
         assertTrue(HandoverRules.postsAtOnce(HEAD, VAULT));
         assertFalse(HandoverRules.postsAtOnce(HEAD, TELLER91));

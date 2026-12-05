@@ -74,13 +74,14 @@ export function TimeDepositsTab({ id, teller = false }: { id: Id; teller?: boole
   /** The teller's own buttons on a certificate: interest out of a running Lock In, pre-terminate a running one, pay out or renew a matured one. */
   const actionsFor = (d: TimeDeposit) => {
     if (!teller) return undefined
-    const four = [1, 2, 3, 4].includes(d.typeCode)
+    // only the types the cooperative named Lock In or Short Term are paid out or renewed here
+    const handled = d.kind != null
     const b = <>
-      {d.status === 'ACTIVE' && (d.typeCode === 2 || d.typeCode === 4) && <RightButton code={CASH_VOUCHER} size="small" onClick={() => setInterestFor(d)}>Withdraw interest</RightButton>}
-      {d.status === 'ACTIVE' && four && <RightButton code={CASH_VOUCHER} size="small" color="warning" onClick={() => setClosing({ d, mode: 'PAYOUT' })}>Pre-terminate</RightButton>}
-      {d.status === 'MATURED' && four && <><RightButton code={CASH_VOUCHER} size="small" onClick={() => setClosing({ d, mode: 'PAYOUT' })}>Pay out</RightButton><RightButton code={CASH_VOUCHER} size="small" onClick={() => setClosing({ d, mode: 'RENEW' })}>Renew</RightButton></>}
+      {d.status === 'ACTIVE' && d.kind === 'LOCK_IN' && <RightButton code={CASH_VOUCHER} size="small" onClick={() => setInterestFor(d)}>Withdraw interest</RightButton>}
+      {d.status === 'ACTIVE' && handled && <RightButton code={CASH_VOUCHER} size="small" color="warning" onClick={() => setClosing({ d, mode: 'PAYOUT' })}>Pre-terminate</RightButton>}
+      {d.status === 'MATURED' && handled && <><RightButton code={CASH_VOUCHER} size="small" onClick={() => setClosing({ d, mode: 'PAYOUT' })}>Pay out</RightButton><RightButton code={CASH_VOUCHER} size="small" onClick={() => setClosing({ d, mode: 'RENEW' })}>Renew</RightButton></>}
     </>
-    return (d.status === 'ACTIVE' || d.status === 'MATURED') && four ? b : undefined
+    return (d.status === 'ACTIVE' || d.status === 'MATURED') && handled ? b : undefined
   }
   return (
     <>

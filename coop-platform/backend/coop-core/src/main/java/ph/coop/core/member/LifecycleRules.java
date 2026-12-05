@@ -16,7 +16,10 @@ final class LifecycleRules {
 
     private LifecycleRules() {}
 
-    static final int MIN_AGE = 18;
+    /** The youngest a member may be registered (Settings > System > Policies). */
+    static int minAge() {
+        return ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.MEMBER_MIN_AGE);
+    }
 
 
     /** The fields a registration must give. */
@@ -56,7 +59,7 @@ final class LifecycleRules {
         if (dob != null && !dob.isBlank()) {
             LocalDate born = LocalDate.parse(dob);
             if (!born.isBefore(today)) out.add("The date of birth must be in the past.");
-            else if (Period.between(born, today).getYears() < MIN_AGE) out.add("A " + types.getOrDefault(clientType, "member").toLowerCase(Locale.ROOT) + " must be at least " + MIN_AGE + " years old.");
+            else if (Period.between(born, today).getYears() < minAge()) out.add("A " + types.getOrDefault(clientType, "member").toLowerCase(Locale.ROOT) + " must be at least " + minAge() + " years old.");
             else if (born.isBefore(today.minusYears(120))) out.add("Check the date of birth: that member would be over 120.");
         }
         return out;

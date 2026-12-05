@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import {
   approveCic, correctionCic, createCicBatch, downloadCicFile, generateCic, getCicBatch, listCicBatches, listCicFindings, listCicRecords, reconcileCic, resultCic, submitCic,
-  SUBMISSION_TYPES, validateCic, type CicBatch, type CicStatus,
+  listCicSubmissionTypes, validateCic, type CicBatch, type CicStatus,
 } from './api/cic'
 import { appBackground, glass } from './glass'
 import { labelOf, CIC_WORDS } from './ui/labels'
@@ -25,9 +25,11 @@ const color = (s: string) => (s === 'ERROR' ? 'error' : s === 'WARNING' ? 'warni
 export default function CicPage() {
   const qc = useQueryClient()
   const batches = useQuery({ queryKey: ['cic-batches'], queryFn: listCicBatches })
+  const kinds = useQuery({ queryKey: ['cic-submission-types'], queryFn: listCicSubmissionTypes, staleTime: Infinity })
+  const SUBMISSION_TYPES = kinds.data ?? []
   const [selected, setSelected] = useState<number | null>(null)
   const [info, setInfo] = useState('')
-  const [form, setForm] = useState({ submissionType: SUBMISSION_TYPES[0], cutOffDate: today(), providerCode: '', version: '1.0', remarks: '' })
+  const [form, setForm] = useState({ submissionType: 'Standard', cutOffDate: today(), providerCode: '', version: '1.0', remarks: '' })
   const [sample, setSample] = useState('')
   const [excludeErrors, setExcludeErrors] = useState(false)
   const [note, setNote] = useState('')
@@ -88,7 +90,7 @@ export default function CicPage() {
                 <LoadingRow q={batches} what="the batches" />
                 {(batches.data ?? []).map((r) => (
                   <TableRow key={r.id} hover selected={r.id === id} onClick={() => { setSelected(r.id); setPage(0) }} sx={{ cursor: 'pointer' }}>
-                    <TableCell>{r.ref}</TableCell><TableCell>{r.cut_off_date}</TableCell><TableCell>{SUBMISSION_TYPES[r.submission_type]}</TableCell>
+                    <TableCell>{r.ref}</TableCell><TableCell>{r.cut_off_date}</TableCell><TableCell>{SUBMISSION_TYPES[r.submission_type] ?? r.submission_type}</TableCell>
                     <TableCell>{labelOf(r.status, CIC_WORDS)}</TableCell><TableCell>{r.subjects + r.installment_contracts + r.other_contracts}</TableCell><TableCell>{r.created_by}</TableCell>
                   </TableRow>
                 ))}

@@ -81,6 +81,9 @@ class DraftPostController {
     private final ph.coop.core.accounting.ProductRoles roles;
     private final TellerLimits limits;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    CashAccounts cashAccounts;
+
     DraftPostController(JdbcTemplate jdbc, Db db, Clock clock, FrontOfficeAccess access, MemberLedgerPoster poster, DrawerBalances balances, BankCashController banks,
                         Ledger ledger, KycGate kyc, ObjectMapper json, PlatformTransactionManager txm, ph.coop.core.accounting.ProductRoles roles,
                         TellerLimits limits) {
@@ -254,7 +257,7 @@ class DraftPostController {
                 .map(BankCashController.BankRow::ledgerAccount).findFirst().orElse(null);
             if (bankAccount == null) problems.add("That bank account is not one of the cooperative's.");
         }
-        DraftPostRules.Plan rules = DraftPostRules.plan(d.trCode(), lines, DraftRules.totals(d.lines()).balanced(), d.clientId(), d.clientName(), payableAccount, bankAccount);
+        DraftPostRules.Plan rules = DraftPostRules.plan(d.trCode(), lines, cashAccounts.all(p.branch()), DraftRules.totals(d.lines()).balanced(), d.clientId(), d.clientName(), payableAccount, bankAccount);
         problems.addAll(rules.problems());
         BigDecimal amount = rules.total();
         if (p.dept() <= 0) problems.add("Your account has no department set, so this cannot be posted (every entry carries the department of the person who makes it). Ask an administrator to set your department in Settings > Users, then try again.");
@@ -316,8 +319,8 @@ class DraftPostController {
             else {
                 if (DraftPostRules.ownChequeNumber(c.number()) == null) problems.add("The cheque number must be 1 to 15 digits.");
                 if (c.date() == null) problems.add("Enter the date on the cheque.");
-                else if (c.date().isBefore(LocalDate.now(clock).minusDays(ChequeRules.MAX_AGE_DAYS)) || c.date().isAfter(LocalDate.now(clock).plusDays(ChequeRules.MAX_AHEAD_DAYS)))
-                    problems.add("The cheque date must be within " + ChequeRules.MAX_AGE_DAYS + " days back and " + ChequeRules.MAX_AHEAD_DAYS + " days ahead.");
+                else if (c.date().isBefore(LocalDate.now(clock).minusDays(ChequeRules.maxAgeDays())) || c.date().isAfter(LocalDate.now(clock).plusDays(ChequeRules.maxAheadDays())))
+                    problems.add("The cheque date must be within " + ChequeRules.maxAgeDays() + " days back and " + ChequeRules.maxAheadDays() + " days ahead.");
                 if (c.bankId() != null && DraftPostRules.ownChequeNumber(c.number()) != null && db.tableExists("ecis_voucher_cheque")) {
                     Integer used = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_voucher_cheque WHERE branch_code = ? AND bank_code = ? AND cheque_no = ?", Integer.class,
                         p.branch(), c.bankId(), DraftPostRules.ownChequeNumber(c.number()));
@@ -380,7 +383,7 @@ class DraftPostController {
 
     private String cashAccount(Person p) {
         List<Integer> events = HandoverController.eventsOf(p.head(), p.assignment());
-        return events.isEmpty() ? "" : HandoverRules.account(events.get(0));
+        return events.isEmpty() ? "" : cashAccounts.cash(p.branch(), events.get(0), p.number());
     }
 
     private String describe(int branch, String account) {

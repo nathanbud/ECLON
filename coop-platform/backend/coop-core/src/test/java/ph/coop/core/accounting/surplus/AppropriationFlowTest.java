@@ -45,6 +45,7 @@ class AppropriationFlowTest {
     private static final BigDecimal NET = new BigDecimal("100000.00");
     private static final String GA = "GA Resolution No. 7, s. 1999 (itest)";
 
+    @Autowired ph.coop.core.config.Policies policies;
     @Autowired AppropriationController appropriations;
     @Autowired Appropriations books;
     @Autowired Ledger ledger;
@@ -70,7 +71,7 @@ class AppropriationFlowTest {
         approver = (String) u.get(1).get("AccessUserName");
         poster = (String) u.get(2).get("AccessUserName");
         source = books.surplusAccount();
-        payout = ph.coop.core.deposit.DividendRun.FUND_ACCOUNT;
+        payout = policies.account(ph.coop.core.config.Policies.DIVIDEND_FUND, "the test");
         assumeTrue(jdbc.queryForObject("SELECT COUNT(*) FROM coa WHERE COABR_CODE = 1 AND COAID IN (?, ?) AND COAacct_tag = 'D'", Integer.class, source, payout) == 2,
             "the undivided net surplus and the dividend payout accounts must be in the chart");
         assumeTrue(!new ClosedBooksProbe(jdbc).closed(YEAR), YEAR + " is already closed in this database");

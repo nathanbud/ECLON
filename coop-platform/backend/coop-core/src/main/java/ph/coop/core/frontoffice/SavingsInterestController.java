@@ -123,7 +123,7 @@ class SavingsInterestController {
         BigDecimal total = BigDecimal.ZERO;
         for (int t : count.keySet()) {
             int n = count.get(t)[0];
-            types.add(new TypeRow(t, plan.rates().get(t), n, sum.get(t), SavingsInterestRun.expenseAccount(t), (n + CHUNK - 1) / CHUNK));
+            types.add(new TypeRow(t, plan.rates().get(t), n, sum.get(t), SavingsInterestRun.expenseAccount(), (n + CHUNK - 1) / CHUNK));
             total = total.add(sum.get(t));
         }
         List<HeldRow> held = plan.held().stream().limit(50).map((h) -> new HeldRow(h.clientId(), h.typeCode(), h.refNo(), h.interest(), h.reason())).toList();
@@ -176,7 +176,7 @@ class SavingsInterestController {
                         perDept.merge(c.dept(), c.interest(), BigDecimal::add);
                     }
                     for (Map.Entry<Integer, BigDecimal> d : perDept.entrySet()) {
-                        rows.add(new Object[] {p.branch(), year, MODULE, CODE, ctl, seq++, d.getKey(), SavingsInterestRun.expenseAccount(type), null, null, null, null, null, null, null, null, d.getValue(), p.id(), PENDING});
+                        rows.add(new Object[] {p.branch(), year, MODULE, CODE, ctl, seq++, d.getKey(), SavingsInterestRun.expenseAccount(), null, null, null, null, null, null, null, null, d.getValue(), p.id(), PENDING});
                     }
                     jdbc.batchUpdate(sql, rows);
                     out.add(new VoucherRow(year, ctl, docNo, type, rows.size(), part.stream().map(Credit::interest).reduce(BigDecimal.ZERO, BigDecimal::add), p.id(), null, "WAITING FOR APPROVAL"));
@@ -191,7 +191,7 @@ class SavingsInterestController {
         String name = jdbc.queryForList("SELECT SLTypeM_DESC FROM sltype WHERE SLTypeBR_CODE = 1 AND SLTypeSLC_CODE = 22 AND SLTypeSLT_CODE = ?", String.class, type).stream().findFirst().orElse("type " + type);
         DateTimeFormatter f = DateTimeFormatter.ofPattern("MM/dd/yyyy");
         return "Interest on Deposits (Computer Generated) - A.D.B. Computed for the period :: " + plan.from().format(f) + " to " + plan.to().format(f) + " :: Parameters: " + name
-            + " Int. Rate: " + plan.rates().get(type).setScale(2).toPlainString() + "% p.a. W/Tax Rate: 0.0000% p.a. MinADB: 500.0000 IntExpAcct: " + SavingsInterestRun.expenseAccount(type);
+            + " Int. Rate: " + plan.rates().get(type).setScale(2).toPlainString() + "% p.a. W/Tax Rate: 0.0000% p.a. MinADB: " + SavingsInterestRun.minimumAdb().setScale(4).toPlainString() + " IntExpAcct: " + SavingsInterestRun.expenseAccount();
     }
 
     @GetMapping("/vouchers")

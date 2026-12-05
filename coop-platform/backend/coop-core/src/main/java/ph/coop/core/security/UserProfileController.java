@@ -10,7 +10,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -207,17 +206,14 @@ class UserProfileController {
     private final LookupController lookups;
     private final LoanSteps steps;
     private final TransactionTemplate tx;
-    private final boolean enabled;
     private volatile Map<String, Integer> lengths;
 
-    UserProfileController(JdbcTemplate jdbc, Db db, LookupController lookups, PlatformTransactionManager txManager,
-                          @Value("${coop.edit.enabled:false}") boolean enabled, LoanSteps steps) {
+    UserProfileController(JdbcTemplate jdbc, Db db, LookupController lookups, PlatformTransactionManager txManager, LoanSteps steps) {
         this.steps = steps;
         this.jdbc = jdbc;
         this.db = db;
         this.lookups = lookups;
         this.tx = new TransactionTemplate(txManager);
-        this.enabled = enabled;
     }
 
     @GetMapping("/profile")
@@ -359,7 +355,7 @@ class UserProfileController {
     record EditResult(int changed) {}
 
     private boolean editAvailable() {
-        if (!enabled) return false;
+        if (!ph.coop.core.config.Policies.onNow(ph.coop.core.config.Policies.PROFILE_EDITS)) return false;
         return db.tableExists("ecis_audit_log");
     }
 

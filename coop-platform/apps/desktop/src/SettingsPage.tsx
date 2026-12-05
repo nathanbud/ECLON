@@ -102,6 +102,7 @@ const categories: Category[] = [
       { label: 'Database connection', note: 'Which database this server works on, the saved connections and where each one is', icon: <FiDatabase />, color: tint.teal[0], view: 'connections', who: 'superadmin' },
       { label: 'Starter setup', note: 'Load the standard lists a new database needs: account statuses, terms, payment modes, genders and the rest', icon: <FiPackage />, color: tint.indigo[0], view: 'startersetup', who: 'admin' },
       { label: 'Error log', note: 'Unexpected failures with their technical cause and what to do, found by the reference a person quotes', icon: <FiClipboard />, color: tint.red[0], view: 'errors', who: 'admin' },
+      { label: 'Policies', note: 'The ledger accounts, account types, fees, limits and switches the application follows; money changes need a second administrator', icon: <FiSliders />, color: tint.green[1], view: 'policies', who: 'admin' },
       { label: 'Backup', note: 'Back up the application’s data and see past backups', icon: <FiDownloadCloud />, color: tint.teal[1], view: 'backup', who: 'admin' },
     ],
   },

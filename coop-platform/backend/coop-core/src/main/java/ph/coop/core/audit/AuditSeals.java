@@ -13,7 +13,6 @@ import java.util.HexFormat;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -49,12 +48,9 @@ public class AuditSeals {
 
     private final JdbcTemplate jdbc;
     private final Db db;
-    private final boolean nightly;
-
-    AuditSeals(JdbcTemplate jdbc, Db db, @Value("${coop.audit.seal.enabled:true}") boolean nightly) {
+    AuditSeals(JdbcTemplate jdbc, Db db) {
         this.jdbc = jdbc;
         this.db = db;
-        this.nightly = nightly;
     }
 
     // ---- fingerprints (pure) ------------------------------------------------------------------------------------
@@ -127,12 +123,12 @@ public class AuditSeals {
     }
 
     public Status status() {
-        if (!installed()) return new Status(false, 0, 0, null, 0, nightly);
+        if (!installed()) return new Status(false, 0, 0, null, 0, ph.coop.core.config.Policies.onNow(ph.coop.core.config.Policies.AUDIT_SEAL));
         Long seals = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_seal", Long.class);
         List<Object[]> last = jdbc.query("SELECT to_id, sealed_at FROM ecis_audit_seal ORDER BY id DESC LIMIT 1", (rs, i) -> new Object[] {rs.getLong(1), rs.getTimestamp(2)});
         long lastTo = last.isEmpty() ? 0 : (Long) last.get(0)[0];
         Long unsealed = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE id > ?", Long.class, lastTo);
-        return new Status(true, seals == null ? 0 : seals, lastTo, last.isEmpty() ? null : last.get(0)[1].toString(), unsealed == null ? 0 : unsealed, nightly);
+        return new Status(true, seals == null ? 0 : seals, lastTo, last.isEmpty() ? null : last.get(0)[1].toString(), unsealed == null ? 0 : unsealed, ph.coop.core.config.Policies.onNow(ph.coop.core.config.Policies.AUDIT_SEAL));
     }
 
     /** Seals the rows that have settled since the last seal; null when there are none. */
@@ -176,7 +172,7 @@ public class AuditSeals {
     /** The nightly seal. Does nothing when switched off or when the system is not migrated yet. */
     @Scheduled(cron = "${coop.audit.seal.cron:0 30 2 * * *}")
     void nightly() {
-        if (!nightly) return;
+        if (!ph.coop.core.config.Policies.onNow(ph.coop.core.config.Policies.AUDIT_SEAL)) return;
         try {
             Sealed s = seal("system");
             if (s != null) LOG.info("Audit log sealed: {} rows (ids {} to {})", s.rows(), s.fromId(), s.toId());

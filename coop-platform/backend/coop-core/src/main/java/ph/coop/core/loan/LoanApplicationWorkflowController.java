@@ -55,10 +55,6 @@ public class LoanApplicationWorkflowController {
         }
     }
 
-    /** Approved applications stay on the waiting list this many days after approval while their release is not posted. */
-    static final int RELEASE_WAIT_DAYS = 60;
-    /** Released applications stay on the list this many days after the release was posted. */
-    static final int RELEASED_SHOWN_DAYS = 30;
 
     record Row(String account, String description, BigDecimal amount) {}
 
@@ -176,11 +172,11 @@ public class LoanApplicationWorkflowController {
         Staff s = staff(auth.getName());
         if (!s.anyStep()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You may not work on loan applications.");
         List<Item> out = new ArrayList<>(jdbc.query(itemSql() + " WHERE a.BR_CODE = ? AND a.STATUSID IN (?, ?) ORDER BY a.ID DESC LIMIT 200", (rs, i) -> item(rs), s.branch(), NEW, VERIFIED));
-        // then the approved ones on their way to release: waiting in Front Office, or released in the last RELEASED_SHOWN_DAYS days
+        // then the approved ones on their way to release: waiting in Front Office, or released in the last days the policy says
         LocalDate today = LocalDate.now(clock);
-        LocalDate releasedSince = today.minusDays(RELEASED_SHOWN_DAYS);
+        LocalDate releasedSince = today.minusDays(ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.LOAN_RELEASED_SHOWN_DAYS));
         for (Item it : jdbc.query(itemSql() + " WHERE a.BR_CODE = ? AND a.STATUSID = ? AND a.APPRV_DATE >= ? ORDER BY a.ID DESC LIMIT 200",
-                (rs, i) -> item(rs), s.branch(), APPROVED, java.sql.Date.valueOf(today.minusDays(RELEASE_WAIT_DAYS)))) {
+                (rs, i) -> item(rs), s.branch(), APPROVED, java.sql.Date.valueOf(today.minusDays(ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.LOAN_RELEASE_WAIT_DAYS))))) {
             Item r = release(it);
             boolean released = "POSTED".equals(r.releaseStatus());
             if (!released || (r.releasedOn() != null && !LocalDate.parse(r.releasedOn()).isBefore(releasedSince))) out.add(r);

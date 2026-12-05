@@ -22,8 +22,11 @@ const EVENT = 'coop:notice'
 declare module '@tanstack/react-query' {
   interface Register {
     mutationMeta: {
-      /** What to tell the person when the action worked; null or an empty string says nothing. */
-      done?: string | ((data: unknown, variables: unknown) => string | null)
+      /**
+       * What to tell the person when the action worked; null or an empty string says nothing. A function gets the mutation's result and variables (typed
+       * by the screen, so its parameters are `never` here: any function of one or two arguments fits).
+       */
+      done?: string | ((data: never, variables: never) => string | null)
     }
   }
 }
@@ -52,7 +55,7 @@ export const notifyError = (e: unknown) => {
 export const noticeMutationCache = () => new MutationCache({
   onSuccess: (data, variables, _context, mutation) => {
     const done = mutation.options.meta?.done
-    const text = typeof done === 'function' ? done(data, variables) : done
+    const text = typeof done === 'function' ? (done as (d: unknown, v: unknown) => string | null)(data, variables) : done
     if (text) notify(text)
   },
 })

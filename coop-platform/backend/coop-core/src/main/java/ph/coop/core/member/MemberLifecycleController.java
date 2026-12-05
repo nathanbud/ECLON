@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -70,7 +69,6 @@ public class MemberLifecycleController {
     private final LookupController lookups;
     private final ObjectMapper json;
     private final TransactionTemplate tx;
-    private final boolean enabled;
     private final MembershipPolicyController policy;
     private final ClientDetailController details;
     private final BiometricStaging staging;
@@ -81,14 +79,12 @@ public class MemberLifecycleController {
 
     MemberLifecycleController(JdbcTemplate jdbc, Db db, LookupController lookups, ObjectMapper json, PlatformTransactionManager txManager, MembershipPolicyController policy, ClientDetailController details, BiometricStaging staging, BeneficiaryChanges beneficiaries,
                               MemberContacts contacts,
-                              SlControlController slControls, MemberDefaults defaults,
-                              @Value("${coop.edit.enabled:false}") boolean enabled) {
+                              SlControlController slControls, MemberDefaults defaults) {
         this.jdbc = jdbc;
         this.db = db;
         this.lookups = lookups;
         this.json = json;
         this.tx = new TransactionTemplate(txManager);
-        this.enabled = enabled;
         this.policy = policy;
         this.details = details;
         this.staging = staging;
@@ -512,7 +508,7 @@ public class MemberLifecycleController {
     // ---- helpers ------------------------------------------------------------------------------------------------
 
     private void requireAvailable() {
-        if (!enabled || !db.allTablesExist("ecis_audit_log", "ecis_member_request")) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Changes are switched off on this server, so nothing can be saved. Ask your administrator to switch editing on (the server setting COOP_EDIT_ENABLED).");
+        if (!ph.coop.core.config.Policies.onNow(ph.coop.core.config.Policies.PROFILE_EDITS) || !db.allTablesExist("ecis_audit_log", "ecis_member_request")) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Changes are switched off on this server, so nothing can be saved. Ask your administrator to switch editing on (the server setting COOP_EDIT_ENABLED).");
     }
 
     private Map<String, String> cleanFields(Map<String, String> raw) {

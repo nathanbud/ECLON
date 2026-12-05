@@ -43,6 +43,7 @@ Built:
 - Backend (Spring Boot, Java 25) and desktop app (Tauri 2, React, MUI) with installers (.exe and .msi, WebView2 embedded).
 - Runs on PostgreSQL (the default since 2026-11-08) or the old MySQL 5.6 database, same code; portable SQL enforced by `PortableSqlTest`. See [postgresql-later.md](state/postgresql-later.md).
 - Choosing the database a server connects to, and the server a desktop connects to. See [database-connection…](state/database-connection-choose-where-the-server-connects.md).
+- Settings > System > Policies: accounts, types, fees, limits and switches per database, money changes approved by a second administrator (`documentation/state/policies.md`).
 - Migrations (`scripts/migrate-postgres.ps1`, MySQL `scripts/migrate.ps1`), backup of the app's own data (Settings > System > Backup), versioning (`scripts/bump-version.ps1`).
 - Navigation: side menu, tile dashboard, search (Ctrl+K), Esc goes back, in-app Documentation page.
 - One ledger writer (`Ledger`) with request keys so nothing posts twice. See [design/posting-engine.md](design/posting-engine.md).

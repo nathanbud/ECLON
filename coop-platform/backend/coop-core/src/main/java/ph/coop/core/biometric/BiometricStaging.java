@@ -81,7 +81,7 @@ public class BiometricStaging {
             enrolled.add(new Object[] {b, c, vault.open(rs.getBytes(4), b, c, f)});
         }, format);
         for (Object[] e : enrolled) {
-            if (matcher.score(t, (byte[]) e[2]) >= BiometricRules.MATCH_THRESHOLD) return "This fingerprint is already enrolled for member " + e[0] + "-" + e[1] + ". A person can have only one membership record.";
+            if (matcher.score(t, (byte[]) e[2]) >= BiometricRules.matchThreshold()) return "This fingerprint is already enrolled for member " + e[0] + "-" + e[1] + ". A person can have only one membership record.";
         }
         List<Object[]> held = new ArrayList<>();
         jdbc.query("SELECT request_id, finger, data FROM ecis_member_request_item WHERE kind = 'FINGER' AND status = 'HELD' AND format = ? AND data IS NOT NULL AND request_id <> ?", (rs) -> {
@@ -90,11 +90,11 @@ public class BiometricStaging {
             held.add(new Object[] {r, vault.openScoped(rs.getBytes(3), scope(r, f))});
         }, format, exceptRequestId);
         for (Object[] h : held) {
-            if (matcher.score(t, (byte[]) h[1]) >= BiometricRules.MATCH_THRESHOLD) return "This fingerprint is already held for another registration that is waiting for approval (request #" + h[0] + ").";
+            if (matcher.score(t, (byte[]) h[1]) >= BiometricRules.matchThreshold()) return "This fingerprint is already held for another registration that is waiting for approval (request #" + h[0] + ").";
         }
         if (alsoThese != null) {
             for (StagedFinger o : alsoThese) {
-                if (o.format().equals(format) && matcher.score(t, decode(o.template())) >= BiometricRules.MATCH_THRESHOLD) {
+                if (o.format().equals(format) && matcher.score(t, decode(o.template())) >= BiometricRules.matchThreshold()) {
                     return "This fingerprint matches the " + BiometricRules.FINGERS.get(o.finger()).toLowerCase() + " already scanned for this member.";
                 }
             }

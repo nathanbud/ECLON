@@ -88,8 +88,10 @@ class AppropriationController {
     private final ControlAccounts controls;
     private final Ledger ledger;
     private final Clock clock;
+    private final DividendRun run;
 
-    AppropriationController(JdbcTemplate jdbc, Db db, Appropriations appropriations, ControlAccounts controls, Ledger ledger, Clock clock) {
+    AppropriationController(JdbcTemplate jdbc, Db db, Appropriations appropriations, ControlAccounts controls, Ledger ledger, Clock clock, DividendRun run) {
+        this.run = run;
         this.jdbc = jdbc;
         this.db = db;
         this.appropriations = appropriations;
@@ -107,7 +109,7 @@ class AppropriationController {
     }
 
     private String payout() {
-        return DividendRun.FUND_ACCOUNT;
+        return run.fundAccount("paying the members' interest on share capital and patronage refund");
     }
 
     // ---- reading ------------------------------------------------------------------------------------------------

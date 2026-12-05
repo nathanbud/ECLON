@@ -40,8 +40,6 @@ import ph.coop.core.frontoffice.SavingsRules.Need;
 class VoucherPayoutController {
 
     private static final int PRINCIPAL = 11;
-    /** How far back a posted voucher is looked for when listing who is waiting for money. */
-    private static final int WAITING_DAYS = 45;
 
     record Payable(int clientId, String client, int refNo, int status, BigDecimal balance, LocalDate lastCredit) {}
 
@@ -100,7 +98,7 @@ class VoucherPayoutController {
                 ) z LEFT JOIN client k ON k.ClientIDBrCode = ? AND k.ClientID = z.cid
                 WHERE z.bal > 0.005 ORDER BY z.last_date DESC, z.cid LIMIT 200
                 """.replace("{VP}", String.valueOf(roles.vouchersPayable(branch, "the list of vouchers payable to pay out"))), (rs, i) -> new Payable(rs.getInt(1), rs.getString(2), rs.getInt(3), VoucherPayoutRules.ACTIVE, rs.getBigDecimal(5), rs.getDate(4).toLocalDate()),
-            branch, today.getYear(), today.getYear() - 1, java.sql.Date.valueOf(today.minusDays(WAITING_DAYS)), branch);
+            branch, today.getYear(), today.getYear() - 1, java.sql.Date.valueOf(today.minusDays(ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.VOUCHER_LOOKBACK_DAYS))), branch);
     }
 
     /** One member's vouchers-payable accounts that hold money. */

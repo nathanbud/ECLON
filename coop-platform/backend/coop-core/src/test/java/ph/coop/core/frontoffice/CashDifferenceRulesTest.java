@@ -36,12 +36,12 @@ class CashDifferenceRulesTest {
 
     @Test
     void theAccountMustTakePostingsAndNotBeADrawersCash() {
-        assertNull(CashDifferenceRules.accountProblem("shortage", "1301", true, "D", false));
-        assertTrue(CashDifferenceRules.accountProblem("shortage", "1301", false, null, false).contains("not in the chart"));
-        assertTrue(CashDifferenceRules.accountProblem("shortage", "13", true, "S", false).contains("summary account"));
-        assertTrue(CashDifferenceRules.accountProblem("overage", "2401", true, "D", true).contains("switched off"));
-        assertTrue(CashDifferenceRules.accountProblem("overage", "10003", true, "D", false).contains("keep their cash"));
-        assertTrue(CashDifferenceRules.accountProblem("overage", "", false, null, false).contains("Choose the overage account"));
+        assertNull(CashDifferenceRules.accountProblem("shortage", "1301", true, "D", false, java.util.Set.of("10001", "10002", "10003")));
+        assertTrue(CashDifferenceRules.accountProblem("shortage", "1301", false, null, false, java.util.Set.of("10001", "10002", "10003")).contains("not in the chart"));
+        assertTrue(CashDifferenceRules.accountProblem("shortage", "13", true, "S", false, java.util.Set.of("10001", "10002", "10003")).contains("summary account"));
+        assertTrue(CashDifferenceRules.accountProblem("overage", "2401", true, "D", true, java.util.Set.of("10001", "10002", "10003")).contains("switched off"));
+        assertTrue(CashDifferenceRules.accountProblem("overage", "10003", true, "D", false, java.util.Set.of("10001", "10002", "10003")).contains("keep their cash"));
+        assertTrue(CashDifferenceRules.accountProblem("overage", "", false, null, false, java.util.Set.of("10001", "10002", "10003")).contains("Choose the overage account"));
     }
 
     @Test

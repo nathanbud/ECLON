@@ -39,7 +39,10 @@ public class DayEndChecks {
     private final ph.coop.core.accounting.ProductRoles roles;
 
     /** Vouchers payable waiting longer than this are listed for review at End Day. */
-    static final int UNCOLLECTED_DAYS = 30;
+    /** Vouchers payable not collected after this many days are listed for review (Settings > System > Policies). */
+    static int uncollectedDays() {
+        return ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.VOUCHER_UNCOLLECTED_DAYS);
+    }
 
     public List<Check> checks(int branch, LocalDate day) {
         List<Check> out = new ArrayList<>();
@@ -57,14 +60,15 @@ public class DayEndChecks {
     }
 
     /**
-     * To review, never blocking: vouchers payable not collected after {@link #UNCOLLECTED_DAYS} days (a member who did not come back, or a voucher released
+     * To review, never blocking: vouchers payable not collected after {@link #uncollectedDays()} days (a member who did not come back, or a voucher released
      * by mistake), with the longest wait. Left out where no vouchers payable type is chosen.
      */
     private Check uncollected(int branch, LocalDate day) {
         Integer vp = roles.vouchersPayableOrNull(branch);
         if (vp == null) return null;
-        String label = "Vouchers payable collected within " + UNCOLLECTED_DAYS + " days";
-        var late = vouchers.waiting(branch, vp, day).stream().filter((w) -> UnclaimedVouchers.daysWaiting(w.since(), day) > UNCOLLECTED_DAYS).toList();
+        int uncollected = uncollectedDays();
+        String label = "Vouchers payable collected within " + uncollected + " days";
+        var late = vouchers.waiting(branch, vp, day).stream().filter((w) -> UnclaimedVouchers.daysWaiting(w.since(), day) > uncollected).toList();
         if (late.isEmpty()) return new Check("uncollected", label, true, "None has waited longer.", false);
         BigDecimal total = late.stream().map(VoucherPayableReports.Waiting::balance).reduce(BigDecimal.ZERO, BigDecimal::add);
         long oldest = UnclaimedVouchers.daysWaiting(late.get(0).since(), day);

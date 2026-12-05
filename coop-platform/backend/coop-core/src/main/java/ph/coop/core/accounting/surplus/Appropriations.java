@@ -5,7 +5,6 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import ph.coop.core.accounting.close.ClosedBooks;
@@ -29,17 +28,15 @@ public class Appropriations {
     private final JdbcTemplate jdbc;
     private final Db db;
     private final ClosedBooks books;
-    private final String surplusAccount;
 
-    Appropriations(JdbcTemplate jdbc, Db db, ClosedBooks books, @Value("${coop.year-end.surplus-account:30198}") String surplusAccount) {
+    Appropriations(JdbcTemplate jdbc, Db db, ClosedBooks books) {
         this.jdbc = jdbc;
         this.db = db;
         this.books = books;
-        this.surplusAccount = surplusAccount;
     }
 
     public String surplusAccount() {
-        return surplusAccount;
+        return books.surplusAccount("the appropriation of the net surplus");
     }
 
     public boolean stored() {
@@ -52,7 +49,7 @@ public class Appropriations {
         BigDecimal net = jdbc.queryForObject("""
                 SELECT COALESCE(SUM(GLTransDR_AMT), 0) + COALESCE(SUM(GLTransCR_AMT), 0) FROM gltrans
                 WHERE GLTransBR_CODE = ? AND GLTransACCT_CODE = ? AND GLTransTR_CODE = ? AND GLTransTR_DATE BETWEEN ? AND ?
-                """, BigDecimal.class, branch, surplusAccount, ClosedBooks.CLOSING_ENTRY, LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31));
+                """, BigDecimal.class, branch, surplusAccount(), ClosedBooks.CLOSING_ENTRY, LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31));
         return (net == null ? BigDecimal.ZERO : net).negate().setScale(2, RoundingMode.HALF_UP);
     }
 

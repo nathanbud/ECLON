@@ -66,6 +66,9 @@ class CashDifferenceController {
     private final BusinessDay businessDay;
     private final TransactionTemplate tx;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    CashAccounts cashAccounts;
+
     CashDifferenceController(JdbcTemplate jdbc, Db db, Clock clock, FrontOfficeAccess access, MemberLedgerPoster poster, Ledger ledger, DrawerBalances balances,
                              BusinessDay businessDay, PlatformTransactionManager txm) {
         this.jdbc = jdbc;
@@ -158,7 +161,7 @@ class CashDifferenceController {
             BigDecimal amount = variance.abs();
             String counterName = jdbc.queryForList("SELECT CONCAT_WS(' ', AccessFName, AccessLName) FROM access WHERE AccessID = ?", String.class, c.get("closed_by")).stream().findFirst().orElse(d.label());
             // the cash line is on the counted drawer; the poster (the head cashier) is recorded as encoder and poster
-            CashVoucher.Teller drawer = new CashVoucher.Teller(p.id(), p.dept(), d.number(), d.event(), HandoverRules.account(d.event()), d.event() == HandoverRules.CASHIER ? "100112" : "100113");
+            CashVoucher.Teller drawer = new CashVoucher.Teller(p.id(), p.dept(), d.number(), d.event(), cashAccounts.cash(p.branch(), d.event(), d.number()), cashAccounts.cheques(p.branch(), d.event(), d.number()));
             CashVoucher.MemberLine line = new CashVoucher.MemberLine(0, 0, 0, 0, 0, account, Money.of(shortage ? amount : amount.negate()));
             String action = "cash.difference.post";
             Ledger.Posted v = ledger.writeCash(new CashVoucher(RequestKeys.current(action, auth.getName()), auth.getName(), p.branch(),
@@ -225,10 +228,10 @@ class CashDifferenceController {
     }
 
     private String accountIssue(int branch, String which, String account) {
-        if (account == null || account.isBlank()) return CashDifferenceRules.accountProblem(which, account, false, null, false);
+        if (account == null || account.isBlank()) return CashDifferenceRules.accountProblem(which, account, false, null, false, java.util.Set.of());
         List<Map<String, Object>> a = jdbc.queryForList("SELECT COAacct_tag, COALESCE(COAisdisabled, 0) AS off FROM coa WHERE COABR_CODE = ? AND COAID = ?", branch, account);
-        return a.isEmpty() ? CashDifferenceRules.accountProblem(which, account, false, null, false)
-            : CashDifferenceRules.accountProblem(which, account, true, (String) a.get(0).get("COAacct_tag"), ((Number) a.get(0).get("off")).intValue() != 0);
+        return a.isEmpty() ? CashDifferenceRules.accountProblem(which, account, false, null, false, java.util.Set.of())
+            : CashDifferenceRules.accountProblem(which, account, true, (String) a.get(0).get("COAacct_tag"), ((Number) a.get(0).get("off")).intValue() != 0, cashAccounts.all(ph.coop.core.db.HomeBranch.code()));
     }
 
     private String name(int branch, String account) {

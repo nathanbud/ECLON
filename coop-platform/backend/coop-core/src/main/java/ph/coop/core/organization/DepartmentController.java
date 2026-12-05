@@ -49,7 +49,7 @@ public class DepartmentController {
     public record Row(int id, String name, Integer parent, String parentName, String tin, String address, boolean disabled, int members, int users, int children,
                       String kind, String kindName, boolean kindChosen) {}
 
-    public record Departments(boolean editable, List<Row> departments, int nextNumber, int defaultForMembers, Map<String, Integer> lengths, boolean kindsEditable,
+    public record Departments(boolean editable, List<Row> departments, int nextNumber, Integer defaultForMembers, Map<String, Integer> lengths, boolean kindsEditable,
                               Map<String, String> kinds) {}
 
     public record Kind(String kind, String reason) {}
@@ -64,6 +64,9 @@ public class DepartmentController {
     private final Db db;
     private final LookupController lookups;
     private final Units units;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    ph.coop.core.member.MemberDefaults memberDefaults;
 
     DepartmentController(JdbcTemplate jdbc, Db db, LookupController lookups, Units units) {
         this.jdbc = jdbc;
@@ -114,7 +117,7 @@ public class DepartmentController {
                 d.disabled(), members.getOrDefault(d.id(), 0), users.getOrDefault(d.id(), 0), children.getOrDefault(d.id(), 0),
                 kind, UnitRules.kindName(kind), u != null && u.kindChosen());
         }).toList();
-        return new Departments(editable(), rows, DepartmentRules.nextNumber(all), DepartmentRules.DEFAULT_FOR_MEMBERS, lengths(),
+        return new Departments(editable(), rows, DepartmentRules.nextNumber(all), memberDefaults.department(), lengths(),
             units.kindsStored() && db.canInsertInto("ecis_department_kind"), UnitRules.KINDS);
     }
 
@@ -194,7 +197,7 @@ public class DepartmentController {
             if (!db.columnExists(u[0], u[1])) continue;
             if (!jdbc.queryForList("SELECT 1 FROM " + u[0] + " WHERE " + u[1] + " = ? LIMIT 1", Integer.class, id).isEmpty()) usedIn.add(u[2]);
         }
-        problems(DepartmentRules.deleteProblems(d, row.members(), row.users(), row.children(), usedIn, del == null ? null : del.reason()));
+        problems(DepartmentRules.deleteProblems(d, row.members(), row.users(), row.children(), usedIn, del == null ? null : del.reason(), memberDefaults.department()));
         jdbc.update("DELETE FROM dept WHERE DeptID = ?", id);
         AuditLog.write(jdbc, auth.getName(), "department.delete", "department", String.valueOf(id), d.name(), null, del.reason().trim());
         lookups.forget();

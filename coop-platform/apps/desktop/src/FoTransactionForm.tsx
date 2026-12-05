@@ -233,7 +233,7 @@ export default function FoTransactionForm({ setup, types, form, extras, editing,
           </Box>
         </Card>
 
-        {editing && quickSide && onQuickAdd && <QuickEntry clientId={form.clientId} side={quickSide} onAdd={onQuickAdd} cashName={setup.cashAccountDesc} />}
+        {editing && quickSide && onQuickAdd && <QuickEntry clientId={form.clientId} side={quickSide} onAdd={onQuickAdd} cashName={setup.cashAccountDesc ?? "the drawer's cash"} />}
 
         <Card title="Summary of accounts">
           <Box sx={{ display: 'grid', gap: 0.5, gridTemplateColumns: '1fr auto' }}>

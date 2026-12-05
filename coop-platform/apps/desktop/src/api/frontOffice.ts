@@ -10,7 +10,8 @@ export interface FoSetup {
   /** The person's own limits and default department from the legacy setup. */
   maxWithdrawal: number | null; disbursementLimit: number | null; defaultDept: number | null
   /** The ledger account a teller's cash goes through, and its name. */
-  cashAccount: string; cashAccountDesc: string
+  /** The chart account of the person's own drawer (cash types setup); null when they hold none. */
+  cashAccount: string | null; cashAccountDesc: string | null
   /** Why this person has no cash drawer (no teller number, or not assigned Teller or Cashier), or null when they have one. */
   drawerProblem?: string | null
 }

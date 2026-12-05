@@ -20,15 +20,19 @@ import ph.coop.core.deposit.SavingsInterest.Movement;
 @Component
 public class SavingsInterestRun {
 
-    public static final BigDecimal MINIMUM_ADB = new BigDecimal("500"), CHECK_ABOVE = new BigDecimal("100000");
+    /** The lowest average daily balance that earns interest (Settings > System > Policies). */
+    public static BigDecimal minimumAdb() {
+        return ph.coop.core.config.Policies.decimalNow(ph.coop.core.config.Policies.SAVINGS_MIN_ADB);
+    }
 
-    /** Interest expense account per savings type (50102 for Regular and Associate, 50103 for Kiddies, as the old explanation text says). */
-    public static String expenseAccount(int typeCode) {
-        return switch (typeCode) {
-            case 1, 2 -> "50102";
-            case 3 -> "50103";
-            default -> null;
-        };
+    /** Interest of this much or more for one account is held for a person to check (Settings > System > Policies). */
+    public static BigDecimal checkAbove() {
+        return ph.coop.core.config.Policies.decimalNow(ph.coop.core.config.Policies.SAVINGS_CHECK_ABOVE);
+    }
+
+    /** The interest expense account of savings (Settings > System > Policies), or a refusal saying where it is chosen. */
+    public static String expenseAccount() {
+        return ph.coop.core.config.Policies.accountNow(ph.coop.core.config.Policies.SAVINGS_INTEREST_EXPENSE, "the savings interest run");
     }
 
     public record Credit(int clientId, int typeCode, int refNo, int status, int dept, BigDecimal interest) {}
@@ -54,6 +58,7 @@ public class SavingsInterestRun {
     }
 
     public Plan plan(int branch, LocalDate to) {
+        BigDecimal minimumAdb = minimumAdb(), checkAbove = checkAbove();
         LocalDate from = quarterStart(to);
         Map<Integer, BigDecimal> rate = new HashMap<>();
         jdbc.query("SELECT SLTypeSLT_CODE, SLTypeINT_RATE FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = 22", rs -> { rate.put(rs.getInt(1), rs.getBigDecimal(2)); }, branch);
@@ -82,16 +87,15 @@ public class SavingsInterestRun {
             Key k = e.getKey();
             int status = e.getValue()[0], dept = e.getValue()[1];
             if (status != 15 && status != 16) continue;
-            if (expenseAccount(k.type()) == null) continue;
             List<Movement> m = moves.getOrDefault(k, List.of());
             BigDecimal start = opening.getOrDefault(k, BigDecimal.ZERO);
             BigDecimal end = start;
             for (Movement x : m) end = end.add(x.amount());
             if (end.compareTo(BigDecimal.ONE) < 0) continue;
-            BigDecimal interest = SavingsInterest.interest(SavingsInterest.balanceDays(start, m, from, to), days, rate.get(k.type()), MINIMUM_ADB);
+            BigDecimal interest = SavingsInterest.interest(SavingsInterest.balanceDays(start, m, from, to), days, rate.get(k.type()), minimumAdb);
             if (interest.signum() <= 0) continue;
             if (dept <= 0) held.add(new Held(k.client(), k.type(), k.ref(), interest, "the member has no department"));
-            else if (interest.compareTo(CHECK_ABOVE) >= 0) held.add(new Held(k.client(), k.type(), k.ref(), interest, "the interest is " + CHECK_ABOVE.toPlainString() + " or more; check the account's ledger"));
+            else if (interest.compareTo(checkAbove) >= 0) held.add(new Held(k.client(), k.type(), k.ref(), interest, "the interest is " + checkAbove.toPlainString() + " or more; check the account's ledger"));
             else credits.add(new Credit(k.client(), k.type(), k.ref(), status, dept, interest));
         }
         credits.sort((a, b) -> a.typeCode() != b.typeCode() ? Integer.compare(a.typeCode(), b.typeCode()) : a.clientId() != b.clientId() ? Integer.compare(a.clientId(), b.clientId()) : Integer.compare(a.refNo(), b.refNo()));

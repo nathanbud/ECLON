@@ -34,8 +34,6 @@ import ph.coop.core.report.Reports.Table;
 @Component
 class VoucherPayableReports implements Provider, ph.coop.core.connection.OnConnectionSwitch {
 
-    private static final int BRANCH = 1;
-
     /** One member account still owed money: who, how much, and since when. */
     record Waiting(int clientId, String name, int refNo, BigDecimal balance, LocalDate since) {}
 
@@ -70,12 +68,12 @@ class VoucherPayableReports implements Provider, ph.coop.core.connection.OnConne
             List.of(dateParam("asOf", "As of", today), numberParam("minDays", "Waiting at least (days)", "0")), Set.of(), (a) -> {
                 LocalDate asOf = a.date("asOf", today);
                 long min = a.number("minDays") == null ? 0 : Math.max(0, a.number("minDays"));
-                Integer vp = roles.vouchersPayableOrNull(BRANCH);
+                Integer vp = roles.vouchersPayableOrNull(ph.coop.core.db.HomeBranch.code());
                 var columns = List.of(number("member", "Member no."), text("name", "Member"), number("account", "Account"), money("balance", "Not collected"),
                     date("since", "Waiting since"), number("days", "Days waiting"), text("bucket", "Waited"));
                 if (vp == null)
                     return new Table(columns, List.of(), null, "No vouchers payable type is chosen yet, so there is nothing to list. An administrator chooses it in Settings > Products > Product roles.");
-                List<Waiting> all = waiting(BRANCH, vp, asOf);
+                List<Waiting> all = waiting(ph.coop.core.db.HomeBranch.code(), vp, asOf);
                 List<List<Object>> rows = new ArrayList<>();
                 BigDecimal total = BigDecimal.ZERO;
                 Map<String, BigDecimal[]> byBucket = new LinkedHashMap<>();

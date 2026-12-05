@@ -10,7 +10,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -57,28 +56,23 @@ class MemberChangeService {
     private final LookupController lookups;
     private final ObjectMapper json;
     private final TransactionTemplate tx;
-    private final boolean enabled;
-    private final boolean officerDirect;
     private volatile Map<String, Integer> lengths;
 
-    MemberChangeService(JdbcTemplate jdbc, Db db, LookupController lookups, ObjectMapper json, PlatformTransactionManager txManager,
-                        @Value("${coop.edit.enabled:false}") boolean enabled, @Value("${coop.edit.officer-direct:true}") boolean officerDirect) {
+    MemberChangeService(JdbcTemplate jdbc, Db db, LookupController lookups, ObjectMapper json, PlatformTransactionManager txManager) {
         this.jdbc = jdbc;
         this.db = db;
         this.lookups = lookups;
         this.json = json;
         this.tx = new TransactionTemplate(txManager);
-        this.enabled = enabled;
-        this.officerDirect = officerDirect;
     }
 
     /** Does a Membership Officer's own edit go straight through on this server? */
     boolean officerDirect() {
-        return officerDirect;
+        return ph.coop.core.config.Policies.onNow(ph.coop.core.config.Policies.OFFICER_DIRECT_EDIT);
     }
 
     boolean editAvailable() {
-        if (!enabled) return false;
+        if (!ph.coop.core.config.Policies.onNow(ph.coop.core.config.Policies.PROFILE_EDITS)) return false;
         return db.allTablesExist("ecis_audit_log", "ecis_member_change");
     }
 
@@ -116,7 +110,7 @@ class MemberChangeService {
      */
     Change submit(int branchCode, int clientId, SubmitRequest req, String user, boolean isOfficer) {
         requireAvailable();
-        boolean direct = ChangeRules.appliesDirectly(isOfficer, officerDirect);
+        boolean direct = ChangeRules.appliesDirectly(isOfficer, officerDirect());
         if (req.changes() == null || req.changes().isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "There is nothing to save.");
         Map<String, String> clean = validate(req.changes());
 

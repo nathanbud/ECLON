@@ -262,6 +262,17 @@ class InboxController implements ph.coop.core.connection.OnConnectionSwitch {
                         rs.getString(1), iso(rs.getTimestamp(4)), "accessrequests", null), me));
         }
 
+        // policy changes (accounts, types, fees, rates) wait for a second administrator, never the one who asked
+        if (admin && has("ecis_setting_change")) {
+            out.addAll(jdbc.query("""
+                    SELECT setting_key, new_value, requested_by, requested_at FROM ecis_setting_change WHERE status = 'PENDING' AND requested_by <> ? ORDER BY requested_at, id
+                    """, (rs, i) -> {
+                        ph.coop.core.config.Policies.Def d = ph.coop.core.config.Policies.find(rs.getString(1));
+                        return new Item("POLICY_CHANGE", "Policy change", (d == null ? rs.getString(1) : d.label()) + " to " + rs.getString(2),
+                            rs.getString(3), iso(rs.getTimestamp(4)), "policies", null);
+                    }, me));
+        }
+
         // the business day: nothing posts until it is started, and a day left open past its date is still waiting to be ended
         if (businessDay.inUse()) {
             int branch = st == null ? 1 : st.branch();

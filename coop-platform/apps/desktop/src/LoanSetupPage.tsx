@@ -24,14 +24,14 @@ const pct = (v: number | null) => (v == null ? '—' : `${v.toFixed(2)}%`)
 
 const blank: LoanSetupForm = {
   name: '', fullName: '', terms: null, termUnit: null, principalMode: null, interestMode: null, amortization: null, interestRate: null, penaltyRate: null,
-  serviceFeeRate: null, minCoMakers: null, requireCollateral: false, priority: null, yearDays: 365, disabled: false, reason: '', dayCount: null,
+  serviceFeeRate: null, minCoMakers: null, requireCollateral: false, priority: null, yearDays: 365, disabled: false, reason: '', dayCount: null, missingLinks: [], netProceeds: false,
 }
 
 const toForm = (t: LoanSetupType): LoanSetupForm => ({
   name: t.name, fullName: '', terms: t.terms, termUnit: t.termUnit, principalMode: t.principalMode, interestMode: t.interestMode, amortization: t.amortization,
   interestRate: t.interestRate, penaltyRate: t.penaltyRate, serviceFeeRate: t.serviceFeeRate, minCoMakers: t.minCoMakers, requireCollateral: t.requireCollateral,
   priority: t.priority, // the old system's list order: kept as stored or copied, not asked (nothing here sorts by it)
-  yearDays: t.yearDays, disabled: t.disabled, reason: '', dayCount: t.dayCount,
+  yearDays: t.yearDays, disabled: t.disabled, reason: '', dayCount: t.dayCount, missingLinks: t.missingLinks, netProceeds: t.netProceeds,
 })
 
 /** The units a loan type's term is counted in: Months and Years of the old term list (LoanSetupController.TERM_UNITS). */

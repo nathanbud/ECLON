@@ -29,7 +29,7 @@ import ph.coop.core.report.Reports.Table;
 @Component
 class AccountingReports implements Provider {
 
-    private static final int BRANCH = 1, LIMIT = 3000;
+    private static final int LIMIT = 3000;
 
     private final JdbcTemplate jdbc;
     private final Clock clock;
@@ -46,10 +46,10 @@ class AccountingReports implements Provider {
             List.of(textParam("account", "Account number", ""), dateParam("from", "From", today.withDayOfMonth(1)), dateParam("to", "To", today)), Set.of(), (a) -> {
                 String account = a.text("account");
                 if (account == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Give the account number.");
-                List<String> name = jdbc.queryForList("SELECT COADesc FROM coa WHERE COABR_CODE = ? AND COAID = ?", String.class, BRANCH, account);
+                List<String> name = jdbc.queryForList("SELECT COADesc FROM coa WHERE COABR_CODE = ? AND COAID = ?", String.class, ph.coop.core.db.HomeBranch.code(), account);
                 if (name.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such account " + account + ".");
                 LocalDate[] p = a.period(today.withDayOfMonth(1), today, 3700);
-                BigDecimal opening = jdbc.queryForObject("SELECT COALESCE(SUM(GLTransDR_AMT + GLTransCR_AMT), 0) FROM gltrans WHERE GLTransBR_CODE = ? AND GLTransACCT_CODE = ? AND GLTransTR_DATE < ?", BigDecimal.class, BRANCH, account, p[0]);
+                BigDecimal opening = jdbc.queryForObject("SELECT COALESCE(SUM(GLTransDR_AMT + GLTransCR_AMT), 0) FROM gltrans WHERE GLTransBR_CODE = ? AND GLTransACCT_CODE = ? AND GLTransTR_DATE < ?", BigDecimal.class, ph.coop.core.db.HomeBranch.code(), account, p[0]);
                 List<List<Object>> rows = new ArrayList<>();
                 rows.add(row(p[0].toString(), "", "Opening balance", null, null, opening));
                 BigDecimal[] run = {opening};
@@ -64,7 +64,7 @@ class AccountingReports implements Provider {
                         sums[0] = sums[0].add(dr);
                         sums[1] = sums[1].add(cr.negate());
                         rows.add(row(rs.getDate(1).toLocalDate().toString(), "type " + rs.getInt(2) + (rs.getInt(3) > 0 ? ", dept " + rs.getInt(3) : ""), "", dr.signum() == 0 ? null : dr, cr.signum() == 0 ? null : cr.negate(), run[0]));
-                    }, BRANCH, account, p[0], p[1]);
+                    }, ph.coop.core.db.HomeBranch.code(), account, p[0], p[1]);
                 boolean cut = rows.size() > LIMIT;
                 if (cut) rows.remove(rows.size() - 1);
                 return new Table(List.of(date("date", "Date"), text("source", "Transaction"), text("memo", ""), money("debit", "Debit"), money("credit", "Credit"), money("balance", "Balance")), rows,
@@ -102,7 +102,7 @@ class AccountingReports implements Provider {
                         rows.add(row(rs.getDate(1).toLocalDate().toString(), rs.getInt(2) + "-" + rs.getInt(3) + " no. " + rs.getLong(4), rs.getString(5), rs.getString(6),
                             rs.getString(7) + (rs.getString(8) == null ? "" : " " + rs.getString(8)), dr, cr,
                             String.join(" / ", java.util.Arrays.asList(nz(rs.getString(10)), nz(rs.getString(11)), nz(rs.getString(12))))));
-                    }, BRANCH, p[0], p[1], account, account);
+                    }, ph.coop.core.db.HomeBranch.code(), p[0], p[1], account, account);
                 boolean cut = !rows.isEmpty() && rows.get(rows.size() - 1) == null;
                 if (cut) rows.remove(rows.size() - 1);
                 return new Table(List.of(date("date", "Date"), text("entry", "Type and control no."), text("doc", "Document"), text("explanation", "Explanation"),
@@ -142,7 +142,7 @@ class AccountingReports implements Provider {
                         BigDecimal glAccum = balance(accumAccount, asOf).negate(); // a credit balance, shown positive
                         t[0] = t[0].add(cost); t[1] = t[1].add(glCost); t[2] = t[2].add(dep); t[3] = t[3].add(glAccum);
                         rows.add(row(rs.getString(1), costAccount + " / " + accumAccount, cost, glCost, glCost.subtract(cost), dep, glAccum, glAccum.subtract(dep)));
-                    }, BRANCH, asOf, asOf, BRANCH, asOf, asOf);
+                    }, ph.coop.core.db.HomeBranch.code(), asOf, asOf, ph.coop.core.db.HomeBranch.code(), asOf, asOf);
                 return new Table(List.of(text("category", "Category"), text("accounts", "Cost / accumulated depreciation accounts"), money("cost", "Register cost"),
                         money("glCost", "Ledger cost"), money("costDiff", "Difference"), money("dep", "Register depreciation"), money("glDep", "Ledger accumulated depreciation"),
                         money("depDiff", "Difference")), rows,
@@ -154,7 +154,7 @@ class AccountingReports implements Provider {
     /** An account's balance in the ledger as at a date: debits plus, credits minus. */
     private BigDecimal balance(String account, LocalDate asOf) {
         BigDecimal b = jdbc.queryForObject("SELECT COALESCE(SUM(GLTransDR_AMT + GLTransCR_AMT), 0) FROM gltrans WHERE GLTransBR_CODE = ? AND GLTransACCT_CODE = ? AND GLTransTR_DATE <= ?",
-            BigDecimal.class, BRANCH, account, asOf);
+            BigDecimal.class, ph.coop.core.db.HomeBranch.code(), account, asOf);
         return b == null ? BigDecimal.ZERO : b;
     }
 }

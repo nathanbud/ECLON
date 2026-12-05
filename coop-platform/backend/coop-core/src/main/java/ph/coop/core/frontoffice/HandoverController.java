@@ -82,6 +82,9 @@ class HandoverController {
     private final TransactionTemplate tx;
     private final DrawerBalances balances;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    CashAccounts cashAccounts;
+
     HandoverController(JdbcTemplate jdbc, Db db, FrontOfficeAccess access, PlatformTransactionManager txManager, DrawerBalances balances, ph.coop.core.businessday.BusinessDay businessDay) {
 
         this.businessDay = businessDay;
@@ -701,7 +704,7 @@ class HandoverController {
           Drawer[] other = {to, from};
           for (int k = 0; k < 2; k++) {
             int seq = seqNo++;
-            String acct = slt == 3 ? HandoverRules.chequeAccount(side[k].event()) : HandoverRules.account(side[k].event());
+            String acct = slt == 3 ? cashAccounts.cheques(branch, side[k].event(), side[k].number()) : cashAccounts.cash(branch, side[k].event(), side[k].number());
             int event = slt == 3 ? HandoverRules.chequeEvent(side[k].event()) : side[k].event();
             int event2 = slt == 3 ? HandoverRules.chequeEvent(other[k].event()) : other[k].event();
             jdbc.update("""

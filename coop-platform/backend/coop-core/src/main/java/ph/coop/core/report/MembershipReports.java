@@ -28,7 +28,6 @@ import ph.coop.core.report.Reports.Table;
 @Component
 class MembershipReports implements Provider {
 
-    private static final int BRANCH = 1;
     private static final Set<String> ROLES = Set.of("MEMBERSHIP_OFFICER");
 
     private final JdbcTemplate jdbc;
@@ -52,11 +51,11 @@ class MembershipReports implements Provider {
                 List<Object[]> data = jdbc.query("""
                         SELECT COALESCE(s.AcctStatDesc, CONCAT('Status ', c.AccountStatus)), COUNT(*) FROM client c LEFT JOIN acctstat s ON s.AcctStatID = c.AccountStatus
                         WHERE c.ClientIDBrCode = ? GROUP BY c.AccountStatus, s.AcctStatDesc ORDER BY COUNT(*) DESC
-                        """, (rs, i) -> new Object[] {rs.getString(1), rs.getLong(2)}, BRANCH);
+                        """, (rs, i) -> new Object[] {rs.getString(1), rs.getLong(2)}, ph.coop.core.db.HomeBranch.code());
                 long total = data.stream().mapToLong((d) -> (Long) d[1]).sum();
                 List<List<Object>> rows = new ArrayList<>();
                 for (Object[] d : data) rows.add(row(d[0], d[1], pct(BigDecimal.valueOf((Long) d[1]), BigDecimal.valueOf(total))));
-                long dead = jdbc.queryForObject("SELECT COUNT(*) FROM client WHERE ClientIDBrCode = ? AND DateDeceased IS NOT NULL", Long.class, BRANCH);
+                long dead = jdbc.queryForObject("SELECT COUNT(*) FROM client WHERE ClientIDBrCode = ? AND DateDeceased IS NOT NULL", Long.class, ph.coop.core.db.HomeBranch.code());
                 return new Table(List.of(text("status", "Status"), number("members", "Members"), percent("share", "Share")), rows, row("Total", total, new BigDecimal("100.00")),
                     dead + " of these members are recorded as deceased. Applicants (New) and disapproved ones are listed apart from active members.");
             }),
@@ -65,9 +64,9 @@ class MembershipReports implements Provider {
                 Map<String, long[]> months = new TreeMap<>();
                 for (YearMonth m = YearMonth.from(p[0]); !m.isAfter(YearMonth.from(p[1])); m = m.plusMonths(1)) months.put(m.toString(), new long[2]);
                 jdbc.query("SELECT DateOpened FROM client WHERE ClientIDBrCode = ? AND AccountStatus IN (1, 2, 3) AND DateOpened >= ? AND DateOpened <= ?",
-                    (rs) -> { long[] x = months.get(monthKey(rs.getDate(1).toLocalDate())); if (x != null) x[0]++; }, BRANCH, p[0], p[1]);
+                    (rs) -> { long[] x = months.get(monthKey(rs.getDate(1).toLocalDate())); if (x != null) x[0]++; }, ph.coop.core.db.HomeBranch.code(), p[0], p[1]);
                 jdbc.query("SELECT ClosedDate FROM client WHERE ClientIDBrCode = ? AND AccountStatus IN (1, 2, 3) AND ClosedDate >= ? AND ClosedDate <= ?",
-                    (rs) -> { long[] x = months.get(monthKey(rs.getDate(1).toLocalDate())); if (x != null) x[1]++; }, BRANCH, p[0], p[1]);
+                    (rs) -> { long[] x = months.get(monthKey(rs.getDate(1).toLocalDate())); if (x != null) x[1]++; }, ph.coop.core.db.HomeBranch.code(), p[0], p[1]);
                 List<List<Object>> rows = new ArrayList<>();
                 long joined = 0, left = 0, running = 0;
                 for (Map.Entry<String, long[]> e : months.entrySet()) {

@@ -71,12 +71,12 @@ class SaleReturnController {
 
     @GetMapping
     List<Summary> list(@RequestParam(required = false) String status) {
-        return jdbc.query(SUMMARY + " WHERE r.branch_code = ? AND (CAST(? AS CHAR) IS NULL OR r.status = ?) ORDER BY r.id DESC LIMIT 300", SaleReturnController::map, InventorySupport.BRANCH, status, status);
+        return jdbc.query(SUMMARY + " WHERE r.branch_code = ? AND (CAST(? AS CHAR) IS NULL OR r.status = ?) ORDER BY r.id DESC LIMIT 300", SaleReturnController::map, ph.coop.core.db.HomeBranch.code(), status, status);
     }
 
     @GetMapping("/{id}")
     Detail get(@PathVariable long id) {
-        List<Summary> s = jdbc.query(SUMMARY + " WHERE r.branch_code = ? AND r.id = ?", SaleReturnController::map, InventorySupport.BRANCH, id);
+        List<Summary> s = jdbc.query(SUMMARY + " WHERE r.branch_code = ? AND r.id = ?", SaleReturnController::map, ph.coop.core.db.HomeBranch.code(), id);
         if (s.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such return.");
         List<LineOut> lines = jdbc.query("""
                 SELECT x.sale_line_no, p.sku, p.name, x.quantity, x.amount FROM ecis_sale_return_line x
@@ -93,7 +93,7 @@ class SaleReturnController {
         if (in.reason() == null || in.reason().isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Give the reason for the return.");
         if (in.reason().length() > 255) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The reason is too long (255 characters at most).");
         if (in.lines() == null || in.lines().isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose what is coming back.");
-        List<BigDecimal[]> sale = jdbc.query("SELECT subtotal, discount_total FROM ecis_sale WHERE branch_code = ? AND id = ? FOR UPDATE", (rs, i) -> new BigDecimal[] {rs.getBigDecimal(1), rs.getBigDecimal(2)}, InventorySupport.BRANCH, in.saleId());
+        List<BigDecimal[]> sale = jdbc.query("SELECT subtotal, discount_total FROM ecis_sale WHERE branch_code = ? AND id = ? FOR UPDATE", (rs, i) -> new BigDecimal[] {rs.getBigDecimal(1), rs.getBigDecimal(2)}, ph.coop.core.db.HomeBranch.code(), in.saleId());
         if (sale.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such sale.");
         Set<Integer> seen = new HashSet<>();
         List<Object[]> priced = new ArrayList<>();
@@ -114,7 +114,7 @@ class SaleReturnController {
         }
         String no = support.nextNumber("ecis_sale_return", "return_no", "RT", support.today().getYear());
         long id = db.insertReturningId("INSERT INTO ecis_sale_return (branch_code, return_no, sale_id, reason, status, refund, requested_by, requested_at) VALUES (?, ?, ?, ?, 'PENDING', ?, ?, ?)", "id",
-            InventorySupport.BRANCH, no, in.saleId(), in.reason().trim(), refund, auth.getName(), Timestamp.valueOf(support.now()));
+            ph.coop.core.db.HomeBranch.code(), no, in.saleId(), in.reason().trim(), refund, auth.getName(), Timestamp.valueOf(support.now()));
         int n = 0;
         for (Object[] p : priced) jdbc.update("INSERT INTO ecis_sale_return_line (return_id, line_no, sale_line_no, quantity, amount) VALUES (?, ?, ?, ?, ?)", id, ++n, p[0], p[1], p[2]);
         support.audit(auth, "pos.return.create", "ecis_sale_return", no, "refund " + refund.toPlainString() + ": " + in.reason().trim());
@@ -123,7 +123,7 @@ class SaleReturnController {
 
     private Summary decide(long id, boolean approve, Decision in, Authentication auth) {
         pos.requireSupervisor(auth);
-        List<Summary> found = jdbc.query(SUMMARY + " WHERE r.branch_code = ? AND r.id = ? FOR UPDATE", SaleReturnController::map, InventorySupport.BRANCH, id);
+        List<Summary> found = jdbc.query(SUMMARY + " WHERE r.branch_code = ? AND r.id = ? FOR UPDATE", SaleReturnController::map, ph.coop.core.db.HomeBranch.code(), id);
         if (found.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such return.");
         Summary r = found.get(0);
         if (!r.status().equals("PENDING")) throw new ResponseStatusException(HttpStatus.CONFLICT, "This return is already " + r.status().toLowerCase() + ".");
