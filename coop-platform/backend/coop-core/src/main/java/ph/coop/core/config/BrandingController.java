@@ -80,8 +80,9 @@ public class BrandingController {
     public Branding setText(@RequestBody TextIn in, Authentication auth) {
         String name = clean(in.coopName(), 80, "The cooperative's name");
         String tag = clean(in.tagline(), 140, "The tagline");
+        ensureRow();
         Branding before = get();
-        jdbc.update("UPDATE ecis_branding SET coop_name = ?, tagline = ?, updated_by = ?, updated_at = ? WHERE id = 1", name, tag, auth.getName(), now());
+        saved(jdbc.update("UPDATE ecis_branding SET coop_name = ?, tagline = ?, updated_by = ?, updated_at = ? WHERE id = 1", name, tag, auth.getName(), now()));
         AuditLog.write(jdbc, auth.getName(), "branding.text.changed", "branding", "1",
             "name=" + nz(before.coopName()) + "; tagline=" + nz(before.tagline()), "name=" + nz(name) + "; tagline=" + nz(tag), "Sign-in screen wording");
         return get();
@@ -93,7 +94,8 @@ public class BrandingController {
     public Branding setLogo(@RequestParam("file") MultipartFile file, Authentication auth) throws IOException {
         byte[] data = file.getBytes();
         String type = logoType(data);
-        jdbc.update("UPDATE ecis_branding SET logo = ?, logo_type = ?, updated_by = ?, updated_at = ? WHERE id = 1", data, type, auth.getName(), now());
+        ensureRow();
+        saved(jdbc.update("UPDATE ecis_branding SET logo = ?, logo_type = ?, updated_by = ?, updated_at = ? WHERE id = 1", data, type, auth.getName(), now()));
         AuditLog.write(jdbc, auth.getName(), "branding.logo.set", "branding", "1", null, type + ", " + data.length + " bytes", "Sign-in screen logo");
         return get();
     }
@@ -102,9 +104,24 @@ public class BrandingController {
     @PreAuthorize("hasRole('SUPERADMIN')")
     @Transactional
     public Branding removeLogo(Authentication auth) {
-        jdbc.update("UPDATE ecis_branding SET logo = NULL, logo_type = NULL, updated_by = ?, updated_at = ? WHERE id = 1", auth.getName(), now());
+        ensureRow();
+        saved(jdbc.update("UPDATE ecis_branding SET logo = NULL, logo_type = NULL, updated_by = ?, updated_at = ? WHERE id = 1", auth.getName(), now()));
         AuditLog.write(jdbc, auth.getName(), "branding.logo.removed", "branding", "1", "logo", null, "Sign-in screen logo");
         return get();
+    }
+
+    /**
+     * The one row (id 1) the branding is kept in. A new database has the table but no row (no migration adds one), and an UPDATE alone then changed
+     * nothing while the screen said it was saved; the row is made on the first change.
+     */
+    private void ensureRow() {
+        jdbc.update("INSERT INTO ecis_branding (id) SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM ecis_branding WHERE id = 1)");
+    }
+
+    /** Refuses a change that wrote nothing, instead of saying it was saved. */
+    private static void saved(int rows) {
+        if (rows != 1) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+            "The sign-in screen's details could not be saved on this database, so nothing was changed. Reload the screen and try again; if it happens again, tell an administrator.");
     }
 
     // ---- checks -------------------------------------------------------------------------------------------------
