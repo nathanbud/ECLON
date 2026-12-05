@@ -67,12 +67,12 @@ class AssetDisposalController {
 
     @GetMapping
     List<Summary> list(@RequestParam(required = false) String status) {
-        return jdbc.query(SUMMARY + " WHERE d.branch_code = ? AND (CAST(? AS CHAR) IS NULL OR d.status = ?) ORDER BY d.id DESC LIMIT 300", AssetDisposalController::map, InventorySupport.BRANCH, status, status);
+        return jdbc.query(SUMMARY + " WHERE d.branch_code = ? AND (CAST(? AS CHAR) IS NULL OR d.status = ?) ORDER BY d.id DESC LIMIT 300", AssetDisposalController::map, ph.coop.core.db.HomeBranch.code(), status, status);
     }
 
     @GetMapping("/{id}")
     Summary get(@PathVariable long id) {
-        List<Summary> s = jdbc.query(SUMMARY + " WHERE d.branch_code = ? AND d.id = ?", AssetDisposalController::map, InventorySupport.BRANCH, id);
+        List<Summary> s = jdbc.query(SUMMARY + " WHERE d.branch_code = ? AND d.id = ?", AssetDisposalController::map, ph.coop.core.db.HomeBranch.code(), id);
         if (s.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such disposal.");
         return s.get(0);
     }
@@ -84,7 +84,7 @@ class AssetDisposalController {
         assets.requireCustodian(auth);
         List<Object[]> a = jdbc.query("""
                 SELECT a.status, a.cost, a.in_service_date, a.acquisition_date, c.asset_account, c.accum_account FROM ecis_asset a JOIN ecis_asset_category c ON c.id = a.category_id WHERE a.branch_code = ? AND a.id = ? FOR UPDATE
-                """, (rs, i) -> new Object[] {rs.getString(1), rs.getBigDecimal(2), rs.getDate(3).toLocalDate(), rs.getDate(4).toLocalDate()}, InventorySupport.BRANCH, assetId);
+                """, (rs, i) -> new Object[] {rs.getString(1), rs.getBigDecimal(2), rs.getDate(3).toLocalDate(), rs.getDate(4).toLocalDate()}, ph.coop.core.db.HomeBranch.code(), assetId);
         if (a.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That asset was not found in the register. It may have been disposed of or the number mistyped: reload the list and open it from there.");
         if (!a.get(0)[0].equals("ACTIVE")) throw new ResponseStatusException(HttpStatus.CONFLICT, "This asset has already been disposed of.");
         Integer waiting = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_asset_disposal WHERE asset_id = ? AND status = 'PENDING'", Integer.class, assetId);
@@ -105,13 +105,13 @@ class AssetDisposalController {
         BigDecimal gainLoss = AssetRules.gainLoss(proceeds, bookValue);
         List<String> problems = AssetRules.disposalProblems(in.kind(), proceeds, in.proceedsAccount(), in.gainAccount(), gainLoss);
         if (!problems.isEmpty()) throw InventorySupport.bad(problems);
-        if (proceeds.signum() > 0) assets.requireUsableAccount(InventorySupport.BRANCH, in.proceedsAccount().trim(), "Proceeds account");
-        if (gainLoss.signum() > 0) assets.requireUsableAccount(InventorySupport.BRANCH, in.gainAccount().trim(), "Gain account");
+        if (proceeds.signum() > 0) assets.requireUsableAccount(ph.coop.core.db.HomeBranch.code(), in.proceedsAccount().trim(), "Proceeds account");
+        if (gainLoss.signum() > 0) assets.requireUsableAccount(ph.coop.core.db.HomeBranch.code(), in.gainAccount().trim(), "Gain account");
         String no = support.nextNumber("ecis_asset_disposal", "disposal_no", "AD", support.today().getYear());
         long id = db.insertReturningId("""
                 INSERT INTO ecis_asset_disposal (branch_code, disposal_no, asset_id, disposal_date, kind, proceeds, proceeds_account, gain_account, book_value, gain_loss, reason, status, requested_by, requested_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)
-                """, "id", InventorySupport.BRANCH, no, assetId, date, in.kind(), proceeds, proceeds.signum() > 0 ? in.proceedsAccount().trim() : null, gainLoss.signum() > 0 ? in.gainAccount().trim() : null,
+                """, "id", ph.coop.core.db.HomeBranch.code(), no, assetId, date, in.kind(), proceeds, proceeds.signum() > 0 ? in.proceedsAccount().trim() : null, gainLoss.signum() > 0 ? in.gainAccount().trim() : null,
             bookValue, gainLoss, in.reason().trim(), auth.getName(), Timestamp.valueOf(support.now()));
         support.audit(auth, "asset.disposal.create", "ecis_asset_disposal", no, in.kind() + ", book value " + bookValue.toPlainString() + ", proceeds " + proceeds.toPlainString());
         return get(id);
@@ -120,8 +120,8 @@ class AssetDisposalController {
     private Summary decide(long id, boolean approve, Decision in, Authentication auth) {
         assets.requireAccountant(auth);
         // the row is locked on its own: PostgreSQL does not lock through the outer join of SUMMARY
-        jdbc.queryForList("SELECT id FROM ecis_asset_disposal WHERE branch_code = ? AND id = ? FOR UPDATE", Long.class, InventorySupport.BRANCH, id);
-        List<Summary> found = jdbc.query(SUMMARY + " WHERE d.branch_code = ? AND d.id = ?", AssetDisposalController::map, InventorySupport.BRANCH, id);
+        jdbc.queryForList("SELECT id FROM ecis_asset_disposal WHERE branch_code = ? AND id = ? FOR UPDATE", Long.class, ph.coop.core.db.HomeBranch.code(), id);
+        List<Summary> found = jdbc.query(SUMMARY + " WHERE d.branch_code = ? AND d.id = ?", AssetDisposalController::map, ph.coop.core.db.HomeBranch.code(), id);
         if (found.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such disposal.");
         Summary d = found.get(0);
         if (!d.status().equals("PENDING")) throw new ResponseStatusException(HttpStatus.CONFLICT, "This disposal is already " + d.status().toLowerCase() + ".");
@@ -140,8 +140,8 @@ class AssetDisposalController {
             BigDecimal bookValue = ((BigDecimal) a.get(0)[1]).subtract(booked);
             if (bookValue.compareTo(d.bookValue()) != 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Depreciation changed since this was asked for; reject it and ask again.");
             List<Object[]> accts = jdbc.query("SELECT proceeds_account, gain_account FROM ecis_asset_disposal WHERE id = ?", (rs, i) -> new Object[] {rs.getString(1), rs.getString(2)}, id);
-            List<JournalLine> lines = AssetRules.disposalLines((String) a.get(0)[2], (String) a.get(0)[3], (BigDecimal) a.get(0)[1], booked, d.proceeds(), (String) accts.get(0)[0], d.gainLoss(), (String) accts.get(0)[1], AssetRules.LOSS_ACCOUNT);
-            journal = journals.create(InventorySupport.BRANCH, d.disposalNo(), d.disposalDate(), "Disposal of " + d.assetNo() + " " + d.asset() + " (" + d.kind().toLowerCase() + ")", auth.getName(), lines);
+            List<JournalLine> lines = AssetRules.disposalLines((String) a.get(0)[2], (String) a.get(0)[3], (BigDecimal) a.get(0)[1], booked, d.proceeds(), (String) accts.get(0)[0], d.gainLoss(), (String) accts.get(0)[1], d.gainLoss().signum() < 0 ? ph.coop.core.config.Policies.lossOnDisposalNow() : null);
+            journal = journals.create(ph.coop.core.db.HomeBranch.code(), d.disposalNo(), d.disposalDate(), "Disposal of " + d.assetNo() + " " + d.asset() + " (" + d.kind().toLowerCase() + ")", auth.getName(), lines);
             jdbc.update("UPDATE ecis_asset SET status = 'DISPOSED', disposed_on = ? WHERE id = ?", d.disposalDate(), d.assetId());
         }
         jdbc.update("UPDATE ecis_asset_disposal SET status = ?, decided_by = ?, decided_at = ?, decision_note = ?, journal_id = ? WHERE id = ? AND status = 'PENDING'", approve ? "APPROVED" : "REJECTED", auth.getName(), Timestamp.valueOf(support.now()), note, journal, id);

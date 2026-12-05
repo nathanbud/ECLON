@@ -1,4 +1,5 @@
-import { Alert, AlertTitle, Box, Button, CircularProgress, IconButton, InputAdornment, TextField, Typography, type Theme } from '@mui/material'
+import { AlertTitle, Box, Button, CircularProgress, IconButton, InputAdornment, TextField, Typography, type Theme } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { FiAlertTriangle, FiDatabase, FiEye, FiEyeOff, FiLock } from 'react-icons/fi'
@@ -17,8 +18,7 @@ function DisabledNotice({ text }: { text: string }) {
 import { BrandBlock, Mark, SystemLine, useBranding } from './BrandBlock'
 import { brand } from './brand'
 import ConnectionDialog from './ConnectionDialog'
-import { LIGHT } from './glass'
-import { tileFill } from './theme'
+import { brandPanel, LIGHT } from './glass'
 import { WindowControls } from './TopBar'
 
 const LAST_USER = 'coop.lastUser'
@@ -59,19 +59,17 @@ function BrandPanel() {
       component="section" aria-label={`About ${b.name}`}
       sx={(t) => ({
         position: 'relative', overflow: 'hidden', display: { xs: 'none', md: 'flex' }, flexDirection: 'column', justifyContent: 'center', alignItems: 'center', p: { md: 6, lg: 8 },
-        background: dark(t)
-          ? 'linear-gradient(160deg, #15233d 0%, #101827 55%, #1d1630 100%)'
-          : `linear-gradient(160deg, ${LIGHT.washBlue} 0%, #E9EDF4 55%, ${LIGHT.washLilac} 100%)`,
+        background: brandPanel(t),
         borderRight: `1px solid ${dark(t) ? 'rgba(255,255,255,0.08)' : LIGHT.hairline}`,
       })}
     >
       {/* Soft colour that the panel seems to glow with. Decorative only. */}
       <Box aria-hidden sx={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-        <Box sx={{ position: 'absolute', width: 460, height: 460, top: -160, left: -140, borderRadius: '50%', filter: 'blur(100px)', opacity: 0.28, bgcolor: tileFill.indigo }} />
-        <Box sx={{ position: 'absolute', width: 420, height: 420, bottom: -170, right: -120, borderRadius: '50%', filter: 'blur(100px)', opacity: 0.2, bgcolor: tileFill.teal }} />
+        <Box sx={{ position: 'absolute', width: 460, height: 460, top: -160, left: -140, borderRadius: '50%', filter: 'blur(100px)', opacity: 0.28, bgcolor: 'primary.main' }} />
+        <Box sx={{ position: 'absolute', width: 420, height: 420, bottom: -170, right: -120, borderRadius: '50%', filter: 'blur(100px)', opacity: 0.14, bgcolor: 'primary.main' }} />
       </Box>
       <Box sx={{ position: 'relative', animation: 'signInRise 520ms cubic-bezier(.2,.8,.2,1) both', '@media (prefers-reduced-motion: reduce)': { animation: 'none' } }}>
-        <BrandBlock name={b.name} tagline={b.tagline} logo={b.logo} custom={b.custom} />
+        <BrandBlock name={b.name} tagline={b.tagline} logo={b.logo} custom={b.custom} aura />
       </Box>
       {/* At the foot of the left side, on the same line as the server status on the right, and aligned to the left edge. */}
       <Box sx={{ position: 'absolute', left: EDGE, right: EDGE, bottom: EDGE }}><SystemLine custom={b.custom} size={13} /></Box>
@@ -79,21 +77,29 @@ function BrandPanel() {
   )
 }
 
-/** Whether the server answers and which database it works on, shown at the foot of the right side where the person is looking, with the way to change the connection. */
+/** Whether the server answers and which database it works on, kept behind a small icon at the foot of the right side (the owner did not want it plainly shown): pressing it reveals the status and the way to change the connection. A server that cannot be reached is still said plainly above the form. */
 function ServerStatus({ status, onConnection }: { status: 'checking' | 'online' | 'offline'; onConnection: () => void }) {
+  const [open, setOpen] = useState(false)
   const server = activeServer()
-  const dbs = useQuery({ queryKey: ['public-connections', server.id, server.url], queryFn: () => getPublicConnections(), retry: false, enabled: status === 'online', staleTime: 15_000 })
+  const dbs = useQuery({ queryKey: ['public-connections', server.id, server.url], queryFn: () => getPublicConnections(), retry: false, enabled: open && status === 'online', staleTime: 15_000 })
   const active = dbs.data?.connections.find((c) => c.active)
   return (
-    <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1, pointerEvents: 'auto' }}>
-      <Box role="status" sx={{ minWidth: 0 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-          <Box aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, bgcolor: status === 'online' ? 'success.main' : status === 'offline' ? 'error.main' : 'text.disabled' }} />
-          <Typography sx={{ fontSize: 12 }} color="text.secondary" noWrap>{status === 'online' ? 'Server online' : status === 'offline' ? 'Server not reachable' : 'Checking the server…'}</Typography>
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, pointerEvents: 'auto' }}>
+      <IconButton size="small" color="inherit" aria-label={open ? 'Hide the server and database' : 'Show the server and database'} aria-expanded={open} aria-controls="sign-in-server" onClick={() => setOpen((o) => !o)} sx={{ color: 'text.secondary', opacity: open ? 1 : 0.55, '&:hover, &:focus-visible': { opacity: 1 } }}>
+        <FiDatabase />
+      </IconButton>
+      {open && (
+        <Box id="sign-in-server" sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1, flex: 1, minWidth: 0 }}>
+          <Box role="status" sx={{ minWidth: 0 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+              <Box aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, bgcolor: status === 'online' ? 'success.main' : status === 'offline' ? 'error.main' : 'text.disabled' }} />
+              <Typography variant="body2" color="text.secondary" noWrap>{status === 'online' ? 'Server online' : status === 'offline' ? 'Server not reachable' : 'Checking the server…'}</Typography>
+            </Box>
+            <Typography variant="body2" sx={{ pl: 2 }} color="text.secondary" noWrap>{server.name}{active ? ` · Database: ${active.name}${active.branch ? ` · ${active.branch}` : ''}` : ''}</Typography>
+          </Box>
+          <Button size="small" color="inherit" onClick={onConnection} sx={{ flexShrink: 0 }}>Connection</Button>
         </Box>
-        <Typography sx={{ fontSize: 12, pl: 2 }} color="text.secondary" noWrap>{server.name}{active ? ` · Database: ${active.name}${active.branch ? ` · ${active.branch}` : ''}` : ''}</Typography>
-      </Box>
-      <Button size="small" color="inherit" startIcon={<FiDatabase />} onClick={onConnection} sx={{ flexShrink: 0, fontSize: 12 }}>Connection</Button>
+      )}
     </Box>
   )
 }
@@ -139,19 +145,19 @@ export default function SignInPage({ onSignedIn }: { onSignedIn: (me: Me) => voi
 
       <BrandPanel />
 
-      <Box component="main" sx={(t) => ({ position: 'relative', display: 'grid', gridTemplateRows: '1fr', justifyItems: 'center', alignItems: 'center', p: { xs: 2, md: 6 }, pt: { xs: 8, md: 6 }, background: dark(t) ? 'radial-gradient(900px 600px at 100% 100%, rgba(94,92,230,0.14) 0%, transparent 60%)' : `radial-gradient(900px 600px at 100% 100%, ${LIGHT.washLilac} 0%, transparent 60%)` })}>
+      <Box component="main" sx={(t) => ({ position: 'relative', display: 'grid', gridTemplateRows: '1fr', justifyItems: 'center', alignItems: 'center', p: { xs: 2, md: 6 }, pt: { xs: 8, md: 6 }, background: dark(t) ? 'radial-gradient(900px 600px at 100% 100%, rgba(94,92,230,0.14) 0%, transparent 60%)' : `radial-gradient(900px 600px at 100% 100%, ${LIGHT.washSage} 0%, transparent 60%)` })}>
         <Box component="form" onSubmit={submit} noValidate sx={{ width: '100%', maxWidth: 400, animation: 'signInRise 460ms cubic-bezier(.2,.8,.2,1) both', '@media (prefers-reduced-motion: reduce)': { animation: 'none' } }}>
           {/* Shown instead of the left half when the window is narrow. */}
           <Box sx={{ display: { xs: 'flex', md: 'none' }, alignItems: 'center', gap: 1.25, mb: 3 }}>
             <Mark size={32} logo={b.logo} alt={b.name} />
             <Box>
-              <Typography component="p" sx={{ fontSize: 17, fontWeight: 700, letterSpacing: '-0.02em', lineHeight: 1.1 }}>{b.name}</Typography>
-              {!b.custom && <Typography sx={{ fontSize: 11, letterSpacing: '0.08em', textTransform: 'uppercase', fontWeight: 600 }} color="text.secondary">{brand.coop}</Typography>}
+              <Typography variant="h5" component="p" sx={{ lineHeight: 1.1 }}>{b.name}</Typography>
+              {!b.custom && <Typography variant="caption" sx={{ letterSpacing: '0.08em', textTransform: 'uppercase', fontWeight: 600 }} color="text.secondary">{brand.coop}</Typography>}
             </Box>
           </Box>
 
           <Typography component="h2" sx={{ fontSize: 28, fontWeight: 700, letterSpacing: '-0.03em', lineHeight: 1.15, mb: 0.75 }}>Welcome back</Typography>
-          <Typography sx={{ fontSize: 15, mb: 3.5 }} color="text.secondary">Sign in to {brand.product} with your own account.</Typography>
+          <Typography variant="h6" component="p" sx={{ mb: 3.5 }} color="text.secondary">Sign in to {brand.product} with your own account.</Typography>
 
           {endedBecause === ACCOUNT_DISABLED_SIGNED_OUT ? <DisabledNotice text={endedBecause} /> : endedBecause && <Alert severity="info" sx={{ mb: 2 }}>{endedBecause}</Alert>}
           {status === 'offline' && (
@@ -187,7 +193,7 @@ export default function SignInPage({ onSignedIn }: { onSignedIn: (me: Me) => voi
             {busy ? <CircularProgress size={22} color="inherit" aria-label="Signing in" /> : 'Sign in'}
           </Button>
 
-          <Typography sx={{ fontSize: 12, lineHeight: 1.5 }} color="text.secondary">
+          <Typography variant="body2" sx={{ lineHeight: 1.5 }} color="text.secondary">
             No password yet, or yours expired? Ask an administrator for a temporary one. Everything you do here is recorded under your name.
           </Typography>
         </Box>

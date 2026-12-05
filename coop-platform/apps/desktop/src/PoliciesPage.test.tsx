@@ -1,0 +1,97 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Policies, Policy } from './api/policies'
+import PoliciesPage, { cannotChange, shown } from './PoliciesPage'
+import { AppThemeProvider } from './theme'
+import { Notices } from './ui/notices'
+
+const api = vi.hoisted(() => ({
+  getPolicies: vi.fn(), changePolicy: vi.fn(), approvePolicyChange: vi.fn(), rejectPolicyChange: vi.fn(), withdrawPolicyChange: vi.fn(),
+}))
+vi.mock('./api/policies', async (orig) => ({ ...(await orig<typeof import('./api/policies')>()), ...api }))
+vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), getChart: () => Promise.resolve([]) }))
+
+const row = (o: Partial<Policy>): Policy => ({
+  key: 'security.max_failed_sign_ins', group: 'Sign-in', label: 'Wrong passwords before an account is locked', kind: 'NUMBER', help: 'Counted within the lock time.',
+  value: '10', valueName: null, start: '10', chosen: false, min: '3', max: '100', approval: false, superAdmin: false, updatedBy: null, updatedAt: null, pending: null, ...o,
+})
+
+const data = (o: Partial<Policies> = {}): Policies => ({
+  policies: [
+    row({}),
+    row({ key: 'gl.dividend_fund', group: 'Ledger accounts', label: 'Dividend fund', kind: 'ACCOUNT', value: null, start: null, min: null, max: null, approval: true }),
+    row({
+      key: 'td.certificate_fee', group: 'Fees and rates', label: 'Time deposit certificate fee', kind: 'MONEY', value: '25.00', start: '25.00', min: '0', max: '100000', approval: true,
+      pending: { id: 7, value: '30.00', valueName: null, requestedBy: 'ana', requestedAt: '2026-12-06T09:00:00', reason: 'Board resolution 4' },
+    }),
+    row({ key: 'system.profile_edits', group: 'System', label: 'Profile edits', kind: 'SWITCH', value: 'false', start: 'false', min: null, max: null, superAdmin: true }),
+  ],
+  types: [], superAdmin: false, approvalsSetUp: true, user: 'boss', ...o,
+})
+
+function show() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={qc}><AppThemeProvider><PoliciesPage /><Notices /></AppThemeProvider></QueryClientProvider>)
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  api.getPolicies.mockResolvedValue(data())
+})
+
+describe('Policies', () => {
+  it('reads values in words and says what is missing', () => {
+    expect(shown({ kind: 'SWITCH', value: 'true', valueName: null })).toBe('On')
+    expect(shown({ kind: 'ACCOUNT', value: '20126', valueName: 'Patronage refund payable' })).toBe('20126 Patronage refund payable')
+    expect(shown({ kind: 'ACCOUNT', value: null, valueName: null })).toBe('Not chosen')
+    expect(cannotChange(data().policies[3], data())).toContain('super administrator')
+    expect(cannotChange(data().policies[3], data({ superAdmin: true }))).toBeNull()
+  })
+
+  it('lists the policies by group, with the accounts not chosen', async () => {
+    show()
+    expect(await screen.findByRole('heading', { name: 'Ledger accounts' })).toBeInTheDocument()
+    expect(screen.getByText('Not chosen')).toBeInTheDocument()
+    expect(screen.getByText(/1 account or type is not chosen yet/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Change Profile edits' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Change Time deposit certificate fee' })).toBeDisabled()
+  })
+
+  it('changes a limit with a reason', async () => {
+    api.changePolicy.mockResolvedValue(data())
+    show()
+    await userEvent.click(await screen.findByRole('button', { name: 'Change Wrong passwords before an account is locked' }))
+    const dialog = await screen.findByRole('dialog')
+    const value = within(dialog).getByRole('textbox', { name: 'Wrong passwords before an account is locked' })
+    await userEvent.clear(value)
+    await userEvent.type(value, '5')
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Audit finding 2026-3')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.changePolicy).toHaveBeenCalledWith('security.max_failed_sign_ins', '5', 'Audit finding 2026-3'))
+  })
+
+  it('lets another administrator approve a waiting change', async () => {
+    api.approvePolicyChange.mockResolvedValue(data())
+    show()
+    expect(await screen.findByText(/ana asks to change it to/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Approve the change to Time deposit certificate fee' }))
+    await waitFor(() => expect(api.approvePolicyChange).toHaveBeenCalled())
+    expect(api.approvePolicyChange.mock.calls[0][0]).toBe(7)
+  })
+
+  it('offers only Withdraw on the person’s own request', async () => {
+    api.getPolicies.mockResolvedValue(data({ user: 'ana' }))
+    show()
+    expect(await screen.findByRole('button', { name: 'Withdraw' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Approve/ })).not.toBeInTheDocument()
+  })
+
+  it('shows a refusal as a pop-up', async () => {
+    api.approvePolicyChange.mockRejectedValue(new Error('You asked for this change, so another administrator must approve it. Nothing was changed.'))
+    show()
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve the change to Time deposit certificate fee' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('another administrator must approve it')
+  })
+})

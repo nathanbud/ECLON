@@ -140,7 +140,22 @@ export interface ConsolidatingSection { name: string; groups: ConsolidatingGroup
 export interface ConsolidatingStatement {
   branchCode: number; statement: 'financial-condition' | 'operations'; asOf: string | null; from: string | null; to: string | null
   unit: ConsolidatingColumn; columns: ConsolidatingColumn[]; sections: ConsolidatingSection[]; bottomName: string; bottom: number[]; bottomTotal: number
+  /** the last column: Consolidated (the sum of the units) or Change (this period less the prior) */
+  totalName: string
 }
+export interface EquityRow { group: string; accountCode: string; description: string; beginning: number; increases: number; decreases: number; other: number; ending: number }
+export interface ChangesInEquity {
+  branchCode: number; from: string; to: string; unit: StatementUnit | null; rows: EquityRow[]
+  beginning: number; increases: number; decreases: number; other: number; ending: number
+}
+export type CashFlowCategory = 'CASH' | 'OPERATING' | 'INVESTING' | 'FINANCING'
+export interface CashFlowActivity { category: CashFlowCategory; name: string; lines: { accountCode: string; description: string; amount: number }[]; total: number }
+export interface CashFlowStatement {
+  branchCode: number; from: string; to: string; unit: StatementUnit | null; activities: CashFlowActivity[]
+  netSurplus: number; netChange: number; cashBeginning: number; cashEnding: number; unexplained: number
+}
+/** A balance-sheet heading or account with its cash flow class; chosen by an accountant, inherited from a heading above (inheritedFrom), or suggested. */
+export interface CashFlowClass { code: string; name: string; type: number; parent: string | null; summary: boolean; category: CashFlowCategory; chosen: boolean; inheritedFrom: string | null }
 
 const FS = '/api/financial-statements'
 const unitParam = (department?: number | null) => (department != null ? `&department=${department}` : '')
@@ -148,6 +163,17 @@ export const getFinancialCondition = (branchCode: number, asOf: string, departme
   send<FinancialCondition>('GET', `${FS}/financial-condition?branchCode=${branchCode}&asOf=${asOf}${unitParam(department)}`)
 export const getOperations = (branchCode: number, from: string, to: string, department?: number | null) =>
   send<OperationsStatement>('GET', `${FS}/operations?branchCode=${branchCode}&from=${from}&to=${to}${unitParam(department)}`)
+/** This period beside the prior one, and the change; the prior defaults to the end of last year (financial condition) or the same days a year earlier (operations). */
+export const getComparative = (branchCode: number, department: number | null, q: { asOf: string } | { from: string; to: string }) =>
+  getJson<ConsolidatingStatement>(`${FS}/comparative?branchCode=${branchCode}${unitParam(department)}&` +
+    ('asOf' in q ? `statement=financial-condition&asOf=${q.asOf}` : `statement=operations&from=${q.from}&to=${q.to}`))
+export const getChangesInEquity = (branchCode: number, from: string, to: string, department?: number | null) =>
+  getJson<ChangesInEquity>(`${FS}/changes-in-equity?branchCode=${branchCode}&from=${from}&to=${to}${unitParam(department)}`)
+export const getCashFlow = (branchCode: number, from: string, to: string, department?: number | null) =>
+  getJson<CashFlowStatement>(`${FS}/cash-flow?branchCode=${branchCode}&from=${from}&to=${to}${unitParam(department)}`)
+export const getCashFlowClasses = (branchCode: number) => getJson<CashFlowClass[]>(`${FS}/cash-flow/classes?branchCode=${branchCode}`)
+export const setCashFlowClass = (branchCode: number, code: string, category: CashFlowCategory, reason: string) =>
+  send<CashFlowClass[]>('PUT', `${FS}/cash-flow/classes/${encodeURIComponent(code)}?branchCode=${branchCode}`, { category, reason })
 export const getStatementUnits = () => getJson<UnitChoice[]>(`${FS}/units`)
 /** Which finished years are summed (for the whole branch and by unit), and whether a build is running ('running', 'done', 'idle' or 'failed: …'). */
 export interface BalanceStatus { state: string; builtYears: number[]; builtYearsByUnit: number[] }
@@ -158,6 +184,44 @@ export const buildBalances = (branchCode: number) => send<{ state: string }>('PO
 export const getConsolidating = (branchCode: number, department: number, q: { asOf: string } | { from: string; to: string }) =>
   getJson<ConsolidatingStatement>(`${FS}/consolidating?branchCode=${branchCode}&department=${department}&` +
     ('asOf' in q ? `statement=financial-condition&asOf=${q.asOf}` : `statement=operations&from=${q.from}&to=${q.to}`))
+
+// ---- closing: the month-end review and the year-end checklist ------------------------------------------------------------
+
+export type CloseScope = 'month' | 'year'
+/** OK, NOT_APPLICABLE, ATTENTION or EXPLAINED for an item the application checks; DONE or OPEN for one an accountant confirms. */
+export interface CloseItem { key: string; label: string; help: string; automatic: boolean; status: string; detail: string | null; note: string | null; by: string | null; at: string | null }
+export interface CloseReview {
+  scope: 'MONTH' | 'YEAR'; period: string; from: string; to: string; items: CloseItem[]; complete: boolean; open: number
+  signedBy: string | null; signedAt: string | null; ended: boolean; monthlyClose: boolean
+}
+export interface ClosePolicy { monthlyClose: boolean; yearEndDueDays: number }
+export interface CloseStatus { policy: ClosePolicy; lastClosedYear: number | null; yearToClose: number | null; yearDue: string | null; yearOverdue: boolean; monthsToReview: string[] }
+const CLOSE = '/api/accounting/close'
+export const getCloseStatus = (branchCode: number) => getJson<CloseStatus>(`${CLOSE}/status?branchCode=${branchCode}`)
+export const getCloseReview = (branchCode: number, scope: CloseScope, period: string) => getJson<CloseReview>(`${CLOSE}/${scope}/${period}?branchCode=${branchCode}`)
+/** Confirms an item (note optional), accepts one the application found wanting (an explanation of 10 characters or more), or takes a tick back (done false). */
+export const tickCloseItem = (branchCode: number, scope: CloseScope, period: string, item: string, done: boolean, note?: string) =>
+  send<CloseReview>('PUT', `${CLOSE}/${scope}/${period}/items/${item}?branchCode=${branchCode}`, { done, note })
+export const signOffMonth = (branchCode: number, period: string, note?: string) => send<CloseReview>('POST', `${CLOSE}/month/${period}/signoff?branchCode=${branchCode}`, { note })
+export const setClosePolicy = (p: { monthlyClose?: boolean; yearEndDueDays?: number; reason: string }) => send<ClosePolicy>('PUT', `${CLOSE}/policy`, p)
+
+// ---- budgets -------------------------------------------------------------------------------------------------------
+
+/** An income (type 4) or expense (type 5) posting account with its budget for the year and, for reference, last year's actual. */
+export interface BudgetLine { accountCode: string; name: string; type: number; group: string; budget: number; lastYearActual: number }
+export interface VarianceLine { accountCode: string; name: string; type: number; group: string; annual: number; budget: number; actual: number; variance: number; favourable: boolean }
+export interface BudgetVariance {
+  branchCode: number; year: number; from: string; to: string; months: number; lines: VarianceLine[]
+  revenueBudget: number; revenueActual: number; expenseBudget: number; expenseActual: number
+}
+const BUDGETS = '/api/accounting/budgets'
+export const getBudgets = (branchCode: number, year: number) => getJson<BudgetLine[]>(`${BUDGETS}/${year}?branchCode=${branchCode}`)
+/** Sets the budgets sent for the year, with one reason; each change is kept in the audit log. */
+export const saveBudgets = (branchCode: number, year: number, lines: { accountCode: string; amount: number }[], reason: string) =>
+  send<BudgetLine[]>('PUT', `${BUDGETS}/${year}?branchCode=${branchCode}`, { lines, reason })
+/** Budget versus actual for a period of the year: the annual budget spread evenly by month against the ledger. */
+export const getBudgetVariance = (branchCode: number, year: number, from: string, to: string) =>
+  getJson<BudgetVariance>(`${BUDGETS}/${year}/variance?branchCode=${branchCode}&from=${from}&to=${to}`)
 
 // ---- banks and reconciliation --------------------------------------------------------------------------------------
 
@@ -281,7 +345,16 @@ export const createFirstAccountType = (cls: number, f: { name: string; fullName:
 
 export interface CashDrawer { event: number; kind: 'Cashier' | 'Teller'; number: number; account: string | null; accountName: string | null; heldBy: string[] }
 export const getCashDrawers = () => getJson<CashDrawer[]>(`${TYPES}/cash/drawers`)
-export const addCashDrawer = (event: number, number: number, reason: string) => send<CashDrawer[]>('POST', `${TYPES}/cash/drawers`, { event, number, reason })
+/** accounts: for the first drawer of its kind, the chart account per cash type (1 cash, 3 cheques, 97 ATM items) */
+export const addCashDrawer = (event: number, number: number, reason: string, accounts?: Record<number, string>) =>
+  send<CashDrawer[]>('POST', `${TYPES}/cash/drawers`, { event, number, reason, accounts })
+/** A fixed link of the cash class (vault, cheques on hand); account null while not linked */
+export interface CashFixed { type: number; event: number; label: string; required: boolean; account: string | null; accountName: string | null }
+/** missing: what the teller window still needs, in words; ready when nothing */
+export interface CashSetup { missing: string[]; types: number[]; fixed: CashFixed[]; ready: boolean }
+export const getCashSetup = () => getJson<CashSetup>(`${TYPES}/cash/setup`)
+/** accounts: 'type/event' (1/50, 3/51, 97/51) to the chart account */
+export const setUpCash = (accounts: Record<string, string>, reason: string) => send<CashSetup>('POST', `${TYPES}/cash/setup`, { accounts, reason })
 
 // ---- dormant savings accounts ----------------------------------------------------------------------------------------
 

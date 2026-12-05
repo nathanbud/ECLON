@@ -73,7 +73,7 @@ public class StockService {
     /** Posts one movement, or throws with the reason. Call inside a transaction. */
     public Posted post(Move m, String user) {
         // stock moves (receipts, sales, returns, adjustments, counts, transfers) only while the branch has a business day open
-        businessDay.requireStarted(InventorySupport.BRANCH);
+        businessDay.requireStarted(ph.coop.core.db.HomeBranch.code());
         if (!InventoryRules.TYPES.contains(m.type())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown movement type " + m.type() + ".");
         if (m.quantity() == null || m.quantity().signum() == 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The quantity cannot be zero.");
         int sign = InventoryRules.sign(m.type());
@@ -83,10 +83,10 @@ public class StockService {
         if (m.type().equals("RECEIVE") && (m.unitCost() == null || m.unitCost().signum() < 0)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Give the cost of a unit received.");
 
         List<Product> products = jdbc.query("SELECT name, track_batch, track_expiry, active, cost FROM ecis_product WHERE branch_code = ? AND id = ? FOR UPDATE",
-            (rs, i) -> new Product(rs.getString(1), rs.getInt(2) == 1, rs.getInt(3) == 1, rs.getInt(4) == 1, rs.getBigDecimal(5)), InventorySupport.BRANCH, m.productId());
+            (rs, i) -> new Product(rs.getString(1), rs.getInt(2) == 1, rs.getInt(3) == 1, rs.getInt(4) == 1, rs.getBigDecimal(5)), ph.coop.core.db.HomeBranch.code(), m.productId());
         if (products.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That product was not found; it may have been switched off or the code mistyped. Choose the product from the list.");
         Product p = products.get(0);
-        Integer wh = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_warehouse WHERE branch_code = ? AND id = ? AND active = 1", Integer.class, InventorySupport.BRANCH, m.warehouseId());
+        Integer wh = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_warehouse WHERE branch_code = ? AND id = ? AND active = 1", Integer.class, ph.coop.core.db.HomeBranch.code(), m.warehouseId());
         if (wh == null || wh == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That warehouse was not found or is switched off. Choose an active warehouse from the list.");
         if (!p.active() && m.quantity().signum() > 0 && !m.type().equals("ADJUSTMENT")) throw conflict(p.name() + " is switched off.");
 
@@ -119,12 +119,12 @@ public class StockService {
         }
 
         int year = support.today().getYear();
-        List<String> last = jdbc.queryForList("SELECT txn_no FROM ecis_inventory_txn WHERE branch_code = ? AND txn_no LIKE ? ORDER BY id DESC LIMIT 1 FOR UPDATE", String.class, InventorySupport.BRANCH, "INV-" + year + "-%");
+        List<String> last = jdbc.queryForList("SELECT txn_no FROM ecis_inventory_txn WHERE branch_code = ? AND txn_no LIKE ? ORDER BY id DESC LIMIT 1 FOR UPDATE", String.class, ph.coop.core.db.HomeBranch.code(), "INV-" + year + "-%");
         String no = InventoryRules.txnNumber(year, last.isEmpty() ? 1 : InventoryRules.txnSequence(last.get(0), year) + 1);
         long id = db.insertReturningId("""
                 INSERT INTO ecis_inventory_txn (branch_code, txn_no, txn_date, txn_type, product_id, warehouse_id, batch_id, quantity, unit_cost, ref_type, ref_no, remarks, created_by, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, "id", InventorySupport.BRANCH, no, support.today(), m.type(), m.productId(), m.warehouseId(), batch, m.quantity(), cost, m.refType(), m.refNo(),
+                """, "id", ph.coop.core.db.HomeBranch.code(), no, support.today(), m.type(), m.productId(), m.warehouseId(), batch, m.quantity(), cost, m.refType(), m.refNo(),
             m.remarks() == null || m.remarks().isBlank() ? null : m.remarks().trim(), user, Timestamp.valueOf(support.now()));
         return new Posted(id, no, cost, batch);
     }

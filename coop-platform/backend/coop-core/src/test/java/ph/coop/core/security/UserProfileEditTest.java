@@ -53,6 +53,16 @@ class UserProfileEditTest {
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'UPDATE:AccessIsDisabled' AND entity_id = ?", Integer.class, person));
     }
 
+    /** The teller number is chosen from the branch's free drawers: a number that is not one (2 is never a drawer) is refused; empty is no drawer. */
+    @Test void theTellerNumberIsOnlyAFreeDrawer() {
+        String was = stored("AccessTellerNumber");
+        var e = org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
+            profiles.edit(person, new UserProfileController.EditRequest(Map.of("AccessTellerNumber", new UserProfileController.Change(was, "2"))), tester));
+        assertEquals(400, e.getStatusCode().value());
+        profiles.edit(person, new UserProfileController.EditRequest(Map.of("AccessTellerNumber", new UserProfileController.Change(was, ""))), tester);
+        assertEquals(null, stored("AccessTellerNumber"));
+    }
+
     /** The longest column names: their audit action (UPDATE:<column>) once overflowed the 40 characters the audit log held, and the save failed. */
     @Test void savesTheSettingsWithTheLongestNames() {
         for (String column : List.of("AccessCanEditClientSourcesOfIncome", "AccessCanOverrideModifyCheckStatusRemarks")) {
@@ -62,6 +72,16 @@ class UserProfileEditTest {
             assertEquals(to, stored(column).trim(), column);
             assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = ? AND entity_id = ?", Integer.class, "UPDATE:" + column, person), column);
         }
+    }
+
+    /** A user made without copied permissions has no transaction rights at all: every type is still listed, and ticking New creates the row. */
+    @Test void givesATransactionRightThePersonNeverHad() {
+        jdbc.update("DELETE FROM access_trans WHERE USERID = (SELECT AccessID FROM access WHERE AccessUserName = ?) AND TR_CODE = 10", person);
+        var listed = profiles.transactionTypes(person, tester).rows().stream().filter((r) -> r.code() == 10).findFirst().orElseThrow();
+        assertFalse(listed.allowed().get(1), "New starts off");
+        profiles.editTransactionTypes(person, new UserProfileController.TransEditRequest(List.of(new UserProfileController.TransChange(10, "CAN_NEW", true))), tester);
+        assertEquals(1, jdbc.queryForObject("SELECT CAN_NEW FROM access_trans x JOIN access a ON x.BR_CODE = a.AccessBR_CODE AND x.USERID = a.AccessID WHERE a.AccessUserName = ? AND x.TR_CODE = 10", Integer.class, person));
+        assertEquals(0, jdbc.queryForObject("SELECT CAN_POST FROM access_trans x JOIN access a ON x.BR_CODE = a.AccessBR_CODE AND x.USERID = a.AccessID WHERE a.AccessUserName = ? AND x.TR_CODE = 10", Integer.class, person));
     }
 
     @Autowired UserAccountController accounts;

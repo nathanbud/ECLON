@@ -33,8 +33,11 @@ import DocumentsPage from './DocumentsPage'
 import DividendsPage from './DividendsPage'
 import WorkflowSettingsPage from './WorkflowSettingsPage'
 import MembershipPolicyPage from './MembershipPolicyPage'
+import TellerLimitsPage from './TellerLimitsPage'
+import PoliciesPage from './PoliciesPage'
+import AccessRequestsPage from './AccessRequestsPage'
 import SlControlsPage from './SlControlsPage'
-import OfficesPage from './OfficesPage'
+import ProductRolesPage from './ProductRolesPage'
 import DepartmentsPage from './DepartmentsPage'
 import MemberDefaultsPage from './MemberDefaultsPage'
 import FeaturesPage from './FeaturesPage'
@@ -52,11 +55,13 @@ import KycReviewPage from './KycReviewPage'
 import { TABS } from './profile/constants'
 import SideNav from './nav/SideNav'
 import { listenForEscape, pushed } from './nav/back'
-import { SessionGate } from './session'
+import { menuKey } from './nav/menuKey'
+import { SessionGate, useMe } from './session'
+import { OverridePopup } from './Overrides'
 import { ToolbarSlotProvider } from './toolbarSlot'
 
 const titles: Record<View, string> = {
-  home: 'Coop Platform', loans: 'Loan Module', members: 'Member Profile', accounts: 'Chart of Accounts', accounting: 'Accounting', backoffice: 'Back Office', approvals: 'Waiting for you', users: 'Users', audit: 'Audit Log', loansetup: 'Loan Setup', amortization: 'Loan Setup', settings: 'Settings', frontoffice: 'Front Office', loanapp: 'Coop Platform', procurement: 'Purchasing', inventory: 'Inventory', pos: 'Point of Sale', assets: 'Fixed Assets', reports: 'Reports', documents: 'Documents', workflows: 'Approval workflows', membershippolicy: 'Membership policy', slcontrols: 'SL Controls', offices: 'Offices', departments: 'Departments', memberdefaults: 'Member defaults', features: 'Features', documentation: 'Documentation', branding: 'Sign-in screen', connections: 'Database connection', backup: 'Backup', privacy: 'Data privacy', cic: 'CIC submission', dividends: 'Dividends', kycreview: 'KYC review', accounttypes: 'Account Types', dormancy: 'Savings Dormancy', businessday: 'Business Day', errors: 'Error log', startersetup: 'Starter setup',
+  home: 'Coop Platform', productroles: 'Product roles', loans: 'Loan Module', members: 'Member Profile', accounts: 'Chart of Accounts', accounting: 'Accounting', backoffice: 'Back Office', approvals: 'Waiting for you', users: 'Users', accessrequests: 'Access requests', audit: 'Audit Log', loansetup: 'Loan Setup', amortization: 'Loan Setup', settings: 'Settings', frontoffice: 'Front Office', loanapp: 'Coop Platform', procurement: 'Purchasing', inventory: 'Inventory', pos: 'Point of Sale', assets: 'Fixed Assets', reports: 'Reports', documents: 'Documents', workflows: 'Approval workflows', membershippolicy: 'Membership policy', tellerlimits: 'Teller Limits', policies: 'Policies', slcontrols: 'SL Controls', departments: 'Departments', memberdefaults: 'Member defaults', features: 'Features', documentation: 'Documentation', branding: 'Sign-in screen', connections: 'Database connection', backup: 'Backup', privacy: 'Data privacy', cic: 'CIC submission', dividends: 'Dividends', kycreview: 'KYC review', accounttypes: 'Account Types', dormancy: 'Savings Dormancy', businessday: 'Business Day', errors: 'Error log', startersetup: 'Starter setup',
 }
 
 /** Where the person is: a screen, and the tab inside it when the menu or the search named one. */
@@ -69,11 +74,13 @@ const sameVisit = (a: Visit, b: Visit) => a.view === b.view && a.tab === b.tab &
 
 function Signed() {
   const qc = useQueryClient()
+  const me = useMe()
   const [place, setPlace] = useState<Place>({ view: 'home' })
   const { view, tab } = place
   // A loan application saved in its own window refreshes the lists here.
   useEffect(() => {
-    const stop = serveDetachedWindows(() => { qc.invalidateQueries({ queryKey: ['member-loans'] }); qc.invalidateQueries({ queryKey: ['loan-applications'] }); qc.invalidateQueries({ queryKey: ['loan-releases'] }) })
+    const stop = serveDetachedWindows(() => { qc.invalidateQueries({ queryKey: ['member-loans'] }); qc.invalidateQueries({ queryKey: ['loan-applications'] }); qc.invalidateQueries({ queryKey: ['loan-releases'] }) },
+      () => { qc.invalidateQueries({ queryKey: ['kyc'] }); qc.invalidateQueries({ queryKey: ['kyc-review'] }) })
     return () => { void stop.then((f) => f()) }
   }, [qc])
   // The open client lives here so the app-wide search can open a profile from any screen.
@@ -130,14 +137,10 @@ function Signed() {
   const menuRef = useRef(menuOpen)
   menuRef.current = menuOpen
   useEffect(() => listenForEscape(() => backRef.current(), () => menuRef.current), [])
-  // M opens and closes the menu of screens (the logo does the same). Like H, it is ignored while typing, with a modifier key held, or while a dialog is open.
+  // M opens and closes the menu of screens (the logo does the same). Rules in nav/menuKey.ts: ignored while typing or with a modifier key held; opening also waits for any open dialog.
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 'm' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return
-      const t = e.target as HTMLElement | null
-      if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return
-      if (document.querySelector('[role="dialog"], [role="listbox"]')) return
-      setMenuOpen((o) => !o)
+      if (menuKey(e, menuRef.current, () => !!document.querySelector('[role="dialog"], [role="listbox"]')) === 'toggle') setMenuOpen((o) => !o)
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
@@ -171,6 +174,8 @@ function Signed() {
         onMenu={() => setMenuOpen((o) => !o)} menuOpen={menuOpen}
       />
       <GlobalBusyBar />
+      {/* a supervisor override sent to this person by name pops up wherever they are */}
+      <OverridePopup username={me.username} />
       <BusinessDayClosedNotice onOpen={() => navigate('businessday')} hide={view === 'businessday'} />
       <Box sx={{ display: 'flex', alignItems: 'flex-start' }}>
         <SideNav view={view} tab={tab} onNavigate={navigate} open={menuOpen} onClose={() => setMenuOpen(false)} />
@@ -190,7 +195,7 @@ function Signed() {
             {view === 'audit' && <AuditLogPage />}
             {view === 'privacy' && <PrivacyPage />}
             {view === 'cic' && <CicPage />}
-            {view === 'dividends' && <DividendsPage />}
+            {view === 'dividends' && <DividendsPage key={tab ?? ''} initialTab={tab} />}
             {view === 'loansetup' && <LoanSetupPage key="types" />}
             {view === 'amortization' && <LoanSetupPage key="amortization" initialTab="amortization" />}
             {view === 'settings' && <SettingsPage onOpen={(v, t) => navigate(v, t, true)} />}
@@ -204,16 +209,19 @@ function Signed() {
             {view === 'documents' && <DocumentsPage />}
             {view === 'workflows' && <WorkflowSettingsPage />}
             {view === 'membershippolicy' && <MembershipPolicyPage />}
+            {view === 'tellerlimits' && <TellerLimitsPage />}
+            {view === 'accessrequests' && <AccessRequestsPage />}
             {view === 'slcontrols' && <SlControlsPage />}
+            {view === 'productroles' && <ProductRolesPage />}
             {view === 'kycreview' && <KycReviewPage onOpenMember={(id) => { requestSectionFor(id, TABS.indexOf('KYC')); openClient(id) }} />}
             {view === 'documentation' && <DocumentationPage />}
             {view === 'branding' && <BrandingPage />}
-            {view === 'offices' && <OfficesPage />}
             {view === 'departments' && <DepartmentsPage />}
             {view === 'memberdefaults' && <MemberDefaultsPage />}
             {view === 'features' && <FeaturesPage />}
             {view === 'connections' && <DatabaseConnectionsPage />}
             {view === 'backup' && <BackupPage />}
+            {view === 'policies' && <PoliciesPage />}
             {view === 'errors' && <SystemErrorsPage />}
             {view === 'startersetup' && <StarterSetupPage />}
           </ErrorBoundary>

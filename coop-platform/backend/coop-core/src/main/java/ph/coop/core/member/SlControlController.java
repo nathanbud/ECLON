@@ -30,14 +30,15 @@ import ph.coop.core.member.SlControlRules.Type;
 /**
  * SL Controls (Settings > Products > Account opening (SL Controls), administrators): which accounts open by themselves, empty, when a Membership Officer approves a new member or reactivates
  * one, per member type. Kept in {@code ecis_sl_control} (PostgreSQL V031, MySQL V068), which starts with what the application always opened. Every change needs a reason and
- * is audited as {@code sl.control.changed}. {@link MemberLifecycleController} asks {@link #accountsFor}; without the table it falls back to {@link LifecycleRules#accountsFor}.
+ * is audited as {@code sl.control.changed}. {@link MemberLifecycleController} asks {@link #accountsFor}; only switches the cooperative turned on count, with no built-in list behind them.
  */
 @RestController
 public class SlControlController {
 
     static final String TABLE = "ecis_sl_control";
 
-    public record TypeRow(int slc, int slt, String name, BigDecimal minBalance, BigDecimal interestRate, boolean disabled, Map<Integer, Boolean> on) {}
+    /** {@code missing}: a switch is on for this type but the type is not set up on this database (left from another cooperative's list); it can only be switched off. */
+    public record TypeRow(int slc, int slt, String name, BigDecimal minBalance, BigDecimal interestRate, boolean disabled, Map<Integer, Boolean> on, boolean missing) {}
 
     public record ClassGroup(int slc, String name, String note, List<TypeRow> types) {}
 
@@ -68,7 +69,8 @@ public class SlControlController {
 
     /** The accounts that open for a member of this type in this branch: the switches that are on, of types still in use; the built-in list where the table is not installed. */
     public List<Acct> accountsFor(int branch, int clientType) {
-        if (!db.tableExists(TABLE)) return LifecycleRules.accountsFor(clientType);
+        // only what this cooperative switched on in Account opening (SL Controls); there is no built-in list to fall back on
+        if (!db.tableExists(TABLE)) throw new ResponseStatusException(HttpStatus.CONFLICT, DatabaseChanges.notSetUp("Account opening (SL Controls), which says which accounts a new member gets,"));
         // exactly what this cooperative chose: a member type with nothing chosen opens nothing (registration then says to choose)
         List<Switch> switches = switches(branch);
         Set<String> disabled = new HashSet<>();
@@ -119,7 +121,7 @@ public class SlControlController {
         Map<Integer, Set<String>> opens = new LinkedHashMap<>();
         for (int m : members.keySet()) {
             Set<String> s = new HashSet<>();
-            List<Acct> accts = installed ? onOnly(branch, m) : LifecycleRules.accountsFor(m);
+            List<Acct> accts = installed ? onOnly(branch, m) : List.of();
             for (Acct a : accts) s.add(a.slc() + "/" + a.slt());
             opens.put(m, s);
         }
@@ -138,7 +140,21 @@ public class SlControlController {
                 Map<Integer, Boolean> on = new LinkedHashMap<>();
                 for (int m : members.keySet()) on.put(m, opens.get(m).contains(t.slc() + "/" + t.slt()));
                 BigDecimal[] a = amounts.getOrDefault(t.slc() + "/" + t.slt(), new BigDecimal[2]);
-                rows.add(new TypeRow(t.slc(), t.slt(), t.name(), a[0], a[1], t.disabled(), on));
+                rows.add(new TypeRow(t.slc(), t.slt(), t.name(), a[0], a[1], t.disabled(), on, false));
+            }
+            // switches on for a type of this class that is not set up here: shown so they can be switched off, else registration is refused
+            java.util.TreeSet<Integer> stale = new java.util.TreeSet<>();
+            for (Map.Entry<Integer, Set<String>> e : opens.entrySet()) {
+                for (String k : e.getValue()) {
+                    String[] p = k.split("/");
+                    int c = Integer.parseInt(p[0]), t = Integer.parseInt(p[1]);
+                    if (c == slc && types.stream().noneMatch((x) -> x.slc() == c && x.slt() == t)) stale.add(t);
+                }
+            }
+            for (int t : stale) {
+                Map<Integer, Boolean> on = new LinkedHashMap<>();
+                for (int m : members.keySet()) on.put(m, opens.get(m).contains(slc + "/" + t));
+                rows.add(new TypeRow(slc, t, "Type " + slc + "/" + t + " (not set up)", null, null, true, on, true));
             }
             groups.add(new ClassGroup(slc, classNames.getOrDefault(slc, "Class " + slc), CLASS_NOTES.get(slc), rows));
         }

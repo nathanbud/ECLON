@@ -13,11 +13,15 @@ public final class BiometricRules {
         Map.entry(1, "Right thumb"), Map.entry(2, "Right index"), Map.entry(3, "Right middle"), Map.entry(4, "Right ring"), Map.entry(5, "Right little"),
         Map.entry(6, "Left thumb"), Map.entry(7, "Left index"), Map.entry(8, "Left middle"), Map.entry(9, "Left ring"), Map.entry(10, "Left little"));
 
-    /** A capture below this quality (0 to 100, as an NFIQ2-style score) is refused and the finger is scanned again. */
-    public static final int MIN_QUALITY = 50;
+    /** A capture below this quality (0 to 100, as an NFIQ2-style score) is refused and the finger is scanned again (Settings > System > Policies). */
+    public static int minQuality() {
+        return ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.FINGERPRINT_MIN_QUALITY);
+    }
 
-    /** Two templates scoring at least this (0 to 1) are the same finger. */
-    public static final double MATCH_THRESHOLD = 0.80;
+    /** Two templates scoring at least this (0 to 1) are the same finger (Settings > System > Policies). */
+    public static double matchThreshold() {
+        return ph.coop.core.config.Policies.decimalNow(ph.coop.core.config.Policies.FINGERPRINT_MATCH).doubleValue();
+    }
 
     /** The consent text version a member agrees to; a new wording gets a new version. */
     public static final String CONSENT_VERSION = "2026-1";
@@ -28,7 +32,8 @@ public final class BiometricRules {
     public static List<String> captureProblems(int finger, int quality, String format, byte[] template) {
         List<String> out = new java.util.ArrayList<>();
         if (!FINGERS.containsKey(finger)) out.add("Choose one of the ten fingers.");
-        if (quality < MIN_QUALITY) out.add("The scan quality is " + quality + " and at least " + MIN_QUALITY + " is needed. Clean the finger and the glass and scan again.");
+        int min = minQuality();
+        if (quality < min) out.add("The scan quality is " + quality + " and at least " + min + " is needed. Clean the finger and the glass and scan again.");
         if (format == null || format.isBlank()) out.add("The scanner did not say which template format it produced.");
         if (template == null || template.length == 0) out.add("The scan has no fingerprint data.");
         else if (template.length > 16 * 1024) out.add("The fingerprint data is too large.");

@@ -105,12 +105,28 @@ export function friendlyError(status: number, serverMessage?: string | null): st
  * everyday words (what could not be done, what to do), and its technical details are in the administrators' error log under that reference, so it is
  * shown as it is. Otherwise see {@link friendlyError}.
  */
+/** A right the person can request, sent with a refusal (AccessNeeded on the server): kind, the transaction type, and the right in words. */
+export interface AccessNeed { kind: 'TRANSACTION' | 'DRAWER' | 'DEPARTMENT' | 'FRONT_OFFICE'; trCode: number | null; what: string }
+
+// The rights recent refusals said were missing, by their words: screens pass a refusal on as its text (notifyError(e.message)), and the pop-up
+// looks the words up here to offer Request access. Only the last few are kept.
+const needs = new Map<string, AccessNeed>()
+
+/** The right a refusal with these words said was missing, if it said one. */
+export function needFor(text: string): AccessNeed | undefined {
+  return needs.get(text)
+}
+
 export async function errorFrom(res: Response): Promise<string> {
   let message: string | null = null
   try {
     const j = await res.json()
     if (j && typeof j.reference === 'string' && typeof j.message === 'string') return j.message
     if (j && typeof j.message === 'string') message = j.message
+    if (j && typeof j.message === 'string' && j.need && typeof j.need.kind === 'string') {
+      needs.set(j.message, { kind: j.need.kind, trCode: j.need.trCode ?? null, what: String(j.need.what ?? '') })
+      if (needs.size > 20) needs.delete(needs.keys().next().value!)
+    }
   } catch { /* no readable body */ }
   return friendlyError(res.status, message)
 }

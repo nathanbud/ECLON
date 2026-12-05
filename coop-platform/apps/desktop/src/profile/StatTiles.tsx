@@ -1,11 +1,12 @@
 import { Box, ButtonBase, Skeleton, Typography } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { FiCreditCard, FiDatabase, FiDollarSign, FiTrendingUp } from 'react-icons/fi'
+import { FiCreditCard, FiDatabase, FiTrendingUp } from 'react-icons/fi'
+import { CoinIcon } from '../ui/moneyIcons'
 import { getLoans, getSavings, getShares, getTimeDeposits } from '../api'
 import { type Id } from '../clients'
 import { glass } from '../glass'
-import { tileFill } from '../theme'
+import { tileFill, RADIUS } from '../theme'
 import { money, tabular } from '../ui/format'
 import { TABS } from './constants'
 import { featureOn, useFeaturesOff } from '../ui/features'
@@ -29,7 +30,7 @@ function Tile({ label, icon, value, loading, foot, lead = false, openLabel, onOp
     <ButtonBase
       onClick={onOpen} aria-label={`${label}: ${value == null ? 'not available' : money(value)}. Open ${openLabel}`}
       sx={(t) => ({
-        display: 'block', textAlign: 'left', width: '100%', p: 1.75, borderRadius: '5px', minHeight: 112,
+        display: 'block', textAlign: 'left', width: '100%', p: 1.75, borderRadius: `${RADIUS}px`, minHeight: 112,
         transition: 'transform 140ms cubic-bezier(.2,.8,.2,1), box-shadow 140ms',
         ...(lead
           ? { backgroundColor: tileFill.blue, color: '#fff', boxShadow: '0 6px 16px rgba(0,98,204,0.28)' }
@@ -40,13 +41,13 @@ function Tile({ label, icon, value, loading, foot, lead = false, openLabel, onOp
       })}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
-        <Typography sx={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: lead ? 'rgba(255,255,255,0.9)' : 'text.secondary' }}>{label}</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: lead ? 'rgba(255, 255, 255, 0.9)' : 'text.secondary' }}>{label}</Typography>
         <Box aria-hidden sx={{ display: 'flex', fontSize: 17, color: lead ? 'rgba(255,255,255,0.9)' : 'text.secondary' }}>{icon}</Box>
       </Box>
       {loading
         ? <Skeleton width="70%" height={36} sx={lead ? { bgcolor: 'rgba(255,255,255,0.3)' } : undefined} />
         : <Typography sx={{ fontSize: 26, fontWeight: 300, lineHeight: 1.25, letterSpacing: '-0.01em', ...tabular }}>{value == null ? '—' : money(value)}</Typography>}
-      <Typography sx={{ fontSize: 12, mt: 0.75, color: lead ? 'rgba(255,255,255,0.85)' : 'text.secondary' }}>{loading ? ' ' : foot}</Typography>
+      <Typography variant="body2" sx={{ mt: 0.75, color: lead ? 'rgba(255, 255, 255, 0.85)' : 'text.secondary' }}>{loading ? ' ' : foot}</Typography>
     </ButtonBase>
   )
 }
@@ -70,7 +71,7 @@ export function StatTiles({ id, onOpen }: { id: Id; onOpen: (tab: number) => voi
     <Box role="group" aria-label="Balances" sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: `repeat(${shown}, minmax(0, 1fr))` }}>
       <Tile lead label="Share capital" icon={<FiDatabase />} openLabel="Share Capital" onOpen={() => onOpen(at('Share Capital'))}
         value={shares.data?.totalBalance ?? null} loading={shares.isLoading} foot={shares.data ? plural(shares.data.accounts.length, 'account', 'accounts') : 'Not available'} />
-      {featureOn(off, 'savings') && <Tile label="Savings" icon={<FiDollarSign />} openLabel="Savings" onOpen={() => onOpen(at('Savings'))}
+      {featureOn(off, 'savings') && <Tile label="Savings" icon={<CoinIcon />} openLabel="Savings" onOpen={() => onOpen(at('Savings'))}
         value={savings.data?.totalBalance ?? null} loading={savings.isLoading}
         foot={savings.data ? `${plural(savings.data.accounts.length, 'account', 'accounts')}${savings.data.totalHeld ? ` · held ${money(savings.data.totalHeld)}` : ''}` : 'Not available'} />}
       {featureOn(off, 'loans') && <Tile label="Loans owed" icon={<FiCreditCard />} openLabel="Loans" onOpen={() => onOpen(at('Loans'))}

@@ -1,6 +1,7 @@
 package ph.coop.core.security;
 
 
+import ph.coop.core.frontoffice.DrawerSetup;
 import ph.coop.core.audit.AuditLog;import ph.coop.core.db.Db;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.ArrayList;
@@ -9,7 +10,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -84,14 +84,16 @@ class UserProfileController {
             t("Last name", "AccessLName"), t("First name", "AccessFName"), t("Middle name", "AccessMName"), t("Suffix", "AccessSName"),
             t("SMS number", "AccessSMSNumber"), t("Username", "AccessUserName"), l("Level", "AccessLevel", "level")));
         general.put("Assignment", List.of(
-            list("Current assignment", "AccessCurrAssign", "assignment"), n("Teller / cashier no.", "AccessTellerNumber"),
+            list("Current assignment", "AccessCurrAssign", "assignment"),
+            new Spec("Teller / cashier no.", "AccessTellerNumber", "text", "drawer",
+                "The person's cash drawer: one added in " + ph.coop.core.frontoffice.DrawerSetup.WHERE + " that nobody else holds. Leave it empty for no drawer."),
             b("Head cashier", "AccessIsHeadCashier"), t("Passbook initial", "AccessPassbookInitial")));
         general.put("Access", List.of(
             b("Access disabled", "AccessIsDisabled"), b("Can access consolidated data", "AccessCanAccessConso"), d("Access expiry date", "AccessExpiryDate"),
             n("Max number of logins", "AccessMaxLogins"), n("Password expires in (days)", "AccessExpiresInDays"), d("Password last changed", "AccessLastChangePassDate"),
             n("Max connection time-out (seconds)", "AccessConnTimeOut"), l("Restrict licence to department", "AccessRestrictLicenseDept", "department"),
             l("Department", "AccessDepartment", "department"), b("Can choose department", "AccessCanChooseDepartment"),
-            list("Offices", "AccessRestrik", "restrik"), b("Login needs a one-time code", "AccessRequireLoginOTP")));
+            b("Login needs a one-time code", "AccessRequireLoginOTP")));
         out.put("general", general);
 
         var transactions = new LinkedHashMap<String, List<Spec>>();
@@ -130,7 +132,7 @@ class UserProfileController {
             b("Transact for members with a warning", "AccessCanTransactClientWARNING"), b("Transact for closed members", "AccessCanTransactClosedClient"),
             b("Ask for member ID by default", "AccessIsClientIDDefaultPrompt")));
         client.put("Member details", List.of(
-            b("Edit SMS number", "AccessCanEditClientSMSNumber"), b("Edit email address", "AccessCanEditClientEmailAddress"),
+            b("Edit email address", "AccessCanEditClientEmailAddress"),
             b("Edit sources of income", "AccessCanEditClientSourcesOfIncome"), m("Max sources of income", "AccessMaxClientSourcesOfIncome"),
             b("Edit credit limit", "AccessCanEditClientCreditLimit"), m("Max credit limit", "AccessMaxClientCreditLimit")));
         client.put("Approval and holds", List.of(
@@ -204,17 +206,14 @@ class UserProfileController {
     private final LookupController lookups;
     private final LoanSteps steps;
     private final TransactionTemplate tx;
-    private final boolean enabled;
     private volatile Map<String, Integer> lengths;
 
-    UserProfileController(JdbcTemplate jdbc, Db db, LookupController lookups, PlatformTransactionManager txManager,
-                          @Value("${coop.edit.enabled:false}") boolean enabled, LoanSteps steps) {
+    UserProfileController(JdbcTemplate jdbc, Db db, LookupController lookups, PlatformTransactionManager txManager, LoanSteps steps) {
         this.steps = steps;
         this.jdbc = jdbc;
         this.db = db;
         this.lookups = lookups;
         this.tx = new TransactionTemplate(txManager);
-        this.enabled = enabled;
     }
 
     @GetMapping("/profile")
@@ -238,7 +237,7 @@ class UserProfileController {
         TABS.forEach((tab, sections) -> {
             List<Section> list = new ArrayList<>();
             sections.forEach((title, specs) -> list.add(new Section(title, specs.stream().filter(this::present)
-                .map((s) -> s.kind().equals("note") ? new Field(s.label(), noteValue(s, name), "note", s.column(), false, null, null, s.hint()) : field(s, row.get(s.column()), canEdit)).toList())));
+                .map((s) -> s.kind().equals("note") ? new Field(s.label(), noteValue(s, name), "note", s.column(), false, null, null, s.hint()) : field(s, row.get(s.column()), canEdit, name)).toList())));
             tabs.put(tab, list);
         });
 
@@ -264,10 +263,12 @@ class UserProfileController {
     /** What this person may do with each type of transaction. */
     @GetMapping("/transaction-types")
     TransactionPermissions transactionTypes(@PathVariable String username, Authentication auth) {
-        String cols = String.join(", ", TRANSACTION_COLUMNS.stream().map((c) -> "x." + c).toList());
-        List<Row> rows = jdbc.query("SELECT x.TR_CODE, COALESCE(t.TransTypeDesc, CONCAT('Type ', x.TR_CODE)), " + cols
-                + " FROM access a JOIN access_trans x ON x.BR_CODE = a.AccessBR_CODE AND x.USERID = a.AccessID"
-                + " LEFT JOIN transtype t ON t.TransTypeID = x.TR_CODE WHERE a.AccessUserName = ? ORDER BY t.TransTypeDesc",
+        // every transaction type, so a right can be given that the person never had (a user made without copied permissions has none)
+        String cols = String.join(", ", TRANSACTION_COLUMNS.stream().map((c) -> "COALESCE(x." + c + ", 0)").toList());
+        List<Row> rows = jdbc.query("SELECT t.TransTypeID, COALESCE(t.TransTypeDesc, CONCAT('Type ', t.TransTypeID)), " + cols
+                + " FROM access a CROSS JOIN transtype t"
+                + " LEFT JOIN access_trans x ON x.BR_CODE = a.AccessBR_CODE AND x.USERID = a.AccessID AND x.TR_CODE = t.TransTypeID"
+                + " WHERE a.AccessUserName = ? ORDER BY t.TransTypeDesc, t.TransTypeID",
             (rs, i) -> {
                 List<Boolean> flags = new ArrayList<>();
                 for (int k = 0; k < TRANSACTION_COLUMNS.size(); k++) flags.add(rs.getInt(3 + k) == 1);
@@ -277,9 +278,10 @@ class UserProfileController {
         return new TransactionPermissions(TRANSACTION_LABELS, TRANSACTION_COLUMNS, note == null, note, rows);
     }
 
-    private Field field(Spec s, String raw, boolean canEdit) {
+    private Field field(Spec s, String raw, boolean canEdit, String username) {
         String v = raw == null || raw.isBlank() || raw.startsWith("0000-00-00") ? null : raw.trim();
-        Map<String, String> choices = optionsFor(s);
+        if (DRAWER.equals(s.how()) && "0".equals(v)) v = null; // 0 is no drawer
+        Map<String, String> choices = optionsFor(s, username, v);
         String shown = v;
         if (v != null && s.kind().equals("list")) {
             shown = String.join(", ", java.util.Arrays.stream(v.split(",")).map(String::trim).filter((x) -> !x.isEmpty())
@@ -305,15 +307,30 @@ class UserProfileController {
         return r.get(0)[1] == 1 ? "Allowed (Cash Voucher: New and Find)." : "Allowed (Cash Voucher: New). Switch on Find too, to see the vouchers waiting.";
     }
 
-    /** The choices for a field, value to label, or null when it is free text, a number, a date or a switch. */
-    private Map<String, String> optionsFor(Spec s) {
+    /** Assignments always offered, whether or not anyone holds them yet. Teller and Cashier are the ones the cash drawer depends on. */
+    static final List<String> STANDARD_ASSIGNMENTS = List.of("Teller", "Cashier", "Accountant", "Bookkeeper", "Clerk", "Credit Manager", "Loan Officer", "Manager", "Membership Head");
+
+    private static final String DRAWER = "drawer";
+
+    /**
+     * The choices for a field, value to label, or null when it is free text, a number, a date or a switch. {@code username} is the person edited and
+     * {@code current} their stored value: a cash drawer is chosen from the branch's drawers nobody else holds, and a number they hold that is not a
+     * drawer stays shown as such until it is changed.
+     */
+    private Map<String, String> optionsFor(Spec s, String username, String current) {
         if (s.how() == null) return null;
         Map<String, String> out = new LinkedHashMap<>();
         switch (s.how()) {
+            case DRAWER -> {
+                List<Integer> branch = jdbc.queryForList("SELECT AccessBR_CODE FROM access WHERE AccessUserName = ? LIMIT 1", Integer.class, username);
+                if (!branch.isEmpty()) DrawerSetup.free(jdbc, branch.get(0), username).forEach((d) -> out.putIfAbsent(String.valueOf(d.number()), d.label()));
+                if (current != null && !out.containsKey(current)) out.put(current, current + " (not a cash drawer of this branch)");
+            }
             case "level" -> UserEditRules.levels().forEach((l) -> out.put(l, l));
             case "assignment" -> {
-                // The old app keeps no list of its own, so the choices are the assignments already in use.
-                Set<String> names = new java.util.TreeSet<>();
+                // The old app keeps no list of its own: the usual assignments (Teller and Cashier give a cash drawer, so a new cooperative must be able to
+                // choose them before anyone holds them), and any other assignment already in use.
+                Set<String> names = new java.util.TreeSet<>(STANDARD_ASSIGNMENTS);
                 jdbc.query("SELECT DISTINCT AccessCurrAssign FROM access WHERE AccessCurrAssign IS NOT NULL", (rs) -> {
                     for (String part : rs.getString(1).split(",")) if (!part.isBlank()) names.add(part.trim());
                 });
@@ -338,7 +355,7 @@ class UserProfileController {
     record EditResult(int changed) {}
 
     private boolean editAvailable() {
-        if (!enabled) return false;
+        if (!ph.coop.core.config.Policies.onNow(ph.coop.core.config.Policies.PROFILE_EDITS)) return false;
         return db.tableExists("ecis_audit_log");
     }
 
@@ -365,7 +382,7 @@ class UserProfileController {
         for (var e : req.changes().entrySet()) {
             Spec spec = SPECS.get(e.getKey());
             if (spec == null || NOT_EDITABLE.contains(spec.column())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The field '" + e.getKey() + "' cannot be edited.");
-            Map<String, String> choices = optionsFor(spec);
+            Map<String, String> choices = optionsFor(spec, username, null);
             try {
                 clean.put(spec.column(), UserEditRules.normalize(spec.label(), spec.kind().equals("list") ? "text" : spec.kind(),
                     choices == null ? null : choices.keySet(), spec.kind().equals("list"), columnLengths().get(spec.column()),
@@ -404,6 +421,12 @@ class UserProfileController {
                 if (!sameValue(spec, current.get(e.getKey()), e.getValue())) changed.put(e.getKey(), e.getValue());
             }
             if (changed.isEmpty()) return new EditResult(0);
+            // two administrators giving the same free drawer at once: the second is told, nothing is saved
+            if (changed.get("AccessTellerNumber") != null) {
+                Integer others = jdbc.queryForObject("SELECT COUNT(*) FROM access WHERE AccessTellerNumber = ? AND AccessUserName <> ? AND AccessBR_CODE = (SELECT AccessBR_CODE FROM access WHERE AccessUserName = ?)",
+                    Integer.class, Integer.valueOf(changed.get("AccessTellerNumber")), current.get("AccessUserName"), current.get("AccessUserName"));
+                if (others != null && others > 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Drawer " + changed.get("AccessTellerNumber") + " was just given to someone else. Nothing was saved. Reload the account and choose another drawer.");
+            }
 
             String sets = String.join(", ", changed.keySet().stream().map((c) -> c + " = ?").toList());
             List<Object> args = new ArrayList<>(changed.values());
@@ -438,7 +461,14 @@ class UserProfileController {
             for (TransChange c : req.changes()) {
                 List<Integer> now = jdbc.query("SELECT " + c.column() + " FROM access_trans WHERE BR_CODE = ? AND USERID = ? AND TR_CODE = ? FOR UPDATE",
                     (rs, i) -> rs.getInt(1), branch, userId, c.code());
-                if (now.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This person has no setting for transaction type " + c.code() + ".");
+                if (now.isEmpty()) {
+                    // never set for this person: start the type with nothing allowed, then give what was ticked
+                    Integer known = jdbc.queryForObject("SELECT COUNT(*) FROM transtype WHERE TransTypeID = ?", Integer.class, c.code());
+                    if (known == null || known == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction type " + c.code() + " is not in this cooperative's list of types. Nothing was saved. Reload the page and choose again.");
+                    jdbc.update("INSERT INTO access_trans (BR_CODE, USERID, TR_CODE, " + String.join(", ", TRANSACTION_COLUMNS) + ") VALUES (?, ?, ?"
+                        + ", 0".repeat(TRANSACTION_COLUMNS.size()) + ")", branch, userId, c.code());
+                    now = List.of(0);
+                }
                 int next = c.allowed() ? 1 : 0;
                 if (now.get(0) == next) continue;
                 jdbc.update("UPDATE access_trans SET " + c.column() + " = ? WHERE BR_CODE = ? AND USERID = ? AND TR_CODE = ?", next, branch, userId, c.code());

@@ -25,7 +25,7 @@ import ph.coop.core.report.Reports.Table;
 @Component
 class InventoryReports implements Provider {
 
-    private static final int BRANCH = 1, LIMIT = 3000;
+    private static final int LIMIT = 3000;
     private static final Set<String> ROLES = Set.of("STOREKEEPER", "STOCK_APPROVER", "PURCHASER", "PURCHASE_APPROVER");
 
     private final JdbcTemplate jdbc;
@@ -53,7 +53,7 @@ class InventoryReports implements Provider {
                             BigDecimal v = rs.getBigDecimal(6).multiply(rs.getBigDecimal(8)).setScale(2, java.math.RoundingMode.HALF_UP);
                             value[0] = value[0].add(v);
                             rows.add(row(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), Reports.isoDate(rs.getDate(5)), rs.getBigDecimal(6), rs.getString(7), rs.getBigDecimal(8), v));
-                        }, BRANCH, wh, wh);
+                        }, ph.coop.core.db.HomeBranch.code(), wh, wh);
                     return new Table(List.of(text("sku", "SKU"), text("product", "Product"), text("warehouse", "Warehouse"), text("batch", "Batch"), date("expiry", "Expires"), number("qty", "On hand"), text("unit", "Unit"), money("cost", "Avg cost"), money("value", "Value")),
                         rows, row("Total value", null, null, null, null, null, null, null, value[0]), null);
                 }),
@@ -69,7 +69,7 @@ class InventoryReports implements Provider {
                             """.formatted(LIMIT + 1), (rs) -> {
                             if (rows.size() > LIMIT) return;
                             rows.add(row(rs.getString(1), Reports.isoDate(rs.getDate(2)), rs.getString(3).toLowerCase(), rs.getString(4) + " " + rs.getString(5), rs.getString(6), rs.getString(7), rs.getBigDecimal(8), rs.getBigDecimal(9), rs.getString(10), rs.getString(11)));
-                        }, BRANCH, p[0], p[1], wh, wh);
+                        }, ph.coop.core.db.HomeBranch.code(), p[0], p[1], wh, wh);
                     boolean cut = rows.size() > LIMIT;
                     if (cut) rows.remove(rows.size() - 1);
                     return new Table(List.of(text("no", "No."), date("date", "Date"), text("type", "Type"), text("product", "Product"), text("warehouse", "Warehouse"), text("batch", "Batch"), number("qty", "Quantity"), money("cost", "Unit cost"), text("ref", "Reference"), text("by", "By")),
@@ -83,7 +83,7 @@ class InventoryReports implements Provider {
                         """, (rs) -> {
                         BigDecimal level = rs.getBigDecimal(4), onHand = rs.getBigDecimal(5);
                         if (onHand.compareTo(level) <= 0) rows.add(row(rs.getString(1), rs.getString(2), rs.getString(3), level, onHand, level.subtract(onHand)));
-                    }, BRANCH);
+                    }, ph.coop.core.db.HomeBranch.code());
                 return new Table(List.of(text("sku", "SKU"), text("product", "Product"), text("unit", "Unit"), number("level", "Reorder at"), number("onHand", "On hand"), number("short", "Short by")), rows, null,
                     "Only products with a reorder level set are checked.");
             }),
@@ -98,7 +98,7 @@ class InventoryReports implements Provider {
                         BigDecimal v = rs.getBigDecimal(4).setScale(2, java.math.RoundingMode.HALF_UP);
                         total[0] = total[0].add(v);
                         rows.add(row(rs.getString(1), rs.getString(2), rs.getLong(3), v));
-                    }, BRANCH);
+                    }, ph.coop.core.db.HomeBranch.code());
                 return new Table(List.of(text("category", "Category"), text("warehouse", "Warehouse"), number("products", "Products"), money("value", "Value")), rows, row("Total", null, null, total[0]),
                     "Valued at each product's moving average cost. No general ledger entries are written for stock yet, so this is not compared with a ledger balance.");
             }),
@@ -115,7 +115,7 @@ class InventoryReports implements Provider {
                             BigDecimal v = rs.getBigDecimal(9).setScale(2, java.math.RoundingMode.HALF_UP);
                             if (rs.getString(10).equals("APPROVED")) total[0] = total[0].add(v);
                             rows.add(row(rs.getString(1), Reports.isoDate(rs.getDate(2)), rs.getString(3), rs.getString(4) + " " + rs.getString(5), rs.getBigDecimal(6), rs.getBigDecimal(7), rs.getBigDecimal(8), v, rs.getString(10).toLowerCase()));
-                        }, BRANCH, p[0], p[1]);
+                        }, ph.coop.core.db.HomeBranch.code(), p[0], p[1]);
                     return new Table(List.of(text("no", "Count"), date("date", "Date"), text("warehouse", "Warehouse"), text("product", "Product"), number("system", "Books"), number("counted", "Counted"), number("variance", "Difference"), money("value", "Value"), text("status", "Status")),
                         rows, row("Approved counts, net", null, null, null, null, null, null, total[0], null), "Only lines that differ are listed. The total counts approved counts only.");
                 }));

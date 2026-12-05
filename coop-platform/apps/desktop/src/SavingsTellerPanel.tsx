@@ -1,9 +1,15 @@
-import { Alert, Avatar, Box, Button, ButtonBase, Chip, Skeleton, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
+import { openKycWindow } from './detachedWindow'
+import { RequestAccess } from './ui/RequestAccess'
+import { missingTellerRights } from './tellerRights'
+import { resumedMember, setLastTeller } from './tellerResume'
+import { Avatar, Box, Button, ButtonBase, Chip, IconButton, Popover, useTheme, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useQuery } from '@tanstack/react-query'
-import { useMemo, useRef, useState } from 'react'
-import { FiActivity, FiArrowDownCircle, FiBriefcase, FiChevronLeft, FiChevronRight, FiClock, FiCreditCard, FiDollarSign, FiGrid, FiInfo, FiPercent, FiSearch, FiUser } from 'react-icons/fi'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { FiActivity, FiAlertTriangle, FiArrowDownCircle, FiExternalLink, FiBriefcase, FiChevronDown, FiChevronLeft, FiChevronRight, FiChevronUp, FiClock, FiCreditCard, FiGrid, FiInfo, FiPercent, FiSearch, FiUser } from 'react-icons/fi'
+import { PesoIcon } from './ui/moneyIcons'
 import { getFoTellerTotals, getKyc, getLoans, getLookups, getMember, getMembershipPolicy, getSavings, getShares, listFoTransactions, type FoSetup, type KycStatus } from './api'
-import { displayName, memberNo, statusOf, type Id } from './clients'
+import { fullName, memberNo, statusOf, type Id } from './clients'
 import MemberSearchBox from './MemberSearchBox'
 import { money } from './FoTransactionForm'
 import { IconChip } from './appleUi'
@@ -16,7 +22,9 @@ import { SavingsTab } from './profile/Savings'
 import TellerTransaction, { type TellerOnly, type TellerPreset } from './TellerTransaction'
 import { ShareCapitalTab } from './profile/ShareCapital'
 import { TimeDepositsTab } from './profile/TimeDeposits'
-import { tileFill } from './theme'
+import { LoadingBlock } from './ui/Loading'
+import { tileFill, SURFACE_RADIUS, RADIUS } from './theme'
+import { Ring } from './profile/ProfileHeader'
 
 const SECTIONS = ['Savings', 'Share Capital', 'Loans', 'Time Deposits'] as const
 type Section = (typeof SECTIONS)[number]
@@ -25,7 +33,7 @@ type Section = (typeof SECTIONS)[number]
 const QUICK: { label: string; section: Section; only: Exclude<TellerOnly, null>; preset?: Omit<TellerPreset, 'seq'>; icon: React.ReactNode; color: string }[] = [
   { label: 'Savings', section: 'Savings', only: 'savings', preset: { kind: 'savings', mode: 'deposit' }, icon: <FiArrowDownCircle />, color: tileFill.green },
   { label: 'Share capital', section: 'Share Capital', only: 'share', preset: { kind: 'share', mode: 'payment' }, icon: <FiPercent />, color: tileFill.blue },
-  { label: 'Loan', section: 'Loans', only: 'loan', preset: { kind: 'loan', mode: 'payment' }, icon: <FiDollarSign />, color: tileFill.orange },
+  { label: 'Loan', section: 'Loans', only: 'loan', preset: { kind: 'loan', mode: 'payment' }, icon: <PesoIcon />, color: tileFill.orange },
   { label: 'Time deposit', section: 'Time Deposits', only: 'td', icon: <FiClock />, color: tileFill.purple },
 ]
 
@@ -130,7 +138,7 @@ const Card = ({ title, icon, color = tileFill.blue, action, children, sx }: { ti
   <Box component="section" aria-label={title} sx={(t) => ({ p: 1.75, ...glass(t), ...sx })}>
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.25 }}>
       {icon && <IconChip icon={icon} color={color} />}
-      <Typography component="h2" noWrap sx={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 600, letterSpacing: '-0.01em' }}>{title}</Typography>
+      <Typography variant="h6" component="h2" noWrap sx={{ flex: 1, minWidth: 0 }}>{title}</Typography>
       {action}
     </Box>
     {children}
@@ -140,19 +148,19 @@ const Card = ({ title, icon, color = tileFill.blue, action, children, sx }: { ti
 /** A label and its value on one line, the label quiet. */
 const Fact = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <>
-    <Typography component="dt" sx={{ fontSize: 12, m: 0 }} color="text.secondary">{label}</Typography>
-    <Typography component="dd" sx={{ fontSize: 13, m: 0, fontVariantNumeric: 'tabular-nums', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{children}</Typography>
+    <Typography variant="body2" component="dt" sx={{ m: 0 }} color="text.secondary">{label}</Typography>
+    <Typography component="dd" sx={{ m: 0, fontVariantNumeric: 'tabular-nums', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{children}</Typography>
   </>
 )
 
 function Balance({ label, value, color, icon }: { label: string; value: number | null; color: string; icon: React.ReactNode }) {
   return (
-    <Box sx={{ flex: '1 1 104px', minWidth: 0, px: 1, py: 1, borderRadius: '10px', bgcolor: `${color}14`, boxShadow: `inset 0 0 0 1px ${color}30` }}>
+    <Box sx={{ flex: '1 1 104px', minWidth: 0, px: 1, py: 1, borderRadius: `${SURFACE_RADIUS}px`, bgcolor: `${color}14`, boxShadow: `inset 0 0 0 1px ${color}30` }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5, color }}>
         <Box aria-hidden sx={{ display: 'flex', fontSize: 13, flexShrink: 0 }}>{icon}</Box>
-        <Typography sx={{ fontSize: 12, minWidth: 0 }} color="text.secondary" noWrap title={label}>{label}</Typography>
+        <Typography variant="body2" sx={{ minWidth: 0 }} color="text.secondary" noWrap title={label}>{label}</Typography>
       </Box>
-      <Typography sx={{ fontSize: 17, fontWeight: 600, fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.01em' }} noWrap>{value === null ? '…' : money(value)}</Typography>
+      <Typography variant="h5" component="p" sx={{ fontVariantNumeric: 'tabular-nums' }} noWrap>{value === null ? '…' : money(value)}</Typography>
     </Box>
   )
 }
@@ -170,18 +178,109 @@ const KYC_TEXT: Partial<Record<KycStatus, string>> = {
 export function KycNotice({ id }: { id: Id }) {
   const kyc = useQuery({ queryKey: ['kyc', id.branchCode, id.clientId], queryFn: () => getKyc(id.branchCode, id.clientId), retry: false })
   const policy = useQuery({ queryKey: ['membership-policy'], queryFn: getMembershipPolicy, retry: false })
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const s = kyc.data?.status
   if (!s || s === 'COMPLETE') return null
-  if (s === 'REVIEW_DUE') return <Alert severity="info" sx={{ mt: 1 }}>KYC review is overdue{kyc.data?.nextReview ? ` (due ${fmtDate(kyc.data.nextReview)})` : ''}. Withdrawals are not affected.</Alert>
-  const blocking = policy.data?.kycBlocksWithdrawals ?? false
+  const blocking = s !== 'REVIEW_DUE' && (policy.data?.kycBlocksWithdrawals ?? false)
+  const severity = s === 'REVIEW_DUE' ? 'info' : blocking ? 'error' : 'warning'
+  const text = s === 'REVIEW_DUE'
+    ? `KYC review is overdue${kyc.data?.nextReview ? ` (due ${fmtDate(kyc.data.nextReview)})` : ''}. Withdrawals are not affected.`
+    : `${KYC_TEXT[s]} ${blocking ? 'Withdrawals are stopped until it is put right (Member info > KYC).' : 'Ask for the member’s ID and record it (Member info > KYC).'}`
+  // Only the sign shows beside the name; the reason opens on a click, so the card stays short.
   return (
-    <Alert severity={blocking ? 'error' : 'warning'} sx={{ mt: 1 }}>
-      {KYC_TEXT[s]} {blocking ? 'Withdrawals are stopped until it is put right (Member info > KYC).' : 'Ask for the member’s ID and record it (Member info > KYC).'}
+    <>
+      <IconButton
+        size="small" color={severity} aria-label={blocking ? 'KYC: withdrawals stopped, show why' : 'KYC needs attention, show why'} aria-haspopup="dialog"
+        title={blocking ? 'KYC: withdrawals stopped' : 'KYC needs attention'} onClick={(e) => setAnchor(e.currentTarget)} sx={{ flexShrink: 0 }}
+      >
+        <FiAlertTriangle aria-hidden />
+      </IconButton>
+      <Popover
+        open={!!anchor} anchorEl={anchor} onClose={() => setAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+        slotProps={{ paper: { sx: { maxWidth: 340 } } }}
+      >
+        <Alert severity={severity}>{text}</Alert>
+        <Box sx={{ px: 1, pb: 1, display: 'flex', justifyContent: 'flex-end' }}>
+          <Button size="small" startIcon={<FiExternalLink aria-hidden />} onClick={() => { setAnchor(null); openKycWindow(id) }}>Open KYC record</Button>
+        </Box>
+      </Popover>
+    </>
+  )
+}
+
+/**
+ * Said as soon as the teller window opens, not after a transaction is filled in: what this person's account may not post here, and who can change it.
+ * The server refuses the same things; this only tells the teller first.
+ */
+/** One thing the account lacks for this window, in words, and what to request for it. */
+type Gap = { key: string; text: string; kind: 'TRANSACTION' | 'DRAWER' | 'DEPARTMENT' | 'FRONT_OFFICE'; trCode?: number; what: string }
+
+function gapsOf(setup: FoSetup): Gap[] {
+  // without front office access nothing else matters here
+  if (!setup.canAccess) return [{ key: 'fo', text: 'Your account may not use the front office, so nothing can be posted here.', kind: 'FRONT_OFFICE', what: 'front office access' }]
+  const out: Gap[] = []
+  if (!setup.defaultDept || setup.defaultDept <= 0) out.push({ key: 'dept', text: 'Your account has no department, so nothing can be posted (every entry carries it).', kind: 'DEPARTMENT', what: 'a department on your account' })
+  if (setup.drawerProblem) out.push({ key: 'drawer', text: `${setup.drawerProblem} Until then no cash can be taken in or paid out here.`, kind: 'DRAWER', what: 'a cash drawer (the Teller assignment and a teller number)' })
+  for (const m of missingTellerRights(setup)) {
+    out.push({ key: `t${m.code}`, text: `You cannot ${m.what}: New on ${m.name} (type ${m.code}) is not ticked.`, kind: 'TRANSACTION', trCode: m.code, what: `New on ${m.name} (transaction type ${m.code})` })
+  }
+  return out
+}
+
+/**
+ * What the account lacks for the teller window, said when it opens. One thing is shown as it is; several are one summary line with Show details,
+ * which opens the list over the page (anchored under the notice, so nothing below moves; Esc or a click outside closes it). Each thing has its
+ * own Request access at the end of its row.
+ */
+export function TellerRightsNotice({ setup }: { setup: FoSetup }) {
+  const gaps = gapsOf(setup)
+  const anchor = useRef<HTMLDivElement>(null)
+  // the notice the list opens under, taken when Show details is pressed (its width is the list's)
+  const [shownAt, setShownAt] = useState<HTMLDivElement | null>(null)
+  const open = !!shownAt
+  if (gaps.length === 0) return null
+  const blocked = !setup.canAccess || gaps.some((g) => g.kind === 'DEPARTMENT')
+  const many = gaps.length > 1
+  const rows = (
+    <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, mt: many ? 0 : 0.5 }}>
+      {gaps.map((g, i) => (
+        <Box component="li" key={g.key} sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 1.5, py: 0.75, borderTop: i === 0 ? 'none' : `1px solid ${t.palette.divider}` })}>
+          <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }}>{g.text}</Typography>
+          <Box sx={{ flexShrink: 0 }}><RequestAccess inline kind={g.kind} trCode={g.trCode ?? null} what={g.what} /></Box>
+        </Box>
+      ))}
+    </Box>
+  )
+  const footer = <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>Or ask an administrator to change it in Settings &gt; Users &gt; {setup.user}.</Typography>
+  return (
+    <Alert ref={anchor} severity={blocked ? 'error' : 'warning'} sx={{ width: '100%', '& .MuiAlert-message': { flex: 1, minWidth: 0 } }}>
+      {many ? (
+        <>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography variant="body2" sx={{ fontWeight: 600, flex: 1 }}>Your account is missing {gaps.length} things for this window.</Typography>
+            <Button size="small" color="inherit" onClick={() => setShownAt(open ? null : anchor.current)} aria-expanded={open} aria-controls="teller-rights-details" aria-haspopup="dialog"
+              endIcon={open ? <FiChevronUp aria-hidden /> : <FiChevronDown aria-hidden />}>{open ? 'Hide details' : 'Show details'}</Button>
+          </Box>
+          {/* over the page, the notice's width, just under it: the page below does not move */}
+          <Popover
+            open={open} anchorEl={shownAt} onClose={() => setShownAt(null)}
+            anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+            slotProps={{ paper: { id: 'teller-rights-details', role: 'dialog', 'aria-label': 'What your account is missing', sx: (th) => ({ ...glass(th), mt: 0.5, px: 1.75, py: 1, width: shownAt?.offsetWidth, maxWidth: 'calc(100vw - 32px)', maxHeight: '60vh', overflow: 'auto' }) } }}
+          >
+            {rows}
+            {footer}
+          </Popover>
+        </>
+      ) : <>{rows}{footer}</>}
     </Alert>
   )
 }
 
-function MemberCard({ id, onChange, lk }: { id: Id; onChange: () => void; lk: ReturnType<typeof getLookups> extends Promise<infer T> ? T | undefined : never }) {
+/** The photo on the teller's member card (the profile's is larger). */
+const TELLER_PHOTO = 76
+
+function MemberCard({ id, lk }: { id: Id; lk: ReturnType<typeof getLookups> extends Promise<infer T> ? T | undefined : never }) {
   const member = useQuery({ queryKey: ['member', id], queryFn: () => getMember(id.branchCode, id.clientId) })
   const photo = useMemberImage('photo', id)
   const savings = useQuery({ queryKey: ['teller-savings', id], queryFn: () => getSavings(id.branchCode, id.clientId), retry: false })
@@ -190,15 +289,23 @@ function MemberCard({ id, onChange, lk }: { id: Id; onChange: () => void; lk: Re
   const m = member.data
   const status = m ? statusOf(m, lk) : null
   const type = m?.clientType != null ? lk?.clientType?.[m.clientType] : null
+  const theme = useTheme()
   const loanBalance = loans.data ? (Array.isArray(loans.data) ? loans.data : []).reduce((n, l) => n + (l.outstanding ?? 0), 0) : null
   return (
-    <Card title="Member information" icon={<FiUser />} color={tileFill.blue} action={<Button size="small" onClick={onChange}>Change member</Button>}>
+    <Card title="Member information" icon={<FiUser />} color={tileFill.blue}>
       <Box sx={{ display: 'flex', gap: 1.75, alignItems: 'center', mb: 1.5 }}>
-        <Avatar src={photo ?? undefined} alt={m ? `Photo of ${displayName(m)}` : ''} sx={(t) => ({ width: 76, height: 76, borderRadius: '50%', flexShrink: 0, bgcolor: t.palette.mode === 'dark' ? '#3A3A3C' : '#E5E7EB', color: 'text.secondary' })}><FiUser size={34} aria-hidden /></Avatar>
+        {/* the profile's frame: the photo centred in a ring in the member's status colour */}
+        <Box sx={{ flexShrink: 0 }}>
+          <Ring size={TELLER_PHOTO} color={status?.kind === 'success' ? theme.palette.success.main : status?.kind === 'warning' ? theme.palette.warning.main : theme.palette.divider}>
+            <Avatar variant="square" src={photo ?? undefined} alt={m ? `Photo of ${fullName(m)}` : ''} sx={(t) => ({ width: TELLER_PHOTO, height: TELLER_PHOTO, borderRadius: '2px', bgcolor: t.palette.mode === 'dark' ? '#3A3A3C' : '#E5E7EB', color: 'text.secondary' })}><FiUser size={34} aria-hidden /></Avatar>
+          </Ring>
+        </Box>
         <Box sx={{ minWidth: 0, flex: 1 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.75, minWidth: 0 }}>
-            <Typography sx={{ fontWeight: 600, fontSize: 17, letterSpacing: '-0.01em', minWidth: 0 }} noWrap>{m ? displayName(m) : '…'}</Typography>
+          {/* the whole name, wrapping onto a second line when long, so the teller can match it to the member's ID */}
+          <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 0.75, minWidth: 0 }}>
+            <Typography variant="h5" component="p" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{m ? fullName(m) : '…'}</Typography>
             {status && <Chip size="small" label={status.label} color={status.kind === 'default' ? 'default' : status.kind} variant="outlined" sx={{ flexShrink: 0 }} />}
+            <KycNotice id={id} />
           </Box>
           <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', columnGap: 1.5, rowGap: 0.25 }}>
             <Fact label="Member no.">{memberNo(id)}</Fact>
@@ -210,9 +317,8 @@ function MemberCard({ id, onChange, lk }: { id: Id; onChange: () => void; lk: Re
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
         <Balance label="Savings" icon={<FiArrowDownCircle />} value={savings.data ? savings.data.totalBalance : savings.isError ? 0 : null} color={tileFill.green} />
         <Balance label="Share capital" icon={<FiPercent />} value={shares.data ? shares.data.totalBalance : shares.isError ? 0 : null} color={tileFill.blue} />
-        <Balance label="Loans owed" icon={<FiDollarSign />} value={loanBalance} color={tileFill.orange} />
+        <Balance label="Loans owed" icon={<PesoIcon />} value={loanBalance} color={tileFill.orange} />
       </Box>
-      <KycNotice id={id} />
     </Card>
   )
 }
@@ -222,21 +328,21 @@ function AccountSummary({ id }: { id: Id }) {
   const savings = useQuery({ queryKey: ['teller-savings', id], queryFn: () => getSavings(id.branchCode, id.clientId), retry: false })
   return (
     <Card title="Account summary" icon={<FiCreditCard />} color={tileFill.green}>
-      {!savings.data && <Skeleton variant="rounded" height={60} />}
-      {savings.data && savings.data.accounts.length === 0 && <Typography sx={{ fontSize: 13 }} color="text.secondary">No savings accounts.</Typography>}
+      <LoadingBlock q={savings} what="the savings accounts" />
+      {savings.data && savings.data.accounts.length === 0 && <Typography color="text.secondary">No savings accounts.</Typography>}
       <Box sx={{ display: 'grid', gap: 1 }}>
         {savings.data?.accounts.filter((a) => a.status === 15).map((a) => (
-          <Box key={`${a.typeCode}-${a.refNo}`} sx={(t) => ({ p: 1.25, borderRadius: '8px', border: `1px solid ${t.palette.divider}`, bgcolor: t.palette.mode === 'dark' ? 'rgba(255,255,255,0.03)' : 'rgba(255,255,255,0.55)' })}>
+          <Box key={`${a.typeCode}-${a.refNo}`} sx={(t) => ({ p: 1.25, borderRadius: `${SURFACE_RADIUS - 2}px`, border: `1px solid ${t.palette.divider}`, bgcolor: t.palette.mode === 'dark' ? 'rgba(255,255,255,0.03)' : 'rgba(255,255,255,0.55)' })}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.75 }}>
               <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography sx={{ fontSize: 13, fontWeight: 600 }} noWrap>{a.type ?? 'Savings'}</Typography>
-                <Typography sx={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }} color="text.secondary" noWrap>{a.refNoText ?? a.refNo}</Typography>
+                <Typography variant="subtitle2" component="p" noWrap>{a.type ?? 'Savings'}</Typography>
+                <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }} color="text.secondary" noWrap>{a.refNoText ?? a.refNo}</Typography>
               </Box>
               <Chip size="small" label={a.statusName} color="success" variant="outlined" />
             </Box>
             {([['Current balance', a.balance, false], ['Available balance', a.available, true], ['Hold amount', a.held + a.uncleared, false]] as const).map(([k, v, main]) => (
               <Box key={k} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', py: 0.2 }}>
-                <Typography sx={{ fontSize: 12 }} color="text.secondary">{k}</Typography>
+                <Typography variant="body2" color="text.secondary">{k}</Typography>
                 <Typography sx={{ fontSize: main ? 15 : 13, fontWeight: main ? 600 : 500, fontVariantNumeric: 'tabular-nums' }}>{money(v)}</Typography>
               </Box>
             ))}
@@ -254,17 +360,17 @@ function DrawerCard({ setup }: { setup: FoSetup }) {
   const rows: [string, number | undefined][] = [['Beginning balance', c?.beginning], ['Cash in', c?.in], ['Cash out', c?.out], ['Pending in', c?.pendingIn], ['Pending out', c?.pendingOut]]
   return (
     <Card title="Cash drawer" icon={<FiBriefcase />} color={tileFill.teal}>
-      {totals.data && !totals.data.known && <Typography sx={{ fontSize: 13 }} color="text.secondary">{totals.data.reason}</Typography>}
-      {!totals.data && <Skeleton variant="rounded" height={90} />}
+      {totals.data && !totals.data.known && <Typography color="text.secondary">{totals.data.reason}</Typography>}
+      <LoadingBlock q={totals} what="the drawer totals" />
       {totals.data?.known && (
         <>
           {rows.map(([k, v]) => (
             <Box key={k} sx={{ display: 'flex', justifyContent: 'space-between', py: 0.2 }}>
-              <Typography sx={{ fontSize: 12 }} color="text.secondary">{k}</Typography><Typography sx={{ fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>{money(v ?? 0)}</Typography>
+              <Typography variant="body2" color="text.secondary">{k}</Typography><Typography sx={{ fontVariantNumeric: 'tabular-nums' }}>{money(v ?? 0)}</Typography>
             </Box>
           ))}
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: 1, borderColor: 'divider', mt: 0.75, pt: 0.75 }}>
-            <Typography sx={{ fontSize: 13, fontWeight: 600 }}>Total cash</Typography><Typography sx={{ fontSize: 17, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{money(c?.ending ?? 0)}</Typography>
+            <Typography variant="subtitle2" component="p">Total cash</Typography><Typography variant="h5" component="p" sx={{ fontVariantNumeric: 'tabular-nums' }}>{money(c?.ending ?? 0)}</Typography>
           </Box>
         </>
       )}
@@ -276,7 +382,7 @@ function DrawerCard({ setup }: { setup: FoSetup }) {
 function TypeBadge({ type }: { type: string | null }) {
   const t = type ?? '—'
   const c = /withdraw|disburse|payout|pay-out|voucher|release/i.test(t) ? tileFill.red : /loan/i.test(t) ? tileFill.orange : /deposit|receipt|payment|collection/i.test(t) ? tileFill.green : tileFill.blue
-  return <Box component="span" sx={{ display: 'inline-block', maxWidth: '100%', px: 0.75, py: 0.1, borderRadius: '5px', fontSize: 11, fontWeight: 600, color: c, bgcolor: `${c}1A`, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', verticalAlign: 'middle' }}>{t}</Box>
+  return <Box component="span" sx={{ display: 'inline-block', maxWidth: '100%', px: 0.75, py: 0.1, borderRadius: `${RADIUS}px`, fontSize: 11, fontWeight: 600, color: c, bgcolor: `${c}1A`, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', verticalAlign: 'middle' }}>{t}</Box>
 }
 
 /** The day's transactions as they come in, newest first. It refreshes by itself. */
@@ -296,7 +402,7 @@ function TodayCard({ setup }: { setup: FoSetup }) {
               <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>{money(r.total)}</TableCell>
             </TableRow>
           ))}
-          {data && rows.length === 0 && <TableRow><TableCell colSpan={4}><Typography sx={{ p: 1, textAlign: 'center', fontSize: 12 }} color="text.secondary">Nothing yet today.</Typography></TableCell></TableRow>}
+          {data && rows.length === 0 && <TableRow><TableCell colSpan={4}><Typography variant="body2" sx={{ p: 1, textAlign: 'center' }} color="text.secondary">Nothing yet today.</Typography></TableCell></TableRow>}
         </TableBody>
       </Table>
     </Card>
@@ -311,7 +417,11 @@ function TodayCard({ setup }: { setup: FoSetup }) {
  */
 export default function MemberAccountsPanel({ setup }: { setup: FoSetup }) {
   const { data: lk } = useQuery({ queryKey: ['lookups'], queryFn: getLookups, staleTime: 300_000 /* re-read every 5 minutes, like the server, so a value added to a lookup table appears */ })
-  const [id, setIdState] = useState<Id | null>(null)
+  // back within a few minutes: the same member is still open; the first time, or after a long while, the window starts at the search
+  const [id, setIdState] = useState<Id | null>(() => resumedMember(Date.now()))
+  const currentMember = useRef<Id | null>(id)
+  useEffect(() => { currentMember.current = id }, [id])
+  useEffect(() => () => { setLastTeller({ id: currentMember.current, at: Date.now() }) }, [])
   /** The kind chosen under Go to account; the transaction panel then offers only accounts of that kind. A new member starts with all of them. */
   const [only, setOnly] = useState<TellerOnly>(null)
   const setId = (next: Id | null) => { setIdState(next); setOnly(null) }
@@ -326,15 +436,26 @@ export default function MemberAccountsPanel({ setup }: { setup: FoSetup }) {
   const container = useRef<HTMLDivElement>(null)
   const setCols = (c: number[]) => setColsState(c)
 
+  // No member yet: nothing but the search, in the middle of the window, ready to type into.
+  if (!id) {
+    return (
+      <Box component="section" aria-labelledby="teller-start" sx={{ minHeight: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1.5, px: 2, pb: '8vh' }}>
+        <IconChip icon={<FiSearch />} color={tileFill.blue} size={44} />
+        <Typography id="teller-start" variant="h5" component="h2">Who is at the window?</Typography>
+        <MemberSearchBox lk={lk} onPick={setId} width="min(560px, 100%)" autoFocus />
+        <Typography variant="body2" color="text.secondary">Type a name or member number, then ↑ ↓ and Enter to open the member.</Typography>
+      </Box>
+    )
+  }
+
   return (
     <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
       <MemberSearchBox lk={lk} onPick={setId} width={{ xs: '100%', md: '60%', lg: '50%' }} />
+      {/* what the account lacks is said at the top of the Front Office page, beside the business day notice (FrontOfficePage) */}
 
       <Box ref={container} sx={{ display: 'grid', alignItems: 'start', gridTemplateColumns: `${cols[0] === 0 ? '0px' : `minmax(0, ${cols[0]}fr)`} 10px ${cols[1] === 0 ? '0px' : `minmax(0, ${cols[1]}fr)`} 10px ${cols[2] === 0 ? '0px' : `minmax(0, ${cols[2]}fr)`}` }}>
         <Box className="col" sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, minWidth: 0, ...(cols[0] === 0 && { visibility: 'hidden', overflow: 'hidden' }) }}>
-          {id ? <MemberCard id={id} onChange={() => setId(null)} lk={lk} /> : (
-            <Card title="Member information" icon={<FiUser />} color={tileFill.blue}><Typography sx={{ fontSize: 13 }} color="text.secondary">Search for the member to take a deposit from or pay a withdrawal to.</Typography></Card>
-          )}
+          <MemberCard id={id} lk={lk} />
           <Card title="Go to account" icon={<FiGrid />} color={tileFill.purple}>
             <Box sx={{ display: 'grid', gap: 0.75, gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
               {quick.map((q) => (
@@ -347,13 +468,13 @@ export default function MemberAccountsPanel({ setup }: { setup: FoSetup }) {
                     if (q.preset) setPreset({ ...q.preset, seq: (preset?.seq ?? 0) + 1 })
                   }}
                   sx={(t) => ({
-                    flexDirection: 'column', gap: 0.75, py: 1.25, borderRadius: '10px', border: `1px solid ${t.palette.divider}`, bgcolor: t.palette.mode === 'dark' ? 'rgba(255,255,255,0.03)' : 'rgba(255,255,255,0.55)',
+                    flexDirection: 'column', gap: 0.75, py: 1.25, borderRadius: `${SURFACE_RADIUS}px`, border: `1px solid ${t.palette.divider}`, bgcolor: t.palette.mode === 'dark' ? 'rgba(255,255,255,0.03)' : 'rgba(255,255,255,0.55)',
                     transition: 'background-color 140ms, border-color 140ms, transform 140ms', '&:hover': { bgcolor: t.palette.action.hover }, '&:active': { transform: 'scale(0.97)' }, '&.Mui-disabled': { opacity: 0.45 },
                     ...(only === q.only && { borderColor: q.color, bgcolor: `${q.color}14`, boxShadow: `inset 0 0 0 1px ${q.color}`, '&:hover': { bgcolor: `${q.color}1F` } }),
                   })}
                 >
                   <IconChip icon={q.icon} color={q.color} size={34} />
-                  <Typography sx={{ fontSize: 12, fontWeight: 500 }}>{q.label}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 500 }}>{q.label}</Typography>
                 </ButtonBase>
               ))}
             </Box>
@@ -367,19 +488,19 @@ export default function MemberAccountsPanel({ setup }: { setup: FoSetup }) {
             <Box sx={(t) => ({ ...glass(t), p: 5, display: 'grid', placeItems: 'center', textAlign: 'center', minHeight: 260 })}>
               <Box>
                 <Box sx={{ display: 'flex', justifyContent: 'center', mb: 1.5 }}><IconChip icon={<FiSearch />} color={tileFill.blue} size={52} /></Box>
-                <Typography sx={{ fontSize: 17, fontWeight: 600, mb: 0.5 }}>Find a member to begin</Typography>
-                <Typography sx={{ fontSize: 13, maxWidth: 320, mx: 'auto' }} color="text.secondary">Search by name or member number above. Their accounts, balances and the transaction form open here.</Typography>
+                <Typography variant="h5" component="p" sx={{ mb: 0.5 }}>Find a member to begin</Typography>
+                <Typography sx={{ maxWidth: 320, mx: 'auto' }} color="text.secondary">Search by name or member number above. Their accounts, balances and the transaction form open here.</Typography>
               </Box>
             </Box>
           ) : (
             <>
               <TellerTransaction id={id} preset={preset} only={only} onShowAll={() => setOnly(null)} />
-              <Box role="tablist" aria-label="Member accounts" sx={(t) => ({ display: 'flex', gap: '2px', p: '3px', mb: 1.25, borderRadius: '9px', bgcolor: t.palette.mode === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)' })}>
+              <Box role="tablist" aria-label="Member accounts" sx={(t) => ({ display: 'flex', gap: '2px', p: '3px', mb: 1.25, borderRadius: `${SURFACE_RADIUS}px`, bgcolor: t.palette.mode === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)' })}>
                 {sections.map((x) => (
                   <ButtonBase
                     key={x} role="tab" aria-selected={section === x} onClick={() => setSection(x)}
                     sx={(t) => ({
-                      flex: 1, minWidth: 0, minHeight: 28, px: 1, borderRadius: '7px', fontSize: 13, fontWeight: section === x ? 600 : 500, fontFamily: 'inherit',
+                      flex: 1, minWidth: 0, minHeight: 28, px: 1, borderRadius: `${SURFACE_RADIUS - 2}px`, fontSize: 13, fontWeight: section === x ? 600 : 500, fontFamily: 'inherit',
                       color: section === x ? 'text.primary' : 'text.secondary', transition: 'background-color 160ms, color 160ms',
                       ...(section === x && { bgcolor: t.palette.mode === 'dark' ? 'rgba(255,255,255,0.16)' : '#FBFBFC', boxShadow: t.palette.mode === 'dark' ? '0 1px 2px rgba(0,0,0,0.4)' : '0 1px 3px rgba(0,0,0,0.12)' }),
                     })}

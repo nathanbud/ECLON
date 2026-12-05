@@ -13,7 +13,7 @@ const batch = (status: CicBatch['status'], over: Partial<CicBatch> = {}): CicBat
 })
 
 const api = vi.hoisted(() => ({
-  listCicBatches: vi.fn(), getCicBatch: vi.fn(), createCicBatch: vi.fn(), generateCic: vi.fn(), validateCic: vi.fn(), approveCic: vi.fn(), submitCic: vi.fn(), resultCic: vi.fn(),
+  listCicBatches: vi.fn(), listCicSubmissionTypes: vi.fn(() => Promise.resolve(['Standard', 'Correction', 'Full resubmission'])), getCicBatch: vi.fn(), createCicBatch: vi.fn(), generateCic: vi.fn(), validateCic: vi.fn(), approveCic: vi.fn(), submitCic: vi.fn(), resultCic: vi.fn(),
   reconcileCic: vi.fn(), correctionCic: vi.fn(), listCicRecords: vi.fn(), listCicFindings: vi.fn(), downloadCicFile: vi.fn(),
 }))
 vi.mock('./api/cic', async (orig) => ({ ...(await orig<typeof import('./api/cic')>()), ...api }))

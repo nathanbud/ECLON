@@ -6,10 +6,15 @@ const NEED_SESSION = 'coop:need-session'
 const SESSION = 'coop:session'
 const SAVED = 'coop:loanapp-saved'
 const CLOSE_ALL = 'coop:close-detached'
+const KYC_SAVED = 'coop:kyc-saved'
 
 export const LOAN_APP_ROUTE = '#/loan-application'
 export const LOAN_SETUP_ROUTE = '#/loan-setup'
 export const SETUP_SIZE = { w: 1180, h: 800 }
+export const LOAN_VIEW_ROUTE = '#/loan'
+export const LOAN_VIEW_SIZE = { w: 1180, h: 820 }
+export const KYC_ROUTE = '#/kyc'
+export const KYC_SIZE = { w: 860, h: 760 }
 
 export const SEARCH_SIZE = { w: 560, h: 640 }
 export const FORM_SIZE = { w: 1120, h: 780 }
@@ -49,17 +54,54 @@ export function openLoanSetupWindow(tab: 'types' | 'amortization' = 'types'): bo
   return true
 }
 
+/** Opens one member's loan (its facts, schedule and ledger) in a window of its own, so it can be seen whole. It draws its own title bar (name, Loan menu, window buttons) like the main window. Returns false when the window could not be opened. */
+export function openLoanWindow(loan: { branchCode: number; clientId: number; typeCode: number; refNo: number }): boolean {
+  const q = new URLSearchParams({ b: String(loan.branchCode), c: String(loan.clientId), t: String(loan.typeCode), r: String(loan.refNo) })
+  const hash = `${LOAN_VIEW_ROUTE}?${q}`
+  if (!inTauri) return window.open(`${window.location.pathname}${hash}`, '_blank', `popup,width=${LOAN_VIEW_SIZE.w},height=${LOAN_VIEW_SIZE.h}`) != null
+  import('@tauri-apps/api/webviewWindow').then(({ WebviewWindow }) => {
+    const w = new WebviewWindow(`loanview-${Date.now()}`, {
+      url: `index.html${hash}`, title: `Loan #${loan.refNo}`, visible: false, width: LOAN_VIEW_SIZE.w, height: LOAN_VIEW_SIZE.h, minWidth: 720, minHeight: 480, decorations: false, center: true,
+    })
+    w.once('tauri://error', (e) => console.error('Could not open the loan window', e))
+  })
+  return true
+}
+
+/** Opens one member's KYC record in a window of its own, so a teller can put it right without leaving the teller window. Returns false when the window could not be opened. */
+export function openKycWindow(member: { branchCode: number; clientId: number }): boolean {
+  const hash = `${KYC_ROUTE}?${new URLSearchParams({ b: String(member.branchCode), c: String(member.clientId) })}`
+  if (!inTauri) return window.open(`${window.location.pathname}${hash}`, '_blank', `popup,width=${KYC_SIZE.w},height=${KYC_SIZE.h}`) != null
+  import('@tauri-apps/api/webviewWindow').then(({ WebviewWindow }) => {
+    const w = new WebviewWindow(`kyc-${Date.now()}`, {
+      url: `index.html${hash}`, title: 'KYC', visible: false, width: KYC_SIZE.w, height: KYC_SIZE.h, minWidth: 560, minHeight: 480, decorations: true, center: true,
+    })
+    w.once('tauri://error', (e) => console.error('Could not open the KYC window', e))
+  })
+  return true
+}
+
+/** Tells the main window that a member's KYC record was saved in a KYC window, so the teller's KYC sign refreshes. */
+export function announceKycSaved() {
+  if (!inTauri) { try { new BroadcastChannel(KYC_SAVED).postMessage(1) } catch { /* not supported */ } return }
+  void import('@tauri-apps/api/event').then(({ emit }) => emit(KYC_SAVED))
+}
+
 /** In the main window: gives the sign-in to detached windows that ask for it, and closes them when the person signs out. */
-export async function serveDetachedWindows(onSaved: () => void): Promise<() => void> {
+export async function serveDetachedWindows(onSaved: () => void, onKycSaved: () => void = () => {}): Promise<() => void> {
   if (!inTauri) {
-    let ch: BroadcastChannel | null = null
-    try { ch = new BroadcastChannel(SAVED); ch.onmessage = onSaved } catch { /* not supported */ }
-    return () => ch?.close()
+    const chs: BroadcastChannel[] = []
+    try {
+      const a = new BroadcastChannel(SAVED); a.onmessage = onSaved; chs.push(a)
+      const k = new BroadcastChannel(KYC_SAVED); k.onmessage = onKycSaved; chs.push(k)
+    } catch { /* not supported */ }
+    return () => chs.forEach((c) => c.close())
   }
   const { listen, emit } = await import('@tauri-apps/api/event')
   const offs = await Promise.all([
     listen(NEED_SESSION, () => { const token = currentCredentials(); if (token) emit(SESSION, token) }),
     listen(SAVED, onSaved),
+    listen(KYC_SAVED, onKycSaved),
   ])
   const signedOut = () => { emit(CLOSE_ALL) }
   window.addEventListener('coop:signed-out', signedOut)

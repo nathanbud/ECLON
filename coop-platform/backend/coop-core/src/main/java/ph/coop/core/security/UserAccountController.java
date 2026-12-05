@@ -31,11 +31,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api")
 class UserAccountController {
 
-    /** Roles an administrator may grant. MEMBERSHIP_OFFICER approves member changes; ACCOUNTANT works with journals and accounting periods; PURCHASER makes purchase requests, orders and suppliers; PURCHASE_APPROVER approves them; RECEIVER records goods received; STOREKEEPER keeps products and moves stock; STOCK_APPROVER approves stock adjustments and counts; POS_CASHIER sells and records returns; POS_SUPERVISOR sets prices and decides returns; ASSET_CUSTODIAN keeps the fixed asset register; DOCUMENT_CLERK looks after the documents kept for any record; MANAGER and CREDIT_COMMITTEE can be named as extra approvers in a workflow. */
+    /** Roles an administrator may grant. MEMBERSHIP_OFFICER approves member changes; ACCOUNTANT works with journals and accounting periods; PURCHASER makes purchase requests, orders and suppliers; PURCHASE_APPROVER approves them; RECEIVER records goods received; STOREKEEPER keeps products and moves stock; STOCK_APPROVER approves stock adjustments and counts; POS_CASHIER sells and records returns; POS_SUPERVISOR sets prices and decides returns; ASSET_CUSTODIAN keeps the fixed asset register; DOCUMENT_CLERK looks after the documents kept for any record; MANAGER and CREDIT_COMMITTEE can be named as extra approvers in a workflow; AUDITOR (an external or internal auditor) reads the books, the statements, the reports and the audit log, and changes nothing. */
     /** Held by a person who signed in with a temporary password: they can do nothing but replace it. */
     static final String PASSWORD_CHANGE_REQUIRED = "PWD_CHANGE_REQUIRED";
 
-    static final Set<String> GRANTABLE_ROLES = Set.of("MEMBERSHIP_OFFICER", "DATA_PROTECTION_OFFICER", "ACCOUNTANT", "PURCHASER", "PURCHASE_APPROVER", "RECEIVER", "STOREKEEPER", "STOCK_APPROVER", "POS_CASHIER", "POS_SUPERVISOR", "ASSET_CUSTODIAN", "DOCUMENT_CLERK", "MANAGER", "CREDIT_COMMITTEE");
+    static final Set<String> GRANTABLE_ROLES = Set.of("MEMBERSHIP_OFFICER", "DATA_PROTECTION_OFFICER", "ACCOUNTANT", "PURCHASER", "PURCHASE_APPROVER", "RECEIVER", "STOREKEEPER", "STOCK_APPROVER", "POS_CASHIER", "POS_SUPERVISOR", "ASSET_CUSTODIAN", "DOCUMENT_CLERK", "MANAGER", "CREDIT_COMMITTEE", "AUDITOR");
 
     private final JdbcTemplate jdbc;
     private final Db db;
@@ -45,6 +45,10 @@ class UserAccountController {
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ph.coop.core.feature.Features features;
+
+    /** The bootstrap sign-in's name (DEV_API_USER): no user may be created with it. */
+    @org.springframework.beans.factory.annotation.Value("${coop.dev-auth.username:}")
+    private String bootstrapUser;
 
     UserAccountController(JdbcTemplate jdbc, Db db, PasswordEncoder encoder, Clock clock, PlatformTransactionManager txManager) {
         this.tx = new TransactionTemplate(txManager);
@@ -166,6 +170,10 @@ class UserAccountController {
         if (!problems.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, String.join(" ", problems));
         String username = in.username().trim();
         String level = in.level().trim().toUpperCase();
+        // The bootstrap sign-in is matched first, so a user with its name could never sign in with their own password.
+        if (username.equalsIgnoreCase(bootstrapUser)) throw new ResponseStatusException(HttpStatus.CONFLICT, "The username " + username
+            + " is the server's bootstrap sign-in (the name typed when the backend was started), so this person could never sign in with their own password."
+            + " Nothing was saved. Choose another username for this person.");
         Integer taken = jdbc.queryForObject("SELECT COUNT(*) FROM access WHERE LOWER(AccessUserName) = LOWER(?)", Integer.class, username);
         Integer credentials = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_user_credential WHERE LOWER(username) = LOWER(?)", Integer.class, username);
         if ((taken != null && taken > 0) || (credentials != null && credentials > 0)) throw new ResponseStatusException(HttpStatus.CONFLICT, "The username " + username + " is already taken.");

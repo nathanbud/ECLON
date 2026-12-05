@@ -69,6 +69,9 @@ class ChequeReturnController {
     private final DrawerBalances balances;
     private final TransactionTemplate tx;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    CashAccounts cashAccounts;
+
     ChequeReturnController(JdbcTemplate jdbc, Db db, Clock clock, MemberLedgerPoster poster, BankCashController banks, OverrideController overrides, DrawerBalances balances,
                            PlatformTransactionManager txm, ph.coop.core.businessday.BusinessDay businessDay) {
 
@@ -195,11 +198,11 @@ class ChequeReturnController {
                 if (r.event() == null || r.number() == null || (r.event() != HandoverRules.CASHIER && r.event() != HandoverRules.TELLER))
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose the cashier or teller who holds the cheque.");
                 Drawer d = new Drawer(r.event(), r.number());
-                return new Place(d.label(), HandoverRules.chequeAccount(d.event()), 3, HandoverRules.chequeEvent(d.event()), d.number(), balances.chequesOf(p.branch(), d));
+                return new Place(d.label(), cashAccounts.cheques(p.branch(), d.event(), d.number()), 3, HandoverRules.chequeEvent(d.event()), d.number(), balances.chequesOf(p.branch(), d));
             }
             case "VAULT": {
                 Drawer d = new Drawer(HandoverRules.VAULT, HandoverRules.VAULT_NUMBER);
-                return new Place("Vault", HandoverRules.chequeAccount(d.event()), 3, HandoverRules.chequeEvent(d.event()), d.number(), balances.chequesOf(p.branch(), d));
+                return new Place("Vault", cashAccounts.cheques(p.branch(), d.event(), d.number()), 3, HandoverRules.chequeEvent(d.event()), d.number(), balances.chequesOf(p.branch(), d));
             }
             case "BANK": {
                 BankCashController.BankRow b = banks.banks(auth).stream().filter((x) -> r.bankId() != null && x.bankId() == r.bankId()).findFirst()
@@ -218,7 +221,7 @@ class ChequeReturnController {
     private String approvalStatus(Person p, BigDecimal amount, String description) {
         if (!db.tableExists("ecis_fo_override") || !db.columnExists("ecis_fo_override", "used_ref")) return "NONE";
         List<String> latest = jdbc.queryForList("""
-                SELECT status FROM ecis_fo_override WHERE branch_code = ? AND kind = ? AND requested_by = ? AND amount = ? AND description = ? AND used_ref IS NULL ORDER BY id DESC LIMIT 1
+                SELECT status FROM ecis_fo_override WHERE branch_code = ? AND kind = ? AND requested_by = ? AND amount = ? AND description = ? AND used_ref IS NULL AND status <> 'LAPSED' ORDER BY id DESC LIMIT 1
                 """, String.class, p.branch(), KIND, p.id(), amount, description);
         return latest.isEmpty() ? "NONE" : latest.get(0);
     }
@@ -245,15 +248,20 @@ class ChequeReturnController {
         return new Check(d, c.amount(), approval, problems, problems.isEmpty() && "APPROVED".equals(approval));
     }
 
-    /** Ask a different supervisor to approve this return. */
+    /** The same, for no supervisor in particular. */
+    OverrideController.Override ask(Request req, Authentication auth) {
+        return ask(req, null, auth);
+    }
+
+    /** Ask a different supervisor to approve this return. Named in askedOf, only that supervisor may decide it. */
     @PostMapping("/ask")
-    OverrideController.Override ask(@RequestBody Request req, Authentication auth) {
+    OverrideController.Override ask(@RequestBody Request req, @org.springframework.web.bind.annotation.RequestParam(required = false) String askedOf, Authentication auth) {
         Person p = who(auth);
         Candidate c = one(p, req);
         Place pl = place(p, req, auth);
         List<String> problems = problems(c, pl, p);
         if (!problems.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, String.join(" ", problems));
-        return overrides.ask(new OverrideController.Request(null, KIND, description(c, pl), c.amount(), null), auth);
+        return overrides.ask(new OverrideController.Request(null, KIND, description(c, pl), c.amount(), null, askedOf), auth);
     }
 
     @PostMapping("/post")

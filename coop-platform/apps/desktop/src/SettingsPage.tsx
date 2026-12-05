@@ -1,9 +1,10 @@
-import { Box, ButtonBase, InputAdornment, TextField, Typography } from '@mui/material'
+import { alpha, Box, ButtonBase, InputAdornment, TextField, Typography } from '@mui/material'
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { FiBook, FiPackage, FiDatabase, FiImage, FiBookOpen, FiLayers, FiMoon, FiPercent, FiChevronRight, FiClipboard, FiDownloadCloud, FiFileText, FiGitMerge, FiLock, FiMapPin, FiMonitor, FiSearch, FiSend, FiShield, FiSliders, FiToggleRight, FiUserCheck, FiUserPlus, FiUsers } from 'react-icons/fi'
+import { CoinIcon } from './ui/moneyIcons'
+import { FiBook, FiFilePlus, FiPackage, FiDatabase, FiImage, FiBookOpen, FiLayers, FiMoon, FiPercent, FiChevronRight, FiClipboard, FiDownloadCloud, FiFileText, FiGitMerge, FiLock, FiMonitor, FiSearch, FiSend, FiShield, FiSliders, FiToggleRight, FiUserCheck, FiUserPlus, FiUsers } from 'react-icons/fi'
 import type { View } from './Dashboard'
 import { appBackground, glass } from './glass'
-import { tint } from './theme'
+import { tint, SURFACE_RADIUS } from './theme'
 import { useMe } from './session'
 import { nameCase } from './ui/format'
 import { SchemaStatusNotice } from './SchemaStatusNotice'
@@ -36,8 +37,7 @@ const categories: Category[] = [
     id: 'organization', label: 'Organization', icon: <FiImage />, color: tint.indigo[0],
     items: [
       { label: 'Sign-in screen and branding', note: 'The cooperative’s logo, name and tagline shown on the sign-in screen', icon: <FiImage />, color: tint.indigo[0], view: 'branding', who: 'superadmin' },
-      { label: 'Offices', note: 'The cooperative’s offices: the main office and its satellites, which members and users belong to', icon: <FiMapPin />, color: tint.indigo[0], view: 'offices', who: 'admin' },
-      { label: 'Departments', note: 'The main office, satellites and buildings that members, users and the books are kept by', icon: <FiLayers />, color: tint.indigo[0], view: 'departments', who: 'admin' },
+      { label: 'Departments', note: 'The cooperative’s units for the books: the main office now, and each branch later, with statements per unit and consolidated', icon: <FiLayers />, color: tint.indigo[0], view: 'departments', who: 'admin' },
       { label: 'Branches, calendar and preferences', note: 'Branch details, holidays and system preferences', icon: <FiShield />, color: tint.gray[0], who: 'admin' },
     ],
   },
@@ -45,6 +45,7 @@ const categories: Category[] = [
     id: 'people', label: 'Users and Access', icon: <FiUsers />, color: tint.blue[0],
     items: [
       { label: 'Users', note: 'Temporary passwords, levels, permissions and who may do loans alone', icon: <FiUserCheck />, color: tint.blue[0], view: 'users', who: 'admin' },
+      { label: 'Access requests', note: 'Rights people asked for from where they found them missing, to approve or reject', icon: <FiUserCheck />, color: tint.blue[0], view: 'accessrequests', who: 'admin' },
       { label: 'Approval workflows', note: 'Extra approvals for purchases and stock adjustments, and the amounts they start at', icon: <FiGitMerge />, color: tint.orange[0], view: 'workflows', who: 'accountant' },
     ],
   },
@@ -58,21 +59,30 @@ const categories: Category[] = [
       { label: 'Loan products', note: 'Loan types, purposes, collateral types and the deposits that can be held for co-makers', icon: <FiSliders />, color: tint.green[0], view: 'loansetup', who: 'admin' },
       { label: 'Amortization methods', note: 'How each kind of loan schedule is worked out, and a calculator to try one', icon: <FiPercent />, color: tint.purple[0], view: 'amortization', who: 'admin' },
       { label: 'Account opening (SL Controls)', note: 'Which savings, fund and share capital accounts open by themselves when a member is registered or reactivated, per member type', icon: <FiToggleRight />, color: tint.teal[0], view: 'slcontrols', who: 'admin' },
+      { label: 'Product roles', note: 'Which of your own account types the system posts to by itself, such as vouchers payable for loan proceeds and vouchers', icon: <FiToggleRight />, color: tint.orange[0], view: 'productroles', who: 'admin' },
     ],
   },
   {
     id: 'membership', label: 'Membership', icon: <FiUserPlus />, color: tint.blue[0],
     items: [
-      { label: 'Member defaults', note: 'The department and office a new member is given, and the member types this cooperative registers', icon: <FiUserPlus />, color: tint.green[0], view: 'memberdefaults', who: 'admin' },
+      { label: 'Member defaults', note: 'The department a new member is given, and the member types this cooperative registers', icon: <FiUserPlus />, color: tint.green[0], view: 'memberdefaults', who: 'admin' },
       { label: 'Membership policy', note: 'Whether a returning member must pay share capital again, and whether withdrawals need a complete KYC', icon: <FiUserPlus />, color: tint.blue[0], view: 'membershippolicy', who: 'admin' },
       { label: 'Savings dormancy', note: 'Savings accounts with no deposit or withdrawal for their type’s period, to mark dormant; and reactivating dormant ones', icon: <FiMoon />, color: tint.indigo[0], view: 'dormancy', who: 'admin' },
+    ],
+  },
+  {
+    // the teller window's own setup, apart from the books: the drawers people hold (and the accounts their cash, shortages and overages post to) and what they may pay out
+    id: 'frontoffice', label: 'Front Office', icon: <CoinIcon />, color: tint.green[0],
+    items: [
+      { label: 'Cash and Tellers', note: 'The cash types, each cashier’s and teller’s drawer, the chart accounts they post to, and where cash shortages and overages go', icon: <FiLayers />, color: tint.green[0], view: 'accounttypes', tab: 'cash', who: 'admin' },
+      { label: 'Teller Limits', note: 'How much a teller, head cashier and manager may pay out alone, and how much a supervisor may allow', icon: <FiSliders />, color: tint.green[0], view: 'tellerlimits', who: 'admin' },
     ],
   },
   {
     id: 'accounting', label: 'Accounting', icon: <FiBookOpen />, color: tint.orange[0],
     items: [
       { label: 'Chart of Accounts', note: 'Add, rename, move and switch off ledger accounts', icon: <FiBookOpen />, color: tint.orange[0], view: 'accounts', who: 'accountant' },
-      { label: 'Cash and teller drawers', note: 'The cash accounts and each cashier’s and teller’s drawer, and the chart accounts they post to', icon: <FiLayers />, color: tint.green[0], view: 'accounttypes', tab: 'cash', who: 'admin' },
+      { label: 'Opening balances', note: 'The balances the cooperative starts with: ledger accounts and each member’s savings and share capital, typed or imported, approved and posted once', icon: <FiFilePlus />, color: tint.green[1], view: 'accounting', tab: 'Opening balances', who: 'accountant' },
       { label: 'Periods, banks and year-end close', note: 'Accounting periods, bank accounts, the trial balance, statements and closing the year', icon: <FiBookOpen />, color: tint.orange[1], view: 'accounting', who: 'accountant' },
     ],
   },
@@ -92,6 +102,7 @@ const categories: Category[] = [
       { label: 'Database connection', note: 'Which database this server works on, the saved connections and where each one is', icon: <FiDatabase />, color: tint.teal[0], view: 'connections', who: 'superadmin' },
       { label: 'Starter setup', note: 'Load the standard lists a new database needs: account statuses, terms, payment modes, genders and the rest', icon: <FiPackage />, color: tint.indigo[0], view: 'startersetup', who: 'admin' },
       { label: 'Error log', note: 'Unexpected failures with their technical cause and what to do, found by the reference a person quotes', icon: <FiClipboard />, color: tint.red[0], view: 'errors', who: 'admin' },
+      { label: 'Policies', note: 'The ledger accounts, account types, fees, limits and switches the application follows; money changes need a second administrator', icon: <FiSliders />, color: tint.green[1], view: 'policies', who: 'admin' },
       { label: 'Backup', note: 'Back up the application’s data and see past backups', icon: <FiDownloadCloud />, color: tint.teal[1], view: 'backup', who: 'admin' },
     ],
   },
@@ -129,18 +140,18 @@ function Row({ item, allowed, onOpen }: { item: Item; allowed: boolean; onOpen: 
         '&:hover': enabled ? { bgcolor: t.palette.action.hover } : undefined,
         '&:active': enabled ? { bgcolor: t.palette.action.selected } : undefined,
         '&.Mui-disabled': { opacity: 0.6 },
-        '&.Mui-focusVisible': { outline: `2px solid ${t.palette.primary.main}`, outlineOffset: -2, borderRadius: '10px' },
+        '&.Mui-focusVisible': { outline: `2px solid ${t.palette.primary.main}`, outlineOffset: -2, borderRadius: `${SURFACE_RADIUS}px` },
       })}
     >
       <Badge color={item.color} size={32}>{item.icon}</Badge>
       <Box sx={{ minWidth: 0, flex: 1 }}>
-        <Typography sx={{ fontSize: 15, fontWeight: 500, lineHeight: 1.3 }}>{item.label}</Typography>
-        <Typography color="text.secondary" sx={{ fontSize: 12, lineHeight: 1.35 }}>{item.note}</Typography>
+        <Typography variant="h6" component="p" sx={{ fontWeight: 500, lineHeight: 1.3 }}>{item.label}</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.35 }}>{item.note}</Typography>
       </Box>
       {enabled ? (
         <Box aria-hidden sx={{ color: 'text.disabled', display: 'flex' }}><FiChevronRight /></Box>
       ) : (
-        <Typography color="text.secondary" sx={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
+        <Typography variant="body2" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
           {item.view ? <><FiLock size={12} />{WHO_WORDS[whoOf(item)] ?? 'Not your role'}</> : 'Coming soon'}
         </Typography>
       )}
@@ -163,6 +174,7 @@ export default function SettingsPage({ onOpen }: { onOpen: (v: View, tab?: strin
   const query = q.trim().toLowerCase()
 
   const category = categories.find((c) => c.id === pick) ?? categories[0]
+  const listed = category.items
   const hits = useMemo(() => {
     if (!query) return []
     return categories.flatMap((c) => c.items.filter((i) => `${i.label} ${i.note} ${c.label}`.toLowerCase().includes(query)))
@@ -188,8 +200,8 @@ export default function SettingsPage({ onOpen }: { onOpen: (v: View, tab?: strin
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 0.5, mb: 2 }}>
             <Box aria-hidden sx={{ width: 40, height: 40, borderRadius: '50%', display: 'grid', placeItems: 'center', fontWeight: 600, fontSize: 15, color: '#fff', backgroundImage: 'linear-gradient(160deg, #8E8E93, #636366)' }}>{initials}</Box>
             <Box sx={{ minWidth: 0 }}>
-              <Typography noWrap sx={{ fontSize: 13, fontWeight: 600, lineHeight: 1.25 }}>{nameCase(me.name)}</Typography>
-              <Typography noWrap color="text.secondary" sx={{ fontSize: 12 }}>{me.admin ? 'Administrator' : 'Accountant'}</Typography>
+              <Typography variant="subtitle2" component="p" noWrap sx={{ lineHeight: 1.25 }}>{nameCase(me.name)}</Typography>
+              <Typography variant="body2" noWrap color="text.secondary">{me.admin ? 'Administrator' : 'Accountant'}</Typography>
             </Box>
           </Box>
           <TextField
@@ -198,7 +210,7 @@ export default function SettingsPage({ onOpen }: { onOpen: (v: View, tab?: strin
               htmlInput: { 'aria-label': 'Search settings' },
               input: {
                 startAdornment: <InputAdornment position="start"><FiSearch /></InputAdornment>,
-                sx: (t: { palette: { mode: string } }) => ({ borderRadius: '10px', bgcolor: t.palette.mode === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)', '& fieldset': { border: 'none' } }),
+                sx: (t: { palette: { mode: string } }) => ({ borderRadius: `${SURFACE_RADIUS}px`, bgcolor: t.palette.mode === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)', '& fieldset': { border: 'none' } }),
               },
             }}
           />
@@ -209,9 +221,9 @@ export default function SettingsPage({ onOpen }: { onOpen: (v: View, tab?: strin
                 <ButtonBase
                   key={c.id} role="listitem" aria-current={on ? 'page' : undefined} onClick={() => { setQ(''); choose(c.id) }} onKeyDown={(e) => onKey(e, i)} focusRipple={false}
                   sx={(t) => ({
-                    display: 'flex', alignItems: 'center', gap: 1.25, px: 1, py: 0.75, borderRadius: '10px', textAlign: 'left', justifyContent: 'flex-start',
+                    display: 'flex', alignItems: 'center', gap: 1.25, px: 1, py: 0.75, borderRadius: `${SURFACE_RADIUS}px`, textAlign: 'left', justifyContent: 'flex-start',
                     width: { md: '100%' }, fontSize: 13, fontWeight: on ? 600 : 500,
-                    bgcolor: on ? (t.palette.mode === 'dark' ? 'rgba(10,132,255,0.28)' : 'rgba(0,122,255,0.14)') : 'transparent',
+                    bgcolor: on ? (alpha(t.palette.primary.main, t.palette.mode === 'dark' ? 0.28 : 0.14)) : 'transparent',
                     transition: `background-color 160ms ${EASE}`,
                     '&:hover': { bgcolor: on ? undefined : t.palette.action.hover },
                     '&.Mui-focusVisible': { outline: `2px solid ${t.palette.primary.main}`, outlineOffset: -1 },
@@ -239,7 +251,7 @@ export default function SettingsPage({ onOpen }: { onOpen: (v: View, tab?: strin
               <Typography color="text.secondary" sx={{ px: 0.5 }}>Nothing matches “{q.trim()}”.</Typography>
             )
           ) : (
-            <Group>{category.items.map((i) => <Row key={i.label} item={i} allowed={allowed(i)} onOpen={onOpen} />)}</Group>
+            <Group>{listed.map((i) => <Row key={i.label} item={i} allowed={allowed(i)} onOpen={onOpen} />)}</Group>
           )}
         </Box>
       </Box>

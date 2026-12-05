@@ -21,3 +21,6 @@ To turn approval on, set `coop.cic.mapping-confirmed=true` only after the CIC ac
 The real submission file holds members' personal data: it is git-ignored (`pics/CIC/**/*_CSDF_*`) and must never be committed or pasted into notes. Generating a full batch reads the whole loan ledger and takes about a minute.
 Tests: `CsdfTest`, `CicValidatorTest`, `CicControllerTest`, `CicWorkflowTest`, `CicPage.test.tsx`.
 
+## As summarised in CLAUDE.md until 2026-12-02
+
+- **CIC submission (ECIS.pdf phase 11, built with an unconfirmed mapping)**: batches go DRAFT, GENERATED, VALIDATED, APPROVED (a different person; blocked until `coop.cic.mapping-confirmed=true`), SUBMITTED, RESULT, RECONCILED, plus correction batches (`CicController`, `/api/cic`, `ph.coop.core.cic`, V047, V052, V053). The CSDF file layout was reverse-engineered from the cooperative's own November 2025 file; unverified columns stay empty. The real file is personal data and git-ignored. Full detail: `coop-platform/documentation/state/cic-submission-phase-11.md`.

@@ -21,8 +21,9 @@ class SlControlRulesTest {
         new Switch(1, 22, 1, true), new Switch(1, 29, 5, true), new Switch(1, 29, 6, true), new Switch(1, 31, 1, true), new Switch(2, 22, 2, true), new Switch(2, 31, 3, true));
 
     @Test
-    void theStartingSwitchesOpenWhatTheApplicationAlwaysOpened() {
-        for (int m : List.of(1, 2)) assertEquals(LifecycleRules.accountsFor(m), SlControlRules.accountsFor(m, START, Set.of()), "member type " + m);
+    void nothingOpensThatTheCooperativeDidNotSwitchOn() {
+        assertEquals(List.of(), SlControlRules.accountsFor(1, List.of(), Set.of()), "no switches stored: no account opens by itself");
+        assertEquals(List.of(), SlControlRules.accountsFor(3, START, Set.of()), "a member type with no switch on gets nothing");
     }
 
     @Test
@@ -59,5 +60,14 @@ class SlControlRulesTest {
         assertTrue(SlControlRules.problems(List.of(new Switch(1, 22, 77, true)), START, TYPES, MEMBERS, "why").get(0).contains("is not set up"));
         assertTrue(SlControlRules.problems(List.of(new Switch(5, 22, 1, true)), START, TYPES, MEMBERS, "why").get(0).contains("not registered in this application"));
         assertTrue(SlControlRules.problems(List.of(new Switch(1, 29, 6, false), new Switch(1, 29, 6, true)), START, TYPES, MEMBERS, "why").contains("The same switch is changed twice."));
+    }
+
+    @Test
+    void aSwitchLeftOnForATypeNotSetUpCanBeSwitchedOffButNotOn() {
+        // a second cooperative's database kept switches from the first one's list for types it does not have (29/9 here)
+        List<Switch> current = new java.util.ArrayList<>(START);
+        current.add(new Switch(1, 29, 9, true));
+        assertEquals(List.of(), SlControlRules.problems(List.of(new Switch(1, 29, 9, false)), current, TYPES, MEMBERS, "Not offered here"));
+        assertTrue(SlControlRules.problems(List.of(new Switch(2, 29, 9, true)), current, TYPES, MEMBERS, "why").get(0).contains("Set it up in Settings > Products first"));
     }
 }

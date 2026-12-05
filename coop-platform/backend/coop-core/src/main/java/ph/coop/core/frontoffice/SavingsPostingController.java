@@ -58,9 +58,11 @@ class SavingsPostingController {
     private final TransactionTemplate tx;
     private final ph.coop.core.member.KycGate kyc;
     private final DrawerBalances drawers;
+    private final TellerLimits limits;
 
     SavingsPostingController(JdbcTemplate jdbc, Db db, FrontOfficeAccess access, MemberLedgerPoster poster, PlatformTransactionManager txManager,
-                             ph.coop.core.member.KycGate kyc, DrawerBalances drawers) {
+                             ph.coop.core.member.KycGate kyc, DrawerBalances drawers, TellerLimits limits) {
+        this.limits = limits;
         this.kyc = kyc;
         this.drawers = drawers;
         this.jdbc = jdbc;
@@ -161,7 +163,7 @@ class SavingsPostingController {
     }
 
     private SavingsRules.Check rulesFor(BigDecimal amount, Account a, Client c, Person p) {
-        BigDecimal limit = p.disbursementLimit().min(p.maxWithdrawal());
+        BigDecimal limit = limits.payOutLimit(p);
         return SavingsRules.checkWithdrawal(amount, a.status(), a.balance(), a.held(), a.minBalance(), c.status(), limit, drawerCash(p));
     }
 
@@ -183,7 +185,7 @@ class SavingsPostingController {
         String status = "NONE";
         if (amount != null && db.tableExists("ecis_fo_override") && db.columnExists("ecis_fo_override", "used_ref")) {
             List<String> latest = jdbc.queryForList("""
-                    SELECT status FROM ecis_fo_override WHERE branch_code = ? AND kind = ? AND requested_by = ? AND amount = ? AND description = ? AND used_ref IS NULL
+                    SELECT status FROM ecis_fo_override WHERE branch_code = ? AND kind = ? AND requested_by = ? AND amount = ? AND description = ? AND used_ref IS NULL AND status <> 'LAPSED'
                     ORDER BY id DESC LIMIT 1
                     """, String.class, p.branch(), n.kind(), p.id(), amount, description);
             if (!latest.isEmpty()) status = latest.get(0);

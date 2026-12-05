@@ -6,6 +6,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Coop Platform</title>
     <style>
+      /* The first frame, before the app draws: the app's own canvas (LIGHT.canvas, the dark theme's canvas), never the browser's white or black. */
+      html, body { margin: 0; background: #F3F4F6; color-scheme: light dark; }
+      @media (prefers-color-scheme: dark) { html, body { background: #0B0B0F; } }
       @keyframes coop-pop { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
       /* A detached window is shown only once it has painted, then its content eases in; on close it eases out before the window goes. */
       html[data-win='pre'] #root { opacity: 0; }

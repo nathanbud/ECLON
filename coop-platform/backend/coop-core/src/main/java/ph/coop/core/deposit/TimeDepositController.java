@@ -29,9 +29,12 @@ class TimeDepositController {
     private static final int ACCRUED = 71;
     private static final int MAX_WINDOW = 1000;
 
-    /** estimatedInterest is the interest for the whole term on what the certificate holds (null once closed); see {@link TimeDepositRules#termInterest}. */
+    /**
+     * estimatedInterest is the interest for the whole term on what the certificate holds (null once closed); see {@link TimeDepositRules#termInterest}. kind is LOCK_IN or
+     * SHORT_TERM as the cooperative named the type (Settings > System > Policies), null for a type of neither kind, which the window does not pay out or renew.
+     */
     record Deposit(int typeCode, String type, int refNo, String certificate, LocalDate placed, LocalDate maturity, int termDays, BigDecimal ratePercent, BigDecimal principal,
-                   BigDecimal balance, BigDecimal accruedInterest, BigDecimal estimatedInterest, String status, String remarks) {}
+                   BigDecimal balance, BigDecimal accruedInterest, BigDecimal estimatedInterest, String status, String remarks, String kind) {}
 
     record Summary(List<Deposit> deposits, BigDecimal totalBalance, BigDecimal totalAccrued, LocalDate asOf) {}
 
@@ -43,6 +46,9 @@ class TimeDepositController {
 
     private final JdbcTemplate jdbc;
     private final Clock clock;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    TimeDepositAccrualRun kinds;
 
     TimeDepositController(JdbcTemplate jdbc, Clock clock) {
         this.jdbc = jdbc;
@@ -62,6 +68,11 @@ class TimeDepositController {
             WHERE d.TDBR_CODE = ? AND d.ClientIDTD = ? AND d.TDSLC_CODE = ?
             """;
 
+    private String kindName(int typeCode) {
+        TimeDepositAccrualRun.Group g = kinds == null ? null : kinds.kindOf(typeCode);
+        return g == null ? null : g.name();
+    }
+
     private Deposit map(java.sql.ResultSet rs, LocalDate asOf) throws java.sql.SQLException {
         BigDecimal balance = rs.getBigDecimal(12);
         BigDecimal accrued = rs.getBigDecimal(13);
@@ -74,7 +85,7 @@ class TimeDepositController {
         BigDecimal estimate = status == Status.CLOSED || basis == null ? null : TimeDepositRules.termInterest(basis, rate, rs.getInt(7));
         java.sql.Date placed = rs.getDate(5);
         return new Deposit(rs.getInt(1), rs.getString(2), rs.getInt(3), rs.getString(4), placed == null ? null : placed.toLocalDate(), mat, rs.getInt(7), rate, rs.getBigDecimal(9),
-            balance, accrued, estimate, status.name(), rs.getString(11));
+            balance, accrued, estimate, status.name(), rs.getString(11), kindName(rs.getInt(1)));
     }
 
     @GetMapping

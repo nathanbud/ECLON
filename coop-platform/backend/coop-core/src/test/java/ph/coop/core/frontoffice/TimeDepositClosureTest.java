@@ -31,6 +31,7 @@ import ph.coop.core.db.Db;
 import ph.coop.core.frontoffice.TimeDepositClosureController.Encoded;
 import ph.coop.core.frontoffice.TimeDepositClosureController.Quote;
 import ph.coop.core.frontoffice.TimeDepositClosureController.Request;
+import ph.coop.core.deposit.TimeDepositAccrualRun.Group;
 import ph.coop.core.frontoffice.TimeDepositClosureRules.Amounts;
 
 /**
@@ -80,13 +81,13 @@ class TimeDepositClosureTest {
     @Test
     void aCertificateThatCannotBeClosedIsRefused() {
         Amounts a = TimeDepositClosureRules.amounts(d("100000.00"), d("2"), 90, BigDecimal.ZERO);
-        assertTrue(TimeDepositClosureRules.problems(1, "ACTIVE", TODAY.plusDays(3), TODAY, a, true, false).isEmpty(), "not matured is a pre-termination, handled by the controller");
-        assertFalse(TimeDepositClosureRules.problems(1, "ACTIVE", null, TODAY, a, true, false).isEmpty(), "no maturity date");
-        assertTrue(TimeDepositClosureRules.problems(1, "MATURED", TODAY.minusDays(1), TODAY, a, true, false).isEmpty());
-        assertTrue(TimeDepositClosureRules.problems(2, "MATURED", TODAY.minusDays(1), TODAY, a, true, false).isEmpty(), "lock in matured");
-        assertFalse(TimeDepositClosureRules.problems(9, "MATURED", TODAY.minusDays(1), TODAY, a, true, false).isEmpty(), "unknown kind");
-        assertFalse(TimeDepositClosureRules.problems(1, "MATURED", TODAY.minusDays(1), TODAY, a, false, false).isEmpty(), "no vouchers payable account");
-        assertFalse(TimeDepositClosureRules.problems(1, "MATURED", TODAY.minusDays(1), TODAY, a, true, true).isEmpty(), "a voucher is already waiting");
+        assertTrue(TimeDepositClosureRules.problems(Group.SHORT_TERM, "ACTIVE", TODAY.plusDays(3), TODAY, a, true, false).isEmpty(), "not matured is a pre-termination, handled by the controller");
+        assertFalse(TimeDepositClosureRules.problems(Group.SHORT_TERM, "ACTIVE", null, TODAY, a, true, false).isEmpty(), "no maturity date");
+        assertTrue(TimeDepositClosureRules.problems(Group.SHORT_TERM, "MATURED", TODAY.minusDays(1), TODAY, a, true, false).isEmpty());
+        assertTrue(TimeDepositClosureRules.problems(Group.LOCK_IN, "MATURED", TODAY.minusDays(1), TODAY, a, true, false).isEmpty(), "lock in matured");
+        assertFalse(TimeDepositClosureRules.problems(null, "MATURED", TODAY.minusDays(1), TODAY, a, true, false).isEmpty(), "unknown kind");
+        assertFalse(TimeDepositClosureRules.problems(Group.SHORT_TERM, "MATURED", TODAY.minusDays(1), TODAY, a, false, false).isEmpty(), "no vouchers payable account");
+        assertFalse(TimeDepositClosureRules.problems(Group.SHORT_TERM, "MATURED", TODAY.minusDays(1), TODAY, a, true, true).isEmpty(), "a voucher is already waiting");
         assertFalse(TimeDepositClosureRules.renewalProblems(a, d("100000.00"), true, d("5000"), 90, d("2"), List.of(90, 180)).isEmpty(), "nothing left");
         assertFalse(TimeDepositClosureRules.renewalProblems(a, d("98000.00"), true, d("5000"), 90, d("2"), List.of(90, 180)).isEmpty(), "under the minimum");
         assertFalse(TimeDepositClosureRules.renewalProblems(a, d("0"), true, d("5000"), 77, d("2"), List.of(90, 180)).isEmpty(), "unused term");
@@ -112,13 +113,13 @@ class TimeDepositClosureTest {
         assertEquals(d("1500000.00"), TimeDepositClosureRules.renewal(b, b.interest(), false).newPrincipal());
         // 2025/21/34648: three years of interest on 100,000 at 4% paid at once
         assertEquals(d("12000.00"), TimeDepositClosureRules.lockInAmounts(d("100000.00"), d("4"), 3, BigDecimal.ZERO).interest());
-        assertTrue(TimeDepositClosureRules.problems(2, "MATURED", TODAY.minusDays(1), TODAY, TimeDepositClosureRules.lockInAmounts(d("1000.00"), d("4"), 1, d("500.00")), true, false).isEmpty(), "over-accrual is fine for Lock In");
+        assertTrue(TimeDepositClosureRules.problems(Group.LOCK_IN, "MATURED", TODAY.minusDays(1), TODAY, TimeDepositClosureRules.lockInAmounts(d("1000.00"), d("4"), 1, d("500.00")), true, false).isEmpty(), "over-accrual is fine for Lock In");
         assertEquals(5, TimeDepositClosureRules.maxYears(1826));
         assertEquals(3, TimeDepositClosureRules.maxYears(1096));
-        assertTrue(TimeDepositClosureRules.yearsProblems(2, 1, 1826).isEmpty());
-        assertFalse(TimeDepositClosureRules.yearsProblems(2, 0, 1826).isEmpty());
-        assertFalse(TimeDepositClosureRules.yearsProblems(2, 6, 1826).isEmpty());
-        assertTrue(TimeDepositClosureRules.yearsProblems(1, null, 180).isEmpty(), "years only matter for Lock In");
+        assertTrue(TimeDepositClosureRules.yearsProblems(Group.LOCK_IN, 1, 1826).isEmpty());
+        assertFalse(TimeDepositClosureRules.yearsProblems(Group.LOCK_IN, 0, 1826).isEmpty());
+        assertFalse(TimeDepositClosureRules.yearsProblems(Group.LOCK_IN, 6, 1826).isEmpty());
+        assertTrue(TimeDepositClosureRules.yearsProblems(Group.SHORT_TERM, null, 180).isEmpty(), "years only matter for Lock In");
     }
 
     @Test
@@ -189,29 +190,29 @@ class TimeDepositClosureTest {
     @Test
     void preTerminationFollowsTheOldVouchers() {
         // 2025/21/20665: 155,000 held 94 days at the 1% termination rate = the 404.72 accrued; 2025/21/20711: 249,329.06 held 60 days = 415.55, 857.07 accrued, 441.52 credited back
-        Amounts a = TimeDepositClosureRules.pretermAmounts(1, d("155000.00"), 94, d("404.72"), null, null);
+        Amounts a = TimeDepositClosureRules.pretermAmounts(Group.SHORT_TERM, d("155000.00"), 94, d("404.72"), null, null);
         assertEquals(d("404.72"), a.interest());
         assertEquals(d("0.00"), a.expense());
         assertEquals(d("100.00"), a.termFee());
-        Amounts b = TimeDepositClosureRules.pretermAmounts(1, d("249329.06"), 60, d("857.07"), null, null);
+        Amounts b = TimeDepositClosureRules.pretermAmounts(Group.SHORT_TERM, d("249329.06"), 60, d("857.07"), null, null);
         assertEquals(d("415.55"), b.interest());
         assertEquals(d("-441.52"), b.expense());
         assertEquals(d("249329.06").add(d("415.55")).subtract(d("100.00")), b.due());
         // 2025/21/21659: 100,000 for 126 days @ 1% = 350.00 with nothing taken back; 2026/21/38798: 390,000 for 82 days = 888.33, paid 390,700 with 88.33 rounded to HABP
-        assertEquals(d("350.00"), TimeDepositClosureRules.pretermAmounts(1, d("100000.00"), 126, d("350.00"), null, null).interest());
-        assertEquals(d("888.33"), TimeDepositClosureRules.pretermAmounts(1, d("390000.00"), 82, BigDecimal.ZERO, null, null).interest());
+        assertEquals(d("350.00"), TimeDepositClosureRules.pretermAmounts(Group.SHORT_TERM, d("100000.00"), 126, d("350.00"), null, null).interest());
+        assertEquals(d("888.33"), TimeDepositClosureRules.pretermAmounts(Group.SHORT_TERM, d("390000.00"), 82, BigDecimal.ZERO, null, null).interest());
         // Lock In: 2025/21/24493 1,000,000 after 343 days pays 1% = 10,000 and takes the 30,166.68 accrual back; 28882: 201,500 after 896 days pays 5% = 10,075
-        Amounts c = TimeDepositClosureRules.pretermAmounts(2, d("1000000.00"), 343, d("30166.68"), null, null);
+        Amounts c = TimeDepositClosureRules.pretermAmounts(Group.LOCK_IN, d("1000000.00"), 343, d("30166.68"), null, null);
         assertEquals(d("10000.00"), c.termFee());
         assertEquals(d("-30166.68"), c.expense());
         assertEquals(d("990000.00"), c.due());
-        assertEquals(d("10075.00"), TimeDepositClosureRules.pretermAmounts(2, d("201500.00"), 896, d("2037.40"), null, null).termFee());
-        assertEquals(d("3800.00"), TimeDepositClosureRules.pretermAmounts(2, d("380000.00"), 205, d("7684.45"), null, null).termFee());
+        assertEquals(d("10075.00"), TimeDepositClosureRules.pretermAmounts(Group.LOCK_IN, d("201500.00"), 896, d("2037.40"), null, null).termFee());
+        assertEquals(d("3800.00"), TimeDepositClosureRules.pretermAmounts(Group.LOCK_IN, d("380000.00"), 205, d("7684.45"), null, null).termFee());
         // the typed rate cannot exceed the certificate's, and a Lock In cannot pay more than it accrued
-        assertFalse(TimeDepositClosureRules.pretermProblems(1, d("2"), d("3"), null, BigDecimal.ZERO, LocalDate.of(2026, 1, 1), TODAY).isEmpty());
-        assertTrue(TimeDepositClosureRules.pretermProblems(1, d("2"), d("1"), null, BigDecimal.ZERO, LocalDate.of(2026, 1, 1), TODAY).isEmpty());
-        assertFalse(TimeDepositClosureRules.pretermProblems(2, d("4"), null, d("800"), d("700"), LocalDate.of(2026, 1, 1), TODAY).isEmpty());
-        assertTrue(TimeDepositClosureRules.pretermProblems(2, d("4"), null, d("700"), d("700"), LocalDate.of(2026, 1, 1), TODAY).isEmpty());
+        assertFalse(TimeDepositClosureRules.pretermProblems(Group.SHORT_TERM, d("2"), d("3"), null, BigDecimal.ZERO, LocalDate.of(2026, 1, 1), TODAY).isEmpty());
+        assertTrue(TimeDepositClosureRules.pretermProblems(Group.SHORT_TERM, d("2"), d("1"), null, BigDecimal.ZERO, LocalDate.of(2026, 1, 1), TODAY).isEmpty());
+        assertFalse(TimeDepositClosureRules.pretermProblems(Group.LOCK_IN, d("4"), null, d("800"), d("700"), LocalDate.of(2026, 1, 1), TODAY).isEmpty());
+        assertTrue(TimeDepositClosureRules.pretermProblems(Group.LOCK_IN, d("4"), null, d("700"), d("700"), LocalDate.of(2026, 1, 1), TODAY).isEmpty());
     }
 
     @Test
@@ -235,11 +236,11 @@ class TimeDepositClosureTest {
         assertEquals(d("4000.00"), TimeDepositClosureRules.interestAvailable(d("100000.00"), d("4"), TODAY.minusDays(380), TODAY, BigDecimal.ZERO));
         assertEquals(d("500.00"), TimeDepositClosureRules.interestAvailable(d("100000.00"), d("4"), TODAY.minusDays(380), TODAY, d("3500.00")));
         assertEquals(0, TimeDepositClosureRules.interestAvailable(d("100000.00"), d("4"), TODAY.minusDays(380), TODAY, d("5000.00")).signum());
-        assertTrue(TimeDepositClosureRules.interestProblems(2, "ACTIVE", TODAY.plusDays(400), TODAY, d("4000.00"), d("4000.00"), true, false).isEmpty());
-        assertFalse(TimeDepositClosureRules.interestProblems(2, "ACTIVE", TODAY.plusDays(400), TODAY, d("4000.01"), d("4000.00"), true, false).isEmpty(), "more than has fallen due");
-        assertFalse(TimeDepositClosureRules.interestProblems(1, "ACTIVE", TODAY.plusDays(40), TODAY, d("10.00"), d("100.00"), true, false).isEmpty(), "Short Term");
-        assertFalse(TimeDepositClosureRules.interestProblems(2, "MATURED", TODAY.minusDays(1), TODAY, d("10.00"), d("100.00"), true, false).isEmpty(), "matured is paid out");
-        assertFalse(TimeDepositClosureRules.interestProblems(2, "ACTIVE", TODAY.plusDays(40), TODAY, d("10.00"), d("100.00"), true, true).isEmpty(), "a voucher waits");
+        assertTrue(TimeDepositClosureRules.interestProblems(Group.LOCK_IN, "ACTIVE", TODAY.plusDays(400), TODAY, d("4000.00"), d("4000.00"), true, false).isEmpty());
+        assertFalse(TimeDepositClosureRules.interestProblems(Group.LOCK_IN, "ACTIVE", TODAY.plusDays(400), TODAY, d("4000.01"), d("4000.00"), true, false).isEmpty(), "more than has fallen due");
+        assertFalse(TimeDepositClosureRules.interestProblems(Group.SHORT_TERM, "ACTIVE", TODAY.plusDays(40), TODAY, d("10.00"), d("100.00"), true, false).isEmpty(), "Short Term");
+        assertFalse(TimeDepositClosureRules.interestProblems(Group.LOCK_IN, "MATURED", TODAY.minusDays(1), TODAY, d("10.00"), d("100.00"), true, false).isEmpty(), "matured is paid out");
+        assertFalse(TimeDepositClosureRules.interestProblems(Group.LOCK_IN, "ACTIVE", TODAY.plusDays(40), TODAY, d("10.00"), d("100.00"), true, true).isEmpty(), "a voucher waits");
     }
 
     @Test

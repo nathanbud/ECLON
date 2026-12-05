@@ -142,7 +142,7 @@ class PenaltyWaiverController {
 
     private Person who(Authentication auth) {
         Person p = poster.person(auth.getName());
-        if (p.dept() <= 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Your account has no department set, so this cannot be posted (every entry carries the department of the person who makes it). Ask an administrator to set your department in Settings > Users, then try again.");
+        if (p.dept() <= 0) throw ph.coop.core.web.AccessNeeded.department("Your account has no department set, so this cannot be posted (every entry carries the department of the person who makes it). Request it here, or ask an administrator to set your department in Settings > Users, then try again.");
         return p;
     }
 
@@ -170,7 +170,7 @@ class PenaltyWaiverController {
     private String approvalStatus(Person p, BigDecimal amount, String description) {
         if (!db.tableExists("ecis_fo_override") || !db.columnExists("ecis_fo_override", "used_ref")) return "NONE";
         List<String> latest = jdbc.queryForList("""
-                SELECT status FROM ecis_fo_override WHERE branch_code = ? AND kind = ? AND requested_by = ? AND amount = ? AND description = ? AND used_ref IS NULL ORDER BY id DESC LIMIT 1
+                SELECT status FROM ecis_fo_override WHERE branch_code = ? AND kind = ? AND requested_by = ? AND amount = ? AND description = ? AND used_ref IS NULL AND status <> 'LAPSED' ORDER BY id DESC LIMIT 1
                 """, String.class, p.branch(), KIND, p.id(), amount, description);
         return latest.isEmpty() ? "NONE" : latest.get(0);
     }

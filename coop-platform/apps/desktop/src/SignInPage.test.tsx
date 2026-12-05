@@ -57,10 +57,13 @@ describe('sign-in screen', () => {
     expect(logos[0]).toHaveAttribute('src', '/api/public/branding/logo?v=42')
   })
 
-  it('keeps the server status on the right, with the form', async () => {
+  it('keeps the server and database behind an icon on the right, with the form', async () => {
     show()
     const main = screen.getByRole('main')
+    expect(within(main).queryByText('Server online')).not.toBeInTheDocument()
+    await userEvent.setup().click(within(main).getByRole('button', { name: 'Show the server and database' }))
     expect(await within(main).findByText('Server online')).toBeInTheDocument()
+    expect(within(main).getByRole('button', { name: 'Connection' })).toBeInTheDocument()
   })
 
   it('keeps Sign in disabled until both fields are filled, then signs in', async () => {
@@ -126,7 +129,9 @@ describe('sign-in screen', () => {
     server(undefined, false)
     show()
     expect(await screen.findByText(/cannot be reached right now/i)).toBeInTheDocument()
-    expect(await within(screen.getByRole('main')).findByText('Server not reachable')).toBeInTheDocument()
+    const main = screen.getByRole('main')
+    await userEvent.setup().click(within(main).getByRole('button', { name: 'Show the server and database' }))
+    expect(await within(main).findByText('Server not reachable')).toBeInTheDocument()
   })
 
   it('has no accessibility violations', async () => {

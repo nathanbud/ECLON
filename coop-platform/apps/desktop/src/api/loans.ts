@@ -116,6 +116,12 @@ export interface LoanAppPermissions { canAdd: boolean; canVerify: boolean; canAp
 export const getLoanAppPermissions = () => getJson<LoanAppPermissions>('/api/loan-applications/permissions')
 export const getLoanApplications = () => getJson<LoanApplicationItem[]>('/api/loan-applications/pending')
 export const getLoanApplication = (id: number) => getJson<LoanApplicationDetail>(`/api/loan-applications/${id}`)
+/** A place a loan's net proceeds can go: the member's vouchers payable (savingsType null) or one of their active savings accounts. */
+export interface NetProceedsDestination { key: string; label: string; savingsType: number | null; savingsRef: number | null }
+/** Where an application's net proceeds go now (a key of options), the places offered, and whether it can still change (only before approval). */
+export interface NetProceedsTo { current: string; options: NetProceedsDestination[]; changeable: boolean }
+export const getNetProceedsTo = (id: number) => getJson<NetProceedsTo>(`/api/loan-applications/${id}/net-proceeds`)
+export const setNetProceedsTo = (id: number, d: { savingsType: number | null; savingsRef: number | null }) => send<NetProceedsTo>('PUT', `/api/loan-applications/${id}/net-proceeds`, d)
 export const verifyLoanApplication = (id: number) => send<LoanApplicationItem>('POST', `/api/loan-applications/${id}/verify`)
 export const approveLoanApplication = (id: number) => send<{ applicationId: number; year: number; voucherControlNo: number; voucherDocumentNo: string }>('POST', `/api/loan-applications/${id}/approve`)
 
@@ -134,6 +140,10 @@ export interface LoanSetupType {
   requireCollateral: boolean; priority: number | null; yearDays: number | null; disabled: boolean; loans: number; applications: number; unavailable: string | null
   /** 1 = interest on 30 days a month, 2 = on the real days (matters for annuity). */
   dayCount: number | null
+  /** The ledger links it cannot post without that it lacks (Principal · Current, Interest paid, Service fee, Penalty); empty when all are set. */
+  missingLinks: string[]
+  /** Whether its deductions have the net proceeds line every type ends with. */
+  netProceeds: boolean
 }
 export type LoanSetupForm = Omit<LoanSetupType, 'code' | 'loans' | 'applications' | 'unavailable'> & { reason: string }
 export interface SetupOption { id: number; name: string }
@@ -143,7 +153,20 @@ export interface SetupNamed { id: number; name: string; loanClass: number | null
 const SETUP = '/api/admin/loan-setup'
 export const getLoanSetupTypes = () => getJson<LoanSetupType[]>(`${SETUP}/types`)
 export const getLoanSetupLists = () => getJson<LoanSetupLists>(`${SETUP}/lists`)
-export const createLoanType = (copyFrom: number, f: LoanSetupForm) => send<LoanSetupType>('POST', `${SETUP}/types?copyFrom=${copyFrom}`, f)
+/**
+ * One link of Set up accounts: LINKED (already set), SHARE (will use the account most types share), CREATE (will make `account` named `accountName` under
+ * `heading`), CHOOSE (no other type to learn from: choose the heading).
+ */
+export interface LoanTypePlanRow {
+  key: string; event: number; status: number; label: string; action: 'LINKED' | 'SHARE' | 'CREATE' | 'CHOOSE'
+  account: string | null; accountName: string | null; heading: string | null; headingName: string | null
+}
+export const getLoanTypeAccountPlan = (code: number) => getJson<LoanTypePlanRow[]>(`${SETUP}/types/${code}/account-plan`)
+export const applyLoanTypeAccountPlan = (code: number, body: { headings: Record<string, string>; reason: string }) => send<WiredAccount[]>('POST', `${SETUP}/types/${code}/account-plan`, body)
+/** Adds the net proceeds line to a loan type that has none (credited to the vouchers payable type chosen in Product roles). */
+export const addNetProceedsLine = (code: number) => send<LoanSetupType>('POST', `${SETUP}/types/${code}/net-proceeds`)
+/** A new loan type: a copy of `copyFrom` (its settings, ledger accounts and deductions) with the form on top, or from the form alone when null. */
+export const createLoanType = (copyFrom: number | null, f: LoanSetupForm) => send<LoanSetupType>('POST', copyFrom == null ? `${SETUP}/types` : `${SETUP}/types?copyFrom=${copyFrom}`, f)
 export interface WiredAccount { event: number; what: string; status: number | null; statusName: string | null; account: string; accountName: string | null; accountActive: boolean; remarks: string | null; removable: boolean }
 export const getLoanTypeAccounts = (code: number) => getJson<WiredAccount[]>(`${SETUP}/types/${code}/accounts`)
 export interface LinkIn { event: number; status: number | null; account: string; reason: string }

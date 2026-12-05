@@ -134,6 +134,39 @@ class LoanWorkflowTest {
     }
 
     @Test
+    void theNetProceedsCanGoStraightIntoTheMembersSavingsInsteadOfTheWindow() {
+        List<Map<String, Object>> m = jdbc.queryForList("""
+                SELECT s.MCLIENTID c, d.SDSLT_CODE t, d.SDREF_NO r FROM slmastersum s
+                JOIN sd d ON d.SDBR_CODE = s.MBR_CODE AND d.ClientIDSD = s.MCLIENTID AND d.SDSLC_CODE = 22 AND d.SDSTATUS = 15
+                WHERE s.MBR_CODE = 1 AND s.MSLC_CODE = 29 AND s.MSLT_CODE = 1 ORDER BY s.MCLIENTID DESC LIMIT 1""");
+        assumeTrue(!m.isEmpty(), "no member with both vouchers payable and an active savings account");
+        int member = ((Number) m.get(0).get("c")).intValue(), slt = ((Number) m.get(0).get("t")).intValue(), ref = ((Number) m.get(0).get("r")).intValue();
+        Created c = applications.create(1, member, new Create(48, new BigDecimal("5000.00"), 5, 5, 1, 1, null, null, null, null, List.of(), List.of(new DeductionAmount(feeRow, new BigDecimal("50.00")))), encoder);
+
+        var choice = workflow.netProceeds(c.applicationId(), verifier);
+        assertEquals("vp", choice.current(), "vouchers payable unless changed");
+        assertTrue(choice.options().stream().anyMatch((o) -> o.key().equals("sd:" + slt + "/" + ref)), "the member's active savings is offered");
+        assertEquals("sd:" + slt + "/" + ref, workflow.setNetProceeds(c.applicationId(), new LoanApplicationWorkflowController.NetProceedsIn(slt, ref), verifier).current());
+
+        workflow.verify(c.applicationId(), verifier);
+        Approved a = workflow.approve(c.applicationId(), approver);
+        Map<String, Object> net = jdbc.queryForMap("SELECT DTSLC_CODE, DTSLT_CODE, DTREF_NO, DTAMT FROM transdt WHERE DTTR_BRCODE = 1 AND DTTR_YEAR = ? AND DTTR_MODULE = 2 AND DTTR_CODE = 21 AND DTTR_CTLNO = ? ORDER BY DTSEQ_NO DESC LIMIT 1",
+            a.year(), a.voucherControlNo());
+        assertEquals(22, ((Number) net.get("DTSLC_CODE")).intValue(), "the last line credits savings");
+        assertEquals(ref, ((Number) net.get("DTREF_NO")).intValue());
+        assertEquals(0, new BigDecimal("-4950.00").compareTo((BigDecimal) net.get("DTAMT")));
+        ResponseStatusException late = assertThrows(ResponseStatusException.class,
+            () -> workflow.setNetProceeds(c.applicationId(), new LoanApplicationWorkflowController.NetProceedsIn(null, null), verifier));
+        assertTrue(late.getReason().contains("already approved"));
+
+        BigDecimal before = jdbc.queryForObject("SELECT COALESCE(-SUM(AMT), 0) FROM sldtl WHERE SL_BRCODE = 1 AND SL_CLIENTID = ? AND SLC_CODE = 22 AND SLT_CODE = ? AND REF_NO = ? AND SLE_CODE = 11", BigDecimal.class, member, slt, ref);
+        releases.approve(a.year(), a.voucherControlNo(), verifier);
+        releases.post(a.year(), a.voucherControlNo(), approver);
+        BigDecimal after = jdbc.queryForObject("SELECT COALESCE(-SUM(AMT), 0) FROM sldtl WHERE SL_BRCODE = 1 AND SL_CLIENTID = ? AND SLC_CODE = 22 AND SLT_CODE = ? AND REF_NO = ? AND SLE_CODE = 11", BigDecimal.class, member, slt, ref);
+        assertEquals(0, new BigDecimal("4950.00").compareTo(after.subtract(before)), "the savings account received the net proceeds when the release was posted");
+    }
+
+    @Test
     void theEncoderCannotVerifyOrApproveOwnApplication() {
         Created c = apply();
         assertThrows(ResponseStatusException.class, () -> workflow.verify(c.applicationId(), encoder));

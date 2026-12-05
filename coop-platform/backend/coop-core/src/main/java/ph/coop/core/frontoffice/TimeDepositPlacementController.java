@@ -70,7 +70,11 @@ class TimeDepositPlacementController {
     private final OverrideController overrides;
     private final TransactionTemplate tx;
 
-    TimeDepositPlacementController(JdbcTemplate jdbc, Db db, Clock clock, FrontOfficeAccess access, MemberLedgerPoster poster, OverrideController overrides, PlatformTransactionManager txm, ph.coop.core.businessday.BusinessDay businessDay) {
+    private final ph.coop.core.config.Policies policies;
+
+    TimeDepositPlacementController(JdbcTemplate jdbc, Db db, Clock clock, FrontOfficeAccess access, MemberLedgerPoster poster, OverrideController overrides, PlatformTransactionManager txm, ph.coop.core.businessday.BusinessDay businessDay,
+            ph.coop.core.config.Policies policies) {
+        this.policies = policies;
 
         this.businessDay = businessDay;
         this.jdbc = jdbc;
@@ -113,7 +117,7 @@ class TimeDepositPlacementController {
                 SELECT SLTypeSLT_CODE, SLTypeM_DESC, COALESCE(SLTypeMIN_BAL, 0) FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ? AND COALESCE(SLTypeIsDisabled, 0) = 0
                 ORDER BY SLTypeSLT_CODE
                 """, (rs, i) -> new TypeSetup(rs.getInt(1), rs.getString(2), rs.getBigDecimal(3), new ArrayList<>(termsOf(perms.branch(), rs.getInt(1)).values())), perms.branch(), CLASS_TD);
-        return new Setup(types.stream().filter((t) -> !t.terms().isEmpty()).toList(), TimeDepositPlacementRules.CERTIFICATE_FEE);
+        return new Setup(types.stream().filter((t) -> !t.terms().isEmpty()).toList(), ph.coop.core.config.Policies.decimalNow(ph.coop.core.config.Policies.TD_CERTIFICATE_FEE));
     }
 
     // ---- checking and asking ------------------------------------------------------------------------------------------------
@@ -137,7 +141,7 @@ class TimeDepositPlacementController {
     private String approvalStatus(Person p, Request req) {
         if (!db.tableExists("ecis_fo_override") || !db.columnExists("ecis_fo_override", "used_ref")) return "NONE";
         List<String> latest = jdbc.queryForList("""
-                SELECT status FROM ecis_fo_override WHERE branch_code = ? AND kind = ? AND requested_by = ? AND amount = ? AND description = ? AND used_ref IS NULL ORDER BY id DESC LIMIT 1
+                SELECT status FROM ecis_fo_override WHERE branch_code = ? AND kind = ? AND requested_by = ? AND amount = ? AND description = ? AND used_ref IS NULL AND status <> 'LAPSED' ORDER BY id DESC LIMIT 1
                 """, String.class, p.branch(), RATE_KIND, p.id(), req.ratePercent().setScale(2, RoundingMode.HALF_UP), rateDescription(req));
         return latest.isEmpty() ? "NONE" : latest.get(0);
     }
@@ -145,7 +149,7 @@ class TimeDepositPlacementController {
     private Check evaluate(Request req, Ctx x) {
         BigDecimal amount = req.amount() == null ? null : req.amount().setScale(Math.max(2, req.amount().scale()), RoundingMode.UNNECESSARY);
         List<String> problems = new ArrayList<>(TimeDepositPlacementRules.check(amount, x.minAmount(), req.termDays(), req.ratePercent(), x.terms(), x.client().status(), x.typeEnabled()));
-        BigDecimal fee = req.certificate() ? TimeDepositPlacementRules.CERTIFICATE_FEE : BigDecimal.ZERO;
+        BigDecimal fee = req.certificate() ? ph.coop.core.config.Policies.decimalNow(ph.coop.core.config.Policies.TD_CERTIFICATE_FEE) : BigDecimal.ZERO;
         BigDecimal total = amount == null ? fee : amount.add(fee);
         TermRates known = x.terms().get(req.termDays());
         boolean needs = problems.isEmpty() && TimeDepositPlacementRules.rateNeedsApproval(req.ratePercent(), known);
@@ -161,14 +165,19 @@ class TimeDepositPlacementController {
         return evaluate(req, context(req, auth));
     }
 
-    /** Ask a supervisor to allow a rate outside what has been used for the term. */
+    /** The same, for no supervisor in particular. */
+    OverrideController.Override ask(Request req, Authentication auth) {
+        return ask(req, null, auth);
+    }
+
+    /** Ask a supervisor to allow a rate outside what has been used for the term. Named in askedOf, only that supervisor may decide it. */
     @PostMapping("/ask")
-    OverrideController.Override ask(@RequestBody Request req, Authentication auth) {
+    OverrideController.Override ask(@RequestBody Request req, @org.springframework.web.bind.annotation.RequestParam(required = false) String askedOf, Authentication auth) {
         Ctx x = context(req, auth);
         Check c = evaluate(req, x);
         if (!c.problems().isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, String.join(" ", c.problems()));
         if (c.rateDescription() == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "This rate is one that has been used, so no approval is needed.");
-        return overrides.ask(new OverrideController.Request(null, RATE_KIND, c.rateDescription(), req.ratePercent().setScale(2, RoundingMode.HALF_UP), null), auth);
+        return overrides.ask(new OverrideController.Request(null, RATE_KIND, c.rateDescription(), req.ratePercent().setScale(2, RoundingMode.HALF_UP), null, askedOf), auth);
     }
 
     // ---- posting ------------------------------------------------------------------------------------------------------------
@@ -209,7 +218,7 @@ class TimeDepositPlacementController {
             String account = poster.glAccount(p.branch(), CLASS_TD, req.typeCode(), 11, ACTIVE);
             List<MemberLine> lines = new ArrayList<>();
             lines.add(new MemberLine(CLASS_TD, req.typeCode(), ref, 11, ACTIVE, account, amount.negate()));
-            if (fee.signum() > 0) lines.add(new MemberLine(0, 0, 0, 0, 0, TimeDepositPlacementRules.FEE_ACCOUNT, fee.negate()));
+            if (fee.signum() > 0) lines.add(new MemberLine(0, 0, 0, 0, 0, policies.account(ph.coop.core.config.Policies.TD_CERTIFICATE_INCOME, "the certificate fee"), fee.negate()));
             String explanation = req.explanation() == null || req.explanation().isBlank() ? "NEW TD " + req.termDays() + " DAYS" : req.explanation();
             Posted r = poster.postVoucher(Direction.IN, p, req.clientId(), explanation, req.receiptNo(), req.confirmDuplicate(), lines, "td.placement.post", auth.getName(),
                 "certificate " + req.typeCode() + "/" + ref + " amount " + amount.toPlainString() + " fee " + fee.toPlainString() + " term " + req.termDays() + " days rate " + req.ratePercent().stripTrailingZeros().toPlainString()

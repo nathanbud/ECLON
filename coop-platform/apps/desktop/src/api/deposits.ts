@@ -96,13 +96,15 @@ export interface ChequeReturnReq { year: number; ctlNo: number; seq: number; whe
 export interface ChequeReturnCheck { description: string; amount: number; approval: 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED'; problems: string[]; ready: boolean }
 export const findReturnableCheques = (number: string) => getJson<ChequeReturnCandidate[]>(`/api/front-office/cheque-returns/find?number=${encodeURIComponent(number)}`)
 export const checkChequeReturn = (b: ChequeReturnReq) => send<ChequeReturnCheck>('POST', '/api/front-office/cheque-returns/check', b)
-export const askChequeReturn = (b: ChequeReturnReq) => send<FoOverride>('POST', '/api/front-office/cheque-returns/ask', b)
+export const askChequeReturn = (b: ChequeReturnReq, askedOf?: string | null) => send<FoOverride>('POST', `/api/front-office/cheque-returns/ask${askedOf ? `?askedOf=${encodeURIComponent(askedOf)}` : ''}`, b)
 export const postChequeReturn = (b: ChequeReturnReq) => send<{ year: number; controlNo: number; documentNo: string; client: string; amount: number; where: string }>('POST', '/api/front-office/cheque-returns/post', b)
 
 // ---- time deposits (read only) ---------------------------------------------------------------------------------------
 export interface TimeDeposit {
   typeCode: number; type: string | null; refNo: number; certificate: string | null; placed: string | null; maturity: string | null; termDays: number; ratePercent: number | null
   principal: number | null; balance: number; accruedInterest: number; estimatedInterest: number | null; status: 'ACTIVE' | 'MATURED' | 'CLOSED' | 'NO_LEDGER'; remarks: string | null
+  /** LOCK_IN or SHORT_TERM as the cooperative named the type (Settings > System > Policies); null: not paid out or renewed at the window. */
+  kind: 'LOCK_IN' | 'SHORT_TERM' | null
 }
 export interface TimeDepositSummary { deposits: TimeDeposit[]; totalBalance: number; totalAccrued: number; asOf: string }
 export interface TimeDepositEntry { date: string; glDate: string | null; transactionCode: number; transaction: string | null; documentNo: string | null; event: number; eventName: string; amount: number; balanceAfter: number
@@ -133,7 +135,7 @@ export interface TdPlaceReceipt {
 }
 export const getTdSetup = () => send<TdSetup>('GET', '/api/front-office/time-deposits/setup')
 export const checkTdPlacement = (b: TdPlaceIn) => send<TdPlaceCheck>('POST', '/api/front-office/time-deposits/check', b)
-export const askTdRate = (b: TdPlaceIn) => send<FoOverride>('POST', '/api/front-office/time-deposits/ask', b)
+export const askTdRate = (b: TdPlaceIn, askedOf?: string | null) => send<FoOverride>('POST', `/api/front-office/time-deposits/ask${askedOf ? `?askedOf=${encodeURIComponent(askedOf)}` : ''}`, b)
 export const placeTimeDeposit = (b: TdPlaceIn, key?: string) => send<TdPlaceReceipt>('POST', '/api/front-office/time-deposits', b, key)
 
 // ---- paying out and renewing a matured time deposit, and the maturity notices ---------------------------------------------

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AdminUser } from './api'
 import { AppThemeProvider } from './theme'
 import UsersPage from './UsersPage'
+import { Notices } from './ui/notices'
 
 const user = (username: string, more: Partial<AdminUser> = {}): AdminUser => ({
   username, name: username.toUpperCase(), level: 'USER', enabled: true, canEdit: false, hasPassword: true, passwordState: 'ACTIVE', tempExpiresAt: null, roles: [], ...more,
@@ -26,10 +27,10 @@ const setEnabled = vi.fn(async (..._: unknown[]) => ({ changed: 1 }))
 vi.mock('./session', () => ({ useMe: () => ({ username: 'ana', name: 'ANA DELA CRUZ', roles: [], canEdit: true, canApprove: false, admin: true, mustChangePassword: false, branchCode: 1 }) }))
 vi.mock('./toolbarSlot', () => ({ ToolbarPortal: ({ children }: { children: React.ReactNode }) => <div data-testid="title-bar">{children}</div> }))
 vi.mock('./NewUserDialog', () => ({ default: ({ open }: { open: boolean }) => (open ? <div role="dialog" aria-label="New user window" /> : null) }))
-vi.mock('./UserProfileDialog', () => ({ default: () => null }))
+vi.mock('./UserProfileDialog', () => ({ default: ({ user }: { user: AdminUser | null }) => (user ? <div role="dialog" aria-label={`Account setup of ${user.username}`} /> : null) }))
 
 function show(onAuditLog = vi.fn()) {
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AppThemeProvider><UsersPage onAuditLog={onAuditLog} /></AppThemeProvider></QueryClientProvider>)
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AppThemeProvider><UsersPage onAuditLog={onAuditLog} /><Notices /></AppThemeProvider></QueryClientProvider>)
   return onAuditLog
 }
 const listed = () => within(screen.getByRole('table', { name: 'Users' })).queryAllByRole('row').slice(1).map((r) => r.querySelector('p')?.textContent)
@@ -77,17 +78,35 @@ describe('Users', () => {
     expect(screen.getByRole('dialog', { name: 'New user window' })).toBeInTheDocument()
   })
 
+  it('opens the account setup from anywhere on the row, not only the name, but not from its switches and buttons', async () => {
+    show()
+    await screen.findByText('Ana Dela Cruz')
+    const row = screen.getByRole('row', { name: "Open ben's account setup" })
+    const cells = within(row).getAllByRole('cell')
+    // the Level and Password cells, beside their buttons
+    await userEvent.click(cells[2])
+    expect(screen.getByRole('dialog', { name: 'Account setup of ben' })).toBeInTheDocument()
+  })
+
+  it('does not open the account setup when a switch or button on the row is used', async () => {
+    show()
+    await screen.findByText('Ana Dela Cruz')
+    const row = screen.getByRole('row', { name: "Open dan's account setup" })
+    await userEvent.click(within(row).getByRole('button', { name: 'Roles of dan' }))
+    expect(screen.queryByRole('dialog', { name: 'Account setup of dan', hidden: true })).not.toBeInTheDocument()
+  })
+
   it('switches an account off after asking, and on again at once', async () => {
     show()
     await screen.findByText('Ana Dela Cruz')
-    await userEvent.click(screen.getByRole('switch', { name: 'ben is enabled' }))
+    await userEvent.click(screen.getByRole('switch', { name: 'Enabled, ben' }))
     const ask = await screen.findByRole('dialog', { name: 'Switch off ben?' })
     expect(ask).toHaveTextContent('will no longer be able to sign in')
     expect(setEnabled).not.toHaveBeenCalled()
     await userEvent.click(within(ask).getByRole('button', { name: 'Switch off' }))
     expect(setEnabled).toHaveBeenCalledWith('ben', false)
     // the page behind stays hidden from screen readers until the dialog's closing animation ends
-    await userEvent.click(await screen.findByRole('switch', { name: 'cora is enabled' }))
+    await userEvent.click(await screen.findByRole('switch', { name: 'Enabled, cora' }))
     expect(setEnabled).toHaveBeenCalledWith('cora', true)
     expect(await screen.findByText('cora can sign in again')).toBeInTheDocument()
   })
@@ -95,18 +114,33 @@ describe('Users', () => {
   it('does nothing when switching off is cancelled, and never offers it on your own account', async () => {
     show()
     await screen.findByText('Ana Dela Cruz')
-    expect(screen.getByRole('switch', { name: 'ana is enabled' })).toBeDisabled()
-    await userEvent.click(screen.getByRole('switch', { name: 'dan is enabled' }))
+    expect(screen.getByRole('switch', { name: 'Enabled, ana' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('switch', { name: 'Enabled, dan' }))
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Switch off dan?' })).getByRole('button', { name: 'Cancel' }))
     expect(setEnabled).not.toHaveBeenCalled()
   })
 
-  it('shows the reason when the server refuses', async () => {
-    setEnabled.mockRejectedValueOnce(new Error('Only a super administrator can change an administrator\'s account or anyone\'s level.'))
+  it('says the level in words, marks a switched-off account with a chip, and tells the keyboard why a switch cannot be used', async () => {
     show()
     await screen.findByText('Ana Dela Cruz')
-    await userEvent.click(screen.getByRole('switch', { name: 'cora is enabled' }))
-    expect(await screen.findByText(/Only a super administrator can change/)).toBeInTheDocument()
+    const row = (name: string) => screen.getByRole('row', { name: new RegExp(`^Open ${name}'s account setup`) })
+    expect(within(row('ana')).getByText('Administrator')).toBeInTheDocument()
+    expect(within(row('ana')).queryByText('ADMIN')).toBeNull()
+    expect(within(row('cora')).getByText('Disabled')).toBeInTheDocument()
+    expect(within(row('ben')).queryByText('Disabled')).toBeNull()
+    // the reason is read out with the switch, not only shown in a hover box the keyboard never reaches
+    expect(screen.getByRole('switch', { name: 'Enabled, ana' })).toHaveAccessibleDescription('You cannot switch off your own account')
+    expect(screen.getByRole('switch', { name: 'Membership Officer, ben' })).toHaveAccessibleDescription(/Take the role away/)
+  })
+
+  it('shows the reason when the server refuses as a pop-up, not inside the page (which would push the list down)', async () => {
+    setEnabled.mockRejectedValueOnce(new Error("Only a super administrator can change an administrator's account or anyone's level."))
+    show()
+    await screen.findByText('Ana Dela Cruz')
+    await userEvent.click(screen.getByRole('switch', { name: 'Enabled, cora' }))
+    const popup = await screen.findByRole('alert')
+    expect(popup).toHaveTextContent(/Only a super administrator can change/)
+    expect(screen.getByRole('table', { name: 'Users' })).not.toHaveTextContent(/Only a super administrator/)
   })
 
   it('opens the menu with Alt+U', async () => {

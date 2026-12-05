@@ -9,7 +9,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -65,35 +64,41 @@ class YearEndCloseController {
     private final Clock clock;
     private final ClosedBooks books;
     private final Ledger ledger;
-    private final String surplusAccount;
 
-    YearEndCloseController(JdbcTemplate jdbc, Db db, Clock clock, ClosedBooks books, Ledger ledger,
-                           @Value("${coop.year-end.surplus-account:30198}") String surplusAccount) {
+    private final CloseReviews reviews;
+
+    private String surplusAccount() {
+        return books.surplusAccount("the year-end close");
+    }
+
+    YearEndCloseController(JdbcTemplate jdbc, Db db, Clock clock, ClosedBooks books, Ledger ledger, CloseReviews reviews) {
+        this.reviews = reviews;
         this.ledger = ledger;
         this.jdbc = jdbc;
         this.db = db;
         this.clock = clock;
         this.books = books;
-        this.surplusAccount = surplusAccount;
     }
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
     Closes list(@RequestParam int branchCode) {
         return new Closes(books.lastClosedYear(branchCode),
                 jdbc.query("SELECT " + CLOSE_COLUMNS + " FROM ecis_year_end_close WHERE branch_code = ? ORDER BY tr_year DESC, id DESC", YearEndCloseController::close, branchCode));
     }
 
     @GetMapping("/preview")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
     Preview preview(@RequestParam int branchCode, @RequestParam int year) {
         List<Balance> balances = balances(branchCode, year);
-        List<Line> lines = YearEndRules.closingLines(balances, surplusAccount);
+        List<Line> lines = YearEndRules.closingLines(balances, surplusAccount());
         List<Department> depts = YearEndRules.departments(balances);
         BigDecimal income = depts.stream().map(Department::income).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal expenses = depts.stream().map(Department::expenses).reduce(BigDecimal.ZERO, BigDecimal::add);
         List<String> problems = YearEndRules.problems(facts(branchCode, year, lines.isEmpty()));
         List<Close> waiting = jdbc.query("SELECT " + CLOSE_COLUMNS + " FROM ecis_year_end_close WHERE branch_code = ? AND tr_year = ? AND status = 'PREPARED'",
                 YearEndCloseController::close, branchCode, year);
-        return new Preview(branchCode, year, YearEndRules.closingDate(year), surplusAccount, income, expenses, YearEndRules.surplus(balances),
+        return new Preview(branchCode, year, YearEndRules.closingDate(year), surplusAccount(), income, expenses, YearEndRules.surplus(balances),
                 lines.size(), depts, problems, waiting.isEmpty() ? null : waiting.get(0));
     }
 
@@ -106,7 +111,7 @@ class YearEndCloseController {
         if (!p.problems().isEmpty()) throw conflict(String.join(" ", p.problems()));
         if (p.waiting() != null) throw conflict("A closing of " + in.year() + " prepared by " + p.waiting().preparedBy() + " is already waiting to be posted.");
         legacyPerson(auth.getName(), "person preparing the closing");
-        List<Line> lines = YearEndRules.closingLines(balances(in.branchCode(), in.year()), surplusAccount);
+        List<Line> lines = YearEndRules.closingLines(balances(in.branchCode(), in.year()), surplusAccount());
         long id;
         try {
             id = db.insertReturningId("""
@@ -129,7 +134,7 @@ class YearEndCloseController {
         if (!"PREPARED".equals(c.status())) throw conflict("This closing is " + c.status().toLowerCase() + ".");
         if (c.preparedBy().equals(auth.getName())) throw conflict("The person who prepared the closing cannot post it. Ask another accountant.");
         int branch = c.branchCode(), year = c.year();
-        List<Line> lines = YearEndRules.closingLines(balances(branch, year), surplusAccount);
+        List<Line> lines = YearEndRules.closingLines(balances(branch, year), surplusAccount());
         List<String> problems = YearEndRules.problems(facts(branch, year, lines.isEmpty()));
         if (!problems.isEmpty()) throw conflict(String.join(" ", problems));
         String fp = jdbc.queryForObject("SELECT fingerprint FROM ecis_year_end_close WHERE id = ?", String.class, id);
@@ -254,9 +259,11 @@ class YearEndCloseController {
         Integer pending = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_journal WHERE branch_code = ? AND journal_date BETWEEN ? AND ? AND status <> 'POSTED'",
                 Integer.class, branch, LocalDate.of(year, 1, 1), YearEndRules.closingDate(year));
         Integer usable = jdbc.queryForObject("SELECT COUNT(*) FROM coa WHERE COABR_CODE = ? AND COAID = ? AND COAacct_tag = 'D' AND COALESCE(COAisdisabled, 0) = 0",
-                Integer.class, branch, surplusAccount);
+                Integer.class, branch, surplusAccount());
+        // the year-end close is mandatory and controlled: it waits for the year's checklist where the database keeps it
+        long open = reviews.stored() && !books.isClosed(branch, year) ? reviews.yearOpen(branch, year) : 0;
         return new YearEndRules.Facts(year, LocalDate.now(clock), books.isClosed(branch, year), books.lastClosedYear(branch),
-                pending == null ? 0 : pending, usable != null && usable > 0, nothingToClose);
+                pending == null ? 0 : pending, usable != null && usable > 0, nothingToClose, open);
     }
 
     private Close get(long id) {

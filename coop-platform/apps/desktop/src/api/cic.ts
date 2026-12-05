@@ -13,7 +13,8 @@ export interface CicBatch {
 export interface CicRecord { id: number; record_type: 'ID' | 'CI' | 'CN'; seq: number; subject_key: string; contract_no: string | null; status: 'VALID' | 'WARNING' | 'ERROR'; excluded: number }
 export interface CicFinding { severity: 'WARNING' | 'ERROR'; field: string; message: string; record_id: number | null; record_type: string | null; subject_key: string | null; contract_no: string | null }
 
-export const SUBMISSION_TYPES = ['Standard', 'Correction', 'Full resubmission']
+/** The CIC header's submission types, from the server; a type's position is its code in the file. */
+export const listCicSubmissionTypes = () => getJson<string[]>('/api/cic/submission-types')
 
 export const listCicBatches = () => getJson<CicBatch[]>('/api/cic/batches')
 export const getCicBatch = (id: number) => getJson<CicBatch>(`/api/cic/batches/${id}`)

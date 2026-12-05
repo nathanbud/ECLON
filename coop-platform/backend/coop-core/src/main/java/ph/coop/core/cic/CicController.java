@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -49,13 +48,17 @@ public class CicController {
     private final JdbcTemplate jdbc;
     private final Db db;
     private final CicSource source;
-    private final boolean mappingConfirmed;
 
-    CicController(JdbcTemplate jdbc, Db db, CicSource source, @Value("${coop.cic.mapping-confirmed:false}") boolean mappingConfirmed) {
+    CicController(JdbcTemplate jdbc, Db db, CicSource source) {
         this.jdbc = jdbc;
         this.db = db;
         this.source = source;
-        this.mappingConfirmed = mappingConfirmed;
+    }
+
+    /** The submission types of the CIC header (their position is the code written in the file), so the screen keeps no copy of its own. */
+    @GetMapping("/submission-types")
+    public List<String> submissionTypes() {
+        return SUBMISSION_TYPES;
     }
 
     @GetMapping("/batches")
@@ -76,7 +79,7 @@ public class CicController {
         }
         out.put("logs", logs);
         out.put("mappingVersion", Csdf1.VERSION);
-        out.put("mappingConfirmed", mappingConfirmed);
+        out.put("mappingConfirmed", ph.coop.core.config.Policies.onNow(ph.coop.core.config.Policies.CIC_MAPPING_CONFIRMED));
         out.put("unverified", Csdf1.UNVERIFIED);
         return out;
     }
@@ -249,7 +252,7 @@ public class CicController {
     public Map<String, Object> approve(@PathVariable long id, @RequestBody Approval in, Authentication auth) {
         Map<String, Object> b = one(id);
         require(b, "Approval", "VALIDATED");
-        if (!mappingConfirmed) throw conflict("The column mapping " + Csdf1.VERSION + " is not confirmed yet: it has not been checked against a file the CIC accepted, so the file can be previewed but not approved.");
+        if (!ph.coop.core.config.Policies.onNow(ph.coop.core.config.Policies.CIC_MAPPING_CONFIRMED)) throw conflict("The column mapping " + Csdf1.VERSION + " is not confirmed yet: it has not been checked against a file the CIC accepted, so the file can be previewed but not approved.");
         if (auth.getName().equals(b.get("created_by"))) throw forbidden("The person who made the batch cannot approve it.");
         int errors = ((Number) b.get("errors")).intValue();
         int excluded = 0;

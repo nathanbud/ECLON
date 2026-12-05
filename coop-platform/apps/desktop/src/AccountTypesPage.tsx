@@ -1,36 +1,37 @@
-import {
-  Alert, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, List, ListItemButton, ListSubheader, MenuItem, Stack, Switch,
-  Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
-} from '@mui/material'
+import { Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, List, ListItemButton, ListSubheader, MenuItem, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { FiPlus, FiTrash2 } from 'react-icons/fi'
 import {
-  addAccountTypeLink, addCashDrawer, changeAccountTypeLink, createAccountType, createFirstAccountType, getAccountTypeLinkOptions, getAccountTypeLinks, getAccountTypes, getCashDrawers,
-  checkAccountTypeDelete, deleteAccountType, getChart, getLinkSuggestions, removeAccountTypeLink, updateAccountType,
+  addAccountTypeLink, addCashDrawer, getCashSetup, setUpCash, changeAccountTypeLink, createAccountType, createFirstAccountType, getAccountTypeLinkOptions, getAccountTypeLinks, getAccountTypes, getCashDrawers,
+  checkAccountTypeDelete, deleteAccountType, getCashDifferenceAccounts, getChart, setCashDifferenceAccounts, getLinkSuggestions, removeAccountTypeLink, updateAccountType,
   type AccountType, type AccountTypeClass, type AccountTypeForm, type AccountTypeLink, type ChartAccount,
 } from './api'
 import { AboutNote, Dot, Hinted, listTable, PageTitle, ReasonDialog, SectionLabel, Surface } from './appleUi'
 import { appBackground } from './glass'
 import { useLeaveGuard } from './leaveGuard'
+import { AccountPicker } from './ui/AccountPicker'
 import { Loading } from './ui/Loading'
+import { notifyError } from './ui/notices'
 import { money, tabular } from './ui/format'
 
-type Fields = { name: string; fullName: string; priority: string; interestRate: string; minBalance: string; maxBalance: string; dormantAfterMonths: string; disabled: boolean }
+type Fields = { name: string; priority: string; interestRate: string; minBalance: string; maxBalance: string; dormantAfterMonths: string; disabled: boolean }
 
 const text = (n: number | null) => (n == null ? '' : String(n))
 const number = (s: string) => (s.trim() === '' ? null : Number(s))
 const fieldsOf = (t: AccountType): Fields => ({
-  name: t.name ?? '', fullName: t.fullName ?? '', priority: text(t.priority), interestRate: text(t.interestRate), minBalance: text(t.minBalance), maxBalance: text(t.maxBalance),
+  name: t.name ?? '', priority: text(t.priority), interestRate: text(t.interestRate), minBalance: text(t.minBalance), maxBalance: text(t.maxBalance),
   dormantAfterMonths: text(t.dormantAfterMonths), disabled: t.disabled,
 })
 const formOf = (f: Fields, reason: string): AccountTypeForm => ({
-  name: f.name.trim(), fullName: f.fullName.trim(), priority: number(f.priority), interestRate: number(f.interestRate), minBalance: number(f.minBalance), maxBalance: number(f.maxBalance),
+  name: f.name.trim(), fullName: '', priority: number(f.priority), interestRate: number(f.interestRate), minBalance: number(f.minBalance), maxBalance: number(f.maxBalance),
   dormantAfterMonths: number(f.dormantAfterMonths), disabled: f.disabled, reason,
 })
 const NUMERIC = ['priority', 'interestRate', 'minBalance', 'maxBalance', 'dormantAfterMonths'] as const
 const same = (a: Fields, b: Fields) =>
-  a.name.trim() === b.name.trim() && a.fullName.trim() === b.fullName.trim() && a.disabled === b.disabled && NUMERIC.every((k) => number(a[k]) === number(b[k]))
+  a.name.trim() === b.name.trim() && a.disabled === b.disabled && NUMERIC.every((k) => number(a[k]) === number(b[k]))
+const NAME_TIP = 'Up to 100 characters. This is the name shown everywhere: lists, the teller window, passbooks, receipts and reports.'
 const code4 = (n: number) => String(n).padStart(4, '0')
 const label = (a: ChartAccount) => `${a.code} ${a.name ?? ''}`
 
@@ -54,7 +55,7 @@ export const PRODUCT_KINDS: Record<string, { title: string; text: string; classe
   shares: { title: 'Share capital products', classes: [31], text: 'The share capital types members subscribe to: the share capital a member of the type must hold, and the chart accounts each posts to.' },
   funds: { title: 'Fund and payable products', classes: [26, 29], text: 'Member funds (such as mutual benefit and hospitalization assistance) and payables kept per member, and the chart accounts each posts to.' },
   receivables: { title: 'Receivable products', classes: [13, 14], text: 'Receivables kept per member, such as cash advances, and the chart accounts each posts to. Loans are kept in Loan products.' },
-  cash: { title: 'Cash and teller drawers', classes: [11], text: 'The cash accounts and each cashier’s and teller’s drawer. Their types are fixed; the chart accounts they post to can be repointed and a drawer added.' },
+  cash: { title: 'Cash and Tellers', classes: [11], text: 'The cash accounts and each cashier’s and teller’s drawer. Their types are fixed; the chart accounts they post to can be repointed and a drawer added.' },
 }
 
 export default function AccountTypesPage({ kind }: { kind?: string | null } = {}) {
@@ -98,13 +99,13 @@ export default function AccountTypesPage({ kind }: { kind?: string | null } = {}
                     <List dense disablePadding>
                       {c.types.map((t) => (
                         <ListItemButton key={t.code} selected={at?.cls === c.id && at.code === t.code} onClick={() => { setDone(null); setPicked({ cls: c.id, code: t.code }) }} sx={{ py: 0.25, pl: 3, opacity: t.disabled ? 0.55 : 1 }}>
-                          <Typography component="span" color="text.secondary" sx={{ fontSize: 12, width: 40, ...tabular }}>{code4(t.code)}</Typography>
-                          <Typography component="span" noWrap sx={{ fontSize: 13 }}>{t.fullName || t.name}</Typography>
+                          <Typography variant="body2" component="span" color="text.secondary" sx={{ width: 40, ...tabular }}>{code4(t.code)}</Typography>
+                          <Typography component="span" noWrap>{t.name}</Typography>
                         </ListItemButton>
                       ))}
                       {c.types.length === 0 && (
                         <ListItemButton selected={at?.cls === c.id} onClick={() => { setDone(null); setPicked({ cls: c.id, code: null }) }} sx={{ py: 0.25, pl: 3 }}>
-                          <Typography component="span" color="text.secondary" sx={{ fontSize: 13 }}>No types yet</Typography>
+                          <Typography component="span" color="text.secondary">No types yet</Typography>
                         </ListItemButton>
                       )}
                     </List>
@@ -118,17 +119,21 @@ export default function AccountTypesPage({ kind }: { kind?: string | null } = {}
             <Stack spacing={2}>
               <TypePanel key={`${cls.id}/${type.code}`} cls={cls} type={type} onAdd={() => { setDone(null); setAdding(cls) }} onSaved={(msg) => { setDone(msg); void refresh() }}
                 onDeleted={(msg) => { setDone(msg); setPicked(null); void refresh() }} />
+              {cls.managed === 'CASH' && <CashSetupPanel onSaved={(msg) => { setDone(msg); void qc.invalidateQueries({ queryKey: ['account-type-links'] }); void refresh() }} />}
               {cls.managed === 'CASH' && <Drawers onSaved={(msg) => { setDone(msg); void qc.invalidateQueries({ queryKey: ['account-type-links'] }); void refresh() }} />}
+              {cls.managed === 'CASH' && <CashDifferenceAccountsPanel />}
             </Stack>
+          ) : cls && cls.types.length === 0 && cls.managed === 'CASH' ? (
+            <CashSetupPanel onSaved={(msg) => { setDone(msg); void refresh() }} />
           ) : cls && cls.types.length === 0 ? (
             <Surface label="Class without types">
               <Box sx={{ p: 2 }}>
-                <Typography component="h2" sx={{ fontSize: 17, fontWeight: 600 }}>{cls.name}</Typography>
-                <Typography color="text.secondary" sx={{ fontSize: 13, mt: 0.5, mb: 1.5 }}>This class has no account types yet. Its first type starts with a name and the chart account its balance posts to; the other ledger links are added afterwards.</Typography>
+                <Typography variant="h5" component="h2">{cls.name}</Typography>
+                <Typography color="text.secondary" sx={{ mt: 0.5, mb: 1.5 }}>This class has no account types yet. Its first type starts with a name and the chart account its balance posts to; the other ledger links are added afterwards.</Typography>
                 <Button variant="contained" startIcon={<FiPlus />} onClick={() => { setDone(null); setAdding(cls) }}>Add the first type</Button>
               </Box>
             </Surface>
-          ) : <Typography color="text.secondary" sx={{ fontSize: 13, p: 2 }}>{classes.isLoading ? 'Loading…' : 'Choose a type on the left.'}</Typography>}
+          ) : <Typography color="text.secondary" sx={{ p: 2 }}>{classes.isLoading ? 'Loading…' : 'Choose a type on the left.'}</Typography>}
         </Box>
         {adding && adding.types.length > 0 && (
           <NewTypeDialog cls={adding} onClose={() => setAdding(null)}
@@ -147,8 +152,7 @@ function TypeFields({ cls, f, set, disabled }: { cls: AccountTypeClass; f: Field
   const amount = (v: string) => v.replace(/[^0-9.]/g, '')
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.75 }}>
-      <Hinted tip="Up to 20 characters; shown in lists"><TextField required label="Name" value={f.name} disabled={disabled} onChange={(e) => set({ name: e.target.value })} slotProps={{ htmlInput: { maxLength: 20 } }} /></Hinted>
-      <Hinted tip="Up to 30 characters; the name if left empty"><TextField label="Full name" value={f.fullName} disabled={disabled} onChange={(e) => set({ fullName: e.target.value })} slotProps={{ htmlInput: { maxLength: 30 } }} /></Hinted>
+      <Hinted tip={NAME_TIP}><TextField required label="Name" value={f.name} disabled={disabled} onChange={(e) => set({ name: e.target.value })} slotProps={{ htmlInput: { maxLength: 100 } }} /></Hinted>
       {cls.fields.includes('interestRate') && (
         <Hinted tip={help.interestRate}><TextField label="Interest rate (% a year)" value={f.interestRate} disabled={disabled} onChange={(e) => set({ interestRate: amount(e.target.value) })} slotProps={{ htmlInput: { inputMode: 'decimal' } }} /></Hinted>
       )}
@@ -163,7 +167,6 @@ function TypeFields({ cls, f, set, disabled }: { cls: AccountTypeClass; f: Field
         <Hinted tip="With no deposit or withdrawal for this long, an account is listed under Savings dormancy for review. Empty for never."><TextField label="Dormant after (months)" value={f.dormantAfterMonths} disabled={disabled} onChange={(e) => set({ dormantAfterMonths: e.target.value.replace(/\D/g, '') })} slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 3 } }}
           /></Hinted>
       )}
-      <Hinted tip="0 to 999; a smaller number comes first"><TextField label="Order in lists" value={f.priority} disabled={disabled} onChange={(e) => set({ priority: e.target.value.replace(/\D/g, '') })} slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 3 } }} /></Hinted>
     </Box>
   )
 }
@@ -184,6 +187,7 @@ function TypePanel({ cls, type, onAdd, onSaved, onDeleted }: { cls: AccountTypeC
 
   const links = useQuery({ queryKey: linksKey, queryFn: () => getAccountTypeLinks(cls.id, type.code) })
   const save = useMutation({
+    onError: notifyError,
     mutationFn: (reason: string) => updateAccountType(cls.id, type.code, formOf(f, reason)),
     onSuccess: (t) => { setAsking(false); setF(fieldsOf(t)); onSaved(`${code4(t.code)} ${t.name} was saved.`) },
   })
@@ -204,8 +208,8 @@ function TypePanel({ cls, type, onAdd, onSaved, onDeleted }: { cls: AccountTypeC
         <Box sx={{ p: 2 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', mb: 1.5 }}>
             <Box sx={{ flex: 1, minWidth: 220 }}>
-              <Typography component="h2" sx={{ fontSize: 17, fontWeight: 600, lineHeight: 1.3 }}>{type.fullName || type.name}</Typography>
-              <Typography color="text.secondary" sx={{ fontSize: 12 }}>
+              <Typography variant="h5" component="h2" sx={{ lineHeight: 1.3 }}>{type.name}</Typography>
+              <Typography variant="body2" color="text.secondary">
                 {cls.name} · type {code4(type.code)}{type.accounts != null && ` · ${type.accounts.toLocaleString()} account${type.accounts === 1 ? '' : 's'}`}
               </Typography>
             </Box>
@@ -224,7 +228,7 @@ function TypePanel({ cls, type, onAdd, onSaved, onDeleted }: { cls: AccountTypeC
           {editable && (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 1.5, flexWrap: 'wrap' }}>
               <FormControlLabel control={<Switch checked={!f.disabled} onChange={(e) => setF((cur) => ({ ...cur, disabled: !e.target.checked }))} />} label="In use" />
-              <Typography color="text.secondary" sx={{ fontSize: 12, flex: 1, minWidth: 200 }}>Switched off, it is no longer offered for new accounts; the accounts already opened carry on.</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 200 }}>Switched off, it is no longer offered for new accounts; the accounts already opened carry on.</Typography>
               <Button onClick={() => setF(fieldsOf(type))} disabled={!dirty}>Undo</Button>
               <Button variant="contained" disabled={!dirty || !valid} onClick={() => { save.reset(); setAsking(true) }}>Save</Button>
             </Box>
@@ -249,7 +253,7 @@ function TypePanel({ cls, type, onAdd, onSaved, onDeleted }: { cls: AccountTypeC
                     <TableCell>{l.statusName ?? 'Any'}</TableCell>
                     <TableCell>
                       <Box component="span" sx={tabular}>{l.account}</Box> {l.accountName}
-                      {!l.accountActive && <Typography component="span" color="error" sx={{ fontSize: 12, ml: 1 }}>switched off</Typography>}
+                      {!l.accountActive && <Typography variant="body2" component="span" color="error" sx={{ ml: 1 }}>switched off</Typography>}
                     </TableCell>
                     <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                       {linksEditable && <Button size="small" onClick={() => setMoving(l)}>Change</Button>}
@@ -262,7 +266,7 @@ function TypePanel({ cls, type, onAdd, onSaved, onDeleted }: { cls: AccountTypeC
             </Table>
           </Box>
         </Surface>
-        <Typography color="text.secondary" sx={{ fontSize: 12, mt: 0.75, px: 0.5 }}>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75, px: 0.5 }}>
           A link can be pointed at another account of the same kind. Entries already posted keep the account they were posted to{editable ? '; a link that entries were posted through cannot be removed' : ''}.
         </Typography>
       </Box>
@@ -281,7 +285,7 @@ function TypePanel({ cls, type, onAdd, onSaved, onDeleted }: { cls: AccountTypeC
           <DialogContent>
             {check.isLoading && <Loading what="what uses this type" />}
             {check.error && <Alert severity="error">{(check.error as Error).message}</Alert>}
-            {check.data?.problems.map((p) => <Typography key={p} sx={{ fontSize: 13 }}>{p}</Typography>)}
+            {check.data?.problems.map((p) => <Typography key={p}>{p}</Typography>)}
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setDeleting(false)}>Close</Button>
@@ -307,13 +311,11 @@ function TypePanel({ cls, type, onAdd, onSaved, onDeleted }: { cls: AccountTypeC
 function summary(cls: AccountTypeClass, was: Fields, now: Fields): string {
   const parts: string[] = []
   if (was.name.trim() !== now.name.trim()) parts.push(`name to ${now.name.trim()}`)
-  if (was.fullName.trim() !== now.fullName.trim()) parts.push(`full name to ${now.fullName.trim() || now.name.trim()}`)
   if (cls.fields.includes('interestRate') && number(was.interestRate) !== number(now.interestRate)) parts.push(`interest rate from ${was.interestRate || 'none'} to ${now.interestRate || 'none'} percent`)
   const amount = (v: string, none: string) => (v ? money(Number(v)) : none)
   if (cls.fields.includes('minBalance') && number(was.minBalance) !== number(now.minBalance)) parts.push(`minimum balance from ${amount(was.minBalance, 'none')} to ${amount(now.minBalance, 'none')}`)
   if (cls.fields.includes('maxBalance') && number(was.maxBalance) !== number(now.maxBalance)) parts.push(`maximum balance from ${amount(was.maxBalance, 'no limit')} to ${amount(now.maxBalance, 'no limit')}`)
   if (cls.fields.includes('dormantAfterMonths') && number(was.dormantAfterMonths) !== number(now.dormantAfterMonths)) parts.push(`dormant after ${was.dormantAfterMonths || 'never'} to ${now.dormantAfterMonths ? `${now.dormantAfterMonths} months` : 'never'}`)
-  if (number(was.priority) !== number(now.priority)) parts.push(`order to ${now.priority || 'none'}`)
   if (was.disabled !== now.disabled) parts.push(now.disabled ? 'switched off' : 'switched on')
   return parts.length ? `Changing: ${parts.join('; ')}.` : 'Nothing has changed.'
 }
@@ -322,9 +324,10 @@ function NewTypeDialog({ cls, onClose, onSaved }: { cls: AccountTypeClass; onClo
   const sources = cls.types
   const [copyFrom, setCopyFrom] = useState(sources.find((t) => !t.disabled)?.code ?? sources[0].code)
   const src = sources.find((t) => t.code === copyFrom) ?? sources[0]
-  const [f, setF] = useState<Fields>({ ...fieldsOf(src), name: '', fullName: '', disabled: false })
+  const [f, setF] = useState<Fields>({ ...fieldsOf(src), name: '', disabled: false })
   const [reason, setReason] = useState('')
-  const save = useMutation({ mutationFn: () => createAccountType(cls.id, copyFrom, formOf(f, reason.trim())), onSuccess: onSaved })
+  const save = useMutation({
+    onError: notifyError, mutationFn: () => createAccountType(cls.id, copyFrom, formOf(f, reason.trim())), onSuccess: onSaved })
   const ready = f.name.trim() !== '' && reason.trim() !== '' && !save.isPending
   return (
     <Dialog open onClose={save.isPending ? undefined : onClose} fullWidth maxWidth="sm">
@@ -333,12 +336,11 @@ function NewTypeDialog({ cls, onClose, onSaved }: { cls: AccountTypeClass; onClo
         <DialogContent>
           <Stack spacing={1.75} sx={{ mt: 1 }}>
             <Hinted tip="The new type starts with this one's settings and posts to the same chart accounts until its links are changed."><TextField select label="Copy from" value={copyFrom}
-              onChange={(e) => { const c = Number(e.target.value); setCopyFrom(c); const s = sources.find((t) => t.code === c); if (s) setF((cur) => ({ ...fieldsOf(s), name: cur.name, fullName: cur.fullName, disabled: false })) }}>
-              {sources.map((t) => <MenuItem key={t.code} value={t.code}>{code4(t.code)} {t.fullName || t.name}{t.disabled ? ' (switched off)' : ''}</MenuItem>)}
+              onChange={(e) => { const c = Number(e.target.value); setCopyFrom(c); const s = sources.find((t) => t.code === c); if (s) setF((cur) => ({ ...fieldsOf(s), name: cur.name, disabled: false })) }}>
+              {sources.map((t) => <MenuItem key={t.code} value={t.code}>{code4(t.code)} {t.name}{t.disabled ? ' (switched off)' : ''}</MenuItem>)}
             </TextField></Hinted>
             <TypeFields cls={cls} f={f} set={(p) => setF((cur) => ({ ...cur, ...p }))} disabled={false} />
             <Hinted tip="Kept in the audit log. A type cannot be deleted afterwards, only switched off."><TextField required label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} /></Hinted>
-            {save.error && <Alert severity="error">{(save.error as Error).message}</Alert>}
           </Stack>
         </DialogContent>
         <DialogActions>
@@ -369,7 +371,7 @@ function Suggested({ cls, event, number, type, name, options, chosen, onPick }: 
   if (shown.length === 0) return null
   return (
     <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}>
-      <Typography color="text.secondary" sx={{ fontSize: 12 }}>Suggested:</Typography>
+      <Typography variant="body2" color="text.secondary">Suggested:</Typography>
       {shown.map(({ s, a }) => (
         <Tooltip key={s.account} title={s.why} describeChild>
           <Chip size="small" label={label(a)} onClick={() => onPick(a)} color={chosen === a.code ? 'primary' : 'default'} variant={chosen === a.code ? 'filled' : 'outlined'} />
@@ -389,10 +391,10 @@ function usePostingAccounts() {
 function FirstTypeDialog({ cls, onClose, onSaved }: { cls: AccountTypeClass; onClose: () => void; onSaved: (t: AccountType) => void }) {
   const { chart, options } = usePostingAccounts()
   const [name, setName] = useState('')
-  const [fullName, setFullName] = useState('')
   const [account, setAccount] = useState<ChartAccount | null>(null)
   const [reason, setReason] = useState('')
-  const save = useMutation({ mutationFn: () => createFirstAccountType(cls.id, { name: name.trim(), fullName: fullName.trim(), account: account!.code, reason: reason.trim() }), onSuccess: onSaved })
+  const save = useMutation({
+    onError: notifyError, mutationFn: () => createFirstAccountType(cls.id, { name: name.trim(), fullName: '', account: account!.code, reason: reason.trim() }), onSuccess: onSaved })
   const ready = name.trim() !== '' && account != null && reason.trim() !== '' && !save.isPending
   return (
     <Dialog open onClose={save.isPending ? undefined : onClose} fullWidth maxWidth="sm">
@@ -400,13 +402,12 @@ function FirstTypeDialog({ cls, onClose, onSaved }: { cls: AccountTypeClass; onC
         <DialogTitle>First {cls.name.toLowerCase()} type</DialogTitle>
         <DialogContent>
           <Stack spacing={1.75} sx={{ mt: 1 }}>
-            <TextField required autoFocus label="Name" value={name} onChange={(e) => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: 20 } }} />
-            <TextField label="Full name" value={fullName} onChange={(e) => setFullName(e.target.value)} slotProps={{ htmlInput: { maxLength: 30 } }} />
+            <Hinted tip={NAME_TIP}><TextField required autoFocus label="Name" value={name} onChange={(e) => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: 100 } }} /></Hinted>
             <Hinted tip="The chart account that carries the balance of accounts of this type"><Autocomplete options={options} value={account} onChange={(_, v) => setAccount(v)} loading={chart.isLoading} getOptionLabel={label} isOptionEqualToValue={(a, b) => a.code === b.code}
               renderInput={(p) => <TextField {...p} required label="Balance posts to" />} /></Hinted>
-            <Suggested cls={cls.id} event={11} number={99} name={[fullName, name].join(' ').trim()} options={options} chosen={account?.code ?? null} onPick={setAccount} />
+            <Suggested cls={cls.id} event={11} number={99} name={name.trim()} options={options} chosen={account?.code ?? null} onPick={setAccount} />
             <Hinted tip="Kept in the audit log. A type cannot be deleted afterwards, only switched off."><TextField required label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} /></Hinted>
-            {(save.error || chart.error) && <Alert severity="error">{((save.error ?? chart.error) as Error).message}</Alert>}
+            {(chart.error) && <Alert severity="error">{((chart.error) as Error).message}</Alert>}
           </Stack>
         </DialogContent>
         <DialogActions>
@@ -425,7 +426,8 @@ function LinkDialog({ cls, type, link, onClose, onSaved }: { cls: AccountTypeCla
   // posting accounts in use, of the same kind as the one linked now
   const kind = all.data?.find((a) => a.code === link.account)?.type
   const options = useMemo(() => (all.data ?? []).filter((a) => !a.summary && !a.disabled && a.code !== link.account && (kind == null || a.type === kind)), [all.data, link.account, kind])
-  const save = useMutation({ mutationFn: () => changeAccountTypeLink(cls.id, type.code, link.event, link.number, account!.code, reason.trim()), onSuccess: onSaved })
+  const save = useMutation({
+    onError: notifyError, mutationFn: () => changeAccountTypeLink(cls.id, type.code, link.event, link.number, account!.code, reason.trim()), onSuccess: onSaved })
   const ready = account != null && reason.trim() !== '' && !save.isPending
   return (
     <Dialog open onClose={save.isPending ? undefined : onClose} fullWidth maxWidth="sm">
@@ -433,14 +435,14 @@ function LinkDialog({ cls, type, link, onClose, onSaved }: { cls: AccountTypeCla
         <DialogTitle>{link.what}{link.statusName ? ` (${link.statusName.toLowerCase()})` : ''} of {type.name}</DialogTitle>
         <DialogContent>
           <Stack spacing={1.75} sx={{ mt: 1 }}>
-            <Typography color="text.secondary" sx={{ fontSize: 13 }}>
+            <Typography color="text.secondary">
               Now posts to <Box component="span" sx={tabular}>{link.account}</Box> {link.accountName}. New entries will go to the account you choose; entries already posted stay where they are, so move the balance with a journal if the old account should be emptied.
             </Typography>
             <Hinted tip="Accounts of the same kind that take postings and are in use"><Autocomplete options={options} value={account} onChange={(_, v) => setAccount(v)} loading={all.isLoading} getOptionLabel={label} isOptionEqualToValue={(a, b) => a.code === b.code}
               renderInput={(p) => <TextField {...p} required autoFocus label="Post to" />} /></Hinted>
             <Suggested cls={cls.id} event={link.event} number={link.number} type={type.code} options={options} chosen={account?.code ?? null} onPick={setAccount} />
             <Hinted tip="Kept in the audit log"><TextField required label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} /></Hinted>
-            {(save.error || all.error) && <Alert severity="error">{((save.error ?? all.error) as Error).message}</Alert>}
+            {(all.error) && <Alert severity="error">{((all.error) as Error).message}</Alert>}
           </Stack>
         </DialogContent>
         <DialogActions>
@@ -468,6 +470,7 @@ function AddLinkDialog({ cls, type, existing, onClose, onSaved }: {
   const byStatus = event === '11'
   const what = choices.data?.events.find((e) => String(e.id) === event)?.name ?? 'The link'
   const save = useMutation({
+    onError: notifyError,
     mutationFn: () => addAccountTypeLink(cls.id, type.code, Number(event), byStatus ? Number(status) : 99, account!.code, reason.trim()),
     onSuccess: (rows) => onSaved(rows, what),
   })
@@ -492,7 +495,7 @@ function AddLinkDialog({ cls, type, existing, onClose, onSaved }: {
             <Suggested cls={cls.id} event={event === '' || (byStatus && status === '') ? null : Number(event)} number={byStatus ? Number(status || 0) : 99} type={type.code}
               options={options} chosen={account?.code ?? null} onPick={setAccount} />
             <Hinted tip="Kept in the audit log"><TextField required label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} /></Hinted>
-            {(save.error || chart.error || choices.error) && <Alert severity="error">{((save.error ?? chart.error ?? choices.error) as Error).message}</Alert>}
+            {(chart.error || choices.error) && <Alert severity="error">{((chart.error ?? choices.error) as Error).message}</Alert>}
           </Stack>
         </DialogContent>
         <DialogActions>
@@ -514,15 +517,22 @@ function Drawers({ onSaved }: { onSaved: (msg: string) => void }) {
   const taken = (drawers.data ?? []).filter((d) => String(d.event) === kind).map((d) => d.number)
   const n = Number(numberText)
   const free = numberText !== '' && n >= 31 && n <= 94 && !taken.includes(n)
+  const search = useChartSearch()
+  const setup = useQuery({ queryKey: ['cash-setup'], queryFn: getCashSetup })
+  const first = (drawers.data ?? []).every((d) => String(d.event) !== kind)
+  const [accts, setAccts] = useState<Record<number, { code: string; description: string }>>({})
+  const needed = FIRST_DRAWER_TYPES.filter((t) => setup.data?.types.includes(t.type))
+  const accountsOk = !first || needed.filter((t) => t.required).every((t) => accts[t.type]?.code)
   const save = useMutation({
-    mutationFn: (reason: string) => addCashDrawer(Number(kind), n, reason),
-    onSuccess: (rows) => { qc.setQueryData(['cash-drawers'], rows); setAdding(false); setNumberText(''); onSaved(`${kind === '52' ? 'Cashier' : 'Teller'} drawer ${n} was added. Give the number to a person in Settings > Users.`) },
+    onError: notifyError,
+    mutationFn: (reason: string) => addCashDrawer(Number(kind), n, reason, first ? Object.fromEntries(Object.entries(accts).filter(([, a]) => a.code).map(([t, a]) => [t, a.code])) : undefined),
+    onSuccess: (rows) => { qc.setQueryData(['cash-drawers'], rows); setAdding(false); setNumberText(''); setAccts({}); onSaved(`${kind === '52' ? 'Cashier' : 'Teller'} drawer ${n} was added. Give the number to a person in Settings > Users.`) },
   })
   return (
     <Box>
       <Box sx={{ display: 'flex', alignItems: 'flex-end' }}>
         <Box sx={{ flex: 1 }}><SectionLabel>Cash drawers</SectionLabel></Box>
-        <Button size="small" startIcon={<FiPlus />} onClick={() => { save.reset(); setAdding(true) }} sx={{ mb: 0.5 }}>Add a drawer</Button>
+        <Button size="small" startIcon={<FiPlus />} disabled={setup.data != null && !setup.data.ready} onClick={() => { save.reset(); setAdding(true) }} sx={{ mb: 0.5 }}>Add a drawer</Button>
       </Box>
       <Surface label="Cash drawers">
         {drawers.error && <Alert severity="error" sx={{ m: 1.5 }}>{(drawers.error as Error).message}</Alert>}
@@ -544,15 +554,154 @@ function Drawers({ onSaved }: { onSaved: (msg: string) => void }) {
       <AboutNote sx={{ mt: 0.75, px: 0.5 }}>
         A drawer is a number the ledger keeps cash, cheques and ATM items under. A person takes a drawer by having its number as their teller number in Settings &gt; Users.
       </AboutNote>
-      <ReasonDialog open={adding} title="Add a cash drawer" confirm="Add drawer" busy={save.isPending} canSubmit={free}
-        intro="The new drawer posts to the same accounts as the other drawers of its kind, for cash, cheques and ATM items."
+      <ReasonDialog open={adding} title="Add a cash drawer" confirm="Add drawer" busy={save.isPending} canSubmit={free && accountsOk}
+        intro={first
+          ? `This is the first ${kind === '52' ? 'cashier' : 'teller'}'s drawer, so choose the chart account each part of it posts to. Later drawers of this kind take the same accounts.`
+          : 'The new drawer posts to the same accounts as the other drawers of its kind, for cash, cheques and ATM items.'}
         error={save.error ? (save.error as Error).message : null} onCancel={() => setAdding(false)} onConfirm={(r) => save.mutate(r)}>
         <TextField select label="Kind" value={kind} onChange={(e) => setKind(e.target.value)}>
           <MenuItem value="53">Teller</MenuItem><MenuItem value="52">Cashier</MenuItem>
         </TextField>
         <TextField required autoFocus label="Drawer number" value={numberText} onChange={(e) => setNumberText(e.target.value.replace(/\D/g, ''))} slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 2 } }}
           error={numberText !== '' && !free} helperText={numberText !== '' && taken.includes(n) ? 'That drawer already exists.' : '31 to 94, not used yet'} />
+        {first && needed.map((t) => (
+          <Box key={t.type}>
+            <Typography variant="body2" sx={{ mb: 0.25 }} color="text.secondary">{t.label}{t.required ? ' *' : ' (optional)'}</Typography>
+            <AccountPicker code={accts[t.type]?.code ?? ''} desc={accts[t.type]?.description ?? ''} label={`${t.label} account`} width={360} placeholder="Account number or name"
+              search={search} recentKey="coop.cashSetupAccounts"
+              onPick={(a) => setAccts((x) => ({ ...x, [t.type]: a ?? { code: '', description: '' } }))} />
+          </Box>
+        ))}
       </ReasonDialog>
     </Box>
   )
+}
+
+/** What a first drawer of a kind needs: the account for its cash and its cheques, and optionally its ATM items. */
+const FIRST_DRAWER_TYPES = [
+  { type: 1, label: "Drawer's cash", required: true },
+  { type: 3, label: "Drawer's cheques and other cash items", required: true },
+  { type: 97, label: "Drawer's ATM items", required: false },
+]
+
+/**
+ * The cash class for the teller window: the system's cash types (numbers fixed, the ledger writes them by number) and the chart accounts of the vault and the cheques
+ * on hand, which each cooperative chooses. Shown while anything is missing; it only adds.
+ */
+function CashSetupPanel({ onSaved }: { onSaved: (msg: string) => void }) {
+  const qc = useQueryClient()
+  const search = useChartSearch()
+  const q = useQuery({ queryKey: ['cash-setup'], queryFn: getCashSetup })
+  const [accts, setAccts] = useState<Record<string, { code: string; description: string }>>({})
+  const [asking, setAsking] = useState(false)
+  const save = useMutation({
+    onError: notifyError,
+    mutationFn: (reason: string) => setUpCash(Object.fromEntries(Object.entries(accts).filter(([, a]) => a.code).map(([k, a]) => [k, a.code])), reason),
+    onSuccess: (r) => {
+      qc.setQueryData(['cash-setup'], r)
+      setAsking(false)
+      setAccts({})
+      onSaved(r.ready ? 'The cash types are set up. Add a drawer for each teller and cashier next.' : 'Saved. Some of the cash setup is still missing.')
+    },
+  })
+  const s = q.data
+  if (q.isLoading) return <Loading what="the cash setup" />
+  if (q.error) return <Alert severity="error">{(q.error as Error).message}</Alert>
+  if (!s || s.ready) return null
+  const open = s.fixed.filter((f) => f.account == null)
+  const ok = open.filter((f) => f.required).every((f) => accts[`${f.type}/${f.event}`]?.code)
+  return (
+    <Surface label="Set up the cash types">
+      <Box sx={{ p: 2 }}>
+        <Typography variant="h5" component="h2">Set up the cash types</Typography>
+        <Alert severity="warning" sx={{ my: 1.5 }}>
+          The teller window cannot take or count money on this database yet. Missing: {s.missing.join('; ')}.
+        </Alert>
+        <Typography color="text.secondary" sx={{ mb: 1.5 }}>
+          The cash types (cash on hand, cash in bank, cheques and other cash items, ATM items) are the system&apos;s own and are added as they are. Choose the chart accounts
+          your cooperative keeps that money in.
+        </Typography>
+        <Stack spacing={1.25}>
+          {open.map((f) => {
+            const k = `${f.type}/${f.event}`
+            return (
+              <Box key={k}>
+                <Typography variant="body2" sx={{ mb: 0.25 }} color="text.secondary">{f.label}{f.required ? ' *' : ' (optional)'}</Typography>
+                <AccountPicker code={accts[k]?.code ?? ''} desc={accts[k]?.description ?? ''} label={`${f.label} account`} width={360} placeholder="Account number or name"
+                  search={search} recentKey="coop.cashSetupAccounts"
+                  onPick={(a) => setAccts((x) => ({ ...x, [k]: a ?? { code: '', description: '' } }))} />
+              </Box>
+            )
+          })}
+        </Stack>
+        <Button variant="contained" sx={{ mt: 2 }} disabled={!ok} onClick={() => { save.reset(); setAsking(true) }}>Set up the cash types</Button>
+      </Box>
+      <ReasonDialog open={asking} title="Set up the cash types" confirm="Set up" busy={save.isPending}
+        intro="Adds the missing cash types and links the accounts chosen. Nothing already set up is changed."
+        error={save.error ? (save.error as Error).message : null} onCancel={() => setAsking(false)} onConfirm={(r) => save.mutate(r)} />
+    </Surface>
+  )
+}
+
+/**
+ * Cash shortages and overages: the two chart accounts a head cashier posts a drawer's difference against (Handover). A shortage is a receivable from the
+ * teller (charged to them) or an expense, an overage a payable until explained or other income, as the cooperative's policy says. Administrators change them.
+ */
+function CashDifferenceAccountsPanel() {
+  const qc = useQueryClient()
+  const search = useChartSearch()
+  const q = useQuery({ queryKey: ['cash-difference-accounts'], queryFn: getCashDifferenceAccounts })
+  const [picked, setPicked] = useState<{ shortage?: { code: string; description: string }; overage?: { code: string; description: string } }>({})
+  const [asking, setAsking] = useState(false)
+  const save = useMutation({
+    onError: notifyError,
+    meta: { done: 'Saved. Shortages and overages now post against these accounts.' },
+    mutationFn: (reason: string) => setCashDifferenceAccounts(shortage.code, overage.code, reason),
+    onSuccess: (r) => { qc.setQueryData(['cash-difference-accounts'], r); setAsking(false); setPicked({}) },
+  })
+  if (q.isLoading) return <Loading what="the shortage and overage accounts" />
+  if (q.error || !q.data) return <Alert severity="error">{q.error ? (q.error as Error).message : 'The shortage and overage accounts could not be read.'}</Alert>
+  const a = q.data
+  const shortage = picked.shortage ?? { code: a.shortageAccount ?? '', description: a.shortageName ?? '' }
+  const overage = picked.overage ?? { code: a.overageAccount ?? '', description: a.overageName ?? '' }
+  const changed = (picked.shortage && picked.shortage.code !== (a.shortageAccount ?? '')) || (picked.overage && picked.overage.code !== (a.overageAccount ?? ''))
+  return (
+    <Surface label="Cash shortages and overages">
+      <Box sx={{ p: 2 }}>
+        <Hinted tip="When a drawer is counted short or over, a head cashier who did not count it posts the difference on Front Office > Handover. A shortage is taken out of the drawer against the shortage account (a receivable from the teller, if the teller pays it back, or an expense); an overage is put in against the overage account (a payable until it is explained, or other income). End Day waits until every difference is posted.">
+          <Typography variant="h5" component="h2">Cash shortages and overages</Typography>
+        </Hinted>
+        {(!a.shortageAccount || !a.overageAccount) && (
+          <Alert severity="warning" sx={{ my: 1.5 }}>Choose both accounts. Until then a head cashier cannot post a drawer&apos;s difference, and End Day cannot close a day with one.</Alert>
+        )}
+        <Stack spacing={1.25} sx={{ mt: 1.5 }}>
+          <Box>
+            <Typography variant="body2" sx={{ mb: 0.25 }} color="text.secondary">Shortage account *</Typography>
+            <AccountPicker code={shortage.code} desc={shortage.description} label="Shortage account" width={360} placeholder="Account number or name"
+              search={search} recentKey="coop.cashDifferenceAccounts" onPick={(x) => setPicked((p) => ({ ...p, shortage: x ?? { code: '', description: '' } }))} />
+          </Box>
+          <Box>
+            <Typography variant="body2" sx={{ mb: 0.25 }} color="text.secondary">Overage account *</Typography>
+            <AccountPicker code={overage.code} desc={overage.description} label="Overage account" width={360} placeholder="Account number or name"
+              search={search} recentKey="coop.cashDifferenceAccounts" onPick={(x) => setPicked((p) => ({ ...p, overage: x ?? { code: '', description: '' } }))} />
+          </Box>
+        </Stack>
+        <Button variant="contained" sx={{ mt: 2 }} disabled={!changed || !shortage.code || !overage.code} onClick={() => { save.reset(); setAsking(true) }}>Save</Button>
+      </Box>
+      <ReasonDialog open={asking} title="Change the shortage and overage accounts" confirm="Save" busy={save.isPending}
+        intro="Differences posted from now on use these accounts. Those already posted stay where they are."
+        error={save.error ? (save.error as Error).message : null} onCancel={() => setAsking(false)} onConfirm={(r) => save.mutate(r)} />
+    </Surface>
+  )
+}
+
+/** Searches the chart this page already loads for accounts that take postings, by number or name. */
+function useChartSearch() {
+  const chart = useQuery({ queryKey: ['chart'], queryFn: getChart })
+  return async (q: string) => {
+    const t = q.trim().toLowerCase()
+    return (chart.data ?? [])
+      .filter((a) => !a.summary && !a.disabled && (a.code.startsWith(t) || (a.name ?? '').toLowerCase().includes(t)))
+      .slice(0, 20).map((a) => ({ code: a.code, description: a.name ?? '' }))
+  }
 }

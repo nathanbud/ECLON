@@ -28,7 +28,7 @@ class StockAdjustmentPosting {
 
     private Header header(long id) {
         return jdbc.query("SELECT adjust_no, warehouse_id, adj_type, reason, requested_by FROM ecis_stock_adjustment WHERE branch_code = ? AND id = ?",
-            (rs, i) -> new Header(rs.getString(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5)), InventorySupport.BRANCH, id).get(0);
+            (rs, i) -> new Header(rs.getString(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5)), ph.coop.core.db.HomeBranch.code(), id).get(0);
     }
 
     /** What the adjustment is worth at average cost: the quantities, either way, times each product's cost. Workflow limits are set against this. */

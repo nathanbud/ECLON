@@ -1,4 +1,4 @@
-import { Box, Button, ButtonBase, Skeleton, Typography, alpha } from '@mui/material'
+import { Box, Button, ButtonBase, IconButton, Skeleton, Tooltip, Typography, alpha } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { getInbox, getTdMaturityCount } from './api'
@@ -9,8 +9,10 @@ import { byDomain, type Screen } from './nav/screens'
 import { useMe } from './session'
 import { SURFACE_RADIUS, tileFill, tint, type Tint } from './theme'
 import { nameCase } from './ui/format'
+import { roleTitles } from './ui/roleTitles'
+import { FiChevronDown } from 'react-icons/fi'
 
-export type View = 'home' | 'members' | 'accounts' | 'accounting' | 'backoffice' | 'approvals' | 'users' | 'audit' | 'loansetup' | 'amortization' | 'settings' | 'frontoffice' | 'loanapp' | 'loans' | 'procurement' | 'inventory' | 'pos' | 'assets' | 'reports' | 'documents' | 'workflows' | 'membershippolicy' | 'documentation' | 'branding' | 'connections' | 'backup' | 'privacy' | 'cic' | 'dividends' | 'kycreview' | 'accounttypes' | 'dormancy' | 'businessday' | 'slcontrols' | 'errors' | 'startersetup' | 'offices' | 'departments' | 'memberdefaults' | 'features'
+export type View = 'home' | 'accessrequests' | 'productroles' | 'members' | 'accounts' | 'accounting' | 'backoffice' | 'approvals' | 'users' | 'audit' | 'loansetup' | 'amortization' | 'settings' | 'frontoffice' | 'loanapp' | 'loans' | 'procurement' | 'inventory' | 'pos' | 'assets' | 'reports' | 'documents' | 'workflows' | 'membershippolicy' | 'tellerlimits' | 'policies' | 'documentation' | 'branding' | 'connections' | 'backup' | 'privacy' | 'cic' | 'dividends' | 'kycreview' | 'accounttypes' | 'dormancy' | 'businessday' | 'slcontrols' | 'errors' | 'startersetup'  | 'departments' | 'memberdefaults' | 'features'
 
 const EASE = 'cubic-bezier(.2,.8,.2,1)'
 
@@ -26,9 +28,9 @@ const boardIn = {
 }
 
 /**
- * The board (arrangement after `pics/dashboard.png`): the time and date at the top left, the greeting at the top right, then the areas of work side by side. Each area is a light
+ * The board (arrangement after `pics/dashboard.png`): the time and date at the top left, the greeting at the top right, then the areas of work side by side, with what is waiting at the top right and the areas flowing beside it and on below it. Each area is a light
  * label over square tiles in its colour, filled top to bottom, at most two to a column, so an area with one screen is one tile wide and a larger one grows sideways.
- * The tiles are a quarter smaller than the full size (84 px against 112), except the ones in LARGE (Client Profile, the screen used most), which keep the full size and stand
+ * The tiles are a quarter smaller than the full size (84 px against 112), except the ones in LARGE (Member Profile, the screen used most), which keep the full size and stand
  * first in their area. The waiting area's rows are sized from the full tile, so five stay readable.
  */
 const TILE = 112
@@ -37,7 +39,7 @@ const LARGE = new Set(['members'])
 const GAP = 6
 const ROWS = 2
 const tileRadius = `${SURFACE_RADIUS}px`
-const focusRing = { outline: '3px solid rgba(10,108,220,0.55)', outlineOffset: '2px' }
+const focusRing = { outline: '3px solid rgba(47,122,79,0.55)', outlineOffset: '2px' }
 
 /** One screen: a square in the area's colour, its icon in the middle, its name at the bottom left and a count, when there is one, at the top right. */
 function Tile({ screen, color, onOpen, badge, large = false }: { screen: Screen; color: Tint; onOpen: () => void; badge?: number; large?: boolean }) {
@@ -71,25 +73,26 @@ function Tile({ screen, color, onOpen, badge, large = false }: { screen: Screen;
 
 /** The label above an area. */
 function AreaLabel({ children }: { children: string }) {
-  return <Typography component="h2" color="text.secondary" sx={{ fontSize: 17, fontWeight: 400, lineHeight: 1.3, mb: 0.75, whiteSpace: 'nowrap' }}>{children}</Typography>
+  return <Typography variant="h5" component="h2" color="text.secondary" sx={{ fontWeight: 400, lineHeight: 1.3, mb: 0.75, whiteSpace: 'nowrap' }}>{children}</Typography>
 }
 
 const when = (at: string | null) => (at ? new Date(at.replace(' ', 'T')).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '')
 
 /**
- * The waiting area's footprint: three tiles wide and two high, whatever it shows, so the areas after it never move when its answer comes or changes. Inside, the waiting work
- * is a list of thin rows, five of them (the rest under See all), each in the colour of its area of work (`inboxFamily`), the same colour as that area's tiles.
+ * The waiting area's footprint: three tiles wide and exactly as high as one row of areas (two small tiles), whatever it shows, so the areas after it never move when its answer
+ * comes or changes, and the second row of areas starts below it at the full width instead of being squeezed beside it. Inside, the waiting work is a list of thin rows, four
+ * of them (the rest under See all), each in the colour of its area of work (`inboxFamily`), the same colour as that area's tiles.
  */
 const WIDE = 3 * TILE + 2 * GAP
-const TALL = ROWS * TILE + (ROWS - 1) * GAP
-const SHOWN = 5
+const TALL = ROWS * SMALL + (ROWS - 1) * GAP
+const SHOWN = 4
 const ROW_GAP = 4
 
 /** A plain panel filling the waiting area, for a message instead of items. */
 function WaitingPanel({ children }: { children: ReactNode }) {
   return (
     <Box sx={(t) => ({ ...glass(t), borderRadius: tileRadius, height: TALL, px: 1.5, display: 'grid', alignItems: 'end', pb: 1 })}>
-      <Typography sx={{ fontSize: 13 }} color="text.secondary">{children}</Typography>
+      <Typography color="text.secondary">{children}</Typography>
     </Box>
   )
 }
@@ -106,7 +109,7 @@ function WaitingRow({ item, onOpen }: { item: InboxItem; onOpen: () => void }) {
         const c = t.palette.mode === 'dark' ? tint[fam.color][1] : tileFill[fam.color]
         return {
           position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'stretch', justifyContent: 'center', width: '100%', height: '100%', minWidth: 0,
-          textAlign: 'left', pl: 1.5, pr: 1, borderRadius: '8px', overflow: 'hidden',
+          textAlign: 'left', pl: 1.5, pr: 1, borderRadius: `${SURFACE_RADIUS - 2}px`, overflow: 'hidden',
           bgcolor: alpha(c, t.palette.mode === 'dark' ? 0.2 : 0.1), border: 1, borderColor: alpha(c, 0.22),
           transition: `background-color 160ms ${EASE}, transform 160ms ${EASE}`,
           '&::before': { content: '""', position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, bgcolor: c },
@@ -117,10 +120,10 @@ function WaitingRow({ item, onOpen }: { item: InboxItem; onOpen: () => void }) {
       }}
     >
       <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, minWidth: 0 }}>
-        <Typography component="span" sx={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, lineHeight: 1.25 }} noWrap>{item.label}</Typography>
-        {dated && <Typography component="span" color="text.secondary" sx={{ fontSize: 11, lineHeight: 1.25, flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>{dated}</Typography>}
+        <Typography variant="subtitle2" component="span" sx={{ flex: 1, minWidth: 0, lineHeight: 1.25 }} noWrap>{item.label}</Typography>
+        {dated && <Typography variant="caption" component="span" color="text.secondary" sx={{ lineHeight: 1.25, flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>{dated}</Typography>}
       </Box>
-      <Typography component="span" color="text.secondary" sx={{ fontSize: 12, lineHeight: 1.25 }} noWrap>
+      <Typography variant="body2" component="span" color="text.secondary" sx={{ lineHeight: 1.25 }} noWrap>
         <Box component="span" sx={(t) => ({ fontWeight: 600, color: t.palette.mode === 'dark' ? tint[fam.color][1] : tileFill[fam.color] })}>{fam.area}</Box>
         {' · '}{item.summary}
       </Typography>
@@ -129,7 +132,7 @@ function WaitingRow({ item, onOpen }: { item: InboxItem; onOpen: () => void }) {
 }
 
 /**
- * What is waiting on this person: the first five items as thin colour-coded rows, each one a link to the screen that decides it. It is drawn from the first frame at its full
+ * What is waiting on this person: the first four items as thin colour-coded rows, each one a link to the screen that decides it. It is drawn from the first frame at its full
  * size (placeholder rows while the inbox is asked), because it is the first area on the board: arriving late, or changing height, used to push every area after it along.
  */
 function WaitingArea({ onOpen }: { onOpen: (v: View, tab?: string) => void }) {
@@ -148,7 +151,7 @@ function WaitingArea({ onOpen }: { onOpen: (v: View, tab?: string) => void }) {
       </Box>
       {loading && (
         <Box sx={rows} aria-label="Checking what is waiting">
-          {Array.from({ length: SHOWN }, (_, n) => <Skeleton key={n} variant="rounded" sx={{ height: '100%', borderRadius: '8px' }} />)}
+          {Array.from({ length: SHOWN }, (_, n) => <Skeleton key={n} variant="rounded" sx={{ height: '100%', borderRadius: `${SURFACE_RADIUS - 2}px` }} />)}
         </Box>
       )}
       {/* a failed check is said as such, never shown as an empty list */}
@@ -163,6 +166,34 @@ function WaitingArea({ onOpen }: { onOpen: (v: View, tab?: string) => void }) {
   )
 }
 
+/** How many roles show under the greeting before the rest fold behind the expand button. */
+const ROLES_SHOWN = 2
+
+/**
+ * The signed-in person's roles under the greeting, in words. Up to two show; more fold behind a chevron that opens the full list (and closes it again), so a person with
+ * many roles keeps a short line.
+ */
+function Roles({ titles }: { titles: string[] }) {
+  const [open, setOpen] = useState(false)
+  const hidden = titles.length - ROLES_SHOWN
+  const shown = open || hidden <= 0 ? titles : titles.slice(0, ROLES_SHOWN)
+  const action = open ? 'Show fewer roles' : `Show all ${titles.length} roles`
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: { xs: 'flex-start', sm: 'flex-end' }, gap: 0.5, minWidth: 0 }}>
+      <Typography id="dashboard-roles" variant="body1" component="p" color="text.secondary" sx={{ fontWeight: 400, lineHeight: 1.35, overflowWrap: 'anywhere' }}>
+        {shown.join(' · ')}{!open && hidden > 0 && ` +${hidden}`}
+      </Typography>
+      {hidden > 0 && (
+        <Tooltip title={action}>
+          <IconButton size="small" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls="dashboard-roles" aria-label={action}>
+            <FiChevronDown style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 160ms' }} />
+          </IconButton>
+        </Tooltip>
+      )}
+    </Box>
+  )
+}
+
 export default function Dashboard({ onOpen }: { onOpen: (v: View, tab?: string) => void }) {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
@@ -172,9 +203,6 @@ export default function Dashboard({ onOpen }: { onOpen: (v: View, tab?: string) 
   const hour = now.getHours()
   const me = useMe()
   const { data: tdCount } = useQuery({ queryKey: ['td-maturity-count'], queryFn: getTdMaturityCount, refetchInterval: 60_000, retry: false })
-  const { data: inbox, error: inboxError } = useQuery({ queryKey: ['inbox'], queryFn: getInbox, refetchInterval: 30_000, retry: false })
-  // "All caught up" only when the inbox answered with nothing; nothing while it is being asked, and a plain word when it could not be asked
-  const waiting = inbox ? (inbox.total ? `${inbox.total} waiting for you` : 'All caught up') : inboxError ? "Couldn't check what's waiting" : '\u00a0'
   // What waits is its own area at the start of the board, so its tile is not repeated
   const groups = byDomain(me, (s) => !!s.tile).map((g) => ({ ...g, screens: g.screens.filter((s) => s.id !== 'waiting') })).filter((g) => g.screens.length > 0)
   const [clock, half] = now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).split(/\s+/)
@@ -197,14 +225,14 @@ export default function Dashboard({ onOpen }: { onOpen: (v: View, tab?: string) 
             <Typography component="h1" sx={{ fontSize: 20, fontWeight: 600, letterSpacing: '-0.01em', lineHeight: 1.3, overflowWrap: 'anywhere' }}>
               Good {hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}, {nameCase(me.name)}
             </Typography>
-            <Typography color="text.secondary" sx={{ fontSize: 15, lineHeight: 1.35 }}>
-              {waiting}
-            </Typography>
+            <Roles titles={roleTitles(me.roles)} />
           </Box>
         </Box>
 
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: 4, rowGap: 3 }}>
-          <WaitingArea onOpen={onOpen} />
+        {/* What is waiting stands at the top right (floated), and the areas of work flow beside it and then on below it, using the full width once past it.
+            It stays first in reading and Tab order; on a narrow window it stands above the areas. */}
+        <Box sx={{ display: 'flow-root' }}>
+          <Box sx={{ float: { md: 'right' }, ml: { md: 4 }, mb: 3, maxWidth: '100%' }}><WaitingArea onOpen={onOpen} /></Box>
           {groups.map((g) => {
             const large = g.screens.filter((s) => LARGE.has(s.id))
             const small = g.screens.filter((s) => !LARGE.has(s.id))
@@ -212,7 +240,7 @@ export default function Dashboard({ onOpen }: { onOpen: (v: View, tab?: string) 
               <Tile key={s.id} screen={s} color={g.color} large={big} onOpen={() => onOpen(s.view, s.tab)} badge={s.view === 'frontoffice' ? tdCount?.[0] : undefined} />
             )
             return (
-              <Box key={g.id} component="section" aria-label={g.label} sx={{ maxWidth: '100%' }}>
+              <Box key={g.id} component="section" aria-label={g.label} sx={{ display: 'inline-block', verticalAlign: 'top', mr: 4, mb: 3, maxWidth: '100%' }}>
                 <AreaLabel>{g.label}</AreaLabel>
                 <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: `${GAP}px` }}>
                   {large.map((s) => tile(s, true))}

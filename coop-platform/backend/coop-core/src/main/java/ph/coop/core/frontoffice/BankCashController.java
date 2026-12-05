@@ -57,6 +57,9 @@ class BankCashController {
     private final DrawerBalances balances;
     private final TransactionTemplate tx;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    CashAccounts cashAccounts;
+
     BankCashController(FrontOfficeAccess access, MemberLedgerPoster poster, JdbcTemplate jdbc, Db db, Clock clock, DrawerBalances balances, PlatformTransactionManager txm, ph.coop.core.businessday.BusinessDay businessDay) {
 
         this.businessDay = businessDay;
@@ -100,7 +103,7 @@ class BankCashController {
         access.requireNew(perms, code);
         Person p = poster.person(auth.getName());
         if (!p.head()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the head cashier moves cash between the vault and a bank.");
-        if (p.dept() <= 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Your account has no department set, so this cannot be posted (every entry carries the department of the person who makes it). Ask an administrator to set your department in Settings > Users, then try again.");
+        if (p.dept() <= 0) throw ph.coop.core.web.AccessNeeded.department("Your account has no department set, so this cannot be posted (every entry carries the department of the person who makes it). Request it here, or ask an administrator to set your department in Settings > Users, then try again.");
         if (req.amount() == null || req.amount().signum() <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter an amount above zero.");
         if (req.amount().stripTrailingZeros().scale() > 2) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An amount can have at most 2 decimal places (centavos). Round it and try again.");
         BigDecimal amount = req.amount().setScale(2, java.math.RoundingMode.UNNECESSARY);
@@ -147,7 +150,7 @@ class BankCashController {
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
                     """, branch, year, MODULE, code, ctl, docNo, day.toString(), now.format(DateTimeFormatter.ofPattern("HH:mm:ss")), day.format(DateTimeFormatter.BASIC_ISO_DATE),
                 explanation, Timestamp.valueOf(now));
-            String vaultAccount = cheques ? HandoverRules.chequeAccount(HandoverRules.VAULT) : HandoverRules.account(HandoverRules.VAULT);
+            String vaultAccount = cheques ? cashAccounts.cheques(branch, HandoverRules.VAULT, HandoverRules.VAULT_NUMBER) : cashAccounts.cash(branch, HandoverRules.VAULT, HandoverRules.VAULT_NUMBER);
             int vaultType = cheques ? 3 : 1, vaultEvent = cheques ? HandoverRules.chequeEvent(HandoverRules.VAULT) : HandoverRules.VAULT;
             String sql = """
                     INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, DTSLC_CODE, DTSLT_CODE, DTREF_NO,

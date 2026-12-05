@@ -80,12 +80,12 @@ class StockAdjustmentController {
 
     @GetMapping
     List<Summary> list(@RequestParam(required = false) String status) {
-        return jdbc.query(SUMMARY + " WHERE a.branch_code = ? AND (CAST(? AS CHAR) IS NULL OR a.status = ?) ORDER BY a.id DESC LIMIT 300", StockAdjustmentController::map, InventorySupport.BRANCH, status, status).stream().map(this::withWorkflow).toList();
+        return jdbc.query(SUMMARY + " WHERE a.branch_code = ? AND (CAST(? AS CHAR) IS NULL OR a.status = ?) ORDER BY a.id DESC LIMIT 300", StockAdjustmentController::map, ph.coop.core.db.HomeBranch.code(), status, status).stream().map(this::withWorkflow).toList();
     }
 
     @GetMapping("/{id}")
     Detail get(@PathVariable long id) {
-        List<Summary> s = jdbc.query(SUMMARY + " WHERE a.branch_code = ? AND a.id = ?", StockAdjustmentController::map, InventorySupport.BRANCH, id);
+        List<Summary> s = jdbc.query(SUMMARY + " WHERE a.branch_code = ? AND a.id = ?", StockAdjustmentController::map, ph.coop.core.db.HomeBranch.code(), id);
         if (s.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such stock adjustment.");
         List<LineOut> lines = jdbc.query("""
                 SELECT l.product_id, p.sku, p.name, COALESCE(b.batch_no, ''), l.quantity FROM ecis_stock_adjustment_line l
@@ -104,7 +104,7 @@ class StockAdjustmentController {
         else if (in.reason().length() > 255) problems.add("The reason is too long (255 characters at most).");
         if (in.lines() == null || in.lines().isEmpty()) problems.add("Add at least one line.");
         if (!problems.isEmpty()) throw InventorySupport.bad(problems);
-        Integer wh = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_warehouse WHERE branch_code = ? AND id = ? AND active = 1", Integer.class, InventorySupport.BRANCH, in.warehouseId());
+        Integer wh = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_warehouse WHERE branch_code = ? AND id = ? AND active = 1", Integer.class, ph.coop.core.db.HomeBranch.code(), in.warehouseId());
         if (wh == null || wh == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That warehouse was not found or is switched off. Choose an active warehouse from the list.");
         List<long[]> resolved = new ArrayList<>();
         int n = 0;
@@ -112,7 +112,7 @@ class StockAdjustmentController {
             n++;
             List<String> lp = InventoryRules.adjustmentLineProblems(in.type(), l.quantity());
             if (!lp.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Line " + n + ": " + String.join(" ", lp));
-            List<Object[]> prod = jdbc.query("SELECT track_batch FROM ecis_product WHERE branch_code = ? AND id = ?", (rs, i) -> new Object[] {rs.getInt(1) == 1}, InventorySupport.BRANCH, l.productId());
+            List<Object[]> prod = jdbc.query("SELECT track_batch FROM ecis_product WHERE branch_code = ? AND id = ?", (rs, i) -> new Object[] {rs.getInt(1) == 1}, ph.coop.core.db.HomeBranch.code(), l.productId());
             if (prod.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Line " + n + ": no such product.");
             boolean tracked = (Boolean) prod.get(0)[0];
             boolean named = l.batchNo() != null && !l.batchNo().isBlank();
@@ -122,7 +122,7 @@ class StockAdjustmentController {
         String no = support.nextNumber("ecis_stock_adjustment", "adjust_no", "SA", support.today().getYear());
         long id = db.insertReturningId("""
                 INSERT INTO ecis_stock_adjustment (branch_code, adjust_no, warehouse_id, adj_type, reason, status, requested_by, created_at) VALUES (?, ?, ?, ?, ?, 'SUBMITTED', ?, ?)
-                """, "id", InventorySupport.BRANCH, no, in.warehouseId(), in.type(), in.reason().trim(), auth.getName(), Timestamp.valueOf(support.now()));
+                """, "id", ph.coop.core.db.HomeBranch.code(), no, in.warehouseId(), in.type(), in.reason().trim(), auth.getName(), Timestamp.valueOf(support.now()));
         n = 0;
         for (LineIn l : in.lines()) {
             jdbc.update("INSERT INTO ecis_stock_adjustment_line (adjustment_id, line_no, product_id, batch_id, quantity) VALUES (?, ?, ?, ?, ?)", id, n + 1, l.productId(), resolved.get(n)[1], l.quantity());
@@ -134,7 +134,7 @@ class StockAdjustmentController {
 
     private Summary decide(long id, boolean approve, Decision in, Authentication auth) {
         support.requireApprover(auth);
-        List<Summary> found = jdbc.query(SUMMARY + " WHERE a.branch_code = ? AND a.id = ? FOR UPDATE", StockAdjustmentController::map, InventorySupport.BRANCH, id);
+        List<Summary> found = jdbc.query(SUMMARY + " WHERE a.branch_code = ? AND a.id = ? FOR UPDATE", StockAdjustmentController::map, ph.coop.core.db.HomeBranch.code(), id);
         if (found.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such stock adjustment.");
         Summary a = found.get(0);
         if (!a.status().equals("SUBMITTED")) throw new ResponseStatusException(HttpStatus.CONFLICT, "This adjustment is already " + a.status().toLowerCase() + ".");

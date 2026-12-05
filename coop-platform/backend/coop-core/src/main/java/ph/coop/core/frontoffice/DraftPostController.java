@@ -78,8 +78,17 @@ class DraftPostController {
     private final ObjectMapper json;
     private final TransactionTemplate tx;
 
+    private final ph.coop.core.accounting.ProductRoles roles;
+    private final TellerLimits limits;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    CashAccounts cashAccounts;
+
     DraftPostController(JdbcTemplate jdbc, Db db, Clock clock, FrontOfficeAccess access, MemberLedgerPoster poster, DrawerBalances balances, BankCashController banks,
-                        Ledger ledger, KycGate kyc, ObjectMapper json, PlatformTransactionManager txm) {
+                        Ledger ledger, KycGate kyc, ObjectMapper json, PlatformTransactionManager txm, ph.coop.core.accounting.ProductRoles roles,
+                        TellerLimits limits) {
+        this.limits = limits;
+        this.roles = roles;
         this.jdbc = jdbc;
         this.db = db;
         this.clock = clock;
@@ -248,7 +257,7 @@ class DraftPostController {
                 .map(BankCashController.BankRow::ledgerAccount).findFirst().orElse(null);
             if (bankAccount == null) problems.add("That bank account is not one of the cooperative's.");
         }
-        DraftPostRules.Plan rules = DraftPostRules.plan(d.trCode(), lines, DraftRules.totals(d.lines()).balanced(), d.clientId(), d.clientName(), payableAccount, bankAccount);
+        DraftPostRules.Plan rules = DraftPostRules.plan(d.trCode(), lines, cashAccounts.all(p.branch()), DraftRules.totals(d.lines()).balanced(), d.clientId(), d.clientName(), payableAccount, bankAccount);
         problems.addAll(rules.problems());
         BigDecimal amount = rules.total();
         if (p.dept() <= 0) problems.add("Your account has no department set, so this cannot be posted (every entry carries the department of the person who makes it). Ask an administrator to set your department in Settings > Users, then try again.");
@@ -290,12 +299,13 @@ class DraftPostController {
         List<SavingsPostingController.NeedStatus> needs = new ArrayList<>();
         if (kind == Kind.OTHER_RECEIPT || kind == Kind.MIXED_PAYMENT) {
             List<Integer> events = HandoverController.eventsOf(p.head(), p.assignment());
-            if (p.number() <= 0 || events.isEmpty()) problems.add("Only a cashier or teller with a drawer can take or pay out cash.");
+            String noDrawer = DrawerSetup.problem(jdbc, p.number(), p.head(), p.assignment());
+            if (noDrawer != null) problems.add(noDrawer);
             else drawer = balances.of(p.branch(), new Drawer(events.get(0), p.number()));
             if (kind == Kind.MIXED_PAYMENT && amount.signum() > 0) {
                 if (drawer != null && drawer.compareTo(amount) < 0) problems.add("Your drawer holds " + money(drawer) + ", less than the " + money(amount) + " to pay out. Ask the head cashier for cash first (Cash Handover).");
-                BigDecimal limit = p.disbursementLimit().min(p.maxWithdrawal());
-                // as for a voucher payment: over the smaller of the two limits (a limit of 0 means every payment) a supervisor allows it first
+                BigDecimal limit = limits.payOutLimit(p);
+                // as for a voucher payment: over the person's pay-out limit (their own, else their kind's in Teller limits) a supervisor allows it first
                 if (amount.compareTo(limit) > 0) needs.add(need(p, amount, limit, id));
             }
             if (kind == Kind.OTHER_RECEIPT && in.cheques() != null && !in.cheques().isEmpty()) {
@@ -309,8 +319,8 @@ class DraftPostController {
             else {
                 if (DraftPostRules.ownChequeNumber(c.number()) == null) problems.add("The cheque number must be 1 to 15 digits.");
                 if (c.date() == null) problems.add("Enter the date on the cheque.");
-                else if (c.date().isBefore(LocalDate.now(clock).minusDays(ChequeRules.MAX_AGE_DAYS)) || c.date().isAfter(LocalDate.now(clock).plusDays(ChequeRules.MAX_AHEAD_DAYS)))
-                    problems.add("The cheque date must be within " + ChequeRules.MAX_AGE_DAYS + " days back and " + ChequeRules.MAX_AHEAD_DAYS + " days ahead.");
+                else if (c.date().isBefore(LocalDate.now(clock).minusDays(ChequeRules.maxAgeDays())) || c.date().isAfter(LocalDate.now(clock).plusDays(ChequeRules.maxAheadDays())))
+                    problems.add("The cheque date must be within " + ChequeRules.maxAgeDays() + " days back and " + ChequeRules.maxAheadDays() + " days ahead.");
                 if (c.bankId() != null && DraftPostRules.ownChequeNumber(c.number()) != null && db.tableExists("ecis_voucher_cheque")) {
                     Integer used = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_voucher_cheque WHERE branch_code = ? AND bank_code = ? AND cheque_no = ?", Integer.class,
                         p.branch(), c.bankId(), DraftPostRules.ownChequeNumber(c.number()));
@@ -354,7 +364,7 @@ class DraftPostController {
         String status = "NONE";
         if (db.tableExists("ecis_fo_override") && db.columnExists("ecis_fo_override", "used_ref")) {
             List<String> latest = jdbc.queryForList("""
-                    SELECT status FROM ecis_fo_override WHERE branch_code = ? AND kind = ? AND requested_by = ? AND amount = ? AND description = ? AND used_ref IS NULL
+                    SELECT status FROM ecis_fo_override WHERE branch_code = ? AND kind = ? AND requested_by = ? AND amount = ? AND description = ? AND used_ref IS NULL AND status <> 'LAPSED'
                     ORDER BY id DESC LIMIT 1
                     """, String.class, p.branch(), VoucherPayoutRules.LIMIT_KIND, p.id(), amount, description);
             if (!latest.isEmpty()) status = latest.get(0);
@@ -373,7 +383,7 @@ class DraftPostController {
 
     private String cashAccount(Person p) {
         List<Integer> events = HandoverController.eventsOf(p.head(), p.assignment());
-        return events.isEmpty() ? "" : HandoverRules.account(events.get(0));
+        return events.isEmpty() ? "" : cashAccounts.cash(p.branch(), events.get(0), p.number());
     }
 
     private String describe(int branch, String account) {
@@ -400,13 +410,14 @@ class DraftPostController {
         return poster.account(MemberLedgerPoster.Master.SAVINGS, branch, client, slt, ref).status();
     }
 
-    /** A new vouchers-payable account (class 29, type 1) for the payee, as a loan release opens one: the next number of the branch, active. */
+    /** A new vouchers-payable account (the type chosen in Product roles) for the payee, as a loan release opens one: the next number of the branch, active. */
     private int openVouchersPayable(int branch, int clientId) {
-        List<Integer> last = jdbc.queryForList("SELECT MREF_NO FROM slmastersum WHERE MBR_CODE = ? AND MSLC_CODE = 29 AND MSLT_CODE = 1 ORDER BY MREF_NO DESC LIMIT 1 FOR UPDATE", Integer.class, branch);
+        int vp = roles.vouchersPayable(branch, "the voucher (its payee's vouchers-payable account)");
+        List<Integer> last = jdbc.queryForList("SELECT MREF_NO FROM slmastersum WHERE MBR_CODE = ? AND MSLC_CODE = 29 AND MSLT_CODE = ? ORDER BY MREF_NO DESC LIMIT 1 FOR UPDATE", Integer.class, branch, vp);
         int ref = last.isEmpty() ? 1 : last.get(0) + 1;
-        jdbc.update("INSERT INTO slmastersum (MBR_CODE, MSLC_CODE, MSLT_CODE, MREF_NO, MCLIENTID) VALUES (?, 29, 1, ?, ?)", branch, ref, clientId);
-        jdbc.update("INSERT INTO osl (OSLBR_CODE, OSLSLC_CODE, OSLSLT_CODE, OSLREF_NO, ClientIDOSL, OSLTR_DATE, OSLSTATUS, OSLPAMT) VALUES (?, 29, 1, ?, ?, ?, 15, 0.00)",
-            branch, ref, clientId, LocalDate.now(clock).toString());
+        jdbc.update("INSERT INTO slmastersum (MBR_CODE, MSLC_CODE, MSLT_CODE, MREF_NO, MCLIENTID) VALUES (?, 29, ?, ?, ?)", branch, vp, ref, clientId);
+        jdbc.update("INSERT INTO osl (OSLBR_CODE, OSLSLC_CODE, OSLSLT_CODE, OSLREF_NO, ClientIDOSL, OSLTR_DATE, OSLSTATUS, OSLPAMT) VALUES (?, 29, ?, ?, ?, ?, 15, 0.00)",
+            branch, vp, ref, clientId, LocalDate.now(clock).toString());
         return ref;
     }
 

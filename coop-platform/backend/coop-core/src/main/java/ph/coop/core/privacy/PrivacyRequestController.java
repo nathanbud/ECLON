@@ -15,7 +15,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -53,13 +52,11 @@ public class PrivacyRequestController {
     private final JdbcTemplate jdbc;
     private final Db db;
     private final ObjectMapper json;
-    private final int dueDays;
 
-    PrivacyRequestController(JdbcTemplate jdbc, Db db, ObjectMapper json, @Value("${coop.privacy.request-days:30}") int dueDays) {
+    PrivacyRequestController(JdbcTemplate jdbc, Db db, ObjectMapper json) {
         this.jdbc = jdbc;
         this.db = db;
         this.json = json;
-        this.dueDays = dueDays;
     }
 
     // ---- reading ------------------------------------------------------------------------------------------------
@@ -99,10 +96,10 @@ public class PrivacyRequestController {
         }
         long id = db.insertReturningId("INSERT INTO ecis_privacy_request (request_type, branch_code, client_id, requester_name, contact, received_on, due_on, status, summary, created_by, created_at) "
             + "VALUES (?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, ?, ?)", "id", type, branch, client, in.requesterName().trim(), blank(in.contact()), java.sql.Date.valueOf(received),
-            java.sql.Date.valueOf(received.plusDays(dueDays)), in.summary().trim(), auth.getName(), Timestamp.valueOf(LocalDateTime.now()));
+            java.sql.Date.valueOf(received.plusDays(ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.PRIVACY_REQUEST_DAYS))), in.summary().trim(), auth.getName(), Timestamp.valueOf(LocalDateTime.now()));
         String ref = "DSR-" + LocalDate.now().getYear() + "-" + String.format("%04d", id);
         jdbc.update("UPDATE ecis_privacy_request SET ref = ? WHERE id = ?", ref, id);
-        AuditLog.write(jdbc, auth.getName(), "privacy.request.logged", "privacy_request", ref, null, type + (client == null ? "" : " for member " + branch + "-" + client) + ", due " + received.plusDays(dueDays), in.summary().trim());
+        AuditLog.write(jdbc, auth.getName(), "privacy.request.logged", "privacy_request", ref, null, type + (client == null ? "" : " for member " + branch + "-" + client) + ", due " + received.plusDays(ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.PRIVACY_REQUEST_DAYS)), in.summary().trim());
         return one(id);
     }
 

@@ -81,7 +81,12 @@ public class FrontOfficeAccess {
     }
 
     void requireNew(Perms p, int type) {
-        if (!ALL_TYPES.contains(type) || !p.canNew(type)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot create this type of transaction.");
+        if (!ALL_TYPES.contains(type) || !p.canNew(type)) {
+            String name = typeNames().getOrDefault(type, "type " + type);
+            if (!p.access()) throw ph.coop.core.web.AccessNeeded.frontOffice("Your account may not use the front office, so nothing was posted. Request access here, or ask an administrator to switch on front office access for you in Settings > Users.");
+            throw ph.coop.core.web.AccessNeeded.transaction("You may not create a " + name + " (transaction type " + type + "), so nothing was posted. "
+                + "Request access here, or ask an administrator to tick New for it in Settings > Users > your account > Transaction Types.", type, name);
+        }
     }
 
     Map<Integer, String> typeNames() {

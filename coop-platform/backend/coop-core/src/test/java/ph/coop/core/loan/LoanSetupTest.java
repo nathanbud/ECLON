@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.math.BigDecimal;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -58,9 +59,63 @@ class LoanSetupTest {
         long srcGl = jdbc.queryForObject("SELECT COUNT(*) FROM glcontrol WHERE GLControlSLC_CODE = 12 AND GLControlSLT_CODE = ?", Long.class, source);
         long newGl = jdbc.queryForObject("SELECT COUNT(*) FROM glcontrol WHERE GLControlSLC_CODE = 12 AND GLControlSLT_CODE = ?", Long.class, made.code());
         assertEquals(srcGl, newGl);
+        assertEquals(setup.types(me()).stream().filter((t) -> t.code() == source).findFirst().orElseThrow().missingLinks(), made.missingLinks(), "a copy is as complete as its source");
         long srcDed = jdbc.queryForObject("SELECT COUNT(*) FROM loansldeduc WHERE SLC_CODE = 12 AND SLT_CODE = ?", Long.class, source);
         assertEquals(srcDed, jdbc.queryForObject("SELECT COUNT(*) FROM loansldeduc WHERE SLC_CODE = 12 AND SLT_CODE = ?", Long.class, made.code()));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'loan.type.create' AND entity = 'loan_type' AND reason = 'pilot product' AND username = 'tester'", Integer.class));
+    }
+
+    @Test void aFirstTypeCanBeMadeFromScratchWithTheTablesDefaultsAndNoLinks() {
+        // only a name and the rates given: everything else takes the table's defaults (as on a new cooperative with no loan type to copy)
+        var f = new LoanSetupController.TypeForm("ZZ Scratch Loan", null, null, null, null, null, null, new BigDecimal("12.00"), null, null, null, false, null, null, false, "first loan type");
+        var made = setup.create(f, null, me());
+        assertEquals("ZZ Scratch Loan", made.name());
+        assertEquals(0, new BigDecimal("12.00").compareTo(made.interestRate()));
+        assertEquals(360, jdbc.queryForObject("SELECT SLTypeNDAYS_1YEAR_INTLOAN FROM sltype WHERE SLTypeSLC_CODE = 12 AND SLTypeSLT_CODE = ?", Integer.class, made.code()), "the table's default");
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM glcontrol WHERE GLControlSLC_CODE = 12 AND GLControlSLT_CODE = ?", Long.class, made.code()), "its accounts are set on COA Links");
+        assertEquals(java.util.List.of("Principal · Current", "Interest paid", "Service fee", "Penalty"), made.missingLinks(), "Loan Setup leads to COA Links for these");
+        // coop keeps members' vouchers payable on 29/1 (V043), so the type gets the line every type's deductions end with
+        assertTrue(made.netProceeds());
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM loansldeduc WHERE SLC_CODE = 12 AND SLT_CODE = ? AND SLBEHAVIOR = 6 AND DEDUCORDER = 99 AND DSLC_CODE = 29", Long.class, made.code()));
+        ResponseStatusException twice = assertThrows(ResponseStatusException.class, () -> setup.addNetProceedsLine(made.code(), me()));
+        assertTrue(twice.getReason().contains("already has its net proceeds line"));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'loan.type.create' AND reason = 'first loan type' AND new_value LIKE '%started from scratch%'", Integer.class));
+    }
+
+    @Test void setUpAccountsFollowsHowTheCooperativeSetsUpItsOtherTypesAndCompletesTheType() {
+        var f = new LoanSetupController.TypeForm("ZZ Plan Loan", null, 12, 4, 4, 4, 1, new BigDecimal("12.00"), null, null, null, false, null, null, false, "plan test");
+        var made = setup.create(f, null, me());
+        var plan = setup.accountPlan(made.code(), me());
+        assertEquals(7, plan.size());
+        var current = plan.stream().filter((r) -> r.key().equals("11/11")).findFirst().orElseThrow();
+        // principal: one account per type under the heading the others use, named as they are ("Salary loan - current")
+        assertEquals("CREATE", current.action());
+        String currentHeading = jdbc.queryForObject("""
+            SELECT c.COAacct_sum FROM glcontrol g JOIN coa c ON c.COABR_CODE = g.GLControlBR_CODE AND c.COAID = g.GLControlACCT_CODE
+            WHERE g.GLControlSLC_CODE = 12 AND g.GLControlSLE_CODE = 11 AND g.GLControlCTS_NUM = 11 GROUP BY c.COAacct_sum ORDER BY COUNT(*) DESC LIMIT 1""", String.class);
+        assertEquals(currentHeading, current.heading());
+        assertTrue(current.account().startsWith(currentHeading));
+        assertEquals("Zz plan loan - current", current.accountName());
+        // service fee: one account shared by most types, so it is used, not made
+        assertEquals("SHARE", plan.stream().filter((r) -> r.key().equals("31/99")).findFirst().orElseThrow().action());
+        assertTrue(plan.stream().noneMatch((r) -> r.action().equals("CHOOSE")), "every link is learned from the other types");
+
+        var wired = setup.applyAccountPlan(made.code(), new LoanSetupController.PlanIn(Map.of(), "plan test"), me());
+        assertEquals(7, wired.size());
+        assertTrue(setup.types(me()).stream().filter((t) -> t.code() == made.code()).findFirst().orElseThrow().missingLinks().isEmpty(), "the type is complete");
+        assertEquals("Zz plan loan - current", jdbc.queryForObject("SELECT COADesc FROM coa WHERE COABR_CODE = 1 AND COAID = ?", String.class, current.account()));
+        assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'chart.account.create' AND entity_id = ?", Integer.class, "1/" + current.account()) == 1);
+        assertTrue(setup.accountPlan(made.code(), me()).stream().allMatch((r) -> r.action().equals("LINKED")), "a second look finds nothing left to do");
+    }
+
+    @Test void principalCannotBeLinkedUnderTheHeadingOfAnotherStatus() {
+        var made = setup.create(form("ZZ Guard Loan", "guard test"), source, me());
+        // an account under the heading where the cooperative keeps restructured principal, offered for past-due principal
+        String restructured = jdbc.queryForObject("""
+            SELECT g.GLControlACCT_CODE FROM glcontrol g WHERE g.GLControlSLC_CODE = 12 AND g.GLControlSLE_CODE = 11 AND g.GLControlCTS_NUM = 14 AND g.GLControlSLT_CODE = ?""", String.class, source);
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+            () -> setup.changeLink(made.code(), new LoanSetupController.LinkIn(11, 12, restructured, "guard test"), me()));
+        assertTrue(e.getReason().contains("where this cooperative keeps principal restructured"), e.getReason());
     }
 
     @Test void aTypeShowsWhereItsPrincipalInterestAndPenaltyPostInTheChart() {
@@ -140,13 +195,18 @@ class LoanSetupTest {
     @Test void aReasonIsRequiredAndBadValuesAreRefused() {
         assertThrows(ResponseStatusException.class, () -> setup.create(form("ZZ Test Loan", " "), source, me()));
         assertThrows(ResponseStatusException.class, () -> setup.create(form("", "r"), source, me()));
-        assertThrows(ResponseStatusException.class, () -> setup.create(form("A name that is far too long for the field", "r"), source, me()));
+        assertThrows(ResponseStatusException.class, () -> setup.create(form("N".repeat(101), "r"), source, me()));
         var rate = new LoanSetupController.TypeForm("ZZ Test Loan", null, 12, 4, 4, 4, 1, new BigDecimal("150"), null, null, null, false, null, 365, false, "r");
         assertThrows(ResponseStatusException.class, () -> setup.create(rate, source, me()));
         var days = new LoanSetupController.TypeForm("ZZ Test Loan", null, 12, 4, 4, 4, 1, new BigDecimal("5"), null, null, null, false, null, 300, false, "r");
         assertThrows(ResponseStatusException.class, () -> setup.create(days, source, me()));
         var half = new LoanSetupController.TypeForm("ZZ Test Loan", null, 12, null, 4, 4, 1, new BigDecimal("5"), null, null, null, false, null, 365, false, "r");
         assertThrows(ResponseStatusException.class, () -> setup.create(half, source, me()), "a term needs its unit");
+        var weeks = new LoanSetupController.TypeForm("ZZ Test Loan", null, 12, 2, 4, 4, 1, new BigDecimal("5"), null, null, null, false, null, 365, false, "r");
+        ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> setup.create(weeks, source, me()), "a term counted in weeks");
+        assertTrue(e.getReason().contains("months or years"));
+        var years = new LoanSetupController.TypeForm("ZZ Years Loan", null, 3, 7, 4, 4, 1, new BigDecimal("5"), null, null, null, false, null, 365, false, "r");
+        assertEquals("ZZ Years Loan", setup.create(years, source, me()).name());
     }
 
     @Test void twoTypesCannotShareAName() {

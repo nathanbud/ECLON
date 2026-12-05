@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useState } from 'react'
 import { FiSearch, FiX } from 'react-icons/fi'
 import { searchMembers, type Lookups } from './api'
+import { RADIUS } from './theme'
 import { displayName, memberNo, statusOf, type Id } from './clients'
 
 const MAX_RESULTS = 8
@@ -13,7 +14,7 @@ const searchable = (q: string) => q.length >= 2 || /^\d+$/.test(q)
  * A search field that finds the member where it stands: type a name or member ID and the matches drop down under the field; Enter or a click picks one. Used on the teller
  * window so no second search window opens. Active members only unless the switch is on, as in Find Client.
  */
-export default function MemberSearchBox({ onPick, lk, width = '100%' }: { onPick: (id: Id) => void; lk?: Lookups; width?: string | number | object }) {
+export default function MemberSearchBox({ onPick, lk, width = '100%', autoFocus = false }: { onPick: (id: Id) => void; lk?: Lookups; width?: string | number | object; autoFocus?: boolean }) {
   const listId = useId()
   const [input, setInput] = useState('')
   const [q, setQ] = useState('')
@@ -50,7 +51,7 @@ export default function MemberSearchBox({ onPick, lk, width = '100%' }: { onPick
     <ClickAwayListener onClickAway={() => setOpen(false)}>
       <Box sx={{ position: 'relative', width }}>
         <TextField
-          size="small" fullWidth value={input} placeholder="Search member by name or member number…"
+          size="small" fullWidth autoFocus={autoFocus} value={input} placeholder="Search member by name or member number…"
           // the teller's main way in: taller and with larger type than an ordinary field, the corner radius unchanged
           sx={{ '& .MuiOutlinedInput-root': { minHeight: 42, fontSize: 15, pl: 1.5 }, '& .MuiInputAdornment-root svg': { fontSize: 17 } }}
           onChange={(e) => { setInput(e.target.value); setActive(0); setOpen(true) }} onFocus={() => setOpen(true)} onKeyDown={onKeyDown}
@@ -68,23 +69,23 @@ export default function MemberSearchBox({ onPick, lk, width = '100%' }: { onPick
           }}
         />
         {showList && (
-          <Paper elevation={6} sx={{ position: 'absolute', zIndex: 20, top: '100%', left: 0, mt: 0.5, width: { xs: '100%', md: 'max(100%, 420px)' }, borderRadius: '5px', overflow: 'hidden' }}>
+          <Paper elevation={6} sx={{ position: 'absolute', zIndex: 20, top: '100%', left: 0, mt: 0.5, width: { xs: '100%', md: 'max(100%, 420px)' }, borderRadius: `${RADIUS}px`, overflow: 'hidden' }}>
             <Box component="ul" id={listId} role="listbox" aria-label="Matching members" sx={{ listStyle: 'none', m: 0, p: 0.5, maxHeight: 340, overflow: 'auto' }}>
-              {error && <Typography sx={{ p: 1.5, fontSize: 13 }} color="error">Search failed. Try again.</Typography>}
+              {error && <Typography sx={{ p: 1.5 }} color="error">Search failed. Try again.</Typography>}
               {!error && !isFetching && results.length === 0 && (
-                <Typography sx={{ p: 1.5, fontSize: 13 }} color="text.secondary">No members match “{q}”.{!inactive && ' Only active members are listed.'}</Typography>
+                <Typography sx={{ p: 1.5 }} color="text.secondary">No members match “{q}”.{!inactive && ' Only active members are listed.'}</Typography>
               )}
               {results.map((m, i) => (
                 <Box
                   component="li" key={`${m.id.branchCode}-${m.id.clientId}`} id={`${listId}-${i}`} role="option" aria-selected={i === active}
                   onClick={() => pick(m.id)} onMouseMove={() => setActive(i)}
-                  sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 1.5, px: 1.25, py: 0.75, borderRadius: '5px', cursor: 'pointer', bgcolor: i === active ? t.palette.action.selected : 'transparent' })}
+                  sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 1.5, px: 1.25, py: 0.75, borderRadius: `${RADIUS}px`, cursor: 'pointer', bgcolor: i === active ? t.palette.action.selected : 'transparent' })}
                 >
                   <Box sx={{ minWidth: 0, flex: 1 }}>
-                    <Typography noWrap sx={{ fontSize: 13, fontWeight: 500 }}>{displayName(m)}</Typography>
-                    <Typography noWrap sx={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }} color="text.secondary">{memberNo(m.id)}{m.city ? ` · ${m.city}` : ''}</Typography>
+                    <Typography noWrap sx={{ fontWeight: 500 }}>{displayName(m)}</Typography>
+                    <Typography variant="body2" noWrap sx={{ fontVariantNumeric: 'tabular-nums' }} color="text.secondary">{memberNo(m.id)}{m.city ? ` · ${m.city}` : ''}</Typography>
                   </Box>
-                  <Typography sx={{ fontSize: 12, flexShrink: 0 }} color="text.secondary">{statusOf(m, lk).label}</Typography>
+                  <Typography variant="body2" sx={{ flexShrink: 0 }} color="text.secondary">{statusOf(m, lk).label}</Typography>
                 </Box>
               ))}
             </Box>

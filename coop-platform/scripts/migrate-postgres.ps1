@@ -2,19 +2,22 @@
 # each in ONE transaction (a script that fails changes nothing), to EVERY database the app works on, and records each in that database's own
 # legacy.ecis_pg_migration, so a script is never run twice there and a changed one shows up. The databases (see CLAUDE.md):
 #   coop         the Docker container eclon-postgres (port 5440): the data moved from the old MySQL system. Reached as its admin account through docker exec, no password.
-#   coop_bgempc  the PostgreSQL installed on Windows (port 5432): a second cooperative. Reached as coop_admin with the password in db.txt
+#   coop_bgempc_test  the test copy of coop_bgempc on the same server (port 5432), done BEFORE coop_bgempc: if a script fails there,
+#                coop_bgempc is left alone, so a change is always tried on the test copy first.
+#   coop_bgempc  the PostgreSQL installed on Windows (port 5432): the new cooperative's database. Reached as coop_admin with the password in db.txt
 #                (a line "bgempc_admin_password: ...") or the environment variable COOP_BGEMPC_ADMIN_PASSWORD, read at run time and never stored or shown.
+#                coop_bgempc_test uses the same login.
 #   (no switch)  list what is pending in each database and apply it
 #   -DryRun      only list what is pending (for coop_bgempc this needs only the app's own login, app_password in db.txt)
 #   -Baseline    record every pending script as already applied, without running it
-#   -Database    coop or coop_bgempc to work on one only (default: all)
+#   -Database    coop, coop_bgempc_test or coop_bgempc to work on one only (default: all)
 #   -Dir         the folder of scripts (default database/postgres/migrations)
 # A database that cannot be reached, or whose admin password is missing, is reported and the run ends with exit code 1, so it is not missed; the others are still done.
 # coop: the first run recorded V001 to V016 as already applied (applied by setup-postgres-app.ps1 and the first load); V009 to V011 are regenerated from MySQL
 # whenever that setup script runs, so their checksums are not compared. coop_bgempc: V001 to V019 were applied before its log existed, so they are not listed.
 # New work: write the next number here (V034, V035, ...) as a PostgreSQL script first. A MySQL script in database/migrations is only needed while MySQL is still in use.
 # setup-postgres-app.ps1 rebuilds the ecis_ tables from MySQL; use it for the one-time move, not once people work on PostgreSQL.
-param([switch]$DryRun, [switch]$Baseline, [string]$Dir, [ValidateSet('all', 'coop', 'coop_bgempc')][string]$Database = 'all')
+param([switch]$DryRun, [switch]$Baseline, [string]$Dir, [ValidateSet('all', 'coop', 'coop_bgempc_test', 'coop_bgempc')][string]$Database = 'all')
 # psql prints NOTICE lines on stderr, which Windows PowerShell 5.1 would treat as a failure under 'Stop', so only exit codes count here.
 $ErrorActionPreference = 'Continue'
 # Migration files are read by psql itself (never piped), as UTF-8, so characters such as "·" arrive intact.
@@ -27,7 +30,8 @@ $LOG_TABLE = 'create table if not exists legacy.ecis_pg_migration (version varch
 # BaselineBelow: on a database with no log yet, scripts below this number are recorded as already applied. SkipBelow: scripts below this number are never listed.
 $targets = @(
   [pscustomobject]@{ Name = 'coop'; Where = 'Docker container eclon-postgres, port 5440'; Kind = 'docker'; BaselineBelow = 17; SkipBelow = 0 },
-  [pscustomobject]@{ Name = 'coop_bgempc'; Where = 'PostgreSQL on Windows, port 5432'; Kind = 'local'; BaselineBelow = 0; SkipBelow = 20 }
+  [pscustomobject]@{ Name = 'coop_bgempc_test'; Where = 'PostgreSQL on Windows, port 5432 (test copy of coop_bgempc)'; Kind = 'local'; BaselineBelow = 0; SkipBelow = 20; TestFor = 'coop_bgempc' },
+  [pscustomobject]@{ Name = 'coop_bgempc'; Where = 'PostgreSQL on Windows, port 5432'; Kind = 'local'; BaselineBelow = 0; SkipBelow = 20; TestFor = $null }
 ) | Where-Object { $Database -eq 'all' -or $_.Name -eq $Database }
 
 $psqlExe = @('C:\Program Files\PostgreSQL\18\bin\psql.exe', (Get-Command psql -ErrorAction SilentlyContinue).Source) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
@@ -69,11 +73,18 @@ function Invoke-Psql($t, [string]$sql, [string]$file, [string]$user, [switch]$Fa
 $files = Get-ChildItem $Dir -Filter 'V*.sql' | Sort-Object { [int](($_.Name -replace '^V(\d+)_.*', '$1')) }
 $summary = [ordered]@{}
 $failed = $false
+$testFailed = @{}   # databases whose test copy failed this run: left alone
 
 foreach ($t in $targets) {
   Write-Host ''
   Write-Host "==== $($t.Name) ($($t.Where))"
   $user = 'coop_admin'
+  if ($testFailed[$t.Name]) {
+    $failed = $true
+    $summary[$t.Name] = 'NOT DONE: its test copy failed above, so nothing was applied here. Fix the script on the test copy first.'
+    Write-Host $summary[$t.Name]
+    continue
+  }
   try {
     if ($t.Kind -eq 'docker') {
       docker exec eclon-postgres pg_isready -U coop_admin -d $t.Name | Out-Null
@@ -135,6 +146,7 @@ foreach ($t in $targets) {
   } catch {
     $failed = $true
     $summary[$t.Name] = 'NOT DONE: ' + $_.Exception.Message
+    if ($t.TestFor -and -not $DryRun) { $testFailed[$t.TestFor] = $true }
     Write-Host $summary[$t.Name]
   } finally {
     Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
@@ -143,5 +155,5 @@ foreach ($t in $targets) {
 
 Write-Host ''
 Write-Host '==== Summary'
-$summary.GetEnumerator() | ForEach-Object { Write-Host ('{0,-12} {1}' -f $_.Key, $_.Value) }
+$summary.GetEnumerator() | ForEach-Object { Write-Host ('{0,-17} {1}' -f $_.Key, $_.Value) }
 if ($failed) { exit 1 }

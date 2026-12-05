@@ -18,7 +18,7 @@ As of 2026-11-19. Modules follow the ECIS.pdf boundaries.
 | [Savings](#savings) | Built | Profile > Savings, Front Office > Teller, Passbook |
 | [Time deposits](#time-deposits) | Built | Front Office > Teller, TD Maturities, TD Accruals |
 | [Loans](#loans) | Built (penalty rule unconfirmed) | Loan Module, Loan Setup |
-| [Cash and teller](#cash-and-teller) | Built | Front Office |
+| [Cash and teller](#cash-and-teller) | Built | Front Office; Settings > Front Office > Teller Limits |
 | [Accounting](#accounting) | Built | Accounting, Back Office, Chart of Accounts |
 | [Dividends and patronage refund](#dividends-and-patronage-refund) | Built | Accounting > Dividends |
 | [Treasury and banks](#treasury-and-banks) | Partly built | Accounting > Banks, Front Office > Handover |
@@ -40,9 +40,10 @@ As of 2026-11-19. Modules follow the ECIS.pdf boundaries.
 ## Foundation and platform
 
 Built:
-- Backend (Spring Boot, Java 21) and desktop app (Tauri 2, React, MUI) with installers (.exe and .msi, WebView2 embedded).
+- Backend (Spring Boot, Java 25) and desktop app (Tauri 2, React, MUI) with installers (.exe and .msi, WebView2 embedded).
 - Runs on PostgreSQL (the default since 2026-11-08) or the old MySQL 5.6 database, same code; portable SQL enforced by `PortableSqlTest`. See [postgresql-later.md](state/postgresql-later.md).
 - Choosing the database a server connects to, and the server a desktop connects to. See [database-connection…](state/database-connection-choose-where-the-server-connects.md).
+- Settings > System > Policies: accounts, types, fees, limits and switches per database, money changes approved by a second administrator (`documentation/state/policies.md`).
 - Migrations (`scripts/migrate-postgres.ps1`, MySQL `scripts/migrate.ps1`), backup of the app's own data (Settings > System > Backup), versioning (`scripts/bump-version.ps1`).
 - Navigation: side menu, tile dashboard, search (Ctrl+K), Esc goes back, in-app Documentation page.
 - One ledger writer (`Ledger`) with request keys so nothing posts twice. See [design/posting-engine.md](design/posting-engine.md).
@@ -67,7 +68,7 @@ Built:
 - Business day per branch: Start Day, End Day with checks and end-of-day jobs, reopen by an administrator. See [business-day.md](state/business-day.md).
 - One application for several cooperatives: Member defaults (default department, office, member types) and Features (switch savings, loans, the store and other areas off per cooperative). See [multi-cooperative.md](state/multi-cooperative.md).
 - Departments (the old `dept`): add, change, switch off, delete unused, in Settings > Organization > Departments; registration checks every list a new member points to. See [departments.md](state/departments.md).
-- Offices (the old `restrik`): administrators add, rename and delete unused offices in Settings > Organization > Offices; registration refuses clearly when the member's office is missing. See [offices.md](state/offices.md).
+- Offices: removed (PostgreSQL V067 drops `restrik`, `client.RestrikID`, `client_temp.RestrikID`, `access.AccessRestrik`); departments cover places and books. See [offices.md](state/offices.md).
 
 Not built: editing branches, the organization tree, choosing a member's office on the New Member screen (it is on the profile's Groups section); any screen filtering by the selected connection's branch.
 
@@ -148,16 +149,20 @@ Built:
 - Back Office Disbursement Transactions window: Cash Vouchers and Check Vouchers made, approved and posted by three people.
 - Accounting tile for the books: trial balance, statements, accounting periods, banks, year-end close. See [debit-credit-memo-map.md](debit-credit-memo-map.md).
 - Statements by unit: for a main office, branch, satellite office or consolidation (everything under it), and a consolidating statement with each unit side by side, the consolidation's own entries and the total; department kinds in Settings > Organization > Departments. See [state/departments.md](state/departments.md).
+- Comparative statements, Statement of Changes in Equity and Statement of Cash Flows; drill-down from the trial balance and statements to the entries; budgets and budget versus actual; Journal listing and Fixed assets against the ledger reports; a read-only Auditor role.
 - Chart of accounts setup and upload from Excel. See [chart-of-accounts-setup.md](state/chart-of-accounts-setup.md).
 - Financial statements and trial balance from the general ledger.
 - Year-end close (prepare and post by two people). See [year-end-close.md](state/year-end-close.md).
-Not built: month-end closing and a closing checklist; two-step appropriation of the surplus to statutory funds.
+- Opening balances for a new cooperative: ledger accounts, members' savings and share capital, loans still being paid (opened with their remaining schedule) and time deposits still running (opened with their accrued interest), typed or imported from CSV/Excel, posted once as a General Journal by three people, the members' totals going to their control accounts. Member funds and payables not yet. See [opening-balances.md](state/opening-balances.md).
+Not built: tax and CDA reports (waiting for their official formats).
 
 ## Dividends and patronage refund
 
 Built: the yearly run stored member by member, submitted, approved by another person, then encoded into vouchers; settings (events counted, statuses, member types, minimum share, funds); the reports of the spec. See [dividend-spec.md](dividend-spec.md).
 
-Not built: two-step appropriation accounting.
+Built (2026-11-26): the appropriation of a closed year's net surplus to the statutory funds and to members (RA 9520 Article 86 limits), posted as a General Journal by three people; the distribution of that year may not pay more than appropriated. See [net-surplus-appropriation.md](state/net-surplus-appropriation.md).
+
+Not built: the payable account for interest and refund chosen per cooperative (20126 for now); requiring an appropriation before a distribution.
 
 ## Treasury and banks
 
@@ -223,7 +228,7 @@ To confirm: deadlines, retention periods and wording against the Data Privacy Ac
 
 Built: report framework with print and CSV; membership, loan (portfolio, PAR, delinquency, maturity, releases, payments, collection), general ledger, inventory and POS reports; aging of receivables (loans and accounts receivable, PAR or maturity basis, filters, up to three nested groupings with subtotals, accrued interest, Excel and PDF); financial statements; amortization schedule and loan worksheet PDFs. See [reporting….md](state/reporting-ecis-pdf-phase-20-core-built.md).
 
-Not built: cash flow statement, CIC reports, PDF and scheduled report output, management dashboard.
+Not built: CIC reports, scheduled report output, management dashboard.
 
 ## Notifications
 
