@@ -55,7 +55,7 @@ export const PRODUCT_KINDS: Record<string, { title: string; text: string; classe
   shares: { title: 'Share capital products', classes: [31], text: 'The share capital types members subscribe to: the share capital a member of the type must hold, and the chart accounts each posts to.' },
   funds: { title: 'Fund and payable products', classes: [26, 29], text: 'Member funds (such as mutual benefit and hospitalization assistance) and payables kept per member, and the chart accounts each posts to.' },
   receivables: { title: 'Receivable products', classes: [13, 14], text: 'Receivables kept per member, such as cash advances, and the chart accounts each posts to. Loans are kept in Loan products.' },
-  cash: { title: 'Cash and teller drawers', classes: [11], text: 'The cash accounts and each cashier’s and teller’s drawer. Their types are fixed; the chart accounts they post to can be repointed and a drawer added.' },
+  cash: { title: 'Cash and Tellers', classes: [11], text: 'The cash accounts and each cashier’s and teller’s drawer. Their types are fixed; the chart accounts they post to can be repointed and a drawer added.' },
 }
 
 export default function AccountTypesPage({ kind }: { kind?: string | null } = {}) {

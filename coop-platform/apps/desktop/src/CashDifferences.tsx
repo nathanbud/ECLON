@@ -48,7 +48,7 @@ export default function CashDifferences() {
         )}
         {missing && (
           <Alert severity="info" sx={{ mb: 1 }}>
-            No {waiting.some((d) => d.variance < 0 && !s.shortageAccount) ? 'shortage' : 'overage'} account is chosen yet. An administrator chooses it in Front Office &gt; Setup &gt; Cash and teller drawers.
+            No {waiting.some((d) => d.variance < 0 && !s.shortageAccount) ? 'shortage' : 'overage'} account is chosen yet. An administrator chooses it in Settings &gt; Front Office &gt; Cash and Tellers.
           </Alert>
         )}
       </Box>

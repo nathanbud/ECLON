@@ -1,5 +1,6 @@
 import { Box, ButtonBase, InputAdornment, TextField, Typography } from '@mui/material'
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { CoinIcon } from './ui/moneyIcons'
 import { FiBook, FiFilePlus, FiPackage, FiDatabase, FiImage, FiBookOpen, FiLayers, FiMoon, FiPercent, FiChevronRight, FiClipboard, FiDownloadCloud, FiFileText, FiGitMerge, FiLock, FiMapPin, FiMonitor, FiSearch, FiSend, FiShield, FiSliders, FiToggleRight, FiUserCheck, FiUserPlus, FiUsers } from 'react-icons/fi'
 import type { View } from './Dashboard'
 import { appBackground, glass } from './glass'
@@ -69,6 +70,14 @@ const categories: Category[] = [
       { label: 'Member defaults', note: 'The department and office a new member is given, and the member types this cooperative registers', icon: <FiUserPlus />, color: tint.green[0], view: 'memberdefaults', who: 'admin' },
       { label: 'Membership policy', note: 'Whether a returning member must pay share capital again, and whether withdrawals need a complete KYC', icon: <FiUserPlus />, color: tint.blue[0], view: 'membershippolicy', who: 'admin' },
       { label: 'Savings dormancy', note: 'Savings accounts with no deposit or withdrawal for their type’s period, to mark dormant; and reactivating dormant ones', icon: <FiMoon />, color: tint.indigo[0], view: 'dormancy', who: 'admin' },
+    ],
+  },
+  {
+    // the teller window's own setup, apart from the books: the drawers people hold (and the accounts their cash, shortages and overages post to) and what they may pay out
+    id: 'frontoffice', label: 'Front Office', icon: <CoinIcon />, color: tint.green[0],
+    items: [
+      { label: 'Cash and Tellers', note: 'The cash types, each cashier’s and teller’s drawer, the chart accounts they post to, and where cash shortages and overages go', icon: <FiLayers />, color: tint.green[0], view: 'accounttypes', tab: 'cash', who: 'admin' },
+      { label: 'Teller Limits', note: 'How much a teller, head cashier and manager may pay out alone, and how much a supervisor may allow', icon: <FiSliders />, color: tint.green[0], view: 'tellerlimits', who: 'admin' },
     ],
   },
   {

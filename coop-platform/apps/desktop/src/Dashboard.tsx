@@ -12,7 +12,7 @@ import { nameCase } from './ui/format'
 import { roleTitles } from './ui/roleTitles'
 import { FiChevronDown } from 'react-icons/fi'
 
-export type View = 'home' | 'accessrequests' | 'productroles' | 'members' | 'accounts' | 'accounting' | 'backoffice' | 'approvals' | 'users' | 'audit' | 'loansetup' | 'amortization' | 'settings' | 'frontoffice' | 'loanapp' | 'loans' | 'procurement' | 'inventory' | 'pos' | 'assets' | 'reports' | 'documents' | 'workflows' | 'membershippolicy' | 'documentation' | 'branding' | 'connections' | 'backup' | 'privacy' | 'cic' | 'dividends' | 'kycreview' | 'accounttypes' | 'dormancy' | 'businessday' | 'slcontrols' | 'errors' | 'startersetup' | 'offices' | 'departments' | 'memberdefaults' | 'features'
+export type View = 'home' | 'accessrequests' | 'productroles' | 'members' | 'accounts' | 'accounting' | 'backoffice' | 'approvals' | 'users' | 'audit' | 'loansetup' | 'amortization' | 'settings' | 'frontoffice' | 'loanapp' | 'loans' | 'procurement' | 'inventory' | 'pos' | 'assets' | 'reports' | 'documents' | 'workflows' | 'membershippolicy' | 'tellerlimits' | 'documentation' | 'branding' | 'connections' | 'backup' | 'privacy' | 'cic' | 'dividends' | 'kycreview' | 'accounttypes' | 'dormancy' | 'businessday' | 'slcontrols' | 'errors' | 'startersetup' | 'offices' | 'departments' | 'memberdefaults' | 'features'
 
 const EASE = 'cubic-bezier(.2,.8,.2,1)'
 

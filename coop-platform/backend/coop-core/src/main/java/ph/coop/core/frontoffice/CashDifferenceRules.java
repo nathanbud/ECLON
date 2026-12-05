@@ -12,7 +12,7 @@ import ph.coop.core.frontoffice.HandoverRules.Drawer;
  */
 final class CashDifferenceRules {
 
-    /** The ecis_setting keys of the two accounts, chosen by an administrator in Front Office > Setup > Cash and teller drawers. */
+    /** The ecis_setting keys of the two accounts, chosen by an administrator in Settings > Front Office > Cash and Tellers. */
     static final String SHORTAGE_ACCOUNT = "cash.shortage_account", OVERAGE_ACCOUNT = "cash.overage_account";
     /** A shortage leaves the drawer as a Misc Disbursement (module 2, type 24); an overage comes in as a Cash Receipt (module 3, type 10). */
     static final int SHORT_MODULE = 2, SHORT_CODE = 24, OVER_MODULE = 3, OVER_CODE = 10;
@@ -52,7 +52,7 @@ final class CashDifferenceRules {
         if (posterId == countedById)
             return "You counted this drawer yourself, so another head cashier has to post its difference (the count and its correction are made by two people). Nothing was posted.";
         if (account == null)
-            return "No " + (isShort(variance) ? "shortage" : "overage") + " account is chosen yet, so nothing was posted. An administrator chooses it in Front Office > Setup > Cash and teller drawers, under Cash shortages and overages.";
+            return "No " + (isShort(variance) ? "shortage" : "overage") + " account is chosen yet, so nothing was posted. An administrator chooses it in Settings > Front Office > Cash and Tellers, under Cash shortages and overages.";
         return null;
     }
 

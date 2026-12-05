@@ -23,7 +23,7 @@ const text = (v: number | null | undefined) => (v == null ? '' : String(v))
 const num = (v: string) => (v.trim() === '' ? null : Number(v))
 
 /**
- * Front Office > Setup > Teller limits: the cooperative's own pay-out limits per kind of person and the approval ceilings of supervisors. A person's own
+ * Settings > Front Office > Teller Limits: the cooperative's own pay-out limits per kind of person and the approval ceilings of supervisors. A person's own
  * Max withdrawal in Settings > Users still wins when it is set. Administrators change them with a reason; every change is in the audit log.
  */
 export default function TellerLimitsPage() {
@@ -51,7 +51,7 @@ export default function TellerLimitsPage() {
   return (
     <Box component="main" sx={(t) => ({ minHeight: 'calc(100dvh - 44px)', p: 2, background: appBackground(t) })}>
       <Box sx={{ maxWidth: 760, mx: 'auto' }}>
-        <PageTitle title="Teller limits">
+        <PageTitle title="Teller Limits">
           How much each kind of person may pay out without a supervisor, and how much a supervisor may allow. A person&apos;s own Max withdrawal (Settings &gt; Users) wins when it is set. The amounts first shown are placeholders: set your cooperative&apos;s own.
         </PageTitle>
         {!values
