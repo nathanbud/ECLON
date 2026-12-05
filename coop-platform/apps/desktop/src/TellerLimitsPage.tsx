@@ -23,7 +23,7 @@ const text = (v: number | null | undefined) => (v == null ? '' : String(v))
 const num = (v: string) => (v.trim() === '' ? null : Number(v))
 
 /**
- * Settings > Front Office > Teller limits: the cooperative's own pay-out limits per kind of person and the approval ceilings of supervisors. A person's own
+ * Front Office > Setup > Teller limits: the cooperative's own pay-out limits per kind of person and the approval ceilings of supervisors. A person's own
  * Max withdrawal in Settings > Users still wins when it is set. Administrators change them with a reason; every change is in the audit log.
  */
 export default function TellerLimitsPage() {

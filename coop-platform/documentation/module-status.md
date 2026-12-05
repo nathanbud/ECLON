@@ -18,7 +18,7 @@ As of 2026-11-19. Modules follow the ECIS.pdf boundaries.
 | [Savings](#savings) | Built | Profile > Savings, Front Office > Teller, Passbook |
 | [Time deposits](#time-deposits) | Built | Front Office > Teller, TD Maturities, TD Accruals |
 | [Loans](#loans) | Built (penalty rule unconfirmed) | Loan Module, Loan Setup |
-| [Cash and teller](#cash-and-teller) | Built | Front Office; Settings > Front Office > Teller limits |
+| [Cash and teller](#cash-and-teller) | Built | Front Office; Front Office > Setup > Teller limits |
 | [Accounting](#accounting) | Built | Accounting, Back Office, Chart of Accounts |
 | [Dividends and patronage refund](#dividends-and-patronage-refund) | Built | Accounting > Dividends |
 | [Treasury and banks](#treasury-and-banks) | Partly built | Accounting > Banks, Front Office > Handover |

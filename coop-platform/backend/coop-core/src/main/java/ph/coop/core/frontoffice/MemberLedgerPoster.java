@@ -126,7 +126,7 @@ class MemberLedgerPoster {
         if (gl.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, slc == 11
                 ? "This cash drawer (" + (event == 52 ? "cashier " : event == 53 ? "teller " : "number ") + cts + ") has no chart account set up, so nothing was saved. An administrator sets up the cash types"
-                  + " and adds the drawer in Settings > Front Office > Cash and teller drawers, then gives the drawer number to the person in Settings > Users."
+                  + " and adds the drawer in Front Office > Setup > Cash and teller drawers, then gives the drawer number to the person in Settings > Users."
                 : "Account type " + slc + "/" + typeCode + " has no chart account set up for this posting, so nothing was saved. An administrator links it in Settings > Products"
                   + " (the account type's ledger links), then try again.");
         }

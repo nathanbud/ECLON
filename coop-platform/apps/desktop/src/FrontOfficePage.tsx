@@ -1,3 +1,5 @@
+import AccountTypesPage from './AccountTypesPage'
+import TellerLimitsPage from './TellerLimitsPage'
 import { Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, IconButton, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Tooltip, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -56,6 +58,13 @@ const GROUPS: { key: string; label: string; tabs: string[] }[] = [
   { key: 'sales', label: 'Sales', tabs: ['sales', 'salesReturn'] },
   { key: 'td', label: 'Time Deposits', tabs: ['tdmaturity', 'tdaccrual'] },
 ]
+/**
+ * The window's own setup, for administrators only (the server checks again): the cash types and drawers people hold, and teller limits. These are
+ * screens of the app, not transaction tabs from the server's list.
+ */
+const SETUP_GROUP = { key: 'setup', label: 'Setup', tabs: ['drawers', 'limits'] }
+const SETUP_LABELS: Record<string, string> = { drawers: 'Cash and teller drawers', limits: 'Teller limits' }
+const isSetupTab = (k: string) => SETUP_GROUP.tabs.includes(k)
 /** Tabs that open an entry form (the others are panels with their own screens). Receipt is for other receipts (fees, rent, collections). */
 /** Areas of the window that belong to an area a cooperative can switch off (Settings > System > Features). */
 const GROUP_FEATURE: Record<string, Feature> = { passbook: 'passbook', td: 'timedeposits' }
@@ -235,14 +244,15 @@ function BusinessDayNotice({ onOpen }: { onOpen?: () => void }) {
   return null
 }
 
-export default function FrontOfficePage({ onBusinessDay }: { onBusinessDay?: () => void } = {}) {
+export default function FrontOfficePage({ onBusinessDay, initialTab }: { onBusinessDay?: () => void; initialTab?: string | null } = {}) {
   const qc = useQueryClient()
   const me = useMe()
+  const isAdmin = !!me?.admin
   const off = useFeaturesOff()
   const { data: setup, error, isLoading } = useQuery({ queryKey: ['fo-setup'], queryFn: getFoSetup, staleTime: 5 * 60_000 })
   const { data: lk } = useQuery({ queryKey: ['lookups'], queryFn: getLookups, staleTime: 300_000 /* re-read every 5 minutes, like the server, so a value added to a lookup table appears */ })
 
-  const [tab, setTab] = useState('accounts')
+  const [tab, setTab] = useState(initialTab ?? 'accounts')
   const [shown, setShown] = useState<Shown>({ kind: 'none' })
   const [form, setForm] = useState<FoForm | null>(null)
   const [dirty, setDirty] = useState(false)
@@ -480,15 +490,16 @@ export default function FrontOfficePage({ onBusinessDay }: { onBusinessDay?: () 
   const cashTab = ['receipt', 'disburse', 'withdrawal', 'encashment', 'otc', 'sales'].includes(tab)
 
   // A person without the Summary tab starts on the first one they have.
-  useEffect(() => { if (setup && setup.tabs.length > 0 && !setup.tabs.some((t) => t.key === tab)) setTab(setup.tabs[0].key) }, [setup, tab])
+  useEffect(() => { if (setup && setup.tabs.length > 0 && !setup.tabs.some((t) => t.key === tab) && !(isSetupTab(tab) && isAdmin)) setTab(setup.tabs[0].key) }, [setup, tab, isAdmin])
 
   const groups = useMemo(() => {
     const known = new Set(GROUPS.flatMap((g) => g.tabs))
     const have = (keys: string[]) => keys.filter((k) => setup?.tabs.some((t) => t.key === k))
     const list = GROUPS.filter((g) => featureOn(off, GROUP_FEATURE[g.key])).map((g) => ({ ...g, tabs: have(g.tabs) })).filter((g) => g.tabs.length > 0)
     const other = (setup?.tabs ?? []).map((t) => t.key).filter((k) => !known.has(k) && !HIDDEN_TABS.includes(k))
-    return other.length ? [...list, { key: 'other', label: 'Other', tabs: other }] : list
-  }, [setup, off])
+    const all = other.length ? [...list, { key: 'other', label: 'Other', tabs: other }] : list
+    return isAdmin ? [...all, SETUP_GROUP] : all
+  }, [setup, off, isAdmin])
   const group = groups.find((g) => g.tabs.includes(tab))
   // A badge shows what needs attention: cash to count (or a count that differs) on Cash Handover, requests to approve on Summary.
   const waitingOf = (key: string) => (key === 'handover' ? (pulse?.incoming ?? 0) + (pulse?.disputed ?? 0) : key === 'summary' ? (pulse?.overrides ?? 0) : key === 'tdmaturity' ? (tdCount?.[0] ?? 0) : 0)
@@ -611,7 +622,7 @@ export default function FrontOfficePage({ onBusinessDay }: { onBusinessDay?: () 
           >
             {group.tabs.map((k) => {
               const waiting = waitingOf(k)
-              const label = setup.tabs.find((t) => t.key === k)?.label ?? k
+              const label = SETUP_LABELS[k] ?? setup.tabs.find((t) => t.key === k)?.label ?? k
               return <Tab key={k} value={k} label={waiting ? <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center' }}>{label}<Count n={waiting} /></Box> : label} />
             })}
           </Tabs>
@@ -692,6 +703,10 @@ export default function FrontOfficePage({ onBusinessDay }: { onBusinessDay?: () 
           ? <><DrawerOpen setup={setup} head={false} /><Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}><SavingsTellerPanel setup={setup} /></Box></>
           : tab === 'passbook'
           ? <PassbookPanel />
+          : tab === 'drawers'
+          ? <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}><AccountTypesPage kind="cash" /></Box>
+          : tab === 'limits'
+          ? <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}><TellerLimitsPage /></Box>
           : (txn.isLoading || txn.isError) && shown.kind === 'txn'
             ? <LoadingBlock q={txn} what="the transaction" />
             : txn.error
@@ -704,7 +719,7 @@ export default function FrontOfficePage({ onBusinessDay }: { onBusinessDay?: () 
                   quickSide={quickSide} onQuickAdd={quickAdd}
                 />
               )}
-      {!summary && tab !== 'passbook' && tab !== 'accounts' && tab !== 'handover' && tab !== 'tdmaturity' && tab !== 'tdaccrual' && tab !== 'dividend' && shown.kind === 'none' && (
+      {!summary && !isSetupTab(tab) && tab !== 'passbook' && tab !== 'accounts' && tab !== 'handover' && tab !== 'tdmaturity' && tab !== 'tdaccrual' && tab !== 'dividend' && shown.kind === 'none' && (
         <Typography variant="body2" sx={{ textAlign: 'center', flexShrink: 0 }} color="text.secondary">
           {hasFind ? `Press ${MOD}F to find a transaction` : ''}{hasFind && canNewHere ? ' or ' : ''}{canNewHere ? `${MOD}N to start a draft.` : ''}
         </Typography>
