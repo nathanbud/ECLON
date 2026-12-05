@@ -94,7 +94,7 @@ export default function BrandingPage() {
           <Box aria-label="Preview of the sign-in screen's left side" role="img" sx={(t) => ({ position: 'relative', overflow: 'hidden', minHeight: 360, display: 'grid', placeItems: 'center', p: 3, borderRadius: `${RADIUS}px`, border: `1px solid ${t.palette.mode === 'dark' ? 'rgba(255,255,255,0.1)' : LIGHT.hairline}`, background: tint(t) })}>
             <Box aria-hidden sx={{ position: 'absolute', width: 300, height: 300, top: -110, left: -90, borderRadius: '50%', filter: 'blur(80px)', opacity: 0.28, bgcolor: tileFill.indigo }} />
             <Box sx={{ position: 'relative' }}>
-              <BrandBlock name={shownName} tagline={tagline.trim() || null} logo={logo} custom={!!name.trim()} size={72} scale={0.62} />
+              <BrandBlock name={shownName} tagline={tagline.trim() || null} logo={logo} custom={!!name.trim()} size={150} scale={0.62} />
             </Box>
             <Box sx={{ position: 'absolute', left: 16, bottom: 10 }}><SystemLine custom={!!name.trim()} size={11} /></Box>
             <Typography variant="caption" sx={{ position: 'absolute', bottom: 10, right: 16 }} color="text.secondary">Preview</Typography>

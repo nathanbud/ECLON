@@ -23,8 +23,8 @@ export function Mark({ size, logo, alt }: { size: number; logo?: string | null; 
   return <Box sx={{ display: 'flex', '& svg': { width: size, height: size } }}><Logo /></Box>
 }
 
-/** The logo, name and tagline as the sign-in screen shows them; the settings form shows the same block as a live preview. */
-export function BrandBlock({ name, tagline, logo, custom, size = 104, scale = 1 }: { name: string; tagline: string | null; logo: string | null; custom: boolean; size?: number; scale?: number }) {
+/** The logo (2.5 inches, 240 px, on the sign-in screen), name and tagline as the sign-in screen shows them; the settings form shows the same block as a live preview. */
+export function BrandBlock({ name, tagline, logo, custom, size = 240, scale = 1 }: { name: string; tagline: string | null; logo: string | null; custom: boolean; size?: number; scale?: number }) {
   // A long name is set a little smaller so it keeps to two or three lines.
   const fit = name.length > 56 ? 0.68 : name.length > 36 ? 0.82 : 1
   return (
