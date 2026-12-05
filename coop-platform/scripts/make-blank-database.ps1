@@ -92,7 +92,7 @@ VALUES ('accounting.monthly_close', 'false', 'system', CURRENT_TIMESTAMP), ('acc
     Invoke-Sql $build $copy 'Adding the standard lists' | Out-Null
     Invoke-Pg @('psql', '-U', 'coop_admin', '-d', $build, '-v', 'ON_ERROR_STOP=1', '-1', '-q', '-f', '/tmp/starter/sample-cooperative.sql') 'Adding the sample setup' | Out-Null
     $allowed += $lists | ForEach-Object { "legacy.$_" }
-    $allowed += @('legacy.clienttype', 'legacy.restrik', 'legacy.dept', 'legacy.coa', 'legacy.sltype', 'legacy.glcontrol', 'legacy.ecis_sl_control')
+    $allowed += @('legacy.clienttype', 'legacy.dept', 'legacy.coa', 'legacy.sltype', 'legacy.glcontrol', 'legacy.ecis_sl_control')
   }
 
   # 5. Check: only the tables filled above hold rows (counted exactly, every table of every schema).

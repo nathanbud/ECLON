@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import {
   FiBarChart2, FiBook, FiBookOpen, FiBriefcase, FiClipboard, FiEdit, FiCreditCard, FiDatabase, FiDownloadCloud, FiFilePlus, FiFileText, FiGitMerge, FiImage, FiInbox, FiLayers, FiList, FiMoon, FiPercent, FiRepeat,
   FiSend, FiSettings, FiShield, FiShoppingCart, FiSliders, FiPieChart, FiTrendingUp, FiUserCheck, FiUserPlus, FiUsers, FiLock, FiCalendar, FiHome,
-  FiClock, FiToggleRight, FiCheckSquare, FiAlertTriangle, FiPackage, FiMapPin, FiTarget,
+  FiClock, FiToggleRight, FiCheckSquare, FiAlertTriangle, FiPackage, FiTarget,
 } from 'react-icons/fi'
 import { CoinIcon } from '../ui/moneyIcons'
 import type { Me } from '../api'
@@ -35,7 +35,7 @@ export const DOMAIN_ORDER: DomainId[] = ['inbox', 'members', 'teller', 'loans', 
 
 /** Who may open a screen. The server checks again on every call; this only decides what a person is shown. */
 export type Who =
-  | 'anyone' | 'admin' | 'superadmin' | 'accountant' | 'books' | 'auditlog' | 'privacy' | 'documents' | 'purchasing' | 'inventory' | 'pos' | 'assets' | 'settings' | 'memberrecords' | 'officer' | 'offices'
+  | 'anyone' | 'admin' | 'superadmin' | 'accountant' | 'books' | 'auditlog' | 'privacy' | 'documents' | 'purchasing' | 'inventory' | 'pos' | 'assets' | 'settings' | 'memberrecords' | 'officer'
 
 export interface Screen {
   id: string
@@ -75,8 +75,6 @@ export function can(me: Me, who: Who): boolean {
     case 'settings': return me.admin || anyRole(me, ['ACCOUNTANT', 'DOCUMENT_CLERK', 'DATA_PROTECTION_OFFICER'])
     case 'memberrecords': return me.admin || me.canEdit || role(me, 'MEMBERSHIP_OFFICER')
     case 'officer': return me.admin || role(me, 'MEMBERSHIP_OFFICER')
-    // a super administrator always; an administrator only when a super administrator lets administrators see offices (ui/offices.ts)
-    case 'offices': return role(me, 'SUPERADMIN') || (me.admin && !!me.officesShown)
   }
 }
 
@@ -143,10 +141,9 @@ export const SCREENS: Screen[] = [
   { id: 'workflows', label: 'Approval workflows', note: 'Extra approvals and the amounts they start at', domain: 'admin', icon: <FiGitMerge />, view: 'workflows', who: 'accountant', keywords: 'workflow approval limits steps' },
   { id: 'slcontrols', label: 'SL Controls', note: 'Which accounts open by themselves for a new member', domain: 'admin', icon: <FiToggleRight />, view: 'slcontrols', who: 'admin', keywords: 'sl controls accounts open automatically new member registration savings share capital funds default' },
   { id: 'productroles', label: 'Product roles', note: 'Which of your own account types the system posts to: vouchers payable', domain: 'admin', icon: <FiToggleRight />, view: 'productroles', who: 'admin', keywords: 'product roles vouchers payable net proceeds account type setup' },
-  { id: 'memberdefaults', label: 'Member defaults', note: 'Default department and office for new members, and the member types registered', domain: 'admin', icon: <FiUserPlus />, view: 'memberdefaults', who: 'admin', keywords: 'member defaults default department office member type registration regular associate' },
+  { id: 'memberdefaults', label: 'Member defaults', note: 'Default department for new members, and the member types registered', domain: 'admin', icon: <FiUserPlus />, view: 'memberdefaults', who: 'admin', keywords: 'member defaults default department office member type registration regular associate' },
   { id: 'membershippolicy', label: 'Membership policy', note: 'Rules for returning members', domain: 'admin', icon: <FiUserPlus />, view: 'membershippolicy', who: 'admin', keywords: 'membership policy reactivation share capital' },
   { id: 'tellerlimits', label: 'Teller Limits', note: 'What tellers pay out alone and supervisors may allow', domain: 'admin', icon: <FiSliders />, view: 'tellerlimits', who: 'admin', keywords: 'teller limit withdrawal supervisor override approval head cashier manager' },
-  { id: 'offices', label: 'Offices', note: 'The main office and satellites members and users belong to', domain: 'admin', icon: <FiMapPin />, view: 'offices', who: 'offices', keywords: 'offices office restrik main office satellite branch location organization' },
   { id: 'departments', label: 'Departments', note: 'The main office, satellites and buildings members, users and the books belong to', domain: 'admin', icon: <FiLayers />, view: 'departments', who: 'admin', keywords: 'departments department dept main office satellite building consolidated tin organization' },
   { id: 'branding', label: 'Sign-in screen', note: 'The cooperative’s logo, name and tagline', domain: 'admin', icon: <FiImage />, view: 'branding', who: 'superadmin', keywords: 'logo brand name sign in' },
   { id: 'features', label: 'Features', note: 'Which areas this cooperative uses: savings, time deposits, loans, the store and the rest', domain: 'admin', icon: <FiToggleRight />, view: 'features', who: 'admin', keywords: 'features modules switch on off enable disable savings time deposits loans pos inventory purchasing assets dividends passbook cic products offered' },

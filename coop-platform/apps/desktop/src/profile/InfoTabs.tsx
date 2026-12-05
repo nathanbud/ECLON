@@ -9,7 +9,6 @@ import { fieldSx, useBound, useEdit } from './editing'
 import { PhAddressFields, StreetField } from './PhAddress'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { FiInfo } from 'react-icons/fi'
-import { isOfficeField, useOfficesVisible } from '../ui/offices'
 import { Loading } from '../ui/Loading'
 import { PhoneAndOnline } from './AdditionalContacts'
 
@@ -284,8 +283,6 @@ function WorkCard({ sections, lk }: { sections: DetailSection[]; lk?: Lookups })
 /** A tab made of labelled sections, read from the details endpoint. Sections with nothing recorded are left out. */
 export function DetailsTab({ id, tab, title, lk }: { id: Id; tab: string; title: string; lk?: Lookups }) {
   const { editing } = useEdit()
-  // The Office field shows only to those a super administrator lets see offices (ui/offices.ts).
-  const hideOffice = !useOfficesVisible()
   const { data, error, isLoading } = useQuery({
     queryKey: ['member-details', id],
     queryFn: () => (id.clientId === 0 ? getMemberTemplate() : getMemberDetails(id.branchCode, id.clientId)),
@@ -295,7 +292,6 @@ export function DetailsTab({ id, tab, title, lk }: { id: Id; tab: string; title:
   if (isLoading) return <Loading what="the details" />
   // While editing, empty fields are shown too so a value can be added where there is none yet.
   const sections = (data?.[tab] ?? [])
-    .map((s) => (hideOffice ? { ...s, fields: s.fields.filter((f) => !isOfficeField(f)) } : s))
     // Phone and online always shows, since its + adds a contact even when the member has none on the profile.
     .filter((s) => s.fields.length > 0 && (editing || (tab === 'contacts' && s.title === PHONE_AND_ONLINE) || s.fields.some((f) => f.value != null)))
   const hasWork = tab === 'business' && (data?.[tab] ?? []).some((s) => WORK_SECTIONS.has(s.title) && (editing || s.fields.some((f) => f.value != null)))

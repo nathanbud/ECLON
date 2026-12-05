@@ -240,7 +240,7 @@ PostgreSQL needs no rule: it listens only on the server itself (Part 2).
 4. **Settings > System > Starter setup**: load the standard lists (statuses, transaction types, payment modes and so on), with a reason.
 5. **Settings > Users > New user**: create the cooperative's own super administrator, then sign out and sign in as that person. From now on the bootstrap
    account is for emergencies only.
-6. Continue with the cooperative's own setup: Settings > Organization (offices, departments), Membership > Member defaults, Accounting > Chart of Accounts,
+6. Continue with the cooperative's own setup: Settings > Organization (departments), Membership > Member defaults, Accounting > Chart of Accounts,
    Products (account types and loan types, SL Controls, product roles, cash types), then Accounting > Opening balances.
 
 ---

@@ -36,7 +36,6 @@ public class LookupController implements ph.coop.core.connection.OnConnectionSwi
         Map.entry("geo", new String[] {"geo", "GeoID", "GeoDesc"}),
         Map.entry("grouping", new String[] {"grouping", "ID", "DESC1"}),
         Map.entry("closedReason", new String[] {"closedreason", "ClosedReasonID", "ClosedReasonDesc"}),
-        Map.entry("restrik", new String[] {"restrik", "RestrikID", "RestrikDesc"}),
         Map.entry("branch", new String[] {"branches", "BranchesID", "BranchesDesc"}),
         Map.entry("user", new String[] {"access", "AccessID", "AccessUserName"}),
         Map.entry("relation", new String[] {"relation", "RelationID", "RelationDesc"}),

@@ -50,7 +50,6 @@ class MemberDefaultsTest {
     void coopKeepsWhatWasBuiltIn() {
         var a = controller.applies();
         assertEquals(2, a.department());
-        assertEquals(1, a.office());
         assertEquals(List.of(1, 2), a.types().stream().map(MemberDefaultsController.Choice::code).toList());
         assertFalse(controller.setup(as("admin", "ROLE_ADMIN")).editable(), "an administrator only sees them");
         assertTrue(controller.setup(as("boss", "ROLE_ADMIN", "ROLE_SUPERADMIN")).editable());
@@ -61,7 +60,7 @@ class MemberDefaultsTest {
         assumeTrue(db.canInsertInto("client", "sc", "sd", "ecis_member_request"), "the grants of V037 are missing");
         Authentication boss = as("boss", "ROLE_ADMIN", "ROLE_SUPERADMIN");
         int audits = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'membership.defaults.changed'", Integer.class);
-        controller.save(new MemberDefaultsController.Change(null, 1, List.of(1), "The registration must choose the department"), boss);
+        controller.save(new MemberDefaultsController.Change(null, List.of(1), "The registration must choose the department"), boss);
         assertNull(defaults.department());
         assertEquals(Map.of(1, "Regular Individual"), defaults.types());
         assertEquals(audits + 2, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'membership.defaults.changed'", Integer.class), "department and types changed");
@@ -79,7 +78,7 @@ class MemberDefaultsTest {
     @Test
     void choicesMustExistAndAtLeastOneMemberType() {
         Authentication boss = as("boss", "ROLE_ADMIN", "ROLE_SUPERADMIN");
-        var e = assertThrows(ResponseStatusException.class, () -> controller.save(new MemberDefaultsController.Change(9999, 1, List.of(), "Test"), boss));
+        var e = assertThrows(ResponseStatusException.class, () -> controller.save(new MemberDefaultsController.Change(9999, List.of(), "Test"), boss));
         assertTrue(e.getReason().contains("Department 9999 is not on this database") && e.getReason().contains("at least one member type"), e.getReason());
     }
 }

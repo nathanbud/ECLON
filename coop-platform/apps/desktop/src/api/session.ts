@@ -14,8 +14,6 @@ export interface Me {
   branchCode?: number
   /** The areas this cooperative switched off (Settings > System > Features); their screens and tabs are hidden. */
   featuresOff?: string[]
-  /** Whether a super administrator lets administrators and staff see offices (a super administrator always does); ui/offices.ts. */
-  officesShown?: boolean
 }
 
 export async function signIn(username: string, password: string): Promise<Me> {

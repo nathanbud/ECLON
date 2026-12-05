@@ -1,7 +1,7 @@
 import { Box, ButtonBase, InputAdornment, TextField, Typography } from '@mui/material'
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { CoinIcon } from './ui/moneyIcons'
-import { FiBook, FiFilePlus, FiPackage, FiDatabase, FiImage, FiBookOpen, FiLayers, FiMoon, FiPercent, FiChevronRight, FiClipboard, FiDownloadCloud, FiFileText, FiGitMerge, FiLock, FiMapPin, FiMonitor, FiSearch, FiSend, FiShield, FiSliders, FiToggleRight, FiUserCheck, FiUserPlus, FiUsers } from 'react-icons/fi'
+import { FiBook, FiFilePlus, FiPackage, FiDatabase, FiImage, FiBookOpen, FiLayers, FiMoon, FiPercent, FiChevronRight, FiClipboard, FiDownloadCloud, FiFileText, FiGitMerge, FiLock, FiMonitor, FiSearch, FiSend, FiShield, FiSliders, FiToggleRight, FiUserCheck, FiUserPlus, FiUsers } from 'react-icons/fi'
 import type { View } from './Dashboard'
 import { appBackground, glass } from './glass'
 import { tint, SURFACE_RADIUS } from './theme'
@@ -9,7 +9,6 @@ import { useMe } from './session'
 import { nameCase } from './ui/format'
 import { SchemaStatusNotice } from './SchemaStatusNotice'
 import { can, featureAllows, screenFor, type Who } from './nav/screens'
-import { officesVisible } from './ui/offices'
 
 /**
  * An item opens a screen (view, and tab where the screen has several); who may open it comes from the screen list, not from here. An item without a
@@ -38,7 +37,6 @@ const categories: Category[] = [
     id: 'organization', label: 'Organization', icon: <FiImage />, color: tint.indigo[0],
     items: [
       { label: 'Sign-in screen and branding', note: 'The cooperative’s logo, name and tagline shown on the sign-in screen', icon: <FiImage />, color: tint.indigo[0], view: 'branding', who: 'superadmin' },
-      { label: 'Offices', note: 'Where members are served, and which of those places each user works at; a super administrator decides whether administrators see them', icon: <FiMapPin />, color: tint.indigo[0], view: 'offices', who: 'admin' },
       { label: 'Departments', note: 'The cooperative’s units for the books: the main office now, and each branch later, with statements per unit and consolidated', icon: <FiLayers />, color: tint.indigo[0], view: 'departments', who: 'admin' },
       { label: 'Branches, calendar and preferences', note: 'Branch details, holidays and system preferences', icon: <FiShield />, color: tint.gray[0], who: 'admin' },
     ],
@@ -67,7 +65,7 @@ const categories: Category[] = [
   {
     id: 'membership', label: 'Membership', icon: <FiUserPlus />, color: tint.blue[0],
     items: [
-      { label: 'Member defaults', note: 'The department and office a new member is given, and the member types this cooperative registers', icon: <FiUserPlus />, color: tint.green[0], view: 'memberdefaults', who: 'admin' },
+      { label: 'Member defaults', note: 'The department a new member is given, and the member types this cooperative registers', icon: <FiUserPlus />, color: tint.green[0], view: 'memberdefaults', who: 'admin' },
       { label: 'Membership policy', note: 'Whether a returning member must pay share capital again, and whether withdrawals need a complete KYC', icon: <FiUserPlus />, color: tint.blue[0], view: 'membershippolicy', who: 'admin' },
       { label: 'Savings dormancy', note: 'Savings accounts with no deposit or withdrawal for their type’s period, to mark dormant; and reactivating dormant ones', icon: <FiMoon />, color: tint.indigo[0], view: 'dormancy', who: 'admin' },
     ],
@@ -175,14 +173,11 @@ export default function SettingsPage({ onOpen }: { onOpen: (v: View, tab?: strin
   const query = q.trim().toLowerCase()
 
   const category = categories.find((c) => c.id === pick) ?? categories[0]
-  // The Offices card shows only to those a super administrator lets see offices (ui/offices.ts), in the list and in the search.
-  const seeOffices = officesVisible(me)
-  const hidden = (i: Item) => i.view === 'offices' && !seeOffices
-  const listed = category.items.filter((i) => !hidden(i))
+  const listed = category.items
   const hits = useMemo(() => {
     if (!query) return []
-    return categories.flatMap((c) => c.items.filter((i) => !(i.view === 'offices' && !seeOffices) && `${i.label} ${i.note} ${c.label}`.toLowerCase().includes(query)))
-  }, [query, seeOffices])
+    return categories.flatMap((c) => c.items.filter((i) => `${i.label} ${i.note} ${c.label}`.toLowerCase().includes(query)))
+  }, [query])
 
   const choose = (id: string) => { setPick(id); try { sessionStorage.setItem(LAST, id) } catch { /* storage unavailable */ } }
   const onKey = (e: KeyboardEvent<HTMLElement>, i: number) => {

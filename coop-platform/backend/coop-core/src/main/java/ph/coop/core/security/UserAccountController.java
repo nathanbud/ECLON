@@ -46,9 +46,6 @@ class UserAccountController {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ph.coop.core.feature.Features features;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private ph.coop.core.organization.OfficeVisibility offices;
-
     /** The bootstrap sign-in's name (DEV_API_USER): no user may be created with it. */
     @org.springframework.beans.factory.annotation.Value("${coop.dev-auth.username:}")
     private String bootstrapUser;
@@ -63,9 +60,7 @@ class UserAccountController {
 
     /** branchCode: the person's own branch in the old system (1 when they are not in it, as for the bootstrap account); screens start on it. */
     /** featuresOff: the areas this cooperative switched off (Settings > System > Features), for the screens to hide. */
-    /** officesShown: whether a super administrator lets administrators and staff see offices (OfficeVisibility); a super administrator always sees them. */
-    record Me(String username, String name, List<String> roles, boolean canEdit, boolean canApprove, boolean admin, boolean mustChangePassword, int branchCode, List<String> featuresOff,
-              boolean officesShown) {}
+    record Me(String username, String name, List<String> roles, boolean canEdit, boolean canApprove, boolean admin, boolean mustChangePassword, int branchCode, List<String> featuresOff) {}
 
     record Branch(int code, String name) {}
 
@@ -85,7 +80,7 @@ class UserAccountController {
         int branch = found.isEmpty() || (Integer) found.get(0)[1] <= 0 ? 1 : (Integer) found.get(0)[1];
         return new Me(auth.getName(), name, authorities.stream().filter((a) -> a.startsWith("ROLE_")).map((a) -> a.substring(5)).toList(),
             authorities.contains("PERM_MEMBER_EDIT"), authorities.contains("ROLE_MEMBERSHIP_OFFICER"), authorities.contains("ROLE_ADMIN"),
-            authorities.contains(PASSWORD_CHANGE_REQUIRED), branch, features == null ? List.of() : features.off(), offices != null && offices.shown());
+            authorities.contains(PASSWORD_CHANGE_REQUIRED), branch, features == null ? List.of() : features.off());
     }
 
     /** passwordState: NONE (no password yet), ACTIVE (their own), TEMPORARY (issued, not yet replaced, still valid) or EXPIRED (issued and ran out). */

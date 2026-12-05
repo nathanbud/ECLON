@@ -18,7 +18,7 @@ Each change needs a reason and is audited `department.add|change|switch-off|swit
 
 ## Registration checks every link
 
-Before the new member's row is written, `MemberLifecycleController.missingLinks` reads the `client` table's own foreign keys (`Db.tableLayouts`) and checks each value about to be written (other members excepted). Anything missing is refused at once with `LifecycleRules.missingLinks`: each thing by name and number, whether it was the default, and where to add it (`whereToAdd`: Departments, Offices, Settings > Users, otherwise Starter setup). This replaced the office-only check; before, `coop_bgempc` failed with general server errors E-261121-33HQ (office) and E-261121-LU3V (department).
+Before the new member's row is written, `MemberLifecycleController.missingLinks` reads the `client` table's own foreign keys (`Db.tableLayouts`) and checks each value about to be written (other members excepted). Anything missing is refused at once with `LifecycleRules.missingLinks`: each thing by name and number, whether it was the default, and where to add it (`whereToAdd`: Departments, Settings > Users, otherwise Starter setup). This replaced the office-only check; before, `coop_bgempc` failed with general server errors E-261121-33HQ (office) and E-261121-LU3V (department).
 
 ## Database
 

@@ -67,7 +67,7 @@ Built:
 - Business day per branch: Start Day, End Day with checks and end-of-day jobs, reopen by an administrator. See [business-day.md](state/business-day.md).
 - One application for several cooperatives: Member defaults (default department, office, member types) and Features (switch savings, loans, the store and other areas off per cooperative). See [multi-cooperative.md](state/multi-cooperative.md).
 - Departments (the old `dept`): add, change, switch off, delete unused, in Settings > Organization > Departments; registration checks every list a new member points to. See [departments.md](state/departments.md).
-- Offices (the old `restrik`): administrators add, rename and delete unused offices in Settings > Organization > Offices; registration refuses clearly when the member's office is missing. See [offices.md](state/offices.md).
+- Offices: removed (PostgreSQL V067 drops `restrik`, `client.RestrikID`, `client_temp.RestrikID`, `access.AccessRestrik`); departments cover places and books. See [offices.md](state/offices.md).
 
 Not built: editing branches, the organization tree, choosing a member's office on the New Member screen (it is on the profile's Groups section); any screen filtering by the selected connection's branch.
 

@@ -352,7 +352,7 @@ public class MemberLifecycleController {
 
         List<String> cols = new ArrayList<>(List.of("ClientIDBrCode", "ClientID", "ClientIDChkDgt", "DateOpened", "AccountType", "ClientType", "AccountStatus", "AlertLevel", "EncdBy"));
         List<Object> args = new ArrayList<>(List.of(branch, clientId, LifecycleRules.checkDigit(clientId), today.toString(), 1, clientType, 1, 1, user.get(0)));
-        // the department and office: the ones chosen, else this cooperative's defaults (Settings > Membership > Member defaults)
+        // the department: the one chosen, else this cooperative's defaults (Settings > Membership > Member defaults)
         String who = fields.get("LName") + ", " + fields.get("FName");
         if (fields.get("ClientDEPT") == null || fields.get("ClientDEPT").isBlank()) {
             Integer d = defaults.department();
@@ -360,18 +360,12 @@ public class MemberLifecycleController {
             cols.add("ClientDEPT");
             args.add(d);
         }
-        if (fields.get("RestrikID") == null || fields.get("RestrikID").isBlank()) {
-            Integer o = defaults.office();
-            if (o == null) throw bad(LifecycleRules.noDefault(who, "office"));
-            cols.add("RestrikID");
-            args.add(o);
-        }
         for (var e : fields.entrySet()) {
             if (!ClientDetailController.EDITABLE.containsKey(e.getKey()) || e.getKey().equals("ClientType") || e.getKey().equals("AccountType")) continue;
             cols.add(e.getKey());
             args.add(e.getValue());
         }
-        // everything the row points to must exist here (a new database may lack departments, offices or a standard list): one clear refusal naming them all
+        // everything the row points to must exist here (a new database may lack departments or a standard list): one clear refusal naming them all
         List<LifecycleRules.Missing> missing = missingLinks(cols, args, fields.keySet());
         if (!missing.isEmpty()) throw bad(LifecycleRules.missingLinks(fields.get("LName") + ", " + fields.get("FName"), missing));
         jdbc.update("INSERT INTO client (" + String.join(", ", cols) + ") VALUES (" + "?, ".repeat(cols.size() - 1) + "?)", args.toArray());
@@ -401,7 +395,7 @@ public class MemberLifecycleController {
             if (n != null && n > 0) continue;
             String column = fk.columns().get(fk.columns().size() - 1);
             var spec = ClientDetailController.EDITABLE.get(column);
-            String what = column.equalsIgnoreCase("RestrikID") ? "office" : column.equalsIgnoreCase("ClientDEPT") ? "department"
+            String what = column.equalsIgnoreCase("ClientDEPT") ? "department"
                 : spec != null ? spec.label().toLowerCase(java.util.Locale.ROOT) : column;
             boolean byDefault = chosen.stream().noneMatch((c) -> c.equalsIgnoreCase(column));
             out.add(new LifecycleRules.Missing(what, String.valueOf(values.get(column)), byDefault, LifecycleRules.whereToAdd(column)));

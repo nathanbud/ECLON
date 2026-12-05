@@ -12,7 +12,7 @@ import { Hinted, ScreenTitle } from './appleUi'
 const KEY = ['member-defaults-setup']
 
 /**
- * Member defaults (Settings > Membership): the department and office a new member is given when the registration does not say, and the member types this
+ * Member defaults (Settings > Membership): the department a new member is given when the registration does not say, and the member types this
  * cooperative registers. Each database is its own cooperative, so nothing is assumed; a super administrator chooses them, with a reason kept in the audit log.
  * Administrators see them.
  */
@@ -34,16 +34,15 @@ export default function MemberDefaultsPage() {
 function Form({ s }: { s: MemberDefaultsSetup }) {
   const qc = useQueryClient()
   const [dept, setDept] = useState(s.applies.department == null ? '' : String(s.applies.department))
-  const [office, setOffice] = useState(s.applies.office == null ? '' : String(s.applies.office))
   const [types, setTypes] = useState<number[]>(s.applies.types.map((t) => t.code))
   const [reason, setReason] = useState('')
-  const stored = JSON.stringify([s.applies.department ?? '', s.applies.office ?? '', s.applies.types.map((t) => t.code)])
-  const now = JSON.stringify([dept === '' ? '' : Number(dept), office === '' ? '' : Number(office), types])
+  const stored = JSON.stringify([s.applies.department ?? '', s.applies.types.map((t) => t.code)])
+  const now = JSON.stringify([dept === '' ? '' : Number(dept), types])
   const changed = stored !== now
   useLeaveGuard(changed ? 'The member defaults have changes that are not saved.' : null)
   const save = useMutation({
     onError: notifyError,
-    mutationFn: () => saveMemberDefaults(dept === '' ? null : Number(dept), office === '' ? null : Number(office), types, reason.trim()),
+    mutationFn: () => saveMemberDefaults(dept === '' ? null : Number(dept), types, reason.trim()),
     meta: { done: 'Member defaults saved and recorded in the audit log.' },
     onSuccess: (fresh) => {
       qc.setQueryData(KEY, fresh)
@@ -64,11 +63,6 @@ function Form({ s }: { s: MemberDefaultsSetup }) {
             helperText={s.departments.length ? undefined : 'This database has no departments yet: add them in Settings > Organization > Departments.'}>
             <MenuItem value="">None chosen (the registration must give one)</MenuItem>
             {s.departments.map((d) => <MenuItem key={d.code} value={String(d.code)} disabled={d.disabled}>{d.code} · {d.name}{d.disabled ? ' (switched off)' : ''}</MenuItem>)}
-          </TextField></Hinted>
-          <Hinted tip="Used when the registration does not choose an office."><TextField select label="Office a new member is given" value={office} onChange={(e) => setOffice(e.target.value)} disabled={ro}
-            helperText={s.offices.length ? undefined : 'This database has no offices yet: add them in Settings > Organization > Offices.'}>
-            <MenuItem value="">None chosen (the registration must give one)</MenuItem>
-            {s.offices.map((o) => <MenuItem key={o.code} value={String(o.code)}>{o.code} · {o.name}</MenuItem>)}
           </TextField></Hinted>
           <Box component="fieldset" sx={{ border: 0, m: 0, p: 0 }}>
             <Typography variant="subtitle2" component="legend" sx={{ mb: 0.5 }}>Member types that can be registered</Typography>

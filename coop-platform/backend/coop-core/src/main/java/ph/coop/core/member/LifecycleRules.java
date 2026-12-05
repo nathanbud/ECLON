@@ -186,7 +186,6 @@ final class LifecycleRules {
     static String whereToAdd(String column) {
         return switch (column.toLowerCase(Locale.ROOT)) {
             case "clientdept" -> "Settings > Organization > Departments";
-            case "restrikid" -> "Settings > Organization > Offices";
             case "clientidbrcode" -> "the branches of this database (ask the person who set it up)";
             case "encdby" -> "Settings > Users";
             default -> "Settings > System > Starter setup";

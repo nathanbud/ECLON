@@ -94,7 +94,7 @@ class UserProfileController {
             n("Max number of logins", "AccessMaxLogins"), n("Password expires in (days)", "AccessExpiresInDays"), d("Password last changed", "AccessLastChangePassDate"),
             n("Max connection time-out (seconds)", "AccessConnTimeOut"), l("Restrict licence to department", "AccessRestrictLicenseDept", "department"),
             l("Department", "AccessDepartment", "department"), b("Can choose department", "AccessCanChooseDepartment"),
-            list("Offices", "AccessRestrik", "restrik"), b("Login needs a one-time code", "AccessRequireLoginOTP")));
+            b("Login needs a one-time code", "AccessRequireLoginOTP")));
         out.put("general", general);
 
         var transactions = new LinkedHashMap<String, List<Spec>>();

@@ -18,12 +18,11 @@ let tag: string | null = '2'
 vi.mock('../api', async (orig) => ({
   ...(await orig<typeof import('../api')>()),
   getMemberDetails: vi.fn(async (): Promise<MemberDetails> => ({
-    groups: [{ title: 'Groups', fields: [{ label: 'Office', value: 'MAIN OFFICE', kind: 'text', lookup: 'restrik', code: '1', key: 'RestrikID', editable: true }, { label: 'DOSRI type', value: tag ? lk.dosriTag![tag] : null, kind: 'text', lookup: 'dosriTag', code: tag, key: 'DOSRITag', editable: true }] }],
+    groups: [{ title: 'Groups', fields: [{ label: 'DOSRI type', value: tag ? lk.dosriTag![tag] : null, kind: 'text', lookup: 'dosriTag', code: tag, key: 'DOSRITag', editable: true }] }],
   })),
 }))
 
-// An administrator whom the super administrator has not let see offices, unless a test says otherwise.
-const admin = (officesShown = false) => ({ username: 'a', name: 'A', roles: ['ADMIN'], canEdit: true, canApprove: false, admin: true, mustChangePassword: false, officesShown }) as Me
+const admin = () => ({ username: 'a', name: 'A', roles: ['ADMIN'], canEdit: true, canApprove: false, admin: true, mustChangePassword: false }) as Me
 
 function wrap(children: ReactNode, me: Me = admin()) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -35,22 +34,6 @@ function Editing({ seen }: { seen: (d: Record<string, string>) => void }) {
   const set = (col: string, v: string) => setDraft((d) => { const n = { ...d, [col]: v }; seen(n); return n })
   return <EditCtx.Provider value={{ editing: true, draft, set }}><DetailsTab id={id} tab="groups" title="Groups" lk={lk} /></EditCtx.Provider>
 }
-
-describe('the Office field on Other > Groups', () => {
-  it('is left out for an administrator the super administrator has not let see offices', async () => {
-    render(wrap(<DetailsTab id={id} tab="groups" title="Groups" lk={lk} />))
-    await screen.findByRole('group', { name: 'Groups' })
-    expect(screen.queryByText('Office')).not.toBeInTheDocument()
-  })
-  it('is shown once the super administrator lets them', async () => {
-    render(wrap(<DetailsTab id={id} tab="groups" title="Groups" lk={lk} />, admin(true)))
-    expect((await screen.findAllByText('Office')).length).toBeGreaterThan(0)
-  })
-  it('is shown to a super administrator', async () => {
-    render(wrap(<DetailsTab id={id} tab="groups" title="Groups" lk={lk} />, { ...admin(), roles: ['ADMIN', 'SUPERADMIN'] }))
-    expect((await screen.findAllByText('Office')).length).toBeGreaterThan(0)
-  })
-})
 
 describe('DOSRI tag on Other > Groups', () => {
   it('is no longer on the Membership section', () => {

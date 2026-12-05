@@ -2,15 +2,13 @@
 -- enough to register, approve and serve a member. Made-up names only; never for a real cooperative, which sets up its own in Settings.
 -- Applied by scripts/make-blank-database.ps1 -Sample. Branch 1.
 
--- Member types, office, department
+-- Member types, department
 INSERT INTO legacy.clienttype (clienttypeid, clienttypedesc, clienttypeistaxable) VALUES (1, 'Regular member', 0), (2, 'Associate member', 0);
-INSERT INTO legacy.restrik (restrikid, restrikdesc) VALUES (1, 'MAIN OFFICE');
 INSERT INTO legacy.dept (deptid, deptdesc, deptparentid, depttin, deptaddress, deptisdisabled) VALUES (2, 'MAIN OFFICE', NULL, '', '', 0);
 
 -- Member defaults (Settings > Membership > Member defaults)
 INSERT INTO legacy.ecis_setting (setting_key, setting_value, updated_by, updated_at) VALUES
   ('membership.default_department', '2', 'sample', CURRENT_TIMESTAMP),
-  ('membership.default_office', '1', 'sample', CURRENT_TIMESTAMP),
   ('membership.registration_types', '1,2', 'sample', CURRENT_TIMESTAMP);
 
 -- Chart accounts for share capital and savings, with their headings (the first cooperative's numbering and titles, no amounts)
