@@ -6,32 +6,33 @@ import { appVersion, versionLabel } from './version'
 import { Logo } from './TopBar'
 import { tileFill } from './theme'
 
-const drift = keyframes`0% { transform: rotate(0deg) translateX(14%) rotate(0deg); } 100% { transform: rotate(360deg) translateX(14%) rotate(-360deg); }`
-const turn = keyframes`to { transform: rotate(360deg); }`
-const breathe = keyframes`0%, 100% { transform: scale(1); opacity: 0.55; } 50% { transform: scale(1.08); opacity: 0.8; }`
+const streak = keyframes`0% { transform: translateX(-120%); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateX(260%); opacity: 0; }`
 
-/** A soft, slowly moving glow behind the sign-in logo: three blurred colours drifting round it and a faint turning ring. Decorative only; still for people who ask for less motion. */
+/** Thin lights streaking from left to right behind the sign-in logo, at different heights and speeds, fading at the edges. Decorative only; none for people who ask for less motion. */
+const STREAKS: { top: number; len: number; thick: number; seconds: number; delay: number; color: keyof typeof tileFill }[] = [
+  { top: 18, len: 38, thick: 2, seconds: 4.8, delay: 0, color: 'indigo' },
+  { top: 31, len: 26, thick: 1, seconds: 3.6, delay: -1.7, color: 'teal' },
+  { top: 44, len: 46, thick: 3, seconds: 5.6, delay: -3.1, color: 'blue' },
+  { top: 56, len: 30, thick: 1, seconds: 4.2, delay: -0.9, color: 'indigo' },
+  { top: 68, len: 40, thick: 2, seconds: 5.0, delay: -2.6, color: 'teal' },
+  { top: 81, len: 24, thick: 1, seconds: 3.9, delay: -4.2, color: 'blue' },
+]
+
 function Aura({ size }: { size: number }) {
-  const blob = (color: string, seconds: number, delay: number, scale: number) => ({
-    position: 'absolute', inset: `${(1 - scale) * 50}%`, borderRadius: '50%', bgcolor: color, filter: `blur(${Math.round(size * 0.16)}px)`, opacity: 0.38,
-    animation: `${drift} ${seconds}s linear ${delay}s infinite`,
-  }) as const
   return (
     <Box aria-hidden sx={{
-      position: 'absolute', left: '50%', top: '50%', width: size * 1.7, height: size * 1.7, transform: 'translate(-50%, -50%)', pointerEvents: 'none', zIndex: 0,
-      '& *': { '@media (prefers-reduced-motion: reduce)': { animation: 'none !important' } },
+      position: 'absolute', left: '50%', top: '50%', width: size * 2.4, height: size * 1.2, transform: 'translate(-50%, -50%)', pointerEvents: 'none', zIndex: 0, overflow: 'hidden',
+      mask: 'radial-gradient(ellipse 50% 50% at center, #000 35%, transparent 100%)', WebkitMask: 'radial-gradient(ellipse 50% 50% at center, #000 35%, transparent 100%)',
+      '@media (prefers-reduced-motion: reduce)': { display: 'none' },
     }}>
-      <Box sx={{ position: 'absolute', inset: 0, animation: `${breathe} 9s ease-in-out infinite` }}>
-        <Box sx={blob(tileFill.indigo, 26, 0, 0.62)} />
-        <Box sx={blob(tileFill.teal, 32, -11, 0.55)} />
-        <Box sx={blob(tileFill.blue, 38, -23, 0.5)} />
-      </Box>
-      <Box sx={{
-        position: 'absolute', inset: '14%', borderRadius: '50%', opacity: 0.22, animation: `${turn} 48s linear infinite`,
-        background: `conic-gradient(from 0deg, transparent 0deg, ${tileFill.indigo} 70deg, transparent 150deg, ${tileFill.teal} 230deg, transparent 320deg)`,
-        mask: 'radial-gradient(circle, transparent 64%, #000 65%, #000 66%, transparent 67%)',
-        WebkitMask: 'radial-gradient(circle, transparent 64%, #000 65%, #000 66%, transparent 67%)',
-      }} />
+      {STREAKS.map((l, i) => (
+        <Box key={i} sx={{
+          position: 'absolute', left: 0, top: `${l.top}%`, width: `${l.len}%`, height: l.thick, borderRadius: l.thick,
+          background: `linear-gradient(90deg, transparent, ${tileFill[l.color]} 70%, #fff)`, opacity: 0, filter: 'blur(0.4px)',
+          boxShadow: `0 0 ${6 + l.thick * 3}px ${tileFill[l.color]}`,
+          animation: `${streak} ${l.seconds}s cubic-bezier(.45,.05,.55,.95) ${l.delay}s infinite`,
+        }} />
+      ))}
     </Box>
   )
 }
