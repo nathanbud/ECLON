@@ -330,6 +330,9 @@ inside buttons and fields, 18 px in alerts.
   down or block it.
 - **Your access was changed**: top right (`AccessWatcher`).
 - Field errors stay under their field; a list that failed to load says so where the list would be.
+- A screen that says how something stands and offers one action (Business Day, Starter setup) uses the status cards in `ui/statusCards.tsx` and
+  `ui/statusTone.ts`: the standing as a wide panel (`statusPanel`) with the action panel beside it (3 to 1), then cards with a `CardHead` and full-width
+  `StatusTile` rows that take their status colour only when they need attention.
 - A word button in an alert on a screen (Business Day, Show details) is outlined in the alert's own colour (the theme's `MuiAlert`), so it reads as a
   button, not as more of the message. Screens pass a plain `color="inherit"` button; never style it there.
 

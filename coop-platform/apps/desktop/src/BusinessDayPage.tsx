@@ -1,4 +1,4 @@
-import { alpha, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography, type Theme } from '@mui/material'
+import { alpha, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
 import { DatabaseChangeNotice } from './DatabaseChangeNotice'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
@@ -8,9 +8,11 @@ import {
 } from 'react-icons/fi'
 import { checkStartDay, endDay, getBusinessDay, getDayJobs, getDrawerOpen, reopenDay, runDayJobs, setDrawerOpenPolicy, startDay, type BusinessDayState, type DayCheck, type DayJobs, type DayJobStep } from './api'
 import { useMe } from './session'
-import { AboutNote, InfoTip, listTable, ScreenTitle, Surface } from './appleUi'
+import { AboutNote, listTable, ScreenTitle, Surface } from './appleUi'
 import { appBackground, LIGHT } from './glass'
 import { RADIUS, SURFACE_RADIUS } from './theme'
+import { CardHead, Mark, StatusTile } from './ui/statusCards'
+import { statusPanel, tileGrid, toneColor, type Tone } from './ui/statusTone'
 import { ConfirmButton, ReasonDialog } from './ui/dialogs'
 import { notifyError } from './ui/notices'
 import { LoadingBlock, LoadingRow } from './ui/Loading'
@@ -22,20 +24,6 @@ const plusDays = (iso: string, n: number) => {
   const d = new Date(`${iso}T00:00:00`)
   d.setDate(d.getDate() + n)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
-/** Status colours only: green done or passed, amber to review or not today, red failed; grey for nothing yet. */
-type Tone = 'success' | 'warning' | 'error' | 'neutral'
-const toneColor = (t: Theme, tone: Tone) => (tone === 'neutral' ? t.palette.text.secondary : t.palette[tone].main)
-
-/** A small rounded square with an icon, tinted in a status colour (or the accent, for the screen's own mark). */
-function Mark({ icon, tone, size }: { icon: ReactNode; tone: Tone | 'primary'; size: number }) {
-  return (
-    <Box aria-hidden sx={(t) => {
-      const c = tone === 'primary' ? t.palette.primary.main : tone === 'neutral' ? t.palette.text.secondary : t.palette[tone].main
-      return { width: size, height: size, flex: 'none', display: 'grid', placeItems: 'center', borderRadius: `${Math.round(size * 0.28)}px`, color: c, bgcolor: alpha(c, 0.13), fontSize: Math.round(size * 0.52), lineHeight: 0 }
-    }}>{icon}</Box>
-  )
 }
 
 /** The subject of each End Day check and end-of-day job, as an icon; the colour around it says how it stands. */
@@ -59,50 +47,6 @@ function DateLeaf({ iso, tone }: { iso: string; tone: Tone }) {
       <Typography variant="overline" component="p" sx={(t) => ({ py: 0.25, color: toneColor(t, tone), bgcolor: alpha(toneColor(t, tone), 0.12) })}>{part({ weekday: 'short' })}</Typography>
       <Typography variant="h3" component="p" sx={{ pt: 0.25 }}>{d.getDate()}</Typography>
       <Typography variant="caption" component="p" color="text.secondary" sx={{ pb: 0.5, textTransform: 'uppercase', fontWeight: 600 }}>{part({ month: 'short', year: 'numeric' })}</Typography>
-    </Box>
-  )
-}
-
-/** The heading of a card: a small icon square, the title, a line saying how it stands, and its actions on the right. */
-function CardHead({ icon, tone = 'neutral', title, status, about, children }: { icon: ReactNode; tone?: Tone; title: string; status?: ReactNode; about?: ReactNode; children?: ReactNode }) {
-  return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 1.5, pt: 1.25, pb: 1, flexWrap: 'wrap' }}>
-      <Mark tone={tone} icon={icon} size={28} />
-      <Box sx={{ flex: 1, minWidth: 140 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
-          <Typography variant="h6" component="h2">{title}</Typography>
-          {about && <InfoTip label={`About ${title}`}>{about}</InfoTip>}
-        </Box>
-        {status && <Typography variant="body2" color="text.secondary">{status}</Typography>}
-      </Box>
-      {/* The card's actions keep to the right, even when they wrap under the title. */}
-      {children && <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 1 }}>{children}</Box>}
-    </Box>
-  )
-}
-
-/** The list the End Day checks and the end-of-day jobs sit in: one full-width card under another. */
-const tileGrid = { listStyle: 'none', m: 0, px: 1.5, pb: 1.5, pt: 0, display: 'grid', gap: 0.75, gridTemplateColumns: '1fr' } as const
-
-/** One full-width card of a status list: what it is about, what was found, and a chip saying how it stands; the card takes its status colour only when it needs attention. */
-function StatusTile({ name, tone, calm, icon, label, detail, detailColor = 'text.secondary', chip, foot }: {
-  name: string; tone: Tone; calm: boolean; icon: ReactNode; label: string; detail: ReactNode; detailColor?: string; chip: string; foot?: ReactNode
-}) {
-  return (
-    <Box component="li" aria-label={name}
-      sx={(t) => ({
-        display: 'flex', alignItems: 'center', gap: 1.25, py: 0.75, px: 1.25, minWidth: 0, borderRadius: `${SURFACE_RADIUS}px`, border: 1,
-        borderColor: calm ? 'divider' : alpha(toneColor(t, tone), 0.45), bgcolor: alpha(toneColor(t, tone), calm ? 0.05 : 0.08),
-      })}>
-      <Mark tone={tone} icon={icon} size={26} />
-      <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography variant="subtitle2" component="p">{label}</Typography>
-        {detail && <Typography variant="body2" color={detailColor}>{detail}</Typography>}
-      </Box>
-      <Box sx={{ flex: 'none', textAlign: 'right' }}>
-        <Chip size="small" variant="outlined" color={tone === 'neutral' ? 'default' : tone} label={chip} />
-        {foot && <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 0.25 }}>{foot}</Typography>}
-      </Box>
     </Box>
   )
 }
@@ -142,7 +86,7 @@ function DayHero({ s }: { s: BusinessDayState }) {
     <Box role="group" aria-label="Business day status"
       sx={(t) => ({
         overflow: 'hidden', borderRadius: `${SURFACE_RADIUS}px`, border: 1, borderColor: 'divider',
-        background: `linear-gradient(110deg, ${alpha(toneColor(t, tone), t.palette.mode === 'dark' ? 0.2 : 0.12)} 0%, ${alpha(toneColor(t, tone), 0.03)} 65%), ${t.palette.mode === 'dark' ? 'rgba(40,40,46,0.6)' : LIGHT.panel}`,
+        background: statusPanel(t, tone),
         backdropFilter: 'blur(24px) saturate(180%)',
       })}>
       <Box sx={{ p: 1.5, display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
@@ -243,7 +187,7 @@ function EndPanel({ s }: { s: BusinessDayState }) {
       sx={(t) => ({
         display: 'flex', flexDirection: 'column', gap: 1, p: 1.5, minWidth: 0,
         borderRadius: `${SURFACE_RADIUS}px`, border: 1, borderColor: alpha(toneColor(t, tone), 0.35),
-        background: `linear-gradient(110deg, ${alpha(toneColor(t, tone), t.palette.mode === 'dark' ? 0.18 : 0.1)} 0%, ${alpha(toneColor(t, tone), 0.02)} 70%), ${t.palette.mode === 'dark' ? 'rgba(40,40,46,0.6)' : LIGHT.panel}`,
+        background: statusPanel(t, tone, 0.1, 0.02, 70),
       })}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
         <Mark tone={tone} icon={<FiShield />} size={28} />
