@@ -73,7 +73,7 @@ class AccessRequestFlowTest {
         boolean added94 = jdbc.queryForObject("SELECT COUNT(*) FROM glcontrol WHERE GLControlBR_CODE = 1 AND GLControlSLC_CODE = 11 AND GLControlSLT_CODE = 1 AND GLControlSLE_CODE IN (52, 53) AND GLControlCTS_NUM = 94", Integer.class) > 0;
         if (!added94) assertEquals(400, assertThrows(ResponseStatusException.class, () -> requests.decide(drawer.id(), new AccessRequestController.Decision(true, null, 94, null), admin)).getStatusCode().value());
         // the suggestion is the lowest free drawer added for the branch; none when the cooperative has not added any yet
-        assumeTrue(drawer.suggestedNumber() > 0, "no free cash drawer is added on this database (Settings > Accounting > Cash and teller drawers)");
+        assumeTrue(drawer.suggestedNumber() > 0, "no free cash drawer is added on this database (Settings > Front Office > Cash and teller drawers)");
         requests.decide(drawer.id(), new AccessRequestController.Decision(true, null, drawer.suggestedNumber(), null), admin);
         assertEquals("Clerk,Teller", jdbc.queryForObject("SELECT AccessCurrAssign FROM access WHERE AccessUserName = 'itest_req'", String.class));
         assertEquals(drawer.suggestedNumber(), jdbc.queryForObject("SELECT AccessTellerNumber FROM access WHERE AccessUserName = 'itest_req'", Integer.class));

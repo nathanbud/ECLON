@@ -25,7 +25,7 @@ public final class DrawerSetup {
         return !active.isEmpty() && forCash(active.get(0));
     }
 
-    /** A drawer added in Settings > Accounting > Cash and teller drawers: its kind (52 cashier, 53 teller) and number. */
+    /** A drawer added in Settings > Front Office > Cash and teller drawers: its kind (52 cashier, 53 teller) and number. */
     public record Added(int event, int number) {
         public String label() { return "Drawer " + number + (event == 52 ? " (cashier)" : " (teller)"); }
     }
@@ -47,7 +47,7 @@ public final class DrawerSetup {
     }
 
     /** Where drawers are added, said in refusals. */
-    public static final String WHERE = "Settings > Accounting > Cash and teller drawers";
+    public static final String WHERE = "Settings > Front Office > Cash and teller drawers";
 
     /** The cooperative's cash drawer numbers, lowest first. */
     public static List<Integer> drawerNumbers(JdbcTemplate jdbc) {
