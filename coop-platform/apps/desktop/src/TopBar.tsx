@@ -67,11 +67,11 @@ export function WindowControls() {
   }, [])
 
   if (!inTauri) return null
-  // The panel contrasts with the theme: near-black in the light theme, near-white in the dark one, with the icons in the opposite colour.
-  const panel = (t: Theme) => (t.palette.mode === 'dark' ? t.palette.grey[100] : t.palette.grey[900])
-  const ink = (t: Theme) => (t.palette.mode === 'dark' ? t.palette.grey[900] : t.palette.grey[50])
-  // The icons glow: white light on the dark panel; on the light panel (dark theme) a dark glow would read as a shadow, so it glows in the accent blue.
-  const glow = (t: Theme) => (t.palette.mode === 'dark' ? t.palette.primary.main : ink(t))
+  // The panel takes the colour theme in use (the accent), with the icons in the accent's own text colour, so it follows the person's choice.
+  const panel = (t: Theme) => t.palette.primary.main
+  const ink = (t: Theme) => t.palette.primary.contrastText
+  // The icons glow white: on the dark-text accent of the dark theme a dark glow would read as a shadow.
+  const glow = (t: Theme) => t.palette.common.white
   const halo = (c: string, strong: boolean) => `drop-shadow(0 0 ${strong ? 3 : 2}px ${alpha(c, strong ? 0.95 : 0.6)}) drop-shadow(0 0 ${strong ? 8 : 5}px ${alpha(c, strong ? 0.7 : 0.35)})`
   const btn = (label: string, onClick: () => void, icon: React.ReactNode, danger = false) => (
     <Tooltip title={label}><IconButton aria-label={label} onClick={onClick} disableRipple sx={(t) => ({
