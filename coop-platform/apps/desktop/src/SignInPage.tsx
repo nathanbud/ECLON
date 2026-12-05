@@ -80,21 +80,29 @@ function BrandPanel() {
   )
 }
 
-/** Whether the server answers and which database it works on, shown at the foot of the right side where the person is looking, with the way to change the connection. */
+/** Whether the server answers and which database it works on, kept behind a small icon at the foot of the right side (the owner did not want it plainly shown): pressing it reveals the status and the way to change the connection. A server that cannot be reached is still said plainly above the form. */
 function ServerStatus({ status, onConnection }: { status: 'checking' | 'online' | 'offline'; onConnection: () => void }) {
+  const [open, setOpen] = useState(false)
   const server = activeServer()
-  const dbs = useQuery({ queryKey: ['public-connections', server.id, server.url], queryFn: () => getPublicConnections(), retry: false, enabled: status === 'online', staleTime: 15_000 })
+  const dbs = useQuery({ queryKey: ['public-connections', server.id, server.url], queryFn: () => getPublicConnections(), retry: false, enabled: open && status === 'online', staleTime: 15_000 })
   const active = dbs.data?.connections.find((c) => c.active)
   return (
-    <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1, pointerEvents: 'auto' }}>
-      <Box role="status" sx={{ minWidth: 0 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-          <Box aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, bgcolor: status === 'online' ? 'success.main' : status === 'offline' ? 'error.main' : 'text.disabled' }} />
-          <Typography variant="body2" color="text.secondary" noWrap>{status === 'online' ? 'Server online' : status === 'offline' ? 'Server not reachable' : 'Checking the server…'}</Typography>
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, pointerEvents: 'auto' }}>
+      <IconButton size="small" color="inherit" aria-label={open ? 'Hide the server and database' : 'Show the server and database'} aria-expanded={open} aria-controls="sign-in-server" onClick={() => setOpen((o) => !o)} sx={{ color: 'text.secondary', opacity: open ? 1 : 0.55, '&:hover, &:focus-visible': { opacity: 1 } }}>
+        <FiDatabase />
+      </IconButton>
+      {open && (
+        <Box id="sign-in-server" sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1, flex: 1, minWidth: 0 }}>
+          <Box role="status" sx={{ minWidth: 0 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+              <Box aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, bgcolor: status === 'online' ? 'success.main' : status === 'offline' ? 'error.main' : 'text.disabled' }} />
+              <Typography variant="body2" color="text.secondary" noWrap>{status === 'online' ? 'Server online' : status === 'offline' ? 'Server not reachable' : 'Checking the server…'}</Typography>
+            </Box>
+            <Typography variant="body2" sx={{ pl: 2 }} color="text.secondary" noWrap>{server.name}{active ? ` · Database: ${active.name}${active.branch ? ` · ${active.branch}` : ''}` : ''}</Typography>
+          </Box>
+          <Button size="small" color="inherit" onClick={onConnection} sx={{ flexShrink: 0 }}>Connection</Button>
         </Box>
-        <Typography variant="body2" sx={{ pl: 2 }} color="text.secondary" noWrap>{server.name}{active ? ` · Database: ${active.name}${active.branch ? ` · ${active.branch}` : ''}` : ''}</Typography>
-      </Box>
-      <Button size="small" color="inherit" startIcon={<FiDatabase />} onClick={onConnection} sx={{ flexShrink: 0, fontSize: 12 }}>Connection</Button>
+      )}
     </Box>
   )
 }
