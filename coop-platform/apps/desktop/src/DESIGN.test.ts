@@ -30,8 +30,8 @@ describe('DESIGN.md', () => {
   })
 
   it('has the theme’s colours', () => {
-    expect(tokens).toContain('primary: "#0A6CDC"')
-    for (const [name, value] of Object.entries({ canvas: LIGHT.canvas, paper: LIGHT.paper, hairline: LIGHT.hairline, 'wash-blue': LIGHT.washBlue, 'wash-lilac': LIGHT.washLilac }))
+    expect(tokens).toContain('primary: "#2F7A4F"')
+    for (const [name, value] of Object.entries({ canvas: LIGHT.canvas, paper: LIGHT.paper, hairline: LIGHT.hairline, 'wash-mint': LIGHT.washMint, 'wash-sage': LIGHT.washSage }))
       expect(tokens).toContain(`${name}: "${value}"`)
     for (const [name, value] of Object.entries(tileFill)) expect(tokens).toContain(`tile-${name}: "${value}"`)
   })

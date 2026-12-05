@@ -285,7 +285,7 @@ export default function FindClientDialog({ open, onClose, onPick, lk }: {
           // A lit top edge, a tight contact shadow and one soft ambient shadow.
           boxShadow: dark(t)
             ? 'inset 0 1px 0 rgba(255,255,255,0.12), 0 1px 2px rgba(0,0,0,0.4), 0 16px 40px rgba(0,0,0,0.5)'
-            : 'inset 0 1px 0 rgba(255,255,255,0.55), 0 1px 2px rgba(20,40,90,0.08), 0 16px 40px rgba(20,40,90,0.14)',
+            : 'inset 0 1px 0 rgba(255,255,255,0.55), 0 1px 2px rgba(20,50,35,0.08), 0 16px 40px rgba(20,50,35,0.14)',
           // Fades in with a small drop.
           transformOrigin: '50% 0%',
           animation: 'findIn 220ms cubic-bezier(.2,.8,.2,1) both',

@@ -72,7 +72,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
 
   const theme = useMemo(() => {
     const dark = resolved === 'dark'
-    const accent = dark ? '#0A84FF' : '#0A6CDC'
+    const accent = dark ? '#6FCF97' : '#2F7A4F' // a calm green (5.2:1 under white text, 4.8:1 as text on the canvas); the dark one carries dark text
     const danger = dark ? '#FF453A' : '#FF3B30'
     // Amber that can carry text: on the light theme Apple's #FF9500 reaches only 2.1:1 as text or under white text, so warnings use a deeper amber
     // (4.96:1 on paper, 4.7:1 on the canvas, white on it 5.2:1). The bright one stays in `tint.orange` for decoration.
@@ -167,7 +167,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
               '&.Mui-disabled': { opacity: 0.42 },
               variants: [
                 ...([['primary', accent], ['error', danger], ['success', dark ? '#30D158' : '#34C759'], ['warning', warn]] as const).flatMap(([color, c]) => [
-                  { props: { variant: 'contained' as const, color }, style: { '&.Mui-disabled': { color: '#fff', backgroundColor: c } } },
+                  { props: { variant: 'contained' as const, color }, style: { '&.Mui-disabled': { color: color === 'primary' && dark ? '#0B1F14' : '#fff', backgroundColor: c } } },
                   { props: { variant: 'text' as const, color }, style: { '&.Mui-disabled': { color: c } } },
                   { props: { variant: 'outlined' as const, color }, style: { '&.Mui-disabled': { color: color === 'primary' ? ink : c, borderColor: color === 'primary' ? edge : alpha(c, 0.5) } } },
                 ]),

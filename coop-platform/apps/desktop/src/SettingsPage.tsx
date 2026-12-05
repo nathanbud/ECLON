@@ -1,4 +1,4 @@
-import { Box, ButtonBase, InputAdornment, TextField, Typography } from '@mui/material'
+import { alpha, Box, ButtonBase, InputAdornment, TextField, Typography } from '@mui/material'
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { CoinIcon } from './ui/moneyIcons'
 import { FiBook, FiFilePlus, FiPackage, FiDatabase, FiImage, FiBookOpen, FiLayers, FiMoon, FiPercent, FiChevronRight, FiClipboard, FiDownloadCloud, FiFileText, FiGitMerge, FiLock, FiMonitor, FiSearch, FiSend, FiShield, FiSliders, FiToggleRight, FiUserCheck, FiUserPlus, FiUsers } from 'react-icons/fi'
@@ -222,7 +222,7 @@ export default function SettingsPage({ onOpen }: { onOpen: (v: View, tab?: strin
                   sx={(t) => ({
                     display: 'flex', alignItems: 'center', gap: 1.25, px: 1, py: 0.75, borderRadius: `${SURFACE_RADIUS}px`, textAlign: 'left', justifyContent: 'flex-start',
                     width: { md: '100%' }, fontSize: 13, fontWeight: on ? 600 : 500,
-                    bgcolor: on ? (t.palette.mode === 'dark' ? 'rgba(10,132,255,0.28)' : 'rgba(0,122,255,0.14)') : 'transparent',
+                    bgcolor: on ? (alpha(t.palette.primary.main, t.palette.mode === 'dark' ? 0.28 : 0.14)) : 'transparent',
                     transition: `background-color 160ms ${EASE}`,
                     '&:hover': { bgcolor: on ? undefined : t.palette.action.hover },
                     '&.Mui-focusVisible': { outline: `2px solid ${t.palette.primary.main}`, outlineOffset: -1 },

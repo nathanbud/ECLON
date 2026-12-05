@@ -1,4 +1,4 @@
-import { Box, ButtonBase, Drawer, Tooltip, Typography } from '@mui/material'
+import { alpha, Box, ButtonBase, Drawer, Tooltip, Typography } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { FiChevronDown, FiChevronRight, FiMonitor, FiMoon, FiSun } from 'react-icons/fi'
@@ -78,7 +78,7 @@ export default function SideNav({ view, tab, onNavigate, open, onClose }: { view
             width: '100%', display: 'flex', alignItems: 'center', gap: 1.25, justifyContent: 'flex-start', textAlign: 'left', borderRadius: 0,
             px: 1, pl: sub ? 3.5 : undefined, py: sub ? 0.4 : 0.65, minHeight: sub ? 28 : 34,
             fontSize: sub ? 13 : 14, fontWeight: active ? 500 : 400, color: 'text.primary',
-            bgcolor: active ? (t.palette.mode === 'dark' ? 'rgba(10,132,255,0.28)' : 'rgba(0,122,255,0.14)') : 'transparent',
+            bgcolor: active ? (alpha(t.palette.primary.main, t.palette.mode === 'dark' ? 0.28 : 0.14)) : 'transparent',
             boxShadow: active ? `inset 2px 0 0 ${t.palette.primary.main}` : 'none',
             transition: `background-color 140ms ${EASE}`,
             '&:hover': { bgcolor: active ? undefined : t.palette.action.hover },

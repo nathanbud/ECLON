@@ -61,14 +61,14 @@ function BrandPanel() {
       sx={(t) => ({
         position: 'relative', overflow: 'hidden', display: { xs: 'none', md: 'flex' }, flexDirection: 'column', justifyContent: 'center', alignItems: 'center', p: { md: 6, lg: 8 },
         background: dark(t)
-          ? 'linear-gradient(160deg, #15233d 0%, #101827 55%, #1d1630 100%)'
-          : `linear-gradient(160deg, ${LIGHT.washBlue} 0%, #E9EDF4 55%, ${LIGHT.washLilac} 100%)`,
+          ? 'linear-gradient(160deg, #13291f 0%, #0f1a15 55%, #1a2a1d 100%)'
+          : `linear-gradient(160deg, ${LIGHT.washMint} 0%, #EDF2EE 55%, ${LIGHT.washSage} 100%)`,
         borderRight: `1px solid ${dark(t) ? 'rgba(255,255,255,0.08)' : LIGHT.hairline}`,
       })}
     >
       {/* Soft colour that the panel seems to glow with. Decorative only. */}
       <Box aria-hidden sx={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-        <Box sx={{ position: 'absolute', width: 460, height: 460, top: -160, left: -140, borderRadius: '50%', filter: 'blur(100px)', opacity: 0.28, bgcolor: tileFill.indigo }} />
+        <Box sx={{ position: 'absolute', width: 460, height: 460, top: -160, left: -140, borderRadius: '50%', filter: 'blur(100px)', opacity: 0.28, bgcolor: tileFill.green }} />
         <Box sx={{ position: 'absolute', width: 420, height: 420, bottom: -170, right: -120, borderRadius: '50%', filter: 'blur(100px)', opacity: 0.2, bgcolor: tileFill.teal }} />
       </Box>
       <Box sx={{ position: 'relative', animation: 'signInRise 520ms cubic-bezier(.2,.8,.2,1) both', '@media (prefers-reduced-motion: reduce)': { animation: 'none' } }}>
@@ -148,7 +148,7 @@ export default function SignInPage({ onSignedIn }: { onSignedIn: (me: Me) => voi
 
       <BrandPanel />
 
-      <Box component="main" sx={(t) => ({ position: 'relative', display: 'grid', gridTemplateRows: '1fr', justifyItems: 'center', alignItems: 'center', p: { xs: 2, md: 6 }, pt: { xs: 8, md: 6 }, background: dark(t) ? 'radial-gradient(900px 600px at 100% 100%, rgba(94,92,230,0.14) 0%, transparent 60%)' : `radial-gradient(900px 600px at 100% 100%, ${LIGHT.washLilac} 0%, transparent 60%)` })}>
+      <Box component="main" sx={(t) => ({ position: 'relative', display: 'grid', gridTemplateRows: '1fr', justifyItems: 'center', alignItems: 'center', p: { xs: 2, md: 6 }, pt: { xs: 8, md: 6 }, background: dark(t) ? 'radial-gradient(900px 600px at 100% 100%, rgba(94,92,230,0.14) 0%, transparent 60%)' : `radial-gradient(900px 600px at 100% 100%, ${LIGHT.washSage} 0%, transparent 60%)` })}>
         <Box component="form" onSubmit={submit} noValidate sx={{ width: '100%', maxWidth: 400, animation: 'signInRise 460ms cubic-bezier(.2,.8,.2,1) both', '@media (prefers-reduced-motion: reduce)': { animation: 'none' } }}>
           {/* Shown instead of the left half when the window is narrow. */}
           <Box sx={{ display: { xs: 'flex', md: 'none' }, alignItems: 'center', gap: 1.25, mb: 3 }}>

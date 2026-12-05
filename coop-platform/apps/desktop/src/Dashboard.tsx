@@ -39,7 +39,7 @@ const LARGE = new Set(['members'])
 const GAP = 6
 const ROWS = 2
 const tileRadius = `${SURFACE_RADIUS}px`
-const focusRing = { outline: '3px solid rgba(10,108,220,0.55)', outlineOffset: '2px' }
+const focusRing = { outline: '3px solid rgba(47,122,79,0.55)', outlineOffset: '2px' }
 
 /** One screen: a square in the area's colour, its icon in the middle, its name at the bottom left and a count, when there is one, at the top right. */
 function Tile({ screen, color, onOpen, badge, large = false }: { screen: Screen; color: Tint; onOpen: () => void; badge?: number; large?: boolean }) {

@@ -2,15 +2,16 @@
 version: alpha
 name: Coop Platform desktop
 description: >
-  A calm, dense, Apple-style desktop app for cooperative staff (tellers, officers, accountants, administrators): soft off-white surfaces on a cool grey
-  canvas, frosted glass for the surfaces that float, one blue for everything that can be pressed, 13 px text and 28 px controls so a busy screen
+  A calm, dense, Apple-style desktop app for cooperative staff (tellers, officers, accountants, administrators): soft off-white surfaces on a faintly green
+  canvas, frosted glass for the surfaces that float, one calm green for everything that can be pressed, 13 px text and 28 px controls so a busy screen
   still fits and lines up. Written in the DESIGN.md format of VoltAgent/awesome-design-md (Google Stitch spec); the values below are the ones the
   code uses (src/theme.tsx, src/glass.ts, src/ui/notices.tsx) and DESIGN.test.ts fails if they drift apart.
 
 colors:
   # one accent: every interactive thing, and nothing else
-  primary: "#0A6CDC"
-  primary-dark: "#0A84FF"
+  primary: "#2F7A4F"
+  primary-dark: "#6FCF97"
+  on-primary-dark: "#0B1F14"   # text on the dark theme's light green
   # status: only for status (a result, a warning, a refusal), never decoration
   success: "#34C759"
   success-dark: "#30D158"
@@ -19,16 +20,18 @@ colors:
   danger: "#FF3B30"
   danger-dark: "#FF453A"
   # surfaces (light)
-  canvas: "#F3F4F6"
-  paper: "#FAFAFB"
-  field: "rgba(250,250,252,0.7)"
-  panel: "rgba(250,250,252,0.62)"
-  bar: "rgba(246,247,249,0.8)"
-  wash-blue: "#DCE6F2"
-  wash-lilac: "#E5E1F0"
+  canvas: "#F2F5F3"
+  paper: "#FAFBFA"
+  field: "rgba(250,252,251,0.7)"
+  panel: "rgba(250,252,251,0.62)"
+  bar: "rgba(245,248,246,0.8)"
+  wash-mint: "#DDEDE2"
+  wash-sage: "#E8EEE6"
   # surfaces (dark)
   canvas-dark: "#000000"
   paper-dark: "#1C1C1E"
+  wash-mint-dark: "#14352a"
+  wash-sage-dark: "#1d2e22"
   # text
   ink: "#1D1D1F"
   ink-dark: "#F5F5F7"
@@ -140,9 +143,9 @@ components:
 
 elevation:
   flat: none
-  hairline: "0 1px 2px rgba(20,40,90,0.06)"
-  glass: "0 1px 1px rgba(20,40,90,0.04)"
-  glass-elevated: "0 1px 2px rgba(20,40,90,0.05), 0 4px 12px rgba(20,40,90,0.05)"
+  hairline: "0 1px 2px rgba(20,50,35,0.06)"
+  glass: "0 1px 1px rgba(20,50,35,0.04)"
+  glass-elevated: "0 1px 2px rgba(20,50,35,0.05), 0 4px 12px rgba(20,50,35,0.05)"
   floating: "0 0 0 0.5px rgba(0,0,0,0.10), 0 10px 32px rgba(0,0,0,0.14)"
   dialog: "0 0 0 0.5px rgba(0,0,0,0.12), 0 24px 70px rgba(0,0,0,0.22)"
 ---
@@ -152,11 +155,11 @@ elevation:
 ## Overview
 
 A working tool for people who spend the whole day in it: tellers at the window, Membership Officers, accountants, administrators. It borrows the calm of
-macOS (system font, soft surfaces, frosted glass, one blue) but is built for density: 13 px text, 28 px controls, tables with tight rows, so a teller's
+macOS (system font, soft surfaces, frosted glass, one calm green) but is built for density: 13 px text, 28 px controls, tables with tight rows, so a teller's
 screen holds a member, their balances and the form at once without scrolling.
 
 **Key characteristics**
-- One accent, `{colors.primary}`, for everything that can be pressed or is selected. Colour otherwise means status (green done, amber warning, red
+- One accent, `{colors.primary}`, for everything that can be pressed or is selected. Colour otherwise means status (green done, amber warning, red The accent is a calm, deep green (`#2F7A4F`, owner's choice 2026-12-05); the status green (`{colors.success}`) is brighter and always comes with a word or an icon, so the two are not confused.
   refused), never decoration. The one exception is the home tiles, which are coloured by area of work.
 - Every one-line control is `{sizes.controlHeight}` tall, so a field, a select and a button placed in a row line up exactly.
 - Off-white, never pure white: `{colors.paper}` on `{colors.canvas}`, with thin dark hairlines for edges. Pure white is only for print slips and
@@ -179,7 +182,7 @@ screen holds a member, their balances and the form at once without scrolling.
   their sign or column, not in red).
 
 ### Surface
-- `{colors.canvas}`: the window, under a soft wash of `{colors.wash-blue}` (top left) and `{colors.wash-lilac}` (bottom right) so glass has something to
+- `{colors.canvas}`: the window, under a soft wash of `{colors.wash-mint}` (top left) and `{colors.wash-sage}` (bottom right) so glass has something to
   frost (`appBackground` in `glass.ts`).
 - `{colors.paper}`: dialogs, menus, tables, cards.
 - `{colors.field}`, `{colors.panel}`, `{colors.bar}`: a field, a panel and the title bar on glass.
@@ -247,7 +250,7 @@ stays on the screen.
 | Level | Token | Used for |
 |---|---|---|
 | Flat | `{elevation.flat}` | cards and tables: a `{colors.divider}` border, no shadow |
-| Glass | `{elevation.glass}` | glass panels on the wash; no lit rim, a barely there blue-grey shadow (the owner asked for less, 2026-11-30) |
+| Glass | `{elevation.glass}` | glass panels on the wash; no lit rim, a barely there green-grey shadow (the owner asked for less, 2026-11-30) |
 | Glass, raised | `{elevation.glass-elevated}` | the main card of a screen (sign-in form, profile) |
 | Floating | `{elevation.floating}` | menus, selects, autocomplete lists, popovers |
 | Dialog | `{elevation.dialog}` | dialogs, over a 26 % dark backdrop |

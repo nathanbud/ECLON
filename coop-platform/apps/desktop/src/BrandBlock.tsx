@@ -10,12 +10,12 @@ const streak = keyframes`0% { transform: translateX(-120%); opacity: 0; } 15% { 
 
 /** Thin lights streaking from left to right behind the sign-in logo, at different heights and speeds, fading at the edges. Decorative only; none for people who ask for less motion. */
 const STREAKS: { top: number; len: number; thick: number; seconds: number; delay: number; color: keyof typeof tileFill }[] = [
-  { top: 18, len: 38, thick: 2, seconds: 4.8, delay: 0, color: 'indigo' },
+  { top: 18, len: 38, thick: 2, seconds: 4.8, delay: 0, color: 'green' },
   { top: 31, len: 26, thick: 1, seconds: 3.6, delay: -1.7, color: 'teal' },
-  { top: 44, len: 46, thick: 3, seconds: 5.6, delay: -3.1, color: 'blue' },
-  { top: 56, len: 30, thick: 1, seconds: 4.2, delay: -0.9, color: 'indigo' },
+  { top: 44, len: 46, thick: 3, seconds: 5.6, delay: -3.1, color: 'teal' },
+  { top: 56, len: 30, thick: 1, seconds: 4.2, delay: -0.9, color: 'green' },
   { top: 68, len: 40, thick: 2, seconds: 5.0, delay: -2.6, color: 'teal' },
-  { top: 81, len: 24, thick: 1, seconds: 3.9, delay: -4.2, color: 'blue' },
+  { top: 81, len: 24, thick: 1, seconds: 3.9, delay: -4.2, color: 'teal' },
 ]
 
 function Aura({ size }: { size: number }) {

@@ -48,7 +48,7 @@ export default function BrandingPage() {
   const logo = saved.data?.hasLogo ? apiUrl(`/api/public/branding/logo?v=${saved.data.version}`) : null
   const shownName = name.trim() || brand.product
   const busy = saveText.isPending || upload.isPending || remove.isPending
-  const tint = (t: Theme) => (t.palette.mode === 'dark' ? 'linear-gradient(160deg, #15233d 0%, #101827 55%, #1d1630 100%)' : `linear-gradient(160deg, ${LIGHT.washBlue} 0%, #E9EDF4 55%, ${LIGHT.washLilac} 100%)`)
+  const tint = (t: Theme) => (t.palette.mode === 'dark' ? 'linear-gradient(160deg, #13291f 0%, #0f1a15 55%, #1a2a1d 100%)' : `linear-gradient(160deg, ${LIGHT.washMint} 0%, #EDF2EE 55%, ${LIGHT.washSage} 100%)`)
 
   return (
     <Box component="main" sx={(t) => ({ minHeight: 'calc(100dvh - 44px)', p: 2, background: appBackground(t) })}>

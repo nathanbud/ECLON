@@ -1,4 +1,4 @@
-import { Autocomplete, Box, Button, Chip, Drawer, FormControlLabel, IconButton, ListItemIcon, Menu, MenuItem, Stack, Switch, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Tooltip, Typography, useMediaQuery } from '@mui/material'
+import { alpha, Autocomplete, Box, Button, Chip, Drawer, FormControlLabel, IconButton, ListItemIcon, Menu, MenuItem, Stack, Switch, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Tooltip, Typography, useMediaQuery } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { memo, useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from 'react'
@@ -431,7 +431,7 @@ function Part({ n, title, note, children, partRef }: { n: string; title: string;
   return (
     <Box ref={partRef} component="section" aria-label={title} sx={{ scrollMarginTop: 12 }}>
       <Box sx={{ display: 'flex', gap: 1.25, alignItems: 'flex-start', mb: 1.75 }}>
-        <Box sx={(t) => ({ fontSize: 11, fontWeight: 700, color: 'primary.main', bgcolor: t.palette.mode === 'dark' ? 'rgba(10,132,255,0.16)' : 'rgba(10,108,220,0.08)', borderRadius: `${RADIUS}px`, px: 0.75, py: 0.5 })}>{n}</Box>
+        <Box sx={(t) => ({ fontSize: 11, fontWeight: 700, color: 'primary.main', bgcolor: alpha(t.palette.primary.main, t.palette.mode === 'dark' ? 0.16 : 0.08), borderRadius: `${RADIUS}px`, px: 0.75, py: 0.5 })}>{n}</Box>
         <Box>
           <Typography sx={{ fontWeight: 700 }}>{title}</Typography>
           <Typography variant="body2" color="text.secondary">{note}</Typography>
@@ -448,7 +448,7 @@ function Choice({ on, onClick, letter, title, note, color, disabled }: { on: boo
     <Box component="button" type="button" role="radio" aria-checked={on} disabled={disabled} onClick={onClick}
       sx={(t) => ({
         all: 'unset', cursor: disabled ? 'default' : 'pointer', display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: `${SURFACE_RADIUS - 2}px`, flex: 1, minWidth: 0,
-        border: `1px solid ${on ? t.palette.primary.main : t.palette.divider}`, bgcolor: on ? (t.palette.mode === 'dark' ? 'rgba(10,132,255,0.12)' : 'rgba(10,108,220,0.05)') : 'transparent',
+        border: `1px solid ${on ? t.palette.primary.main : t.palette.divider}`, bgcolor: on ? (alpha(t.palette.primary.main, t.palette.mode === 'dark' ? 0.12 : 0.05)) : 'transparent',
         opacity: disabled && !on ? 0.5 : 1, '&:focus-visible': { outline: `2px solid ${t.palette.primary.main}`, outlineOffset: 1 },
       })}>
       <Box aria-hidden sx={{ width: 24, height: 24, borderRadius: `${RADIUS}px`, display: 'grid', placeItems: 'center', fontWeight: 700, fontSize: 12, color, bgcolor: `${color}1F`, flexShrink: 0 }}>{letter}</Box>

@@ -41,7 +41,7 @@ export function SideFrame({ children, label }: { children?: ReactNode; label: st
       display: 'flex', flexDirection: 'column', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', borderRadius: `${RADIUS}px`, color: SIDE.text,
       backgroundColor: t.palette.mode === 'dark' ? SIDE.bgDark : SIDE.bg,
       border: `1px solid ${t.palette.mode === 'dark' ? 'rgba(255,255,255,0.1)' : 'transparent'}`,
-      boxShadow: t.palette.mode === 'dark' ? 'none' : '0 8px 24px rgba(20,40,90,0.16)',
+      boxShadow: t.palette.mode === 'dark' ? 'none' : '0 8px 24px rgba(20,50,35,0.16)',
       scrollbarWidth: 'thin', scrollbarColor: `${SIDE.line} transparent`,
     })}>
       {children}
