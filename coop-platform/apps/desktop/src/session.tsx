@@ -8,6 +8,7 @@ import SignInPage from './SignInPage'
 import AccessWatcher from './AccessWatcher'
 import { SessionCtx } from './sessionContext'
 import { nameCase } from './ui/format'
+import { useAppearance } from './ui/useAppearance'
 
 /** The signed-in person. Only available inside {@link SessionGate}. */
 export function useMe(): Me {
@@ -108,6 +109,8 @@ export function SessionGate({ children }: { children: ReactNode }) {
   }, [qc])
   // The person's rights changed while signed in: the menu and buttons follow at once, without signing in again.
   const updateMe = useCallback((me: Me) => setState((s) => (s.status === 'in' ? { status: 'in', me } : s)), [])
+  // The colour theme: the cooperative's default, and the signed-in person's own choice on this computer.
+  useAppearance(state.status === 'in' ? state.me.username : null)
 
   if (state.status === 'checking') {
     return <Box sx={{ minHeight: '100dvh', display: 'grid', placeItems: 'center' }}><CircularProgress aria-label="Loading" /></Box>

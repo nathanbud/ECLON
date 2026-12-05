@@ -1,8 +1,10 @@
 import { alpha, Box, ButtonBase, Drawer, Tooltip, Typography } from '@mui/material'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { FiChevronDown, FiChevronRight, FiMonitor, FiMoon, FiSun } from 'react-icons/fi'
-import { getInboxCount } from '../api'
+import { getInboxCount, setDefaultTheme } from '../api'
+import { ACCENTS, accentOf } from '../accents'
+import { notifyError } from '../ui/notices'
 import type { View } from '../Dashboard'
 import { useMe } from '../session'
 import { tileFill, useThemeMode, type ThemeMode, RADIUS } from '../theme'
@@ -20,14 +22,57 @@ const THEMES: { mode: ThemeMode; label: string; icon: React.ReactNode }[] = [
   { mode: 'system', label: 'System', icon: <FiMonitor /> },
 ]
 
-/** The theme choice at the foot of the menu: Light, Dark, or follow the computer's setting. Stays at the bottom while the menu scrolls. */
+/**
+ * The colour at the foot of the menu: a swatch per colour theme (accents.ts). The cooperative's default is marked; picking it follows the default (so a later change by an
+ * administrator reaches this person too), picking another keeps it for this person on this computer. An administrator can make the colour in use everyone's default.
+ */
+function ColourChoice() {
+  const { resolved, accent, orgAccent, setPersonalAccent, setOrgAccent } = useThemeMode()
+  const me = useMe()
+  const qc = useQueryClient()
+  const makeDefault = useMutation({
+    mutationFn: () => setDefaultTheme(accent),
+    onSuccess: (a) => { setOrgAccent(accent); setPersonalAccent(null); qc.setQueryData(['appearance'], a) },
+    onError: notifyError,
+    meta: { done: `${accentOf(accent).label} is now everyone's default colour.` },
+  })
+  return (
+    <Box sx={{ px: 1, pt: 1 }}>
+      <Box role="radiogroup" aria-label="Colour" sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+        <Typography variant="caption" color="text.secondary" sx={{ mr: 'auto' }}>Colour</Typography>
+        {ACCENTS.map((a) => {
+          const on = accent === a.id
+          const name = `${a.label}${a.id === orgAccent ? ' (default)' : ''}`
+          return (
+            <Tooltip key={a.id} title={name} disableInteractive>
+              <ButtonBase role="radio" aria-checked={on} aria-label={name} onClick={() => setPersonalAccent(a.id === orgAccent ? null : a.id)}
+                sx={(t) => ({
+                  width: 20, height: 20, borderRadius: '50%', bgcolor: resolved === 'dark' ? a.dark : a.light,
+                  boxShadow: on ? `0 0 0 2px ${t.palette.background.paper}, 0 0 0 4px ${resolved === 'dark' ? a.dark : a.light}` : `inset 0 0 0 1px ${alpha('#000', 0.12)}`,
+                  '&.Mui-focusVisible': { outline: `2px solid ${t.palette.text.primary}`, outlineOffset: 3 },
+                })} />
+            </Tooltip>
+          )
+        })}
+      </Box>
+      {me.admin && accent !== orgAccent && (
+        <ButtonBase onClick={() => makeDefault.mutate()} disabled={makeDefault.isPending}
+          sx={(t) => ({ mt: 0.75, px: 0.75, height: 24, borderRadius: `${RADIUS}px`, fontSize: 12, color: 'primary.main', '&:hover': { bgcolor: t.palette.action.hover },
+            '&.Mui-focusVisible': { outline: `2px solid ${t.palette.primary.main}`, outlineOffset: -1 } })}>
+          Make {accentOf(accent).label} everyone&apos;s default
+        </ButtonBase>
+      )}
+    </Box>
+  )
+}
+
+/** The theme choice at the foot of the menu: Light, Dark, or follow the computer's setting, with the colour above it. Stays at the bottom while the menu scrolls. */
 function ThemeChoice() {
   const { mode, setMode } = useThemeMode()
   return (
-    <Box role="radiogroup" aria-label="Theme" sx={(t) => ({
-      position: 'sticky', bottom: 0, mt: 'auto', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 0.5, p: 1,
-      borderTop: `1px solid ${t.palette.divider}`, backgroundColor: t.palette.background.paper,
-    })}>
+    <Box sx={(t) => ({ position: 'sticky', bottom: 0, mt: 'auto', borderTop: `1px solid ${t.palette.divider}`, backgroundColor: t.palette.background.paper })}>
+    <ColourChoice />
+    <Box role="radiogroup" aria-label="Theme" sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 0.5, p: 1 }}>
       {THEMES.map((o) => {
         const on = mode === o.mode
         return (
@@ -43,6 +88,7 @@ function ThemeChoice() {
           </ButtonBase>
         )
       })}
+    </Box>
     </Box>
   )
 }

@@ -1,6 +1,7 @@
 import { CssBaseline, ThemeProvider, alpha, createTheme } from '@mui/material'
 import { LIGHT } from './glass'
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { accentOf, DEFAULT_ACCENT, isAccent, ON_DARK_ACCENT, type AccentId } from './accents'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 
@@ -48,14 +49,49 @@ function readStored(): ThemeMode {
   return 'system'
 }
 
-const Ctx = createContext<{ mode: ThemeMode; resolved: 'light' | 'dark'; setMode: (m: ThemeMode) => void }>(
-  { mode: 'system', resolved: 'light', setMode: () => {} })
+const DEFAULT_KEY = 'coop.accent.default'
+const personalKey = (user: string) => `coop.accent.user.${user.toLowerCase()}`
+const readAccent = (key: string): AccentId | null => {
+  try { const v = localStorage.getItem(key); return isAccent(v) ? v : null } catch { return null }
+}
+
+interface ThemeCtx {
+  mode: ThemeMode; resolved: 'light' | 'dark'; setMode: (m: ThemeMode) => void
+  /** the colour in use: the person's own choice, else the cooperative's default */
+  accent: AccentId
+  /** the cooperative's default (set by an administrator), and the person's own choice (null: follow the default) */
+  orgAccent: AccentId; personalAccent: AccentId | null
+  /** who is signed in (null when no one): their own choice is read back for them */
+  setAccentUser: (user: string | null) => void
+  setPersonalAccent: (a: AccentId | null) => void
+  /** what the server says the default is (remembered on this computer for the sign-in screen) */
+  setOrgAccent: (a: AccentId) => void
+}
+
+const Ctx = createContext<ThemeCtx>({
+  mode: 'system', resolved: 'light', setMode: () => {}, accent: DEFAULT_ACCENT, orgAccent: DEFAULT_ACCENT, personalAccent: null,
+  setAccentUser: () => {}, setPersonalAccent: () => {}, setOrgAccent: () => {},
+})
 
 export const useThemeMode = () => useContext(Ctx)
 
 export function AppThemeProvider({ children }: { children: ReactNode }) {
   const [mode, setModeState] = useState<ThemeMode>(readStored)
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
+  const [orgAccent, setOrgAccentState] = useState<AccentId>(() => readAccent(DEFAULT_KEY) ?? DEFAULT_ACCENT)
+  const [user, setUser] = useState<string | null>(null)
+  const [personalAccent, setPersonalState] = useState<AccentId | null>(null)
+  const setAccentUser = useCallback((u: string | null) => { setUser(u); setPersonalState(u ? readAccent(personalKey(u)) : null) }, [])
+  const setPersonalAccent = useCallback((a: AccentId | null) => {
+    setPersonalState(a)
+    if (!user) return
+    try { if (a) localStorage.setItem(personalKey(user), a); else localStorage.removeItem(personalKey(user)) } catch { /* storage unavailable */ }
+  }, [user])
+  const setOrgAccent = useCallback((a: AccentId) => {
+    setOrgAccentState(a)
+    try { localStorage.setItem(DEFAULT_KEY, a) } catch { /* storage unavailable */ }
+  }, [])
+  const accentId = personalAccent ?? orgAccent
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
@@ -72,7 +108,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
 
   const theme = useMemo(() => {
     const dark = resolved === 'dark'
-    const accent = dark ? '#6FCF97' : '#2F7A4F' // a calm green (5.2:1 under white text, 4.8:1 as text on the canvas); the dark one carries dark text
+    const accent = dark ? accentOf(accentId).dark : accentOf(accentId).light // the chosen colour (accents.ts); the dark theme's carries dark text
     const danger = dark ? '#FF453A' : '#FF3B30'
     // Amber that can carry text: on the light theme Apple's #FF9500 reaches only 2.1:1 as text or under white text, so warnings use a deeper amber
     // (4.96:1 on paper, 4.7:1 on the canvas, white on it 5.2:1). The bright one stays in `tint.orange` for decoration.
@@ -95,7 +131,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
     return createTheme({
       palette: {
         mode: resolved,
-        primary: { main: accent },
+        primary: dark ? { main: accent, contrastText: ON_DARK_ACCENT } : { main: accent, contrastText: '#fff' },
         success: { main: dark ? '#30D158' : '#34C759' },
         warning: { main: warn },
         error: { main: danger },
@@ -167,7 +203,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
               '&.Mui-disabled': { opacity: 0.42 },
               variants: [
                 ...([['primary', accent], ['error', danger], ['success', dark ? '#30D158' : '#34C759'], ['warning', warn]] as const).flatMap(([color, c]) => [
-                  { props: { variant: 'contained' as const, color }, style: { '&.Mui-disabled': { color: color === 'primary' && dark ? '#0B1F14' : '#fff', backgroundColor: c } } },
+                  { props: { variant: 'contained' as const, color }, style: { '&.Mui-disabled': { color: color === 'primary' && dark ? ON_DARK_ACCENT : '#fff', backgroundColor: c } } },
                   { props: { variant: 'text' as const, color }, style: { '&.Mui-disabled': { color: c } } },
                   { props: { variant: 'outlined' as const, color }, style: { '&.Mui-disabled': { color: color === 'primary' ? ink : c, borderColor: color === 'primary' ? edge : alpha(c, 0.5) } } },
                 ]),
@@ -368,12 +404,12 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
         MuiSnackbarContent: { styleOverrides: { root: { fontSize: TYPE.body, borderRadius: SURFACE_RADIUS - 2 } } },
       },
     })
-  }, [resolved])
+  }, [resolved, accentId])
 
   useEffect(() => { document.documentElement.dataset.theme = resolved }, [resolved])
 
   return (
-    <Ctx.Provider value={{ mode, resolved, setMode }}>
+    <Ctx.Provider value={{ mode, resolved, setMode, accent: accentId, orgAccent, personalAccent, setAccentUser, setPersonalAccent, setOrgAccent }}>
       <ThemeProvider theme={theme}>
         <CssBaseline />
         {children}

@@ -1,4 +1,4 @@
-import { Box, Button, Stack, TextField, Typography, type Theme } from '@mui/material'
+import { Box, Button, Stack, TextField, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
@@ -6,7 +6,7 @@ import { FiTrash2, FiUpload } from 'react-icons/fi'
 import { apiUrl, getBranding, removeBrandingLogo, setBrandingText, uploadBrandingLogo } from './api'
 import { BrandBlock, SystemLine } from './BrandBlock'
 import { brand } from './brand'
-import { appBackground, glass, LIGHT } from './glass'
+import { appBackground, brandPanel, glass, LIGHT } from './glass'
 import { tileFill, RADIUS } from './theme'
 import { useLeaveGuard } from './leaveGuard'
 import { useMe } from './session'
@@ -48,7 +48,7 @@ export default function BrandingPage() {
   const logo = saved.data?.hasLogo ? apiUrl(`/api/public/branding/logo?v=${saved.data.version}`) : null
   const shownName = name.trim() || brand.product
   const busy = saveText.isPending || upload.isPending || remove.isPending
-  const tint = (t: Theme) => (t.palette.mode === 'dark' ? 'linear-gradient(160deg, #13291f 0%, #0f1a15 55%, #1a2a1d 100%)' : `linear-gradient(160deg, ${LIGHT.washMint} 0%, #EDF2EE 55%, ${LIGHT.washSage} 100%)`)
+  const tint = brandPanel
 
   return (
     <Box component="main" sx={(t) => ({ minHeight: 'calc(100dvh - 44px)', p: 2, background: appBackground(t) })}>

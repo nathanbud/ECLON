@@ -84,6 +84,16 @@ export async function getBranding(): Promise<Branding> {
   if (!res.ok) throw new Error(await errorFrom(res))
   return res.json()
 }
+// ---- the cooperative's default colour theme (read by everyone, also before signing in; changed by an administrator) ----
+
+export interface Appearance { defaultTheme: string }
+export async function getAppearance(): Promise<Appearance> {
+  const res = await fetch(apiUrl('/api/public/appearance'), { cache: 'no-store' })
+  if (!res.ok) throw new Error(await errorFrom(res))
+  return res.json()
+}
+export const setDefaultTheme = (theme: string) => send<Appearance>('PUT', '/api/admin/appearance', { theme })
+
 export const setBrandingText = (coopName: string, tagline: string) => send<Branding>('PUT', '/api/admin/branding', { coopName, tagline })
 export const removeBrandingLogo = () => send<Branding>('DELETE', '/api/admin/branding/logo')
 export async function uploadBrandingLogo(file: File): Promise<Branding> {

@@ -11,7 +11,18 @@ colors:
   # one accent: every interactive thing, and nothing else
   primary: "#2F7A4F"
   primary-dark: "#6FCF97"
-  on-primary-dark: "#0B1F14"   # text on the dark theme's light green
+  on-primary-dark: "#0B1F14"   # text on the dark theme's light accents
+  # the colours a person may pick instead (side menu > Colour, src/accents.ts), light / dark; an administrator sets the default (green)
+  accent-blue: "#0A6CDC"
+  accent-blue-dark: "#4DA3FF"
+  accent-teal: "#0F7A8C"
+  accent-teal-dark: "#5AC8D8"
+  accent-purple: "#7A4BB5"
+  accent-purple-dark: "#BFA0F0"
+  accent-rose: "#B0365A"
+  accent-rose-dark: "#F28BA8"
+  accent-graphite: "#4A4F57"
+  accent-graphite-dark: "#C2C7CE"
   # status: only for status (a result, a warning, a refusal), never decoration
   success: "#34C759"
   success-dark: "#30D158"
@@ -159,7 +170,7 @@ macOS (system font, soft surfaces, frosted glass, one calm green) but is built f
 screen holds a member, their balances and the form at once without scrolling.
 
 **Key characteristics**
-- One accent, `{colors.primary}`, for everything that can be pressed or is selected. Colour otherwise means status (green done, amber warning, red The accent is a calm, deep green (`#2F7A4F`, owner's choice 2026-12-05); the status green (`{colors.success}`) is brighter and always comes with a word or an icon, so the two are not confused.
+- One accent, `{colors.primary}`, for everything that can be pressed or is selected. Colour otherwise means status (green done, amber warning, red The accent is a calm, deep green (`#2F7A4F`, owner's choice 2026-12-05) by default; each person may pick another of the `accent-*` colours in the side menu (Colour, kept on their computer), and an administrator may make one everyone's default. The background washes and the sign-in panel are faint tints of the accent in use; the status green (`{colors.success}`) is brighter and always comes with a word or an icon, so the two are not confused.
   refused), never decoration. The one exception is the home tiles, which are coloured by area of work.
 - Every one-line control is `{sizes.controlHeight}` tall, so a field, a select and a button placed in a row line up exactly.
 - Off-white, never pure white: `{colors.paper}` on `{colors.canvas}`, with thin dark hairlines for edges. Pure white is only for print slips and

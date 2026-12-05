@@ -1,21 +1,20 @@
-import { Box, keyframes, Typography } from '@mui/material'
+import { alpha, Box, keyframes, Typography } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
 import { apiUrl, getBranding, type Branding } from './api'
 import { brand } from './brand'
 import { appVersion, versionLabel } from './version'
 import { Logo } from './TopBar'
-import { tileFill } from './theme'
 
 const streak = keyframes`0% { transform: translateX(-120%); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateX(260%); opacity: 0; }`
 
 /** Thin lights streaking from left to right behind the sign-in logo, at different heights and speeds, fading at the edges. Decorative only; none for people who ask for less motion. */
-const STREAKS: { top: number; len: number; thick: number; seconds: number; delay: number; color: keyof typeof tileFill }[] = [
-  { top: 18, len: 38, thick: 2, seconds: 4.8, delay: 0, color: 'green' },
-  { top: 31, len: 26, thick: 1, seconds: 3.6, delay: -1.7, color: 'teal' },
-  { top: 44, len: 46, thick: 3, seconds: 5.6, delay: -3.1, color: 'teal' },
-  { top: 56, len: 30, thick: 1, seconds: 4.2, delay: -0.9, color: 'green' },
-  { top: 68, len: 40, thick: 2, seconds: 5.0, delay: -2.6, color: 'teal' },
-  { top: 81, len: 24, thick: 1, seconds: 3.9, delay: -4.2, color: 'teal' },
+const STREAKS: { top: number; len: number; thick: number; seconds: number; delay: number; strength: number }[] = [
+  { top: 18, len: 38, thick: 2, seconds: 4.8, delay: 0, strength: 1 },
+  { top: 31, len: 26, thick: 1, seconds: 3.6, delay: -1.7, strength: 0.7 },
+  { top: 44, len: 46, thick: 3, seconds: 5.6, delay: -3.1, strength: 0.7 },
+  { top: 56, len: 30, thick: 1, seconds: 4.2, delay: -0.9, strength: 1 },
+  { top: 68, len: 40, thick: 2, seconds: 5.0, delay: -2.6, strength: 0.7 },
+  { top: 81, len: 24, thick: 1, seconds: 3.9, delay: -4.2, strength: 0.7 },
 ]
 
 function Aura({ size }: { size: number }) {
@@ -26,12 +25,12 @@ function Aura({ size }: { size: number }) {
       '@media (prefers-reduced-motion: reduce)': { display: 'none' },
     }}>
       {STREAKS.map((l, i) => (
-        <Box key={i} sx={{
+        <Box key={i} sx={(t) => ({
           position: 'absolute', left: 0, top: `${l.top}%`, width: `${l.len}%`, height: l.thick, borderRadius: l.thick,
-          background: `linear-gradient(90deg, transparent, ${tileFill[l.color]} 70%, #fff)`, opacity: 0, filter: 'blur(0.4px)',
-          boxShadow: `0 0 ${6 + l.thick * 3}px ${tileFill[l.color]}`,
+          background: `linear-gradient(90deg, transparent, ${alpha(t.palette.primary.main, l.strength)} 70%, #fff)`, opacity: 0, filter: 'blur(0.4px)',
+          boxShadow: `0 0 ${6 + l.thick * 3}px ${alpha(t.palette.primary.main, l.strength)}`,
           animation: `${streak} ${l.seconds}s cubic-bezier(.45,.05,.55,.95) ${l.delay}s infinite`,
-        }} />
+        })} />
       ))}
     </Box>
   )

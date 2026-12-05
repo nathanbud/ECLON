@@ -18,8 +18,7 @@ function DisabledNotice({ text }: { text: string }) {
 import { BrandBlock, Mark, SystemLine, useBranding } from './BrandBlock'
 import { brand } from './brand'
 import ConnectionDialog from './ConnectionDialog'
-import { LIGHT } from './glass'
-import { tileFill } from './theme'
+import { brandPanel, LIGHT } from './glass'
 import { WindowControls } from './TopBar'
 
 const LAST_USER = 'coop.lastUser'
@@ -60,16 +59,14 @@ function BrandPanel() {
       component="section" aria-label={`About ${b.name}`}
       sx={(t) => ({
         position: 'relative', overflow: 'hidden', display: { xs: 'none', md: 'flex' }, flexDirection: 'column', justifyContent: 'center', alignItems: 'center', p: { md: 6, lg: 8 },
-        background: dark(t)
-          ? 'linear-gradient(160deg, #13291f 0%, #0f1a15 55%, #1a2a1d 100%)'
-          : `linear-gradient(160deg, ${LIGHT.washMint} 0%, #EDF2EE 55%, ${LIGHT.washSage} 100%)`,
+        background: brandPanel(t),
         borderRight: `1px solid ${dark(t) ? 'rgba(255,255,255,0.08)' : LIGHT.hairline}`,
       })}
     >
       {/* Soft colour that the panel seems to glow with. Decorative only. */}
       <Box aria-hidden sx={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-        <Box sx={{ position: 'absolute', width: 460, height: 460, top: -160, left: -140, borderRadius: '50%', filter: 'blur(100px)', opacity: 0.28, bgcolor: tileFill.green }} />
-        <Box sx={{ position: 'absolute', width: 420, height: 420, bottom: -170, right: -120, borderRadius: '50%', filter: 'blur(100px)', opacity: 0.2, bgcolor: tileFill.teal }} />
+        <Box sx={{ position: 'absolute', width: 460, height: 460, top: -160, left: -140, borderRadius: '50%', filter: 'blur(100px)', opacity: 0.28, bgcolor: 'primary.main' }} />
+        <Box sx={{ position: 'absolute', width: 420, height: 420, bottom: -170, right: -120, borderRadius: '50%', filter: 'blur(100px)', opacity: 0.14, bgcolor: 'primary.main' }} />
       </Box>
       <Box sx={{ position: 'relative', animation: 'signInRise 520ms cubic-bezier(.2,.8,.2,1) both', '@media (prefers-reduced-motion: reduce)': { animation: 'none' } }}>
         <BrandBlock name={b.name} tagline={b.tagline} logo={b.logo} custom={b.custom} aura />

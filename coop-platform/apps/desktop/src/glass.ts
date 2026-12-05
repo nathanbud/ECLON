@@ -1,4 +1,4 @@
-import type { Theme } from '@mui/material'
+import { alpha, type Theme } from '@mui/material'
 import { SURFACE_RADIUS } from './theme'
 
 /**
@@ -35,11 +35,19 @@ export const SIDE = {
   bad: '#FFA3A3',
 } as const
 
-/** The soft colour wash behind glass surfaces, so the glass has something to refract. */
+/** The sign-in panel's tint (and its preview in Settings): the chosen colour, faint, from corner to corner. */
+export const brandPanel = (t: Theme) => {
+  const p = t.palette.primary.main
+  return t.palette.mode === 'dark'
+    ? `linear-gradient(160deg, ${alpha(p, 0.16)} 0%, ${alpha(p, 0.05)} 55%, ${alpha(p, 0.11)} 100%), #101312`
+    : `linear-gradient(160deg, ${alpha(p, 0.15)} 0%, ${alpha(p, 0.05)} 55%, ${alpha(p, 0.1)} 100%), ${LIGHT.canvas}`
+}
+
+/** The soft colour wash behind glass surfaces, so the glass has something to refract: a faint wash of the chosen colour (accents.ts) on the canvas. */
 export const appBackground = (t: Theme) =>
   t.palette.mode === 'dark'
-    ? 'radial-gradient(1200px 600px at 15% 0%, #14352a 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, #1d2e22 0%, transparent 55%), #0a0d0b'
-    : `radial-gradient(1200px 600px at 15% 0%, ${LIGHT.washMint} 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, ${LIGHT.washSage} 0%, transparent 55%), ${LIGHT.canvas}`
+    ? `radial-gradient(1200px 600px at 15% 0%, ${alpha(t.palette.primary.main, 0.16)} 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, ${alpha(t.palette.primary.main, 0.09)} 0%, transparent 55%), #0a0d0b`
+    : `radial-gradient(1200px 600px at 15% 0%, ${alpha(t.palette.primary.main, 0.13)} 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, ${alpha(t.palette.primary.main, 0.07)} 0%, transparent 55%), ${LIGHT.canvas}`
 
 /**
  * Frosted-glass surface: translucent fill, background blur, a lit rim and layered shadows for depth.
