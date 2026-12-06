@@ -112,6 +112,7 @@ Built (see [time-deposit-map.md](time-deposit-map.md) and the savings note):
 - Placing a certificate, interest withdrawal (Lock In), pre-termination.
 - Payout and renewal at maturity (Short Term and Lock In), never automatic; TD Maturities tab.
 - Interest accrual run (monthly Lock In, year-end Short Term). See [time-deposit-accrual-map.md](time-deposit-accrual-map.md).
+- Terms and rates per type (Settings > Products, a time deposit type; `ecis_td_term`, V072): once set up, placement and renewal offer only those terms at their standard rate; until then, what past certificates used.
 
 Not built: partial withdrawal of principal that keeps a certificate running.
 

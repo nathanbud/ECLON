@@ -72,9 +72,12 @@ class TimeDepositPlacementController {
 
     private final ph.coop.core.config.Policies policies;
 
+    private final ph.coop.core.deposit.TimeDepositTerms tdTerms;
+
     TimeDepositPlacementController(JdbcTemplate jdbc, Db db, Clock clock, FrontOfficeAccess access, MemberLedgerPoster poster, OverrideController overrides, PlatformTransactionManager txm, ph.coop.core.businessday.BusinessDay businessDay,
-            ph.coop.core.config.Policies policies) {
+            ph.coop.core.config.Policies policies, ph.coop.core.deposit.TimeDepositTerms tdTerms) {
         this.policies = policies;
+        this.tdTerms = tdTerms;
 
         this.businessDay = businessDay;
         this.jdbc = jdbc;
@@ -88,25 +91,10 @@ class TimeDepositPlacementController {
 
     // ---- what can be placed -------------------------------------------------------------------------------------------------
 
-    /** The terms used for a type in the year up to the latest placement, with the rates used for each (a rate counts when at least three certificates have it). */
+    /** What a type offers: its own terms when set up (Settings > Products), otherwise what its certificates used in the last year ({@link ph.coop.core.deposit.TimeDepositTerms}). */
     private Map<Integer, TermRates> termsOf(int branch, int typeCode) {
-        // one old certificate is dated in 2027, so only dates up to today count as the latest placement
-        java.sql.Date last = jdbc.queryForObject("SELECT MAX(TDTR_DATE) FROM td WHERE TDBR_CODE = ? AND TDTR_DATE <= ?", java.sql.Date.class, branch, java.sql.Date.valueOf(LocalDate.now(clock)));
-        LocalDate latest = last == null ? null : last.toLocalDate();
-        LocalDate from = (latest == null ? LocalDate.now(clock) : latest).minusDays(365);
-        Map<Integer, List<Object[]>> byTerm = new LinkedHashMap<>();
-        jdbc.query("""
-                SELECT TDTERMS, TDINT_RATE, COUNT(*) FROM td WHERE TDBR_CODE = ? AND TDSLC_CODE = ? AND TDSLT_CODE = ? AND TDTR_DATE >= ? AND TDTR_DATE <= ? AND TDINT_RATE > 0
-                GROUP BY TDTERMS, TDINT_RATE HAVING COUNT(*) >= 3 ORDER BY TDTERMS, TDINT_RATE
-                """, (rs) -> { byTerm.computeIfAbsent(rs.getInt(1), (k) -> new ArrayList<>()).add(new Object[] {rs.getBigDecimal(2), rs.getLong(3)}); },
-            branch, CLASS_TD, typeCode, java.sql.Date.valueOf(from), java.sql.Date.valueOf(latest == null ? LocalDate.now(clock) : latest));
         Map<Integer, TermRates> out = new LinkedHashMap<>();
-        byTerm.forEach((days, rates) -> {
-            BigDecimal min = rates.get(0)[0] == null ? BigDecimal.ZERO : (BigDecimal) rates.get(0)[0], max = (BigDecimal) rates.get(rates.size() - 1)[0], usual = min;
-            long most = -1;
-            for (Object[] r : rates) if ((Long) r[1] > most) { most = (Long) r[1]; usual = (BigDecimal) r[0]; }
-            out.put(days, new TermRates(days, min, max, usual));
-        });
+        tdTerms.offered(branch, typeCode).forEach((days, r) -> out.put(days, new TermRates(days, r.min(), r.max(), r.usual())));
         return out;
     }
 

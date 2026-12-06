@@ -335,6 +335,12 @@ export const createBlankAccountType = (cls: number, form: AccountTypeForm, links
 export const getAccountTypeLinks = (cls: number, code: number) => getJson<AccountTypeLink[]>(`${TYPES}/${cls}/${code}/accounts`)
 export const changeAccountTypeLink = (cls: number, code: number, event: number, number: number, account: string, reason: string) =>
   send<AccountTypeLink[]>('PUT', `${TYPES}/${cls}/${code}/accounts`, { event, number, account, reason })
+/** Time deposit terms (Settings > Products, a time deposit type): what the type offers when set up; used is what its certificates used in the last year. */
+export interface TdTerm { termDays: number; standard: number; min: number; max: number; disabled: boolean; updatedBy: string; updatedAt: string }
+export interface TdTypeTerms { typeCode: number; kind: 'LOCK_IN' | 'SHORT_TERM' | null; ready: boolean; own: TdTerm[]; used: import('./deposits').TdTermRates[]; maxRate: number }
+export interface TdTermForm { standard: number; min: number; max: number; disabled: boolean; reason: string }
+export const getTdTerms = (type: number) => getJson<TdTypeTerms>(`/api/admin/td-terms/${type}`)
+export const saveTdTerm = (type: number, days: number, f: TdTermForm) => send<TdTypeTerms>('PUT', `/api/admin/td-terms/${type}/${days}`, f)
 export interface AccountTypeLinkOptions { events: { id: number; name: string }[]; statuses: { id: number; name: string }[] }
 export const getAccountTypeLinkOptions = (cls: number) => getJson<AccountTypeLinkOptions>(`${TYPES}/${cls}/link-options`)
 export interface LinkSuggestion { account: string; accountName: string | null; why: string }

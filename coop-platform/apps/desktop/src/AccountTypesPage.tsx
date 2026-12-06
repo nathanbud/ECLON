@@ -12,6 +12,7 @@ import { AboutNote, Dot, Hinted, InfoTip, listTable, PageTitle, ReasonDialog, Se
 import { appBackground } from './glass'
 import { RADIUS } from './theme'
 import { useLeaveGuard } from './leaveGuard'
+import { TimeDepositTermsCard } from './TimeDepositTerms'
 import { AccountPicker } from './ui/AccountPicker'
 import { Loading } from './ui/Loading'
 import { notifyError } from './ui/notices'
@@ -153,6 +154,7 @@ export default function AccountTypesPage({ kind }: { kind?: string | null } = {}
             <Stack spacing={2}>
               <TypePanel key={`${cls.id}/${type.code}`} cls={cls} type={type} deleteAsk={deleteAsk} onDeleteAsked={() => setDeleteAsk(false)} onSaved={(msg) => { setDone(msg); void refresh() }}
                 onDeleted={(msg) => { setDone(msg); setPicked(null); void refresh() }} />
+              {cls.id === 24 && <TimeDepositTermsCard key={`td-${type.code}`} typeCode={type.code} typeName={type.name ?? `type ${type.code}`} editable={cls.managed === 'EDIT'} onSaved={setDone} />}
               {cls.managed === 'CASH' && <CashSetupPanel onSaved={(msg) => { setDone(msg); void qc.invalidateQueries({ queryKey: ['account-type-links'] }); void refresh() }} />}
               {cls.managed === 'CASH' && <Drawers onSaved={(msg) => { setDone(msg); void qc.invalidateQueries({ queryKey: ['account-type-links'] }); void refresh() }} />}
               {cls.managed === 'CASH' && <CashDifferenceAccountsPanel />}

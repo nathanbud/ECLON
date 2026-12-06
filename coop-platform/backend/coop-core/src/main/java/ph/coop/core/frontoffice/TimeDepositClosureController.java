@@ -78,10 +78,14 @@ class TimeDepositClosureController {
 
     private final ph.coop.core.accounting.ledger.Ledger ledger;
 
+    private final ph.coop.core.deposit.TimeDepositTerms tdTerms;
+
     TimeDepositClosureController(JdbcTemplate jdbc, Db db, Clock clock, FrontOfficeAccess access, MemberLedgerPoster poster, PlatformTransactionManager txm,
                                  ph.coop.core.member.KycGate kyc, ph.coop.core.businessday.BusinessDay businessDay,
-                                 ph.coop.core.deposit.TimeDepositAccrualRun kinds, ph.coop.core.config.Policies policies, ph.coop.core.accounting.ledger.Ledger ledger) {
+                                 ph.coop.core.deposit.TimeDepositAccrualRun kinds, ph.coop.core.config.Policies policies, ph.coop.core.accounting.ledger.Ledger ledger,
+                                 ph.coop.core.deposit.TimeDepositTerms tdTerms) {
         this.ledger = ledger;
+        this.tdTerms = tdTerms;
         this.kinds = kinds;
         this.policies = policies;
 
@@ -123,8 +127,12 @@ class TimeDepositClosureController {
         return n != null && n > 0;
     }
 
-    /** Terms in use for the type: up to 365 days for Short Term; Lock In terms are the ones used at least three times (a few odd ones exist). */
+    /**
+     * Terms a renewal may take: the type's own terms when set up (Settings > Products, {@link ph.coop.core.deposit.TimeDepositTerms}); otherwise those in use, up to
+     * 365 days for Short Term, and for Lock In the ones used at least three times (a few odd ones exist).
+     */
     private List<Integer> knownTerms(int branch, int typeCode) {
+        if (tdTerms.hasOwn(branch, typeCode)) return new ArrayList<>(tdTerms.offered(branch, typeCode).keySet());
         if (TimeDepositClosureRules.isLockIn(kinds.kindOf(typeCode)))
             return jdbc.queryForList("SELECT TDTERMS FROM td WHERE TDBR_CODE = ? AND TDSLC_CODE = ? AND TDSLT_CODE = ? AND TDTR_DATE <= ? AND TDTERMS > 365 GROUP BY TDTERMS HAVING COUNT(*) >= 3 ORDER BY TDTERMS",
                 Integer.class, branch, CLASS_TD, typeCode, java.sql.Date.valueOf(LocalDate.now(clock)));
