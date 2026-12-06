@@ -39,6 +39,7 @@ public class Policies {
     public static final String TD_CERTIFICATE_INCOME = "gl.td_certificate_income";
     public static final String SAVINGS_INTEREST_EXPENSE = "gl.savings_interest_expense";
     public static final String ASSET_DISPOSAL_LOSS = "gl.asset_disposal_loss";
+    public static final String LOAN_LOSS_ALLOWANCE = "gl.loan_loss_allowance";
     public static final String YEAR_END_SURPLUS = "gl.year_end_surplus";
     public static final String PERIOD_SURPLUS = "gl.period_surplus";
     public static final String PAID_UP_SHARE_TYPE = "product.paid_up_share_type";
@@ -105,6 +106,8 @@ public class Policies {
             "The certificate fee taken when a time deposit is placed is credited here."),
         def(ASSET_DISPOSAL_LOSS, ACCOUNTS, "Loss on disposal of property and equipment", Kind.ACCOUNT, null, null, null, true,
             "A fixed asset sold or scrapped for less than its book value is charged here."),
+        def(LOAN_LOSS_ALLOWANCE, ACCOUNTS, "Allowance for credit losses (loan write-offs)", Kind.ACCOUNT, null, null, null, true,
+            "A loan written off (Back Office > Loan Adjustment) is charged here: the allowance set aside for loans that may not be collected."),
         def(YEAR_END_SURPLUS, ACCOUNTS, "Net surplus the year-end close moves income and expenses to", Kind.ACCOUNT, null, null, null, true,
             "The closing entry brings every income and expense account to zero against this account; the net surplus appropriation starts from it."),
         def(PERIOD_SURPLUS, ACCOUNTS, "Net surplus for the period (running profit and loss)", Kind.ACCOUNT, null, null, null, true,
