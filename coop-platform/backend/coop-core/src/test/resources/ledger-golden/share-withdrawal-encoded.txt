@@ -1,0 +1,7 @@
+## transsum (1 rows)
+andor_name=null | batch_no={batch} | cashpayment=null | clientname=null | creditpayment=null | explanation=itest | invtr_ctlno=null | is_fo=0 | pointspayment=null | tr_brcode=1 | tr_clientid={client} | tr_code=21 | tr_ctlno={ctl} | tr_date={day} | tr_docno={docNo} | tr_module=2 | tr_refno=null | tr_year={year}
+## transdt (2 rows)
+clientiddt={client} | clientiddtna=null | dtacct_code={shareGl} | dtadj_flag=1 | dtamt=123.45 | dtamtdue=null | dtapprvby=null | dtcheckisrelease=0 | dtcoci_type=null | dtcts_num={status} | dtcts_num2=null | dtdept={dept} | dtencdby={encoder} | dtiscleared=null | dtistransit=0 | dtisundentified=0 | dtpostby=null | dtref_no={ref} | dtreference=null | dtseq_no=0 | dtsl_date={day} | dtslc_code=31 | dtsle_code=11 | dtsle_code2=null | dtslt_code={type} | dttr_brcode=1 | dttr_code=21 | dttr_ctlno={ctl} | dttr_module=2 | dttr_year={year} | dtupd_tag=2
+clientiddt={client} | clientiddtna=null | dtacct_code={payableGl} | dtadj_flag=1 | dtamt=-123.45 | dtamtdue=null | dtapprvby=null | dtcheckisrelease=0 | dtcoci_type=null | dtcts_num={status} | dtcts_num2=null | dtdept={dept} | dtencdby={encoder} | dtiscleared=null | dtistransit=0 | dtisundentified=0 | dtpostby=null | dtref_no={payableRef} | dtreference=null | dtseq_no=1 | dtsl_date={day} | dtslc_code=29 | dtsle_code=11 | dtsle_code2=null | dtslt_code={type} | dttr_brcode=1 | dttr_code=21 | dttr_ctlno={ctl} | dttr_module=2 | dttr_year={year} | dtupd_tag=2
+## sldtl (0 rows)
+## gltrans (0 rows)

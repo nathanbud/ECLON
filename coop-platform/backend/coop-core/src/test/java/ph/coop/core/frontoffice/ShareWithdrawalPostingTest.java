@@ -106,6 +106,25 @@ class ShareWithdrawalPostingTest {
             assertEquals(11, ((Number) l.get("DTSLE_CODE")).intValue());
         }
         assertEquals(0, shareBefore.compareTo(balance(31, type, ref)), "nothing reaches the ledger before posting");
+        // every column of every row, as the encoded withdrawal has always been written (golden snapshot: the posting engine must write the same)
+        java.time.LocalDate day = java.time.LocalDate.parse(String.valueOf(jdbc.queryForObject("SELECT TR_DATE FROM transsum WHERE TR_BRCODE = 1 AND TR_YEAR = ? AND TR_MODULE = 2 AND TR_CODE = 21 AND TR_CTLNO = ?",
+            Object.class, e.year(), e.controlNo())).substring(0, 10));
+        String snap = ph.coop.core.accounting.ledger.LedgerSnapshot.take(jdbc,
+            new ph.coop.core.accounting.ledger.LedgerSnapshot.Where(1, e.year(), 2, 21, e.controlNo(), day, 21, List.of("-")),
+            List.of(ph.coop.core.accounting.ledger.LedgerSnapshot.ph("ctl", e.controlNo(), "tr_ctlno", "dttr_ctlno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("docNo", e.documentNo(), "tr_docno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("year", e.year(), "tr_year", "dttr_year"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("day", day, "tr_date", "dtsl_date"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("batch", day.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE), "batch_no"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("encoder", encoderId, "dtencdby"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("dept", ((Number) dt.get(0).get("DTDEPT")).intValue(), "dtdept"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("client", client, "tr_clientid", "clientiddt"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("type", type, "dtslt_code"), ph.coop.core.accounting.ledger.LedgerSnapshot.ph("ref", ref, "dtref_no"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("payableRef", payableRef, "dtref_no"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("status", ((Number) dt.get(0).get("DTCTS_NUM")).intValue(), "dtcts_num"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("shareGl", dt.get(0).get("DTACCT_CODE"), "dtacct_code"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("payableGl", dt.get(1).get("DTACCT_CODE"), "dtacct_code")));
+        ph.coop.core.accounting.ledger.LedgerSnapshot.assertMatches("share-withdrawal-encoded", snap);
 
         assertThrows(ResponseStatusException.class, () -> releases.approve(e.year(), e.controlNo(), encoder), "the encoder cannot approve");
         releases.approve(e.year(), e.controlNo(), approver);
