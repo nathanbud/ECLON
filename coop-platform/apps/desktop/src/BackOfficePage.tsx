@@ -2,7 +2,7 @@ import { Box, Button, Checkbox, Chip, Divider, FormControlLabel, IconButton, Inp
 import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { FiCalendar, FiChevronDown, FiChevronUp, FiEdit3, FiFileText, FiGrid, FiHash, FiList, FiPlus, FiSave, FiSearch, FiTrash2, FiX } from 'react-icons/fi'
+import { FiCalendar, FiChevronDown, FiChevronUp, FiEdit3, FiFileText, FiGrid, FiHash, FiList, FiPlus, FiSave, FiTrash2, FiX } from 'react-icons/fi'
 import {
   cancelMemo, createJournal, getBusinessDayStatus, createMemo, getJournal, getMemo, getMemoAccounts, journalStep, listBackOfficeTypes, listJournals, listMemos, memoStep, reverseJournal, reverseMemo,
   searchPostingAccounts, type BackOfficeType, type MemoKind, type MemoLineIn,
@@ -10,7 +10,8 @@ import {
 import { BackOfficeDisbursement as DisbursementWindow } from './BackOfficeDisbursement'
 import { DiscardDialog, EntryList, FindDialog, type FindControl, IconTile, NotMadeHere, Panel, ReadOnly, SectionHeader, ToolButton, Toolbar, Totals, TypePicker, type Entry } from './BackOfficeParts'
 import { EntryStepStatus } from './EntryStepStatus'
-import { Hinted } from './appleUi'
+import { BackOfficeMenu } from './BackOfficeMenu'
+import { ToolbarPortal } from './toolbarSlot'
 import { appBackground, glass } from './glass'
 import { useLeaveGuard } from './leaveGuard'
 import MoneyField from './MoneyField'
@@ -105,6 +106,9 @@ export default function BackOfficePage({ initialTab }: { initialTab?: string }) 
   const find: FindControl = { finding, setFinding, setCanFind }
   return (
     <Box component="main" sx={(t) => ({ minHeight: 'calc(100dvh - 44px)', p: 2, background: appBackground(t) })}>
+      <ToolbarPortal>
+        <BackOfficeMenu canFind={canFind} onFind={() => setFinding(true)} window={window_} onWindow={setWindow} />
+      </ToolbarPortal>
       <Box sx={{ maxWidth: 1180, mx: 'auto' }}>
         <Stack direction="row" spacing={2} sx={{ mb: 2, alignItems: 'center', flexWrap: 'wrap', rowGap: 1.5 }}>
           <IconTile icon={<FiGrid />} solid size={48} />
@@ -112,11 +116,6 @@ export default function BackOfficePage({ initialTab }: { initialTab?: string }) 
             <Typography variant="h4" component="h1">Back Office</Typography>
             <Typography variant="body2" color="text.secondary">Manage journal transactions and disbursements</Typography>
           </Box>
-          <Stack direction="row" role="menubar" aria-label="Back Office menu" sx={(t) => ({ ...glass(t), p: 0.5, alignSelf: 'center' })}>
-            <Hinted tip={canFind ? 'Search the entries of the chosen type by control number, description, who made it or status.' : 'Choose a type made here first.'} about="About Find">
-              <Button role="menuitem" startIcon={<FiSearch />} disabled={!canFind} onClick={() => setFinding(true)}>Find</Button>
-            </Hinted>
-          </Stack>
           <Box sx={{ flex: 1 }} />
           {window_ === 'journal' && <BranchSelect value={branchCode} onChange={setBranchCode} />}
           <BusinessDatePill />

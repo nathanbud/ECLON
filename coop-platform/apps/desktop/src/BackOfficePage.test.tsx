@@ -10,6 +10,7 @@ let username = 'maker'
 let isAdmin = false
 vi.mock('./session', () => ({ useMe: () => ({ username, name: 'Someone', roles: ['ROLE_ACCOUNTANT'], canEdit: false, canApprove: false, admin: isAdmin, mustChangePassword: false, branchCode: 1 }) as Me }))
 vi.mock('./ui/BranchSelect', () => ({ BranchSelect: () => null }))
+vi.mock('./toolbarSlot', () => ({ ToolbarPortal: ({ children }: { children: React.ReactNode }) => <div data-testid="title-bar">{children}</div> }))
 vi.mock('./PenaltyWaiversTab', () => ({ default: () => <p>Penalty waivers list</p> }))
 
 const memoBase: MemoSummary = {
@@ -76,8 +77,8 @@ describe('Back Office', () => {
     expect(screen.getByRole('combobox', { name: 'Transaction type' })).toHaveTextContent('General Journal')
     const bar = screen.getByRole('toolbar', { name: 'Entry' })
     for (const name of ['Previous', 'Next']) expect(within(bar).getByRole('button', { name })).toBeInTheDocument()
-    // Find is in the menu bar beside the title
-    expect(within(screen.getByRole('menubar', { name: 'Back Office menu' })).getByRole('menuitem', { name: 'Find' })).toBeInTheDocument()
+    // Find is in the Back Office menu of the title bar, like the Member Profile's
+    expect(within(screen.getByTestId('title-bar')).getByRole('button', { name: /Back Office menu/ })).toBeInTheDocument()
     // no New button: the form for a new entry is already open
     expect(within(bar).queryByRole('button', { name: 'New' })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Journal Entry' })).toBeInTheDocument()
@@ -272,7 +273,8 @@ describe('Back Office', () => {
     show()
     const user = userEvent.setup()
     await screen.findByText('GJ-0001')
-    await user.click(screen.getByRole('menuitem', { name: 'Find' }))
+    await user.click(screen.getByRole('button', { name: /Back Office menu/ }))
+    await user.click(await screen.findByRole('menuitem', { name: /Find/ }))
     const dialog = await screen.findByRole('dialog', { name: /Find a general journal/ })
     const order = () => within(dialog).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0].textContent)
     expect(within(dialog).getByText(/2 of 2 · Date, newest first/)).toBeInTheDocument()
