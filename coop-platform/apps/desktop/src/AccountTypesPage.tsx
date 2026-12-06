@@ -183,17 +183,17 @@ function TypeFields({ cls, f, set, disabled, oneColumn = false, withoutName = fa
     <Box sx={{ display: 'grid', gridTemplateColumns: oneColumn ? '1fr' : { xs: '1fr', sm: '1fr 1fr' }, gap: 1.75 }}>
       {!withoutName && <Hinted tip={NAME_TIP}><TextField required label="Name" value={f.name} disabled={disabled} onChange={(e) => set({ name: e.target.value })} slotProps={{ htmlInput: { maxLength: 100 } }} /></Hinted>}
       {cls.fields.includes('interestRate') && (
-        <Hinted tip={help.interestRate}><TextField fullWidth={oneColumn} label="Interest rate (% a year)" value={f.interestRate} disabled={disabled} onChange={(e) => set({ interestRate: amount(e.target.value) })} slotProps={{ htmlInput: { inputMode: 'decimal' } }} /></Hinted>
+        <Hinted tip={help.interestRate}><TextField fullWidth={oneColumn || withoutName} label="Interest rate (% a year)" value={f.interestRate} disabled={disabled} onChange={(e) => set({ interestRate: amount(e.target.value) })} slotProps={{ htmlInput: { inputMode: 'decimal' } }} /></Hinted>
       )}
       {cls.fields.includes('minBalance') && (
-        <Hinted tip={help.minBalance}><TextField fullWidth={oneColumn} label="Minimum balance" value={f.minBalance} disabled={disabled} onChange={(e) => set({ minBalance: amount(e.target.value) })} slotProps={{ htmlInput: { inputMode: 'decimal' } }} /></Hinted>
+        <Hinted tip={help.minBalance}><TextField fullWidth={oneColumn || withoutName} label="Minimum balance" value={f.minBalance} disabled={disabled} onChange={(e) => set({ minBalance: amount(e.target.value) })} slotProps={{ htmlInput: { inputMode: 'decimal' } }} /></Hinted>
       )}
       {cls.fields.includes('maxBalance') && (
-        <Hinted tip="The most an account may hold; a deposit that would go over it is refused. Empty for no limit."><TextField fullWidth={oneColumn} label="Maximum balance" value={f.maxBalance} disabled={disabled} onChange={(e) => set({ maxBalance: amount(e.target.value) })} slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+        <Hinted tip="The most an account may hold; a deposit that would go over it is refused. Empty for no limit."><TextField fullWidth={oneColumn || withoutName} label="Maximum balance" value={f.maxBalance} disabled={disabled} onChange={(e) => set({ maxBalance: amount(e.target.value) })} slotProps={{ htmlInput: { inputMode: 'decimal' } }}
           /></Hinted>
       )}
       {cls.fields.includes('dormantAfterMonths') && (
-        <Hinted tip="With no deposit or withdrawal for this long, an account is listed under Savings dormancy for review. Empty for never."><TextField fullWidth={oneColumn} label="Dormant after (months)" value={f.dormantAfterMonths} disabled={disabled} onChange={(e) => set({ dormantAfterMonths: e.target.value.replace(/\D/g, '') })} slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 3 } }}
+        <Hinted tip="With no deposit or withdrawal for this long, an account is listed under Savings dormancy for review. Empty for never."><TextField fullWidth={oneColumn || withoutName} label="Dormant after (months)" value={f.dormantAfterMonths} disabled={disabled} onChange={(e) => set({ dormantAfterMonths: e.target.value.replace(/\D/g, '') })} slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 3 } }}
           /></Hinted>
       )}
     </Box>
@@ -490,9 +490,9 @@ function NewTypePanel({ cls, onCancel, onSaved }: { cls: AccountTypeClass; onCan
             </Box>
           )}
           <FormStep n={1} title={cls.fields.length > 0 ? 'Name and settings' : 'Name'} done={named}>
-            <Stack spacing={1.75} sx={{ maxWidth: 420 }}>
+            <Stack spacing={1.75} sx={{ maxWidth: 640 }}>
               <Hinted tip={NAME_TIP}><TextField required autoFocus fullWidth label="Name" value={f.name} onChange={(e) => setF((cur) => ({ ...cur, name: e.target.value }))} slotProps={{ htmlInput: { maxLength: 100 } }} /></Hinted>
-              <TypeFields cls={cls} f={f} set={(p) => setF((cur) => ({ ...cur, ...p }))} disabled={false} oneColumn withoutName />
+              <TypeFields cls={cls} f={f} set={(p) => setF((cur) => ({ ...cur, ...p }))} disabled={false} withoutName />
             </Stack>
           </FormStep>
           <FormStep n={2} title="Ledger accounts it will post to" done={accountsReady}>
