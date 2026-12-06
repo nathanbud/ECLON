@@ -159,11 +159,11 @@ describe('Account types', () => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByRole('heading', { name: 'New savings deposit type' })).toBeInTheDocument()
     const add = within(dialog).getByRole('button', { name: 'Add type' })
+    expect(add).toBeDisabled() // no name yet
+    expect(within(dialog).queryByLabelText(/^Reason/)).toBeNull() // a new type asks for no reason
     await user.type(within(dialog).getByLabelText(/^Name/), 'SD - Youth')
-    expect(add).toBeDisabled() // no reason yet
-    await user.type(within(dialog).getByLabelText(/^Reason/), 'New product')
     await user.click(add)
-    await waitFor(() => expect(create).toHaveBeenCalledWith(22, 1, { name: 'SD - Youth', fullName: '', priority: 99, interestRate: 1, minBalance: 500, maxBalance: null, dormantAfterMonths: 24, disabled: false, reason: 'New product' }))
+    await waitFor(() => expect(create).toHaveBeenCalledWith(22, 1, { name: 'SD - Youth', fullName: '', priority: 99, interestRate: 1, minBalance: 500, maxBalance: null, dormantAfterMonths: 24, disabled: false, reason: '' }))
     expect(await screen.findByText(/0009 SD - Youth was added/)).toBeInTheDocument()
   })
 
@@ -213,9 +213,9 @@ describe('Account types', () => {
     await user.type(within(dialog).getByLabelText(/^Name/), 'Deposits paid')
     await user.click(within(dialog).getByLabelText(/Balance posts to/))
     await user.click(await screen.findByRole('option', { name: '2010106 Savings - Kaya' }))
-    await user.type(within(dialog).getByLabelText(/^Reason/), 'New ledger')
+    expect(within(dialog).queryByLabelText(/^Reason/)).toBeNull()
     await user.click(within(dialog).getByRole('button', { name: 'Add type' }))
-    await waitFor(() => expect(first).toHaveBeenCalledWith(14, { name: 'Deposits paid', fullName: '', account: '2010106', reason: 'New ledger' }))
+    await waitFor(() => expect(first).toHaveBeenCalledWith(14, { name: 'Deposits paid', fullName: '', account: '2010106', reason: '' }))
   })
 
   it('adds a link only for a posting the type does not have yet', async () => {

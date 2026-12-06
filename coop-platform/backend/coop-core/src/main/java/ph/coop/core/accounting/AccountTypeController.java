@@ -110,6 +110,11 @@ public class AccountTypeController {
         return t.length() > 255 ? t.substring(0, 255) : t;
     }
 
+    /** Adding a type asks for no reason (owner's choice 2026-12-06: a new type is not a change to anything); one given is kept, otherwise the audit row says what was done. */
+    private static String createReason(String r, String what) {
+        return r == null || r.isBlank() ? what : reason(r);
+    }
+
     private void audit(Authentication auth, String action, String id, Object prev, Object next, String why) {
         AuditLog.write(jdbc, auth.getName(), action, "account_type", id, json(prev), json(next), why);
     }
@@ -318,7 +323,7 @@ public class AccountTypeController {
     @Transactional
     public TypeRow create(@PathVariable int cls, @RequestParam int copyFrom, @RequestBody Form in, Authentication auth) {
         int branch = branch(auth);
-        String why = reason(in == null ? null : in.reason());
+        String why = createReason(in == null ? null : in.reason(), "Added as a copy of type " + copyFrom);
         Map<String, Object> cols = columns(branch, cls, in, null);
         find(branch, cls, copyFrom);
         Integer next = jdbc.queryForObject("SELECT COALESCE(MAX(SLTypeSLT_CODE), 0) + 1 FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ?", Integer.class, branch, cls);
@@ -349,7 +354,7 @@ public class AccountTypeController {
     @Transactional
     public TypeRow createFirst(@PathVariable int cls, @RequestBody FirstType in, Authentication auth) {
         int branch = branch(auth);
-        String why = reason(in == null ? null : in.reason());
+        String why = createReason(in == null ? null : in.reason(), "Added as the first type of the class");
         if (jdbc.queryForObject("SELECT COUNT(*) FROM slclass WHERE SLClassID = ?", Integer.class, cls) == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such class.");
         if (jdbc.queryForObject("SELECT COUNT(*) FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ?", Integer.class, branch, cls) > 0) throw bad("This class already has types. Add one as a copy of another.");
         Map<String, Object> cols = columns(branch, cls, new Form(in.name(), in.fullName(), 99, null, null, false, why), null);

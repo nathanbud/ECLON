@@ -106,6 +106,11 @@ class AccountTypeTest {
         assertEquals(List.of("account.type.disable", "account.type.enable"), actions.subList(actions.size() - 2, actions.size()));
     }
 
+    @Test void aNewTypeNeedsNoReasonAndTheAuditSaysWhatWasDone() {
+        TypeRow made = types.create(22, 1, new Form("SD - No Reason", "SD - No Reason", 22, new BigDecimal("1.00"), new BigDecimal("100"), false, null), me());
+        assertEquals("Added as a copy of type 1", jdbc.queryForObject("SELECT reason FROM ecis_audit_log WHERE action = 'account.type.create' AND entity_id = ?", String.class, "1/22/" + made.code()));
+    }
+
     @Test void aNewTypeIsACopyWithItsLedgerLinks() {
         TypeRow from = savings(1);
         TypeRow made = types.create(22, 1, new Form("SD - Test Youth", "SD - Test Youth savings", 20, new BigDecimal("2.50"), new BigDecimal("100"), false, "new product"), me());

@@ -363,10 +363,10 @@ function NewTypeDialog({ cls, onClose, onSaved }: { cls: AccountTypeClass; onClo
   const [copyFrom, setCopyFrom] = useState(sources.find((t) => !t.disabled)?.code ?? sources[0].code)
   const src = sources.find((t) => t.code === copyFrom) ?? sources[0]
   const [f, setF] = useState<Fields>({ ...fieldsOf(src), name: '', disabled: false })
-  const [reason, setReason] = useState('')
+  // no reason is asked for a new type: the audit log records what was added and from which type
   const save = useMutation({
-    onError: notifyError, mutationFn: () => createAccountType(cls.id, copyFrom, formOf(f, reason.trim())), onSuccess: onSaved })
-  const ready = f.name.trim() !== '' && reason.trim() !== '' && !save.isPending
+    onError: notifyError, mutationFn: () => createAccountType(cls.id, copyFrom, formOf(f, '')), onSuccess: onSaved })
+  const ready = f.name.trim() !== '' && !save.isPending
   return (
     <Dialog open onClose={save.isPending ? undefined : onClose} fullWidth maxWidth="xs">
       <form onSubmit={(e) => { e.preventDefault(); if (ready) save.mutate() }}>
@@ -380,7 +380,6 @@ function NewTypeDialog({ cls, onClose, onSaved }: { cls: AccountTypeClass; onClo
             </TextField></Hinted>
             {cls.fields.length > 0 && <Typography variant="overline" component="h3" color="text.secondary" sx={{ lineHeight: 1, pt: 0.5 }}>Settings</Typography>}
             <TypeFields cls={cls} f={f} set={(p) => setF((cur) => ({ ...cur, ...p }))} disabled={false} oneColumn withoutName />
-            <Hinted tip="Kept in the audit log."><TextField required fullWidth multiline minRows={2} label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} /></Hinted>
           </Stack>
         </DialogContent>
         <DialogActions>
@@ -432,10 +431,9 @@ function FirstTypeDialog({ cls, onClose, onSaved }: { cls: AccountTypeClass; onC
   const { chart, options } = usePostingAccounts()
   const [name, setName] = useState('')
   const [account, setAccount] = useState<ChartAccount | null>(null)
-  const [reason, setReason] = useState('')
   const save = useMutation({
-    onError: notifyError, mutationFn: () => createFirstAccountType(cls.id, { name: name.trim(), fullName: '', account: account!.code, reason: reason.trim() }), onSuccess: onSaved })
-  const ready = name.trim() !== '' && account != null && reason.trim() !== '' && !save.isPending
+    onError: notifyError, mutationFn: () => createFirstAccountType(cls.id, { name: name.trim(), fullName: '', account: account!.code, reason: '' }), onSuccess: onSaved })
+  const ready = name.trim() !== '' && account != null && !save.isPending
   return (
     <Dialog open onClose={save.isPending ? undefined : onClose} fullWidth maxWidth="sm">
       <form onSubmit={(e) => { e.preventDefault(); if (ready) save.mutate() }}>
@@ -446,7 +444,6 @@ function FirstTypeDialog({ cls, onClose, onSaved }: { cls: AccountTypeClass; onC
             <Hinted tip="The chart account that carries the balance of accounts of this type"><Autocomplete fullWidth options={options} value={account} onChange={(_, v) => setAccount(v)} loading={chart.isLoading} getOptionLabel={label} isOptionEqualToValue={(a, b) => a.code === b.code}
               renderInput={(p) => <TextField {...p} required label="Balance posts to" />} /></Hinted>
             <Suggested cls={cls.id} event={11} number={99} name={name.trim()} options={options} chosen={account?.code ?? null} onPick={setAccount} />
-            <Hinted tip="Kept in the audit log."><TextField required fullWidth multiline minRows={2} label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} /></Hinted>
             {(chart.error) && <Alert severity="error">{((chart.error) as Error).message}</Alert>}
           </Stack>
         </DialogContent>
