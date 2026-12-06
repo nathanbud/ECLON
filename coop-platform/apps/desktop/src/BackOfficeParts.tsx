@@ -1,6 +1,6 @@
 import { alpha, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TableRow, TableSortLabel, TextField, Tooltip, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
-import { useState, type ReactNode } from 'react'
+import { useState, type MutableRefObject, type ReactNode } from 'react'
 import { FiArrowDown, FiArrowUp, FiCheck, FiAlertTriangle } from 'react-icons/fi'
 import type { BackOfficeType } from './api'
 import { DEFAULT_SORT, describeSort, nextSort, SORT_KEYS, sortEntries, type Sort, type SortKey } from './backOfficeSort'
@@ -67,8 +67,14 @@ export function NotMadeHere({ type, otherwise }: { type: BackOfficeType; otherwi
   )
 }
 
-/** The page's Find (in the menu bar beside the title) reaching the window on screen: whether its search is open, and whether the window has one. */
-export interface FindControl { finding: boolean; setFinding: (open: boolean) => void; setCanFind: (can: boolean) => void }
+/**
+ * The title bar's Back Office menu reaching the window on screen: whether its search is open and whether it has one, whether a new entry is being
+ * made (so Save can run), and the window's Previous / Next.
+ */
+export interface FindControl {
+  finding: boolean; setFinding: (open: boolean) => void; setCanFind: (can: boolean) => void
+  setCanSave: (can: boolean) => void; step: MutableRefObject<((d: -1 | 1) => void) | null>
+}
 
 /** The entry's commands (Find, New, Previous, Next…), in a row; it sits in the section header of the window. */
 export function Toolbar({ children }: { children: ReactNode }) {

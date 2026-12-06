@@ -58,7 +58,7 @@ export function BackOfficeDisbursement({ find }: { find: FindControl }) {
   const [openId, setOpenId] = useState<number | null>(null)
   const [dirty, setDirty] = useState(false)
   const [formKey, setFormKey] = useState(0)
-  const { finding, setFinding, setCanFind } = find
+  const { finding, setFinding, setCanFind, setCanSave } = find
   const at = openId === null ? -1 : entries.findIndex((e) => e.id === openId)
   const shown = at >= 0 ? vouchers[at] : null
   const may = kind === 'CV' ? !!setup.data?.mayCashVoucher : kind === 'CKV' ? !!setup.data?.mayCheckVoucher : false
@@ -77,7 +77,8 @@ export function BackOfficeDisbursement({ find }: { find: FindControl }) {
     if (next >= 0 && next < entries.length) open(entries[next].id)
   }
   usePageKeys(kind !== null, step)
-  useEffect(() => { setCanFind(kind !== null) }, [kind, setCanFind])
+  useEffect(() => { setCanFind(kind !== null); setCanSave(making) }, [kind, making, setCanFind, setCanSave])
+  useEffect(() => { find.step.current = kind !== null ? step : null })
 
   return (
     <>

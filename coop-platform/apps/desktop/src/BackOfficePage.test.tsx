@@ -269,6 +269,42 @@ describe('Back Office', () => {
     expect(screen.getByText('Made with Reverse… on a posted journal or memo.')).toBeInTheDocument()
   })
 
+  it('has keyboard shortcuts: Ctrl+F Find, Ctrl+S Save, Alt+2 / Alt+1 the windows, each shown in the Back Office menu', async () => {
+    show()
+    const user = userEvent.setup()
+    await screen.findByText('GJ-0001')
+    await user.click(screen.getByRole('button', { name: /Back Office menu/ }))
+    expect(await screen.findByRole('menuitem', { name: /Find.*Ctrl\+F/ })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: /Save.*Ctrl\+S/ })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: /Disbursement Transactions.*Alt\+2/ })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+    await user.keyboard('{Control>}f{/Control}')
+    expect(await screen.findByRole('dialog', { name: /Find a general journal/ })).toBeInTheDocument()
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    // Ctrl+S saves the entry being made once it is complete; until then it does nothing
+    await user.keyboard('{Control>}s{/Control}')
+    expect(journalCreated).not.toHaveBeenCalled()
+    await user.type(screen.getByLabelText(/Reference number/), 'GJ-0004')
+    const pick = async (n: number, q: string, option: RegExp) => {
+      await user.type(screen.getByRole('combobox', { name: `Entry ${n} account` }), q)
+      await user.click(await screen.findByRole('option', { name: option }))
+    }
+    await pick(1, '5', /Office supplies/)
+    await pick(2, '1', /Cash on hand/)
+    await user.type(screen.getAllByLabelText('Debit')[0], '75')
+    await user.type(screen.getAllByLabelText('Credit')[1], '75')
+    await user.tab()
+    await waitFor(() => expect(screen.getByRole('button', { name: /save journal entry/i })).toBeEnabled())
+    await user.keyboard('{Control>}s{/Control}')
+    await waitFor(() => expect(journalCreated).toHaveBeenCalledTimes(1))
+    await user.keyboard('{Alt>}2{/Alt}')
+    expect(screen.getByRole('tab', { name: 'Disbursement Transactions' })).toHaveAttribute('aria-selected', 'true')
+    await user.keyboard('{Alt>}1{/Alt}')
+    expect(screen.getByRole('tab', { name: 'General Journal Transactions' })).toHaveAttribute('aria-selected', 'true')
+  }, 45_000)
+
   it('sorts the Find list by the Sort by choice, the reverse button, and the column headings', async () => {
     show()
     const user = userEvent.setup()

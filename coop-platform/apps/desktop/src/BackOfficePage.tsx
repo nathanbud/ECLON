@@ -1,7 +1,7 @@
 import { Box, Button, Checkbox, Chip, Divider, FormControlLabel, IconButton, InputAdornment, MenuItem, Stack, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { FiCalendar, FiChevronDown, FiChevronUp, FiEdit3, FiFileText, FiGrid, FiHash, FiList, FiPlus, FiSave, FiTrash2, FiX } from 'react-icons/fi'
 import {
   cancelMemo, createJournal, getBusinessDayStatus, createMemo, getJournal, getMemo, getMemoAccounts, journalStep, listBackOfficeTypes, listJournals, listMemos, memoStep, reverseJournal, reverseMemo,
@@ -10,7 +10,7 @@ import {
 import { BackOfficeDisbursement as DisbursementWindow } from './BackOfficeDisbursement'
 import { DiscardDialog, EntryList, FindDialog, type FindControl, IconTile, NotMadeHere, Panel, ReadOnly, SectionHeader, ToolButton, Toolbar, Totals, TypePicker, type Entry } from './BackOfficeParts'
 import { EntryStepStatus } from './EntryStepStatus'
-import { BackOfficeMenu } from './BackOfficeMenu'
+import { BackOfficeMenu, mod } from './BackOfficeMenu'
 import { ToolbarPortal } from './toolbarSlot'
 import { appBackground, glass } from './glass'
 import { useLeaveGuard } from './leaveGuard'
@@ -103,11 +103,28 @@ export default function BackOfficePage({ initialTab }: { initialTab?: string }) 
   const [branchCode, setBranchCode] = useState(me.branchCode ?? 1)
   const [finding, setFinding] = useState(false)
   const [canFind, setCanFind] = useState(false)
-  const find: FindControl = { finding, setFinding, setCanFind }
+  const [canSave, setCanSave] = useState(false)
+  const stepRef = useRef<((d: -1 | 1) => void) | null>(null)
+  const find: FindControl = { finding, setFinding, setCanFind, setCanSave, step: stepRef }
+  const save = () => (document.getElementById(window_ === 'journal' ? 'backoffice-entry' : 'disbursement-entry') as HTMLFormElement | null)?.requestSubmit()
+  // The menu's shortcuts: Ctrl/Cmd+F Find, Ctrl/Cmd+S Save the entry being made, Alt+1 / Alt+2 the windows (Page Up / Page Down are the window's own).
+  const latest = useRef({ canFind, canSave, save })
+  latest.current = { canFind, canSave, save }
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || document.querySelector('[role="dialog"]')) return
+      const k = e.key.toLowerCase()
+      if (mod(e) && !e.altKey && k === 'f' && latest.current.canFind) { e.preventDefault(); setFinding(true) }
+      else if (mod(e) && !e.altKey && k === 's') { e.preventDefault(); if (latest.current.canSave) latest.current.save() }
+      else if (e.altKey && !mod(e) && (e.key === '1' || e.key === '2')) { e.preventDefault(); setWindow(e.key === '1' ? 'journal' : 'disbursement') }
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [])
   return (
     <Box component="main" sx={(t) => ({ minHeight: 'calc(100dvh - 44px)', p: 2, background: appBackground(t) })}>
       <ToolbarPortal>
-        <BackOfficeMenu canFind={canFind} onFind={() => setFinding(true)} window={window_} onWindow={setWindow} />
+        <BackOfficeMenu canFind={canFind} onFind={() => setFinding(true)} canSave={canSave} onSave={save} onStep={(d) => stepRef.current?.(d)} window={window_} onWindow={setWindow} />
       </ToolbarPortal>
       <Box sx={{ maxWidth: 1180, mx: 'auto' }}>
         <Stack direction="row" spacing={2} sx={{ mb: 2, alignItems: 'center', flexWrap: 'wrap', rowGap: 1.5 }}>
@@ -155,7 +172,7 @@ function JournalWindow({ initialTab, branchCode, find }: { initialTab?: string; 
   const type: TypeId | null = choice === WAIVER ? 'WAIVER' : old?.entry === 'GJ' || old?.entry === 'DCM' ? old.entry : null
   const [openId, setOpenId] = useState<number | null>(null)
   const [dirty, setDirty] = useState(false)
-  const { finding, setFinding, setCanFind } = find
+  const { finding, setFinding, setCanFind, setCanSave } = find
   // a new count clears the form (Cancel, or after a choice), by mounting it afresh
   const [formKey, setFormKey] = useState(0)
   const entry = type === 'GJ' || type === 'DCM'
@@ -180,7 +197,8 @@ function JournalWindow({ initialTab, branchCode, find }: { initialTab?: string; 
     if (next >= 0 && next < entries.length) open(entries[next].id)
   }
   usePageKeys(entry, step)
-  useEffect(() => { setCanFind(entry) }, [entry, setCanFind])
+  useEffect(() => { setCanFind(entry); setCanSave(making) }, [entry, making, setCanFind, setCanSave])
+  useEffect(() => { find.step.current = entry ? step : null })
   const [title, subtitle] = type ? HEADS[type] : ['Journal Entry', 'This type is not made in this window']
 
   return (

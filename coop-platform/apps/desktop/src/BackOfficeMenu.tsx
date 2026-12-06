@@ -1,15 +1,29 @@
-import { Button, Divider, ListItemIcon, ListItemText, Menu, MenuItem, Tooltip } from '@mui/material'
-import { useEffect, useRef, useState } from 'react'
-import { FiCheck, FiChevronDown, FiSearch } from 'react-icons/fi'
+import { Button, Divider, ListItemIcon, ListItemText, Menu, MenuItem, Tooltip, Typography } from '@mui/material'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { FiCheck, FiChevronDown, FiChevronUp, FiSave, FiSearch } from 'react-icons/fi'
 
 export type BackOfficeWindow = 'journal' | 'disbursement'
 
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
+const MOD = isMac ? '⌘' : 'Ctrl+'
+const ALT = isMac ? '⌥' : 'Alt+'
+/** Ctrl on Windows, Cmd on a Mac. */
+export const mod = (e: KeyboardEvent) => (isMac ? e.metaKey : e.ctrlKey)
+
+/** The Back Office shortcuts, as the menu and Settings > Documentation show them. */
+export const BACK_OFFICE_KEYS = { find: `${MOD}F`, save: `${MOD}S`, previous: 'Page Up', next: 'Page Down', journal: `${ALT}1`, disbursement: `${ALT}2`, menu: `${ALT}B` }
+
+const Shortcut = ({ children }: { children: ReactNode }) => (
+  <Typography variant="body2" component="span" sx={{ ml: 4, fontVariantNumeric: 'tabular-nums' }} color="text.secondary">{children}</Typography>
+)
+
 /**
- * The "Back Office" menu in the title bar, like the Member Profile, Loan Module and Users menus: Find (the entries of the chosen type), and which of
- * the two windows is open. Alt+B opens it.
+ * The "Back Office" menu in the title bar, like the Member Profile, Loan Module and Users menus: Find, Save the entry being made, Previous and Next,
+ * and which of the two windows is open, each with its shortcut (the page listens for them). Alt+B opens it.
  */
-export function BackOfficeMenu({ canFind, onFind, window: open, onWindow }: {
-  canFind: boolean; onFind: () => void; window: BackOfficeWindow; onWindow: (w: BackOfficeWindow) => void
+export function BackOfficeMenu({ canFind, onFind, canSave, onSave, onStep, window: open, onWindow }: {
+  canFind: boolean; onFind: () => void; canSave: boolean; onSave: () => void; onStep: (d: -1 | 1) => void
+  window: BackOfficeWindow; onWindow: (w: BackOfficeWindow) => void
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -27,15 +41,17 @@ export function BackOfficeMenu({ canFind, onFind, window: open, onWindow }: {
     return () => window.removeEventListener('keydown', on)
   }, [])
 
-  const item = (w: BackOfficeWindow, label: string) => (
-    <MenuItem key={w} selected={open === w} onClick={() => { close(); onWindow(w) }}>
-      <ListItemIcon sx={{ minWidth: 32, fontSize: 15 }}>{open === w ? <FiCheck /> : null}</ListItemIcon>
+  const row = (label: string, icon: ReactNode, keys: string, run: () => void, disabled = false, selected = false) => (
+    <MenuItem key={label} disabled={disabled} selected={selected} onClick={() => { close(); run() }}>
+      <ListItemIcon sx={{ minWidth: 32, fontSize: 15 }}>{icon}</ListItemIcon>
       <ListItemText>{label}</ListItemText>
+      <Shortcut>{keys}</Shortcut>
     </MenuItem>
   )
+  const K = BACK_OFFICE_KEYS
   return (
     <>
-      <Tooltip title="Back Office menu (Alt+B)">
+      <Tooltip title={`Back Office menu (${K.menu})`}>
         <Button
           ref={button} size="small" onClick={(e) => setAnchor(e.currentTarget)} endIcon={<FiChevronDown />}
           aria-haspopup="menu" aria-expanded={!!anchor} aria-keyshortcuts="Alt+B"
@@ -44,14 +60,15 @@ export function BackOfficeMenu({ canFind, onFind, window: open, onWindow }: {
           <u>B</u>ack Office
         </Button>
       </Tooltip>
-      <Menu anchorEl={anchor} open={!!anchor} onClose={close} slotProps={{ paper: { sx: { minWidth: 270, mt: 0.5 } } }}>
-        <MenuItem disabled={!canFind} onClick={() => { close(); onFind() }}>
-          <ListItemIcon sx={{ minWidth: 32, fontSize: 15 }}><FiSearch /></ListItemIcon>
-          <ListItemText secondary={canFind ? null : 'Choose a type made here first'}>Find…</ListItemText>
-        </MenuItem>
+      <Menu anchorEl={anchor} open={!!anchor} onClose={close} slotProps={{ paper: { sx: { minWidth: 300, mt: 0.5 } } }}>
+        {row('Find…', <FiSearch />, K.find, onFind, !canFind)}
+        {row('Save', <FiSave />, K.save, onSave, !canSave)}
         <Divider />
-        {item('journal', 'General Journal Transactions')}
-        {item('disbursement', 'Disbursement Transactions')}
+        {row('Previous', <FiChevronUp />, K.previous, () => onStep(-1), !canFind)}
+        {row('Next', <FiChevronDown />, K.next, () => onStep(1), !canFind)}
+        <Divider />
+        {row('General Journal Transactions', open === 'journal' ? <FiCheck /> : null, K.journal, () => onWindow('journal'), false, open === 'journal')}
+        {row('Disbursement Transactions', open === 'disbursement' ? <FiCheck /> : null, K.disbursement, () => onWindow('disbursement'), false, open === 'disbursement')}
       </Menu>
     </>
   )

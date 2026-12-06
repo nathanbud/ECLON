@@ -58,7 +58,10 @@ const SHORTCUTS: { area: string; rows: [string, string][] }[] = [
   {
     area: 'Back Office',
     rows: [
-      ['Alt+B', 'Open the Back Office menu in the title bar: Find, and which window is open (General Journal Transactions or Disbursement Transactions).'],
+      ['Alt+B', 'Open the Back Office menu in the title bar: Find, Save, Previous, Next and which window is open, each with its shortcut.'],
+      [`${MOD}F`, 'Find: search the entries of the chosen type.'],
+      [`${MOD}S`, 'Save the entry or voucher being made, once everything it needs is filled in (the same as its Save button).'],
+      ['Alt+1 / Alt+2', 'Open General Journal Transactions / Disbursement Transactions.'],
       ['Page Up / Page Down', 'Open the previous or next entry of the chosen type, newest first (when not typing; asks first when a new entry holds something typed). The Previous and Next buttons do the same.'],
     ],
   },
