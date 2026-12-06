@@ -62,6 +62,10 @@ export function glass(t: Theme, { elevated = false }: { elevated?: boolean } = {
     backdropFilter: 'blur(24px) saturate(180%)',
     border: `1px solid ${dark ? 'rgba(255,255,255,0.16)' : LIGHT.hairline}`,
     borderRadius: `${SURFACE_RADIUS}px`,
+    // apple-design, Reduced transparency and contrast: a person who asked the system for less transparency gets a solid surface; one who asked for more
+    // contrast gets a firm border.
+    '@media (prefers-reduced-transparency: reduce)': { background: t.palette.background.paper, backdropFilter: 'none' },
+    '@media (prefers-contrast: more)': { background: t.palette.background.paper, backdropFilter: 'none', border: `1px solid ${dark ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.6)'}` },
     // A very small shadow and no lit rim (the owner found the glassy edge too strong, 2026-11-30): the border and the frosted fill set the surface apart.
     boxShadow: dark
       ? (elevated ? '0 1px 2px rgba(0,0,0,0.25), 0 4px 12px rgba(0,0,0,0.2)' : '0 1px 1px rgba(0,0,0,0.2)')

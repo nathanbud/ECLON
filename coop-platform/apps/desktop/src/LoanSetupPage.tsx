@@ -18,6 +18,7 @@ import { notifyError, notify } from './ui/notices'
 import { Loading } from './ui/Loading'
 import { Explained } from './ui/Explained'
 import { tabular } from './ui/format'
+import { REDUCED_MOTION } from './motion'
 
 const num = tabular
 const pct = (v: number | null) => (v == null ? '—' : `${v.toFixed(2)}%`)
@@ -692,7 +693,7 @@ export default function LoanSetupPage({ initialTab = 'types', fullHeight = false
             <Box sx={{ mb: 2.5 }}><Segmented label="Loan setup sections" value={tab} onChange={setTab} options={[...TABS]} /></Box>
             <Box key={tab} sx={{
               animation: 'loanSetupIn 240ms cubic-bezier(.2,.8,.2,1) both', '@keyframes loanSetupIn': { from: { opacity: 0, transform: 'translateY(5px)' }, to: { opacity: 1, transform: 'none' } },
-              '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+              ...REDUCED_MOTION,
             }}>
               {tab === 'types' && <TypesTab lists={lists.data} onNotice={notify} />}
               {tab === 'amortization' && <AmortizationTab lists={lists.data} />}

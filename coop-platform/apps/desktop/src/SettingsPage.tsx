@@ -9,6 +9,7 @@ import { useMe } from './session'
 import { nameCase } from './ui/format'
 import { SchemaStatusNotice } from './SchemaStatusNotice'
 import { can, featureAllows, screenFor, type Who } from './nav/screens'
+import { REDUCED_MOTION } from './motion'
 
 /**
  * An item opens a screen (view, and tab where the screen has several); who may open it comes from the screen list, not from here. An item without a
@@ -240,7 +241,7 @@ export default function SettingsPage({ onOpen }: { onOpen: (v: View, tab?: strin
         {/* detail */}
         <Box component="section" aria-live="polite" key={query ? 'search' : category.id} sx={{
           animation: `settingsIn 260ms ${EASE} both`, '@keyframes settingsIn': { from: { opacity: 0, transform: 'translateY(6px)' }, to: { opacity: 1, transform: 'none' } },
-          '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+          ...REDUCED_MOTION,
         }}>
           {me.admin && <SchemaStatusNotice canApply={can(me, 'superadmin')} />}
           <Typography component="h1" sx={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em', mb: 2, px: 0.5 }}>{query ? 'Search' : category.label}</Typography>

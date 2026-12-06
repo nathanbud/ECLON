@@ -20,6 +20,7 @@ import { brand } from './brand'
 import ConnectionDialog from './ConnectionDialog'
 import { brandPanel, LIGHT } from './glass'
 import { WindowControls } from './TopBar'
+import { REDUCED_MOTION } from './motion'
 
 const LAST_USER = 'coop.lastUser'
 const remembered = () => {
@@ -68,7 +69,7 @@ function BrandPanel() {
         <Box sx={{ position: 'absolute', width: 460, height: 460, top: -160, left: -140, borderRadius: '50%', filter: 'blur(100px)', opacity: 0.28, bgcolor: 'primary.main' }} />
         <Box sx={{ position: 'absolute', width: 420, height: 420, bottom: -170, right: -120, borderRadius: '50%', filter: 'blur(100px)', opacity: 0.14, bgcolor: 'primary.main' }} />
       </Box>
-      <Box sx={{ position: 'relative', animation: 'signInRise 520ms cubic-bezier(.2,.8,.2,1) both', '@media (prefers-reduced-motion: reduce)': { animation: 'none' } }}>
+      <Box sx={{ position: 'relative', animation: 'signInRise 520ms cubic-bezier(.2,.8,.2,1) both', ...REDUCED_MOTION }}>
         <BrandBlock name={b.name} tagline={b.tagline} logo={b.logo} custom={b.custom} aura />
       </Box>
       {/* At the foot of the left side, on the same line as the server status on the right, and aligned to the left edge. */}
@@ -146,7 +147,7 @@ export default function SignInPage({ onSignedIn }: { onSignedIn: (me: Me) => voi
       <BrandPanel />
 
       <Box component="main" sx={(t) => ({ position: 'relative', display: 'grid', gridTemplateRows: '1fr', justifyItems: 'center', alignItems: 'center', p: { xs: 2, md: 6 }, pt: { xs: 8, md: 6 }, background: dark(t) ? 'radial-gradient(900px 600px at 100% 100%, rgba(94,92,230,0.14) 0%, transparent 60%)' : `radial-gradient(900px 600px at 100% 100%, ${LIGHT.washSage} 0%, transparent 60%)` })}>
-        <Box component="form" onSubmit={submit} noValidate sx={{ width: '100%', maxWidth: 400, animation: 'signInRise 460ms cubic-bezier(.2,.8,.2,1) both', '@media (prefers-reduced-motion: reduce)': { animation: 'none' } }}>
+        <Box component="form" onSubmit={submit} noValidate sx={{ width: '100%', maxWidth: 400, animation: 'signInRise 460ms cubic-bezier(.2,.8,.2,1) both', ...REDUCED_MOTION }}>
           {/* Shown instead of the left half when the window is narrow. */}
           <Box sx={{ display: { xs: 'flex', md: 'none' }, alignItems: 'center', gap: 1.25, mb: 3 }}>
             <Mark size={32} logo={b.logo} alt={b.name} />

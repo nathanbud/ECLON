@@ -85,8 +85,8 @@ typography:
   headline:    { fontSize: 15, fontWeight: 600, lineHeight: 1.35, letterSpacing: "-0.01em" }
   body:        { fontSize: 13, fontWeight: 400, lineHeight: 1.45, letterSpacing: 0 }
   body-strong: { fontSize: 13, fontWeight: 600, lineHeight: 1.4,  letterSpacing: 0 }
-  footnote:    { fontSize: 12, fontWeight: 400, lineHeight: 1.4,  letterSpacing: 0 }
-  caption:     { fontSize: 11, fontWeight: 400, lineHeight: 1.35, letterSpacing: 0 }
+  footnote:    { fontSize: 12, fontWeight: 400, lineHeight: 1.4,  letterSpacing: "0.005em" }
+  caption:     { fontSize: 11, fontWeight: 400, lineHeight: 1.35, letterSpacing: "0.01em" }
   overline:    { fontSize: 11, fontWeight: 600, lineHeight: 1.35, letterSpacing: "0.06em", textTransform: uppercase }
 
 rounded:
@@ -121,7 +121,9 @@ motion:
   dialog-in: "260ms cubic-bezier(0.22,1,0.36,1)"
   dialog-out: "160ms"
   switch: "180ms"
-  notice-in: "420ms"                           # refusal card tilt-in
+  notice-in: "420ms"                           # refusal card tilt-in, its blur settling with it
+  materialize: "260ms cubic-bezier(0.22,1,0.36,1)"  # a dialog arriving: fade, scale 0.96 and blur 6px settle together (motion.ts materializeIn)
+  reduced: "160ms ease-out cross-fade"         # every entrance under prefers-reduced-motion (motion.ts REDUCED_MOTION)
   tooltip-delay: "400ms"
 
 components:
@@ -234,7 +236,7 @@ would block them in the installed app anyway).
 
 ### Principles
 - **Only these sizes.** `typeScale.test.ts` fails on any other `fontSize` or an odd `fontWeight`. Need something between? Use the size above or below.
-- Large text gets tighter letter-spacing (down to -0.025em); 13 px and smaller stay at 0.
+- Tracking follows size (apple-design): large text tighter (down to -0.025em), 13 px at 0, 12 px +0.005em and 11 px +0.01em so small text stays legible.
 - Numbers in tables are right-aligned, in the body size, with tabular figures where columns are compared.
 - Money is in pesos, shown with `₱` or the `PesoIcon` / `CoinIcon` (`src/ui/moneyIcons.tsx`), never a dollar sign.
 
@@ -270,7 +272,9 @@ stays on the screen.
 ### Decorative Depth
 - Depth comes from the surface first (canvas, paper, glass), shadow second. Content does not cast shadows; only what floats over the screen does.
 - The one 3D moment is the refusal card: it tilts up into place (perspective 900 px, from `rotateX(-22deg)` and 24 px lower, `{motion.notice-in}`).
-- Every animation is switched off under `prefers-reduced-motion`.
+- Glass arrives as a material: dialogs and the refusal card bring their blur and size in together (`materializeIn`), not a plain fade.
+- Less motion is not no feedback: under `prefers-reduced-motion` every entrance becomes a short cross-fade (`REDUCED_MOTION`); hover lifts and slides stop.
+- Under `prefers-reduced-transparency` glass turns solid paper (no blur); under `prefers-contrast: more` it turns solid with a firm border (`glass()`).
 
 ## Shapes
 
@@ -374,7 +378,8 @@ inside buttons and fields, 18 px in alerts.
 - Don't use pure white surfaces, a second accent colour, or new hard-coded hex values.
 - Don't show refusals as inline boxes that push content down; use `notifyError`.
 - Don't build `Request failed (status)` yourself, show raw codes, or use the dollar sign.
-- Don't animate without a `prefers-reduced-motion` fallback, or use ripples and lifting buttons.
+- Don't animate without a `prefers-reduced-motion` fallback (spread `REDUCED_MOTION` from `src/motion.ts`), or use ripples and lifting buttons.
+- Don't build a translucent surface by hand; use `glass()` so it honours reduced transparency and more contrast.
 - Don't copy another company's brand look (logo, colours, name) into the app; a cooperative's own branding is set in Settings > Organization.
 
 ## Responsive Behavior

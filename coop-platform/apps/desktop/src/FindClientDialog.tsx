@@ -7,6 +7,7 @@ import { searchMembers, type Lookups, type Member } from './api'
 import { displayName, initials, memberNo, statusOf, type Id } from './clients'
 import { LIGHT } from './glass'
 import { tileFill, RADIUS } from './theme'
+import { REDUCED_MOTION } from './motion'
 
 const MAX_RESULTS = 8
 
@@ -293,7 +294,7 @@ export default function FindClientDialog({ open, onClose, onPick, lk }: {
             from: { opacity: 0, transform: 'translateY(-6px) scale(0.985)' },
             to: { opacity: 1, transform: 'none' },
           },
-          '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+          ...REDUCED_MOTION,
         }) },
       }}
     >

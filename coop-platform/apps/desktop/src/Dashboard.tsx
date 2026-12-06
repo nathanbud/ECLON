@@ -11,6 +11,7 @@ import { SURFACE_RADIUS, tileFill, tint, type Tint } from './theme'
 import { nameCase } from './ui/format'
 import { roleTitles } from './ui/roleTitles'
 import { FiChevronDown } from 'react-icons/fi'
+import { REDUCED_MOTION } from './motion'
 
 export type View = 'home' | 'accessrequests' | 'productroles' | 'members' | 'accounts' | 'accounting' | 'backoffice' | 'approvals' | 'users' | 'audit' | 'loansetup' | 'amortization' | 'settings' | 'frontoffice' | 'loanapp' | 'loans' | 'procurement' | 'inventory' | 'pos' | 'assets' | 'reports' | 'documents' | 'workflows' | 'membershippolicy' | 'tellerlimits' | 'policies' | 'documentation' | 'branding' | 'connections' | 'backup' | 'privacy' | 'cic' | 'dividends' | 'kycreview' | 'accounttypes' | 'dormancy' | 'businessday' | 'slcontrols' | 'errors' | 'startersetup'  | 'departments' | 'memberdefaults' | 'features'
 
@@ -24,7 +25,7 @@ let shownOnce = false
 const boardIn = {
   animation: `boardIn 180ms ${EASE} both`,
   '@keyframes boardIn': { from: { opacity: 0 }, to: { opacity: 1 } },
-  '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+  ...REDUCED_MOTION,
 }
 
 /**

@@ -2,6 +2,7 @@ import { CssBaseline, ThemeProvider, alpha, createTheme } from '@mui/material'
 import { LIGHT } from './glass'
 import { accentOf, DEFAULT_ACCENT, isAccent, ON_DARK_ACCENT, type AccentId } from './accents'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { materializeIn } from './motion'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 
@@ -152,8 +153,8 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
         subtitle1: { fontSize: TYPE.headline, fontWeight: 500, lineHeight: 1.4 },
         subtitle2: { fontSize: TYPE.body, fontWeight: 600, lineHeight: 1.4 },
         body1: { fontSize: TYPE.body, lineHeight: 1.45, letterSpacing: 0 },
-        body2: { fontSize: TYPE.footnote, lineHeight: 1.4, letterSpacing: 0 },
-        caption: { fontSize: TYPE.caption, lineHeight: 1.35, letterSpacing: 0 },
+        body2: { fontSize: TYPE.footnote, lineHeight: 1.4, letterSpacing: '0.005em' },
+        caption: { fontSize: TYPE.caption, lineHeight: 1.35, letterSpacing: '0.01em' },
         overline: { fontSize: TYPE.caption, fontWeight: 600, lineHeight: 1.35, letterSpacing: '0.06em', textTransform: 'uppercase' },
         button: { fontSize: TYPE.body, textTransform: 'none', fontWeight: 500, letterSpacing: 0 },
       },
@@ -394,7 +395,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
             paper: {
               borderRadius: SURFACE_RADIUS + 2,
               boxShadow: dark ? '0 0 0 0.5px rgba(255,255,255,0.16), 0 24px 70px rgba(0,0,0,0.6)' : '0 0 0 0.5px rgba(0,0,0,0.12), 0 24px 70px rgba(0,0,0,0.22)',
-              animation: 'coop-pop 260ms cubic-bezier(0.22, 1, 0.36, 1) both', '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+              ...materializeIn,
             },
           },
         },

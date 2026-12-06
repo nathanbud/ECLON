@@ -8,6 +8,7 @@ import { FiAlertCircle, FiX } from 'react-icons/fi'
 import { glass } from '../glass'
 import { MutationCache } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { REDUCED_MOTION } from '../motion'
 
 /**
  * Short "done" messages after an action works ("Journal posted to the ledger."), shown for a few seconds at the bottom of the window.
@@ -125,10 +126,10 @@ function RefusalCard({ text, need, onClose }: { text: string; need?: AccessNeed;
           transformOrigin: '50% 100%',
           animation: 'coopRefusalIn 420ms cubic-bezier(0.22, 1, 0.36, 1) both', // the dialogs' ease-out: it settles, no overshoot
           '@keyframes coopRefusalIn': {
-            from: { opacity: 0, transform: 'translateY(24px) rotateX(-22deg) scale(0.94)' },
-            to: { opacity: 1, transform: 'translateY(0) rotateX(0) scale(1)' },
+            from: { opacity: 0, transform: 'translateY(24px) rotateX(-22deg) scale(0.94)', filter: 'blur(6px)' },
+            to: { opacity: 1, transform: 'translateY(0) rotateX(0) scale(1)', filter: 'none' },
           },
-          '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+          ...REDUCED_MOTION,
         }}>
         <Box aria-hidden sx={{ flex: '0 0 auto', width: 34, height: 34, borderRadius: '50%', display: 'grid', placeItems: 'center', color: red, fontSize: 20,
           background: `radial-gradient(circle at 35% 30%, ${alpha(red, 0.12)}, ${alpha(red, 0.24)})`,
