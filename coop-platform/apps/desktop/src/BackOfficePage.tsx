@@ -1,8 +1,8 @@
-import { Box, Button, Checkbox, Chip, Divider, FormControlLabel, IconButton, InputAdornment, MenuItem, Stack, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography } from '@mui/material'
+import { Box, Button, Checkbox, Chip, FormControlLabel, IconButton, InputAdornment, MenuItem, Stack, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { FiCalendar, FiChevronDown, FiChevronUp, FiEdit3, FiFileText, FiGrid, FiHash, FiList, FiPlus, FiSave, FiTrash2, FiX } from 'react-icons/fi'
+import { FiCalendar, FiEdit3, FiFileText, FiGrid, FiHash, FiList, FiPlus, FiSave, FiTrash2, FiX } from 'react-icons/fi'
 import {
   cancelMemo, createJournal, getBusinessDayStatus, createMemo, getChart, getJournal, getMemo, getMemoAccounts, journalStep, listBackOfficeTypes, listJournals, listMemos, memoStep, reverseJournal, reverseMemo,
   searchPostingAccounts, type BackOfficeType, type MemoKind, type MemoLineIn,
@@ -188,7 +188,7 @@ function JournalWindow({ initialTab, branchCode, find }: { initialTab?: string; 
   // a new count clears the form (Cancel, or after a choice), by mounting it afresh
   const [formKey, setFormKey] = useState(0)
   const entry = type === 'GJ' || type === 'DCM'
-  // No New button: the form for a new entry is open whenever no saved entry is (Find, Previous, Next or the list open one; Close goes back)
+  // No New button: the form for a new entry is open whenever no saved entry is (Find, Page Up / Page Down or the list open one; Close goes back)
   const making = entry && openId === null
   const list = useQuery({ queryKey: ['backoffice', type, branchCode], queryFn: () => listOf(type as TypeId, branchCode), enabled: entry && branchCode > 0 })
   const entries = list.data ?? []
@@ -221,9 +221,6 @@ function JournalWindow({ initialTab, branchCode, find }: { initialTab?: string; 
       <SectionHeader icon={<FiFileText />} title={title} subtitle={subtitle} action={entry && (
         <Toolbar>
           {openId !== null && <ToolButton icon={<FiX />} label="Close" hint="Back to a new entry" onClick={() => setOpenId(null)} />}
-          <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
-          <ToolButton icon={<FiChevronUp />} label="Previous" hint="Page Up" disabled={entries.length === 0 || at === 0} onClick={() => step(-1)} />
-          <ToolButton icon={<FiChevronDown />} label="Next" hint="Page Down" disabled={entries.length === 0 || at === entries.length - 1} onClick={() => step(1)} />
           {shown && !making && <Typography variant="body2" sx={{ ml: 1 }} color="text.secondary">{at + 1} of {entries.length}</Typography>}
         </Toolbar>
       )} />

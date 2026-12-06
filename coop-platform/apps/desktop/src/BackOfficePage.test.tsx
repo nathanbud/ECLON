@@ -77,7 +77,7 @@ describe('Back Office', () => {
     expect(screen.getByRole('heading', { name: 'Back Office' })).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Transaction type' })).toHaveTextContent('General Journal')
     const bar = screen.getByRole('toolbar', { name: 'Entry' })
-    for (const name of ['Previous', 'Next']) expect(within(bar).getByRole('button', { name })).toBeInTheDocument()
+    for (const name of ['Previous', 'Next']) expect(within(bar).queryByRole('button', { name })).not.toBeInTheDocument()
     // Find is in the Back Office menu of the title bar, like the Member Profile's
     expect(within(screen.getByTestId('title-bar')).getByRole('button', { name: /Back Office menu/ })).toBeInTheDocument()
     // no New button: the form for a new entry is already open
@@ -243,7 +243,8 @@ describe('Back Office', () => {
     fireEvent.keyDown(window, { key: 'PageDown' })
     expect(await screen.findByText('Office supplies')).toBeInTheDocument()
     expect(screen.getByText('2 of 2')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
+    fireEvent.keyDown(window, { key: 'PageDown' })
+    expect(screen.getByText('2 of 2')).toBeInTheDocument()
     fireEvent.keyDown(window, { key: 'PageUp' })
     expect(await screen.findByText('1 of 2')).toBeInTheDocument()
   })
