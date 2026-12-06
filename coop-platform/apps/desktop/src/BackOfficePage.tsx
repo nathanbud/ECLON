@@ -111,7 +111,7 @@ function BusinessDatePill() {
 
 /** The Back Office tile: the old system's two windows side by side as tabs, on one card. A tab name from the menu, the search or the inbox picks the window and its type. */
 export default function BackOfficePage({ initialTab }: { initialTab?: string }) {
-  const minimal = useTheme().minimal
+  const minimal = useTheme().look !== 'classic' // Minimal and Modern both use plain headings
   const me = useMe()
   const [window_, setWindow] = useState<'journal' | 'disbursement'>(() => (initialTab === DISBURSEMENTS_TAB ? 'disbursement' : 'journal'))
   const [branchCode, setBranchCode] = useState(me.branchCode ?? 1)
@@ -157,7 +157,7 @@ export default function BackOfficePage({ initialTab }: { initialTab?: string }) 
           {window_ === 'journal' && <BranchSelect value={branchCode} onChange={setBranchCode} />}
           <BusinessDatePill />
         </Stack>
-        <Tabs value={window_} onChange={(_, v) => setWindow(v)} aria-label="Back Office windows" sx={{ px: 1 }}>
+        <Tabs value={window_} onChange={(_, v) => setWindow(v)} aria-label="Back Office windows" sx={(t) => (t.modern ? { mb: 1 } : { px: 1 })}>
           <Tab value="journal" icon={minimal ? undefined : <FiEdit3 />} iconPosition="start" label="General Journal Transactions" />
           <Tab value="disbursement" icon={minimal ? undefined : <FiFileText />} iconPosition="start" label="Disbursement Transactions" />
         </Tabs>
@@ -307,7 +307,7 @@ function MemberAccount({ branchCode, line, onChange }: { branchCode: number; lin
 }
 
 function NewEntry({ type, branchCode, onDirty, onSaved, onCancel }: { type: TypeId; branchCode: number; onDirty: (d: boolean) => void; onSaved: (id: number) => void; onCancel: () => void }) {
-  const minimal = useTheme().minimal
+  const minimal = useTheme().look !== 'classic' // Minimal and Modern both use plain headings
   const memo = type === 'DCM'
   const me = useMe()
   const [reference, setReference] = useState('')
@@ -450,7 +450,7 @@ function NewEntry({ type, branchCode, onDirty, onSaved, onCancel }: { type: Type
 // ---- one saved entry ----------------------------------------------------------------------------------------------
 
 function EntryView({ type, entry, user, admin, onChanged, onOpen }: { type: TypeId; entry: Entry; user: string; admin: boolean; onChanged: () => void; onOpen: (id: number) => void }) {
-  const minimal = useTheme().minimal
+  const minimal = useTheme().look !== 'classic' // Minimal and Modern both use plain headings
   const qc = useQueryClient()
   const memo = type === 'DCM'
   const noun = memo ? 'memo' : 'journal'

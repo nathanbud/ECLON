@@ -5,17 +5,21 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { materializeIn } from './motion'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
-/** The look: Classic (coloured tiles, icon squares, the green wash) or Minimal (flat canvas, paper tiles, plain icons). Kept on this computer. */
-export type AppLook = 'classic' | 'minimal'
+/**
+ * The look: Classic (coloured tiles, icon squares, the green wash), Minimal (flat canvas, paper tiles, plain icons) or Modern (Apple's grouped style: a light grey
+ * canvas, white cards with soft shadows and no edges, segmented tabs, app-icon tiles, large titles). Kept on this computer.
+ */
+export type AppLook = 'classic' | 'minimal' | 'modern'
+const LOOKS: readonly AppLook[] = ['classic', 'minimal', 'modern']
 
 declare module '@mui/material/styles' {
-  interface Theme { minimal: boolean }
-  interface ThemeOptions { minimal?: boolean }
+  interface Theme { look: AppLook; minimal: boolean; modern: boolean }
+  interface ThemeOptions { look?: AppLook; minimal?: boolean; modern?: boolean }
 }
 
 const KEY = 'coop.themeMode'
 const LOOK_KEY = 'coop.look'
-const readLook = (): AppLook => { try { return localStorage.getItem(LOOK_KEY) === 'minimal' ? 'minimal' : 'classic' } catch { return 'classic' } }
+const readLook = (): AppLook => { try { const v = localStorage.getItem(LOOK_KEY); return LOOKS.includes(v as AppLook) ? (v as AppLook) : 'classic' } catch { return 'classic' } }
 const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI Variable", "Segoe UI", Inter, Roboto, sans-serif'
 
 // Apple system colours as [light, dark], used for tiles and accents.
@@ -30,6 +34,8 @@ export type Tint = keyof typeof tint
 export const RADIUS = 5
 /** Corner radius of the surfaces controls sit on (cards and panels); menus and dialogs are derived from it below. */
 export const SURFACE_RADIUS = 10
+/** The Modern look's cards and grouped lists: rounder, as on macOS and iOS. */
+export const MODERN_RADIUS = 14
 /** The inner padding of every input, select and text area in the app (top and bottom, left and right, in pixels). Change it here and nowhere else. */
 export const INPUT_PAD = { y: 5, x: 10 } as const
 const inputPad = `${INPUT_PAD.y}px ${INPUT_PAD.x}px`
@@ -145,7 +151,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
     const tip = dark ? 'rgba(72,72,76,0.97)' : 'rgba(38,38,40,0.94)'
     const itemSx = { fontSize: TYPE.body, lineHeight: `${LINE + 2}px`, minHeight: CONTROL_H, padding: '4px 8px', margin: '0 4px', borderRadius: RADIUS }
     return createTheme({
-      minimal: look === 'minimal',
+      look, minimal: look === 'minimal', modern: look === 'modern',
       palette: {
         mode: resolved,
         primary: dark ? { main: accent, contrastText: ON_DARK_ACCENT } : { main: accent, contrastText: '#fff' },
@@ -201,7 +207,9 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
           },
         },
         MuiPaper: { styleOverrides: { root: { backgroundImage: 'none' }, rounded: { borderRadius: RADIUS } } },
-        MuiCard: { styleOverrides: { root: { borderRadius: SURFACE_RADIUS, boxShadow: 'none', border: `1px solid ${line}` } } },
+        MuiCard: { styleOverrides: { root: look === 'modern'
+          ? { borderRadius: MODERN_RADIUS, border: 'none', boxShadow: dark ? '0 0 0 1px rgba(255,255,255,0.08)' : '0 1px 2px rgba(0,0,0,0.04), 0 4px 16px rgba(0,0,0,0.06)' }
+          : { borderRadius: SURFACE_RADIUS, boxShadow: 'none', border: `1px solid ${line}` } } },
 
         // ---- buttons: no ripple and no lift; a press darkens, and the keyboard focus shows as a ring ----
         MuiButtonBase: {
@@ -362,12 +370,19 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
             arrow: { color: tip },
           },
         },
-        MuiTabs: { styleOverrides: { root: { minHeight: 34 }, indicator: { height: 2, borderRadius: 1 } } },
+        // Modern: tabs are a segmented control (a grey track, the open one a raised white pill), as in macOS and iOS.
+        MuiTabs: { styleOverrides: look === 'modern'
+          ? {
+              root: { minHeight: 30, padding: 2, borderRadius: RADIUS + 3, backgroundColor: fillStrong, width: 'fit-content', maxWidth: '100%' },
+              indicator: { height: '100%', borderRadius: RADIUS + 1, backgroundColor: dark ? '#636366' : LIGHT.card, boxShadow: '0 1px 2px rgba(0,0,0,0.12), 0 0 0 0.5px rgba(0,0,0,0.04)' },
+            }
+          : { root: { minHeight: 34 }, indicator: { height: 2, borderRadius: 1 } } },
         MuiTab: {
           styleOverrides: {
             root: {
               minHeight: 34, minWidth: 0, padding: '6px 14px', fontSize: TYPE.body, fontWeight: 500, letterSpacing: 0, textTransform: 'none', color: secondary,
               '&.Mui-selected': { fontWeight: 600 },
+              ...(look === 'modern' ? { minHeight: 26, padding: '3px 14px', zIndex: 1, '&.Mui-selected': { fontWeight: 600, color: ink } } : {}),
               '&.Mui-focusVisible': { outlineOffset: -3 },
             },
           },

@@ -56,6 +56,8 @@ describe('the side menu', () => {
     await userEvent.setup().click(within(looks).getByRole('radio', { name: 'Minimal' }))
     expect(within(looks).getByRole('radio', { name: 'Minimal' })).toBeChecked()
     expect(localStorage.getItem('coop.look')).toBe('minimal')
+    await userEvent.setup().click(within(looks).getByRole('radio', { name: 'Modern' }))
+    expect(localStorage.getItem('coop.look')).toBe('modern')
     localStorage.removeItem('coop.look')
   })
 

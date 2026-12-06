@@ -5,7 +5,7 @@ import {
 import { useEffect, useState, type ReactNode } from 'react'
 import { FiInfo, FiSearch } from 'react-icons/fi'
 import { glass } from './glass'
-import { SURFACE_RADIUS } from './theme'
+import { SURFACE_RADIUS, TYPE } from './theme'
 import { notify } from './ui/notices'
 
 /** Small building blocks shared by the settings-style screens, so they look and move the same way. */
@@ -68,7 +68,9 @@ export function Hinted({ tip, children, about = 'About this field' }: { tip: Rea
 export function ScreenTitle({ title, children, sx }: { title: ReactNode; children?: ReactNode; sx?: SxProps<Theme> }) {
   return (
     <Box sx={[{ display: 'flex', alignItems: 'center', gap: 0.25, minWidth: 0 }, ...(Array.isArray(sx) ? sx : [sx])]}>
-      <Typography component="h1" sx={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em', lineHeight: 1.25 }}>{title}</Typography>
+      <Typography component="h1" sx={(t) => (t.modern
+        ? { fontSize: TYPE.largeTitle, fontWeight: 700, letterSpacing: '-0.025em', lineHeight: 1.15 } // Modern: Apple's large title
+        : { fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em', lineHeight: 1.25 })}>{title}</Typography>
       {children && <InfoTip>{children}</InfoTip>}
     </Box>
   )

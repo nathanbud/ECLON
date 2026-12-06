@@ -66,9 +66,9 @@ function ColourChoice() {
   )
 }
 
-const LOOKS: { look: AppLook; label: string }[] = [{ look: 'classic', label: 'Classic' }, { look: 'minimal', label: 'Minimal' }]
+const LOOKS: { look: AppLook; label: string }[] = [{ look: 'classic', label: 'Classic' }, { look: 'minimal', label: 'Minimal' }, { look: 'modern', label: 'Modern' }]
 
-/** The look: Classic (coloured tiles and icon squares) or Minimal (flat and quiet). Kept on this computer. */
+/** The look: Classic (coloured tiles and icon squares), Minimal (flat and quiet) or Modern (Apple's grouped style). Kept on this computer. */
 function LookChoice() {
   const { look, setLook } = useThemeMode()
   return (

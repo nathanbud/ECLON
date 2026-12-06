@@ -1,5 +1,5 @@
 import { alpha, type Theme } from '@mui/material'
-import { SURFACE_RADIUS } from './theme'
+import { MODERN_RADIUS, SURFACE_RADIUS } from './theme'
 
 /**
  * The light theme's whites, faintly green (the owner chose a minimal light-green look, 2026-12-05). Pure white (#FFFFFF) next to a dark-on-light interface glares, so surfaces are soft off-whites on a cool grey canvas, the colour washes are muted
@@ -12,6 +12,8 @@ export const LIGHT = {
   panel: 'rgba(250,252,251,0.62)', // a panel inside a glass frame
   bar: 'rgba(245,248,246,0.8)',    // the title bar
   hairline: 'rgba(0,0,0,0.07)',
+  modernCanvas: '#F2F2F7',    // the Modern look's page: Apple's grouped background
+  card: '#FDFDFE',            // the Modern look's cards: near-white, as Apple's grouped cells
   washMint: '#DDEDE2',
   washSage: '#E8EEE6',
 } as const
@@ -45,7 +47,9 @@ export const brandPanel = (t: Theme) => {
 
 /** The soft colour wash behind glass surfaces, so the glass has something to refract: a faint wash of the chosen colour (accents.ts) on the canvas. */
 export const appBackground = (t: Theme) =>
-  t.minimal
+  t.modern
+    ? (t.palette.mode === 'dark' ? '#000000' : LIGHT.modernCanvas)
+    : t.minimal
     ? (t.palette.mode === 'dark' ? '#0a0d0b' : LIGHT.canvas)
     : t.palette.mode === 'dark'
       ? `radial-gradient(1200px 600px at 15% 0%, ${alpha(t.palette.primary.main, 0.16)} 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, ${alpha(t.palette.primary.main, 0.09)} 0%, transparent 55%), #0a0d0b`
@@ -57,6 +61,18 @@ export const appBackground = (t: Theme) =>
  */
 export function glass(t: Theme, { elevated = false }: { elevated?: boolean } = {}) {
   const dark = t.palette.mode === 'dark'
+  if (t.modern) return {
+    // Modern: an Apple grouped card. Near-solid white (dark: elevated grey), no edge, a soft wide shadow; still frosted where something shows through.
+    background: dark ? 'rgba(28,28,30,0.92)' : 'rgba(253,253,254,0.92)',
+    backdropFilter: 'blur(30px) saturate(180%)',
+    border: dark ? '1px solid rgba(255,255,255,0.08)' : '1px solid transparent',
+    borderRadius: `${MODERN_RADIUS}px`,
+    '@media (prefers-reduced-transparency: reduce)': { background: t.palette.background.paper, backdropFilter: 'none' },
+    '@media (prefers-contrast: more)': { background: t.palette.background.paper, backdropFilter: 'none', border: `1px solid ${dark ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.6)'}` },
+    boxShadow: dark
+      ? 'none'
+      : (elevated ? '0 1px 3px rgba(0,0,0,0.04), 0 8px 28px rgba(0,0,0,0.07)' : '0 1px 2px rgba(0,0,0,0.04), 0 4px 16px rgba(0,0,0,0.05)'),
+  } as const
   return {
     background: dark
       ? 'linear-gradient(145deg, rgba(58,58,64,0.62), rgba(28,28,32,0.5))'

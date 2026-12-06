@@ -101,7 +101,7 @@ export function IconTile({ icon, solid = false, size = 36 }: { icon: ReactNode; 
 
 /** A section's heading strip: its icon, title and one line of what it is for, with its commands at the right. In the Minimal look: the title, what it is for behind an ⓘ, and the commands. */
 export function SectionHeader({ icon, title, subtitle, action, id }: { icon: ReactNode; title: string; subtitle?: string; action?: ReactNode; id?: string }) {
-  const minimal = useTheme().minimal
+  const minimal = useTheme().look !== 'classic' // Minimal and Modern both use plain headings
   if (minimal) return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 1.5, minHeight: 32 }}>
       <Box sx={{ flex: '1 1 220px', minWidth: 0, display: 'flex', alignItems: 'center', gap: 0.25 }}>

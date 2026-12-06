@@ -53,7 +53,17 @@ function Tile({ screen, color, onOpen, badge, large = false }: { screen: Screen;
         position: 'relative', width: size, height: size, borderRadius: tileRadius, overflow: 'hidden', display: 'grid', placeItems: 'center',
         '&:active': { transform: 'scale(0.97)', transitionDuration: '90ms' },
         '&.Mui-focusVisible': focusRing,
-        ...(t.minimal
+        ...(t.modern
+          ? {
+              // Modern: an app icon. A rounder square, a light-to-deep fill with a lit top edge, a soft coloured shadow; it grows a little under the pointer.
+              borderRadius: `${Math.round(size * 0.24)}px`, color: '#fff',
+              background: `linear-gradient(180deg, color-mix(in srgb, ${c} 72%, white) 0%, ${c} 100%)`,
+              boxShadow: `inset 0 1px 0 rgba(255,255,255,0.28), 0 1px 2px ${c}33, 0 6px 14px ${c}2E`,
+              transition: `transform 260ms cubic-bezier(0.34, 1.4, 0.64, 1), box-shadow 200ms ${EASE}`,
+              '&:hover': { transform: 'scale(1.04)', boxShadow: `inset 0 1px 0 rgba(255,255,255,0.28), 0 2px 4px ${c}33, 0 12px 24px ${c}40` },
+              '&:active': { transform: 'scale(0.96)', transitionDuration: '90ms' },
+            }
+          : t.minimal
           ? {
               color: 'text.primary', bgcolor: 'background.paper', border: 1, borderColor: 'divider',
               transition: `background-color 160ms ${EASE}, border-color 160ms ${EASE}, transform 160ms ${EASE}`,
@@ -73,7 +83,7 @@ function Tile({ screen, color, onOpen, badge, large = false }: { screen: Screen;
       {!!badge && (
         <Box aria-hidden sx={(t) => ({
           position: 'absolute', fontSize: 11, fontWeight: 600, display: 'grid', placeItems: 'center', height: 20, px: 0.75,
-          ...(t.minimal
+          ...(t.minimal || t.modern
             ? { top: 6, right: 6, minWidth: 20, borderRadius: '10px', bgcolor: t.palette.error.main, color: t.palette.error.contrastText }
             : { top: 0, right: 0, minWidth: 22, borderBottomLeftRadius: '6px', bgcolor: 'rgba(0,0,0,0.3)' }),
         })}>{badge}</Box>

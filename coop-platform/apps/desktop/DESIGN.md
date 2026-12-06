@@ -38,6 +38,7 @@ colors:
   bar: "rgba(245,248,246,0.8)"
   wash-mint: "#DDEDE2"
   wash-sage: "#E8EEE6"
+  modern-canvas: "#F2F2F7"
   # surfaces (dark)
   canvas-dark: "#000000"
   paper-dark: "#1C1C1E"
@@ -212,9 +213,10 @@ screen holds a member, their balances and the form at once without scrolling.
 - The home tiles use the deep `tile-*` fills so a white label reaches 4.5:1; the bright Apple tints (`tint` in `theme.tsx`) are only for accents on
   neutral surfaces.
 
-### Looks: Classic and Minimal
+### Looks: Classic, Minimal and Modern
 Each person picks a look in the side menu (Look, above Colour; kept on this computer, `coop.look`); **Classic is the default**. The look is
-`theme.minimal` (set in `theme.tsx` from `useThemeMode().look`), so a screen reads it from the theme, never from storage. Minimal (owner's request
+`theme.look` (with `theme.minimal` and `theme.modern`, set in `theme.tsx` from `useThemeMode().look`), so a screen reads it from the theme, never from
+storage. Minimal (owner's request
 2026-12-06) keeps every control and word, and only quiets the surfaces:
 - the canvas is flat (no wash);
 - home tiles are paper with a divider edge and an ink label, only the icon in the area's colour; hover washes the tile at 6 % of it; a count is a
@@ -222,6 +224,15 @@ Each person picks a look in the side menu (Look, above Colour; kept on this comp
 - Settings' group and item icons are plain in `{colors.secondary}`, not coloured squares;
 - no icon squares or tinted strips beside titles: a screen title is `ScreenTitle` with its line behind an ⓘ, a section heading (`SectionHeader`) is
   its title, an ⓘ and its commands; tabs carry words only (Back Office so far).
+
+Modern (owner's request 2026-12-06, after Apple's grouped style) keeps every control and word too:
+- the canvas is Apple's grouped grey (`{colors.modern-canvas}`, black in dark), flat;
+- `glass()` and `MuiCard` become grouped cards: near-white, no edge, a soft wide shadow, `MODERN_RADIUS` (14) corners;
+- tabs are a segmented control (a grey track, the open tab a raised pill), set once on `MuiTabs`/`MuiTab`;
+- `ScreenTitle` is a large title (`TYPE.largeTitle`, tighter tracking);
+- home tiles are app icons: rounder (24 % of the side), light-to-deep fill with a lit top edge, a soft coloured shadow, a slight spring on hover
+  (stops under reduced motion); counts are the red badge;
+- Settings keeps its coloured icon squares (they are Apple's); section headings are plain, as in Minimal.
 
 ## Typography
 
