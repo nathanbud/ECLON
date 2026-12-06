@@ -53,8 +53,7 @@ const categories: Category[] = [
   {
     id: 'products', label: 'Products', icon: <FiLayers />, color: tint.teal[0],
     items: [
-      { label: 'Savings and deposit products', note: 'Savings, time deposit and investment deposit plan types: interest rates, minimum and maximum balances, dormancy, and the chart accounts they post to', icon: <FiLayers />, color: tint.teal[0], view: 'accounttypes', tab: 'deposits', who: 'admin' },
-      { label: 'Share capital products', note: 'Paid-up and preferred share capital types, the share capital a member must hold, and the chart accounts they post to', icon: <FiLayers />, color: tint.blue[0], view: 'accounttypes', tab: 'shares', who: 'admin' },
+      { label: 'Savings and deposit products', note: 'Savings, time deposit and investment deposit plan types, with share capital types under them: interest rates, minimum and maximum balances, dormancy, the share capital a member must hold, and the chart accounts they post to', icon: <FiLayers />, color: tint.teal[0], view: 'accounttypes', tab: 'deposits', who: 'admin' },
       { label: 'Fund and payable products', note: 'Member funds (mutual benefit, hospitalization) and payables kept per member, and the chart accounts they post to', icon: <FiLayers />, color: tint.purple[0], view: 'accounttypes', tab: 'funds', who: 'admin' },
       { label: 'Receivable products', note: 'Receivables kept per member, such as cash advances, and the chart accounts they post to', icon: <FiLayers />, color: tint.orange[0], view: 'accounttypes', tab: 'receivables', who: 'admin' },
       { label: 'Loan products', note: 'Loan types, purposes, collateral types and the deposits that can be held for co-makers', icon: <FiSliders />, color: tint.green[0], view: 'loansetup', who: 'admin' },

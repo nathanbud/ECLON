@@ -51,7 +51,7 @@ const HELP: Record<number, { interestRate?: string; minBalance?: string }> = {
  * class is listed, as before.
  */
 export const PRODUCT_KINDS: Record<string, { title: string; text: string; classes: number[] }> = {
-  deposits: { title: 'Savings and deposit products', classes: [22, 24, 25], text: 'The savings, time deposit and investment deposit plan types members hold: their interest rates, minimum and maximum balances, dormancy period, and the chart accounts each posts to.' },
+  deposits: { title: 'Savings and deposit products', classes: [22, 24, 25, 31], text: 'The savings, time deposit and investment deposit plan types members hold: their interest rates, minimum and maximum balances, dormancy period, and the chart accounts each posts to. Share capital types are listed below them: the share capital a member of the type must hold, and the chart accounts each posts to.' },
   shares: { title: 'Share capital products', classes: [31], text: 'The share capital types members subscribe to: the share capital a member of the type must hold, and the chart accounts each posts to.' },
   funds: { title: 'Fund and payable products', classes: [26, 29], text: 'Member funds (such as mutual benefit and hospitalization assistance) and payables kept per member, and the chart accounts each posts to.' },
   receivables: { title: 'Receivable products', classes: [13, 14], text: 'Receivables kept per member, such as cash advances, and the chart accounts each posts to. Loans are kept in Loan products.' },
