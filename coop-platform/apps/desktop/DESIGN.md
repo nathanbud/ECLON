@@ -173,7 +173,7 @@ screen holds a member, their balances and the form at once without scrolling.
 
 **Key characteristics**
 - One accent, `{colors.primary}`, for everything that can be pressed or is selected. Colour otherwise means status (green done, amber warning, red The accent is a calm, deep green (`#2F7A4F`, owner's choice 2026-12-05) by default; each person may pick another of the `accent-*` colours in the side menu (Colour, kept on their computer), and an administrator may make one everyone's default. The background washes and the sign-in panel are faint tints of the accent in use; the status green (`{colors.success}`) is brighter and always comes with a word or an icon, so the two are not confused.
-  refused), never decoration. The one exception is the home tiles, which are coloured by area of work.
+  refused), never decoration. The one exception is the home tiles' icons, which are coloured by area of work on a plain paper tile.
 - Every one-line control is `{sizes.controlHeight}` tall, so a field, a select and a button placed in a row line up exactly.
 - Off-white, never pure white: `{colors.paper}` on `{colors.canvas}`, with thin dark hairlines for edges. Pure white is only for print slips and
   signature boxes.
@@ -195,8 +195,8 @@ screen holds a member, their balances and the form at once without scrolling.
   their sign or column, not in red).
 
 ### Surface
-- `{colors.canvas}`: the window, under a soft wash of `{colors.wash-mint}` (top left) and `{colors.wash-sage}` (bottom right) so glass has something to
-  frost (`appBackground` in `glass.ts`).
+- `{colors.canvas}`: the window, flat, with no wash (`appBackground` in `glass.ts`; minimalist pass, 2026-12-06). `{colors.wash-mint}` and
+  `{colors.wash-sage}` stay for the sign-in panel and small tinted areas only.
 - `{colors.paper}`: dialogs, menus, tables, cards.
 - `{colors.field}`, `{colors.panel}`, `{colors.bar}`: a field, a panel and the title bar on glass.
 - `{colors.side}`: the member profile's charcoal side panel, the same in both themes, with `{colors.side-selected}` as the open section's bar.
@@ -209,8 +209,10 @@ screen holds a member, their balances and the form at once without scrolling.
   mouse is over it.
 
 ### Tiles
-- The home tiles use the deep `tile-*` fills so a white label reaches 4.5:1; the bright Apple tints (`tint` in `theme.tsx`) are only for accents on
+- The home tiles are paper with a divider edge and ink label; only the icon takes the area's deep `tile-*` colour (the `tint` light shade in dark).
+  Hover washes the tile at 6 % of that colour; a count is a small red badge. The bright Apple tints (`tint` in `theme.tsx`) are only for accents on
   neutral surfaces.
+- Settings' group and item icons are plain, in `{colors.secondary}`; no coloured squares, so the words lead.
 
 ## Typography
 
@@ -250,6 +252,7 @@ would block them in the installed app anyway).
 
 ### Grid & Container
 - A screen is a title row (`ScreenTitle`: title, an ⓘ for its explanation, actions at the right), then its content in cards.
+- No icon squares or tinted strips beside titles: a section heading (`SectionHeader`) is its title, an ⓘ and its commands. Tabs carry words only.
 - Forms flow fields across a grid (`minmax(200px, 1fr)`), grouped in `fieldset` sections whose legend sits in the top border.
 - The home screen is a board of square tiles, areas side by side, two tiles to a column, scrolling down only, never sideways.
 

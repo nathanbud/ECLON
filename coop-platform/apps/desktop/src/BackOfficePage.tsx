@@ -2,13 +2,13 @@ import { Box, Button, Checkbox, Chip, FormControlLabel, IconButton, InputAdornme
 import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { FiCalendar, FiEdit3, FiFileText, FiGrid, FiHash, FiList, FiPlus, FiSave, FiTrash2, FiX } from 'react-icons/fi'
+import { FiCalendar, FiFileText, FiHash, FiPlus, FiSave, FiTrash2, FiX } from 'react-icons/fi'
 import {
   cancelMemo, createJournal, getBusinessDayStatus, createMemo, getChart, getJournal, getMemo, getMemoAccounts, journalStep, listBackOfficeTypes, listJournals, listMemos, memoStep, reverseJournal, reverseMemo,
   searchPostingAccounts, type BackOfficeType, type MemoKind, type MemoLineIn,
 } from './api'
 import { BackOfficeDisbursement as DisbursementWindow } from './BackOfficeDisbursement'
-import { DiscardDialog, EntryList, FindDialog, type FindControl, focusForm, IconTile, NotMadeHere, Panel, ReadOnly, SectionHeader, ToolButton, Toolbar, Totals, TypePicker, type Entry } from './BackOfficeParts'
+import { DiscardDialog, EntryList, FindDialog, type FindControl, focusForm, NotMadeHere, Panel, ReadOnly, SectionHeader, ToolButton, Toolbar, Totals, TypePicker, type Entry } from './BackOfficeParts'
 import { EntryStepStatus } from './EntryStepStatus'
 import { BackOfficeMenu, mod } from './BackOfficeMenu'
 import { ToolbarPortal } from './toolbarSlot'
@@ -18,6 +18,7 @@ import MoneyField from './MoneyField'
 import GlSlAdjustmentsTab from './GlSlAdjustmentsTab'
 import LoanAdjustmentsTab from './LoanAdjustmentsTab'
 import PenaltyWaiversTab from './PenaltyWaiversTab'
+import { InfoTip, ScreenTitle } from './appleUi'
 import { fmtDate } from './profile/format'
 import { useMe } from './session'
 import { AccountPicker } from './ui/AccountPicker'
@@ -142,18 +143,14 @@ export default function BackOfficePage({ initialTab }: { initialTab?: string }) 
       </ToolbarPortal>
       <Box sx={{ maxWidth: 1180, mx: 'auto' }}>
         <Stack direction="row" spacing={2} sx={{ mb: 2, alignItems: 'center', flexWrap: 'wrap', rowGap: 1.5 }}>
-          <IconTile icon={<FiGrid />} solid size={48} />
-          <Box sx={{ minWidth: 200 }}>
-            <Typography variant="h4" component="h1">Back Office</Typography>
-            <Typography variant="body2" color="text.secondary">Manage journal transactions and disbursements</Typography>
-          </Box>
+          <ScreenTitle title="Back Office">Journal transactions (general journal, memos and adjustments) and disbursement vouchers.</ScreenTitle>
           <Box sx={{ flex: 1 }} />
           {window_ === 'journal' && <BranchSelect value={branchCode} onChange={setBranchCode} />}
           <BusinessDatePill />
         </Stack>
         <Tabs value={window_} onChange={(_, v) => setWindow(v)} aria-label="Back Office windows" sx={{ px: 1 }}>
-          <Tab value="journal" icon={<FiEdit3 />} iconPosition="start" label="General Journal Transactions" />
-          <Tab value="disbursement" icon={<FiFileText />} iconPosition="start" label="Disbursement Transactions" />
+          <Tab value="journal" label="General Journal Transactions" />
+          <Tab value="disbursement" label="Disbursement Transactions" />
         </Tabs>
         <Box sx={(t) => ({ ...glass(t, { elevated: true }), p: 2 })}>
           {window_ === 'journal'
@@ -355,13 +352,9 @@ function NewEntry({ type, branchCode, onDirty, onSaved, onCancel }: { type: Type
       </Box>
 
       <Panel sx={{ p: 0, mb: 2, overflow: 'hidden' }}>
-        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', p: 1.5 }}>
-          <IconTile icon={<FiList />} size={32} />
-          <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography variant="subtitle2" component="h3">{memo ? 'GL/SL Entries' : 'GL Entries'}</Typography>
-            <Typography variant="body2" color="text.secondary">{memo ? 'On a member’s account a debit takes money out and a credit puts it in' : 'Add the affected accounts for this journal entry'}</Typography>
-          </Box>
-          <Button variant="outlined" startIcon={<FiPlus />} onClick={addLine}>Add entry</Button>
+        <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center', px: 1.5, pt: 1.25, pb: 0.5 }}>
+          <Typography variant="subtitle2" component="h3">{memo ? 'GL/SL Entries' : 'GL Entries'}</Typography>
+          {memo && <InfoTip label="About GL/SL entries">On a member’s account a debit takes money out and a credit puts it in.</InfoTip>}
         </Stack>
         <Table size="small" aria-label={memo ? 'GL/SL entries' : 'GL entries'}>
           <TableHead>
@@ -468,10 +461,9 @@ function EntryView({ type, entry, user, admin, onChanged, onOpen }: { type: Type
   return (
     <>
       <Panel sx={{ p: 0, mb: 2, overflow: 'hidden' }}>
-        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', p: 1.5 }}>
-          <IconTile icon={<FiList />} size={32} />
+        <Box sx={{ px: 1.5, pt: 1.25, pb: 0.5 }}>
           <Typography variant="subtitle2" component="h3">{memo ? 'GL/SL Entries' : 'GL Entries'}</Typography>
-        </Stack>
+        </Box>
         <Table size="small" aria-label={memo ? 'GL/SL entries' : 'GL entries'}>
           <TableHead>
             <TableRow>

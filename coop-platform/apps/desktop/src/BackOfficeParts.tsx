@@ -8,6 +8,7 @@ import { EntryStepStatus } from './EntryStepStatus'
 import { fmtDate } from './profile/format'
 import { SURFACE_RADIUS } from './theme'
 import { money } from './ui/format'
+import { InfoTip } from './appleUi'
 import { labelOf } from './ui/labels'
 
 /** The pieces both Back Office windows (General Journal Transactions and Disbursement Transactions) are made of, after the old system's windows. */
@@ -98,14 +99,13 @@ export function IconTile({ icon, solid = false, size = 36 }: { icon: ReactNode; 
   )
 }
 
-/** A section's heading strip: its icon, title and one line of what it is for, with its commands at the right. */
-export function SectionHeader({ icon, title, subtitle, action, id }: { icon: ReactNode; title: string; subtitle?: string; action?: ReactNode; id?: string }) {
+/** A section's heading: its title, what it is for behind an ⓘ, and its commands at the right. No icon or tinted strip: the words lead. */
+export function SectionHeader({ title, subtitle, action, id }: { icon?: ReactNode; title: string; subtitle?: string; action?: ReactNode; id?: string }) {
   return (
-    <Box sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', p: 1.5, mb: 2, borderRadius: `${SURFACE_RADIUS}px`, bgcolor: alpha(t.palette.primary.main, 0.06) })}>
-      <IconTile icon={icon} />
-      <Box sx={{ flex: '1 1 220px', minWidth: 0 }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 1.5, minHeight: 32 }}>
+      <Box sx={{ flex: '1 1 220px', minWidth: 0, display: 'flex', alignItems: 'center', gap: 0.25 }}>
         <Typography id={id} variant="h6" component="h2">{title}</Typography>
-        {subtitle && <Typography variant="body2" color="text.secondary">{subtitle}</Typography>}
+        {subtitle && <InfoTip label={`About ${title}`}>{subtitle}</InfoTip>}
       </Box>
       {action}
     </Box>
