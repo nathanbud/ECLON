@@ -2,7 +2,7 @@ import { alpha, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogCo
 import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
-import { FiPlus, FiTrash2 } from 'react-icons/fi'
+import { FiFilePlus, FiPlus, FiTrash2 } from 'react-icons/fi'
 import {
   addAccountTypeLink, addCashDrawer, getCashSetup, setUpCash, changeAccountTypeLink, createAccountType, createFirstAccountType, getAccountTypeLinkOptions, getAccountTypeLinks, getAccountTypes, getCashDrawers,
   checkAccountTypeDelete, deleteAccountType, getCashDifferenceAccounts, getChart, setCashDifferenceAccounts, getLinkSuggestions, removeAccountTypeLink, updateAccountType,
@@ -102,7 +102,7 @@ export default function AccountTypesPage({ kind }: { kind?: string | null } = {}
                       </Typography>
                       {c.managed === 'EDIT' && (
                         <Tooltip title={`New ${c.name.toLowerCase()} type`}>
-                          <Button size="small" startIcon={<FiPlus />} aria-label={`New type in ${c.name}`} onClick={() => { setDone(null); setAdding(c) }} sx={{ flexShrink: 0 }}>New</Button>
+                          <IconButton size="small" color="primary" aria-label={`New type in ${c.name}`} onClick={() => { setDone(null); setAdding(c) }}><FiFilePlus /></IconButton>
                         </Tooltip>
                       )}
                     </ListSubheader>
