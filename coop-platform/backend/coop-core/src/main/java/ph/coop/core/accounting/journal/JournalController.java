@@ -250,11 +250,12 @@ class JournalController {
     /** No period covering the date means no posting, and nothing is posted into a year whose books are closed. */
     private PeriodStatus periodFor(int branch, LocalDate date) {
         if (books.isClosed(branch, date.getYear())) {
-            throw new JournalException("the books for " + date.getYear() + " are closed; date the correction in an open year");
+            throw new JournalException("The books for " + date.getYear() + " are closed (year-end close), so the journal was not posted. Date the correction in an open year.");
         }
         List<String> s = jdbc.queryForList("SELECT status FROM ecis_accounting_period WHERE branch_code = ? AND ? BETWEEN start_date AND end_date",
                 String.class, branch, date);
-        if (s.isEmpty()) throw new JournalException("no accounting period covers " + date);
+        if (s.isEmpty()) throw new JournalException("No accounting period covers " + date + " for branch " + branch + ", so the journal was not posted; it is still approved."
+                + " An accountant adds the period under Accounting > Accounting periods, then Post it again.");
         return PeriodStatus.valueOf(s.get(0));
     }
 

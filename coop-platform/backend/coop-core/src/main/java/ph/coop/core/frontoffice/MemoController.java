@@ -340,8 +340,10 @@ class MemoController {
     private void requireOpenPeriod(int branch, LocalDate date) {
         if (books.isClosed(branch, date.getYear())) throw conflict("The books for " + date.getYear() + " are closed, so the memo cannot be posted on " + date + ". Date it in an open year.");
         List<String> s = jdbc.queryForList("SELECT status FROM ecis_accounting_period WHERE branch_code = ? AND ? BETWEEN start_date AND end_date", String.class, branch, date);
-        if (s.isEmpty()) throw conflict("No accounting period covers " + date + ", so the memo cannot be posted.");
-        if (!"OPEN".equals(s.get(0))) throw conflict("The accounting period of " + date + " is " + s.get(0).toLowerCase().replace('_', ' ') + "; posting is not allowed.");
+        if (s.isEmpty()) throw conflict("No accounting period covers " + date + " for branch " + branch + ", so the memo was not posted; it is still approved."
+                + " An accountant adds the period under Accounting > Accounting periods, then Post it again.");
+        if (!"OPEN".equals(s.get(0))) throw conflict("The accounting period of " + date + " is " + s.get(0).toLowerCase().replace('_', ' ') + ", so the memo was not posted; it is still approved."
+                + " An accountant reopens the period under Accounting > Accounting periods, then Post it again.");
     }
 
     private Person legacyPerson(String username, String role) {
