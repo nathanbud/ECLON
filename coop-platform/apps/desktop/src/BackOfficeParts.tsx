@@ -67,6 +67,9 @@ export function NotMadeHere({ type, otherwise }: { type: BackOfficeType; otherwi
   )
 }
 
+/** The page's Find (in the menu bar beside the title) reaching the window on screen: whether its search is open, and whether the window has one. */
+export interface FindControl { finding: boolean; setFinding: (open: boolean) => void; setCanFind: (can: boolean) => void }
+
 /** The entry's commands (Find, New, Previous, Next…), in a row; it sits in the section header of the window. */
 export function Toolbar({ children }: { children: ReactNode }) {
   return <Stack direction="row" spacing={0.5} role="toolbar" aria-label="Entry" sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}>{children}</Stack>

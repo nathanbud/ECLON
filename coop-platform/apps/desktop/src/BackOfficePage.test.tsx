@@ -75,10 +75,14 @@ describe('Back Office', () => {
     expect(screen.getByRole('heading', { name: 'Back Office' })).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Transaction type' })).toHaveTextContent('General Journal')
     const bar = screen.getByRole('toolbar', { name: 'Entry' })
-    for (const name of ['Find', 'New', 'Previous', 'Next']) expect(within(bar).getByRole('button', { name })).toBeInTheDocument()
+    for (const name of ['Previous', 'Next']) expect(within(bar).getByRole('button', { name })).toBeInTheDocument()
+    // Find is in the menu bar beside the title
+    expect(within(screen.getByRole('menubar', { name: 'Back Office menu' })).getByRole('menuitem', { name: 'Find' })).toBeInTheDocument()
+    // no New button: the form for a new entry is already open
+    expect(within(bar).queryByRole('button', { name: 'New' })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Journal Entry' })).toBeInTheDocument()
-    // Save and Cancel are at the foot of the entry being made, not in the toolbar
-    expect(screen.queryByRole('button', { name: /save journal entry/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /save journal entry/i })).toBeDisabled()
+    expect(screen.getByLabelText(/Reference number/)).toBeInTheDocument()
     const row = (await screen.findByText('GJ-0001')).closest('tr')!
     expect(within(row).getByText('Draft')).toBeInTheDocument()
   })
@@ -130,10 +134,8 @@ describe('Back Office', () => {
     show('Debit/credit memos')
     const user = userEvent.setup()
     await screen.findByText('MEMO-2026-0007')
-    await user.click(screen.getByRole('button', { name: 'New' }))
     const save = screen.getByRole('button', { name: /save memo/i })
     expect(save).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled()
     await user.type(screen.getByLabelText(/description: the reason and who authorised it/i), 'Transfer to beneficiary, authorised by the family')
 
     const kinds = screen.getAllByRole('combobox', { name: 'Applies to' })
@@ -166,7 +168,6 @@ describe('Back Office', () => {
     show()
     const user = userEvent.setup()
     await screen.findByText('GJ-0001')
-    await user.click(screen.getByRole('button', { name: 'New' }))
     expect(screen.getByText(/To save, fill in the reference number/)).toBeInTheDocument()
     await user.type(screen.getByLabelText(/Reference number/), 'GJ-0003')
     const pick = async (n: number, q: string, option: RegExp) => {
@@ -194,7 +195,6 @@ describe('Back Office', () => {
     show()
     const user = userEvent.setup()
     await screen.findByText('GJ-0001')
-    await user.click(screen.getByRole('button', { name: 'New' }))
     await user.type(screen.getByLabelText(/Reference number/), 'GJ-OPEN')
     const pick = async (n: number, q: string, option: RegExp) => {
       await user.type(screen.getByRole('combobox', { name: `Entry ${n} account` }), q)
@@ -219,7 +219,6 @@ describe('Back Office', () => {
     show()
     const user = userEvent.setup()
     await screen.findByText('GJ-0001')
-    await user.click(screen.getByRole('button', { name: 'New' }))
     await user.type(screen.getByLabelText(/Reference number/), 'GJ-0009')
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     const ask = await screen.findByRole('dialog', { name: 'Discard the entry?' })
@@ -227,7 +226,7 @@ describe('Back Office', () => {
     expect(screen.getByLabelText(/Reference number/)).toHaveValue('GJ-0009')
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     await user.click(within(await screen.findByRole('dialog', { name: 'Discard the entry?' })).getByRole('button', { name: 'Discard' }))
-    expect(screen.queryByLabelText(/Reference number/)).not.toBeInTheDocument()
+    expect(screen.getByLabelText(/Reference number/)).toHaveValue('') // a fresh form
   })
 
   it('moves between entries with Page Up and Page Down, as in the old window', async () => {
@@ -273,7 +272,7 @@ describe('Back Office', () => {
     show()
     const user = userEvent.setup()
     await screen.findByText('GJ-0001')
-    await user.click(screen.getByRole('button', { name: 'Find' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Find' }))
     const dialog = await screen.findByRole('dialog', { name: /Find a general journal/ })
     const order = () => within(dialog).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0].textContent)
     expect(within(dialog).getByText(/2 of 2 · Date, newest first/)).toBeInTheDocument()

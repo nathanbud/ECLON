@@ -1,15 +1,16 @@
 import { Box, Button, Checkbox, Chip, Divider, FormControlLabel, IconButton, InputAdornment, MenuItem, Stack, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
-import { FiCalendar, FiChevronDown, FiChevronUp, FiEdit3, FiFilePlus, FiFileText, FiGrid, FiHash, FiList, FiPlus, FiSave, FiSearch, FiTrash2 } from 'react-icons/fi'
+import { useEffect, useState } from 'react'
+import { FiCalendar, FiChevronDown, FiChevronUp, FiEdit3, FiFileText, FiGrid, FiHash, FiList, FiPlus, FiSave, FiSearch, FiTrash2, FiX } from 'react-icons/fi'
 import {
   cancelMemo, createJournal, getBusinessDayStatus, createMemo, getJournal, getMemo, getMemoAccounts, journalStep, listBackOfficeTypes, listJournals, listMemos, memoStep, reverseJournal, reverseMemo,
   searchPostingAccounts, type BackOfficeType, type MemoKind, type MemoLineIn,
 } from './api'
 import { BackOfficeDisbursement as DisbursementWindow } from './BackOfficeDisbursement'
-import { DiscardDialog, EntryList, FindDialog, IconTile, NotMadeHere, Panel, ReadOnly, SectionHeader, ToolButton, Toolbar, Totals, TypePicker, type Entry } from './BackOfficeParts'
+import { DiscardDialog, EntryList, FindDialog, type FindControl, IconTile, NotMadeHere, Panel, ReadOnly, SectionHeader, ToolButton, Toolbar, Totals, TypePicker, type Entry } from './BackOfficeParts'
 import { EntryStepStatus } from './EntryStepStatus'
+import { Hinted } from './appleUi'
 import { appBackground, glass } from './glass'
 import { useLeaveGuard } from './leaveGuard'
 import MoneyField from './MoneyField'
@@ -99,15 +100,24 @@ export default function BackOfficePage({ initialTab }: { initialTab?: string }) 
   const me = useMe()
   const [window_, setWindow] = useState<'journal' | 'disbursement'>(() => (initialTab === DISBURSEMENTS_TAB ? 'disbursement' : 'journal'))
   const [branchCode, setBranchCode] = useState(me.branchCode ?? 1)
+  const [finding, setFinding] = useState(false)
+  const [canFind, setCanFind] = useState(false)
+  const find: FindControl = { finding, setFinding, setCanFind }
   return (
     <Box component="main" sx={(t) => ({ minHeight: 'calc(100dvh - 44px)', p: 2, background: appBackground(t) })}>
       <Box sx={{ maxWidth: 1180, mx: 'auto' }}>
         <Stack direction="row" spacing={2} sx={{ mb: 2, alignItems: 'center', flexWrap: 'wrap', rowGap: 1.5 }}>
           <IconTile icon={<FiGrid />} solid size={48} />
-          <Box sx={{ flex: 1, minWidth: 200 }}>
+          <Box sx={{ minWidth: 200 }}>
             <Typography variant="h4" component="h1">Back Office</Typography>
             <Typography variant="body2" color="text.secondary">Manage journal transactions and disbursements</Typography>
           </Box>
+          <Stack direction="row" role="menubar" aria-label="Back Office menu" sx={(t) => ({ ...glass(t), p: 0.5, alignSelf: 'center' })}>
+            <Hinted tip={canFind ? 'Search the entries of the chosen type by control number, description, who made it or status.' : 'Choose a type made here first.'} about="About Find">
+              <Button role="menuitem" startIcon={<FiSearch />} disabled={!canFind} onClick={() => setFinding(true)}>Find</Button>
+            </Hinted>
+          </Stack>
+          <Box sx={{ flex: 1 }} />
           {window_ === 'journal' && <BranchSelect value={branchCode} onChange={setBranchCode} />}
           <BusinessDatePill />
         </Stack>
@@ -117,8 +127,8 @@ export default function BackOfficePage({ initialTab }: { initialTab?: string }) 
         </Tabs>
         <Box sx={(t) => ({ ...glass(t, { elevated: true }), p: 2 })}>
           {window_ === 'journal'
-            ? <JournalWindow key={branchCode} initialTab={initialTab} branchCode={branchCode} />
-            : <DisbursementWindow />}
+            ? <JournalWindow key={branchCode} initialTab={initialTab} branchCode={branchCode} find={find} />
+            : <DisbursementWindow find={find} />}
         </Box>
       </Box>
     </Box>
@@ -136,7 +146,7 @@ const HEADS: Record<TypeId, [string, string]> = {
 const formGrid = { display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, columnGap: 3, rowGap: 2, maxWidth: 940, mb: 2 } as const
 
 /** The General Journal Transactions window. */
-function JournalWindow({ initialTab, branchCode }: { initialTab?: string; branchCode: number }) {
+function JournalWindow({ initialTab, branchCode, find }: { initialTab?: string; branchCode: number; find: FindControl }) {
   const me = useMe()
   const [choice, setChoice] = useState<string>(() => BY_TAB[initialTab ?? ''] ?? '1')
   const typesQ = useQuery({ queryKey: ['backoffice-types', 1], queryFn: () => listBackOfficeTypes(1), staleTime: 10 * 60_000, retry: false })
@@ -145,10 +155,13 @@ function JournalWindow({ initialTab, branchCode }: { initialTab?: string; branch
   // what the window does with the choice: make journals or memos, show the waivers, or (null) say the type is not made here
   const type: TypeId | null = choice === WAIVER ? 'WAIVER' : old?.entry === 'GJ' || old?.entry === 'DCM' ? old.entry : null
   const [openId, setOpenId] = useState<number | null>(null)
-  const [making, setMaking] = useState(false)
   const [dirty, setDirty] = useState(false)
-  const [finding, setFinding] = useState(false)
+  const { finding, setFinding, setCanFind } = find
+  // a new count clears the form (Cancel, or after a choice), by mounting it afresh
+  const [formKey, setFormKey] = useState(0)
   const entry = type === 'GJ' || type === 'DCM'
+  // No New button: the form for a new entry is open whenever no saved entry is (Find, Previous, Next or the list open one; Close goes back)
+  const making = entry && openId === null
   const list = useQuery({ queryKey: ['backoffice', type, branchCode], queryFn: () => listOf(type as TypeId, branchCode), enabled: entry && branchCode > 0 })
   const entries = list.data ?? []
   const at = openId === null ? -1 : entries.findIndex((e) => e.id === openId)
@@ -158,10 +171,9 @@ function JournalWindow({ initialTab, branchCode }: { initialTab?: string; branch
   // a move away from an entry being made asks first while it holds something typed
   const [discarding, setDiscarding] = useState<(() => void) | null>(null)
   const leaveNew = (move: () => void) => { if (making && dirty) setDiscarding(() => move); else move() }
-  const choose = (c: string) => { if (c !== choice) leaveNew(() => { setChoice(c); setOpenId(null); setMaking(false); setDirty(false) }) }
-  const open = (id: number) => leaveNew(() => { setMaking(false); setDirty(false); setOpenId(id) })
-  const startNew = () => leaveNew(() => { setOpenId(null); setDirty(false); setMaking(true) })
-  const cancelNew = () => leaveNew(() => { setMaking(false); setDirty(false) })
+  const choose = (c: string) => { if (c !== choice) leaveNew(() => { setChoice(c); setOpenId(null); setDirty(false) }) }
+  const open = (id: number) => leaveNew(() => { setDirty(false); setOpenId(id) })
+  const cancelNew = () => leaveNew(() => { setDirty(false); setFormKey((k) => k + 1) })
   // Page Up / Page Down: the entry above or below in the list (newest first), as in the old window
   const step = (d: -1 | 1) => {
     if (entries.length === 0) return
@@ -169,17 +181,17 @@ function JournalWindow({ initialTab, branchCode }: { initialTab?: string; branch
     if (next >= 0 && next < entries.length) open(entries[next].id)
   }
   usePageKeys(entry, step)
+  useEffect(() => { setCanFind(entry) }, [entry, setCanFind])
   const [title, subtitle] = type ? HEADS[type] : ['Journal Entry', 'This type is not made in this window']
 
   return (
     <>
       <SectionHeader icon={<FiFileText />} title={title} subtitle={subtitle} action={entry && (
         <Toolbar>
-          <ToolButton icon={<FiSearch />} label="Find" onClick={() => setFinding(true)} />
-          <ToolButton icon={<FiFilePlus />} label="New" disabled={making} onClick={startNew} />
+          {openId !== null && <ToolButton icon={<FiX />} label="Close" hint="Back to a new entry" onClick={() => setOpenId(null)} />}
           <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
-          <ToolButton icon={<FiChevronUp />} label="Previous" hint="Page Up" disabled={making || entries.length === 0 || at === 0} onClick={() => step(-1)} />
-          <ToolButton icon={<FiChevronDown />} label="Next" hint="Page Down" disabled={making || entries.length === 0 || at === entries.length - 1} onClick={() => step(1)} />
+          <ToolButton icon={<FiChevronUp />} label="Previous" hint="Page Up" disabled={entries.length === 0 || at === 0} onClick={() => step(-1)} />
+          <ToolButton icon={<FiChevronDown />} label="Next" hint="Page Down" disabled={entries.length === 0 || at === entries.length - 1} onClick={() => step(1)} />
           {shown && !making && <Typography variant="body2" sx={{ ml: 1 }} color="text.secondary">{at + 1} of {entries.length}</Typography>}
         </Toolbar>
       )} />
@@ -207,17 +219,18 @@ function JournalWindow({ initialTab, branchCode }: { initialTab?: string; branch
       {type === 'WAIVER' && <PenaltyWaiversTab />}
       {type === null && old && <NotMadeHere type={old} otherwise="Use a General Journal or a Debit/Credit Memo where one fits." />}
       {entry && making && (
-        <NewEntry key={type + branchCode} type={type as TypeId} branchCode={branchCode} onDirty={setDirty} onCancel={cancelNew}
-          onSaved={(id) => { setMaking(false); setDirty(false); void list.refetch().then(() => setOpenId(id)) }} />
+        <NewEntry key={`${type}${branchCode}-${formKey}`} type={type as TypeId} branchCode={branchCode} onDirty={setDirty} onCancel={cancelNew}
+          onSaved={(id) => { setDirty(false); setFormKey((k) => k + 1); void list.refetch().then(() => setOpenId(id)) }} />
       )}
       {entry && !making && shown && <EntryView type={type as TypeId} entry={shown} user={me.username} admin={me.admin} onChanged={() => void list.refetch()} onOpen={(id) => { void list.refetch().then(() => setOpenId(id)) }} />}
-      {entry && !making && !shown && (
-        <Panel>
-          <Typography sx={{ mb: 1.5 }} color="text.secondary">Press New to make a {LABEL[type as TypeId]}, or open one below (Find searches them all).</Typography>
+      {entry && !making && !shown && <Typography color="text.secondary">Opening the entry…</Typography>}
+      {making && (
+        <Panel sx={{ mt: 3 }}>
+          <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>Recent {LABEL[type as TypeId]} entries</Typography>
           <EntryList entries={entries.slice(0, 12)} loading={list.isLoading} error={list.error as Error | null} onOpen={open} />
         </Panel>
       )}
-      {finding && <FindDialog entries={entries} loading={list.isLoading} error={list.error as Error | null} typeLabel={LABEL[type as TypeId] ?? ''}
+      {finding && entry && <FindDialog entries={entries} loading={list.isLoading} error={list.error as Error | null} typeLabel={LABEL[type as TypeId] ?? ''}
         onClose={() => setFinding(false)} onOpen={(id) => { setFinding(false); open(id) }} />}
       {discarding && <DiscardDialog onKeep={() => setDiscarding(null)} onDiscard={() => { const move = discarding; setDiscarding(null); move() }} />}
     </>

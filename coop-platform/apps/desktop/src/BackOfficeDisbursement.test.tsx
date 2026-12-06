@@ -93,7 +93,6 @@ describe('Back Office: Disbursement Transactions', () => {
     show()
     const user = userEvent.setup()
     await screen.findByText('00000812')
-    await user.click(screen.getByRole('button', { name: 'New' }))
     expect(screen.getByText(/20201/)).toBeInTheDocument()
     await fillVoucher(user)
     const save = screen.getByRole('button', { name: /save and send for approval/i })
@@ -114,7 +113,6 @@ describe('Back Office: Disbursement Transactions', () => {
     show()
     const user = userEvent.setup()
     await screen.findByText('00000812')
-    await user.click(screen.getByRole('button', { name: 'New' }))
     await fillVoucher(user)
     await user.click(screen.getByRole('button', { name: /save and send for approval/i }))
     expect(await screen.findByText(/no department set/)).toBeInTheDocument()
@@ -128,7 +126,6 @@ describe('Back Office: Disbursement Transactions', () => {
     await screen.findByText('00000812')
     await user.click(screen.getByRole('combobox', { name: 'Transaction type' }))
     await user.click(await screen.findByRole('option', { name: /^Check Voucher/ }))
-    await user.click(screen.getByRole('button', { name: 'New' }))
     await fillVoucher(user)
     expect(screen.getByText(/To save, fill in the And\/Or/)).toBeInTheDocument()
     const payee = screen.getByLabelText(/^And\/Or/)
@@ -147,11 +144,12 @@ describe('Back Office: Disbursement Transactions', () => {
     expect(posted.mock.calls[0]).toEqual(expect.arrayContaining([55, expect.objectContaining({ cheque: expect.objectContaining({ bankId: 3, number: '00451', payee: 'Ben Cruz' }) })]))
   }, 60_000)
 
-  it('does not offer New without the right to make that voucher, and says why', async () => {
+  it('opens on a new voucher, or without the right to make one shows only the waiting ones and says why', async () => {
     setup = { ...setup, mayCashVoucher: false }
     show()
     await screen.findByText('00000812')
-    expect(screen.getByRole('button', { name: 'New' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /save and send for approval/i })).not.toBeInTheDocument()
+    expect(screen.getByText(/You need New on Cash Voucher/)).toBeInTheDocument()
   })
 
   it('shows a waiting voucher with its entries, and approves only for someone other than the encoder', async () => {

@@ -1,13 +1,13 @@
 import { Box, Button, Divider, IconButton, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
-import { FiChevronDown, FiChevronUp, FiFilePlus, FiFileText, FiPlus, FiSave, FiSearch, FiTrash2, FiX } from 'react-icons/fi'
+import { useEffect, useState } from 'react'
+import { FiChevronDown, FiChevronUp, FiFileText, FiPlus, FiSave, FiTrash2, FiX } from 'react-icons/fi'
 import {
   approveWaitingVoucher, checkFoDraftPost, createFoDraft, deleteFoDraft, getBankCashBanks, getMember, getVoucherSetup, getWaitingVoucher, getWaitingVouchers,
   listBackOfficeTypes, postFoDraft, postWaitingVoucher, searchPostingAccounts, type BackOfficeType, type DraftPostIn, type FoDraftPayload, type WaitingVoucher,
 } from './api'
-import { DiscardDialog, EntryList, FindDialog, NotMadeHere, Panel, ReadOnly, SectionHeader, ToolButton, Toolbar, Totals, TypePicker, type Entry } from './BackOfficeParts'
+import { DiscardDialog, EntryList, FindDialog, type FindControl, NotMadeHere, Panel, ReadOnly, SectionHeader, ToolButton, Toolbar, Totals, TypePicker, type Entry } from './BackOfficeParts'
 import { EntryStepStatus } from './EntryStepStatus'
 import { useLeaveGuard } from './leaveGuard'
 import MoneyField from './MoneyField'
@@ -45,7 +45,7 @@ const asEntry = (v: WaitingVoucher): Entry => ({
   status: STATUS[v.status] ?? v.status, createdBy: v.encodedByName ?? String(v.encodedBy), approvedBy: v.approvedByName, postedBy: null, total: v.amount, reversal: false, documentNo: v.documentNo,
 })
 
-export function BackOfficeDisbursement() {
+export function BackOfficeDisbursement({ find }: { find: FindControl }) {
   const [choice, setChoice] = useState('21')
   const typesQ = useQuery({ queryKey: ['backoffice-types', 2], queryFn: () => listBackOfficeTypes(2), staleTime: 10 * 60_000, retry: false })
   const types = typesQ.data && typesQ.data.length > 0 ? typesQ.data : FALLBACK
@@ -56,39 +56,37 @@ export function BackOfficeDisbursement() {
   const vouchers = (list.data ?? []).filter((v) => kind && v.code === CODE[kind])
   const entries = vouchers.map(asEntry)
   const [openId, setOpenId] = useState<number | null>(null)
-  const [making, setMaking] = useState(false)
   const [dirty, setDirty] = useState(false)
-  const [finding, setFinding] = useState(false)
+  const [formKey, setFormKey] = useState(0)
+  const { finding, setFinding, setCanFind } = find
   const at = openId === null ? -1 : entries.findIndex((e) => e.id === openId)
   const shown = at >= 0 ? vouchers[at] : null
   const may = kind === 'CV' ? !!setup.data?.mayCashVoucher : kind === 'CKV' ? !!setup.data?.mayCheckVoucher : false
+  // No New button: the form for a new voucher is open whenever no saved one is and the person may make this type
+  const making = kind !== null && openId === null && may && !!setup.data
 
   useLeaveGuard(making && dirty ? 'The new voucher has not been saved.' : null)
   const [discarding, setDiscarding] = useState<(() => void) | null>(null)
   const leaveNew = (move: () => void) => { if (making && dirty) setDiscarding(() => move); else move() }
-  const choose = (c: string) => { if (c !== choice) leaveNew(() => { setChoice(c); setOpenId(null); setMaking(false); setDirty(false) }) }
-  const open = (id: number) => leaveNew(() => { setMaking(false); setDirty(false); setOpenId(id) })
-  const startNew = () => leaveNew(() => { setOpenId(null); setDirty(false); setMaking(true) })
+  const choose = (c: string) => { if (c !== choice) leaveNew(() => { setChoice(c); setOpenId(null); setDirty(false) }) }
+  const open = (id: number) => leaveNew(() => { setDirty(false); setOpenId(id) })
+  const cancelNew = () => leaveNew(() => { setDirty(false); setFormKey((k) => k + 1) })
   const step = (d: -1 | 1) => {
     if (entries.length === 0) return
     const next = at < 0 ? (d === 1 ? 0 : entries.length - 1) : at + d
     if (next >= 0 && next < entries.length) open(entries[next].id)
   }
-  usePageKeys(kind !== null && !making, step)
+  usePageKeys(kind !== null, step)
+  useEffect(() => { setCanFind(kind !== null) }, [kind, setCanFind])
 
   return (
     <>
       <SectionHeader icon={<FiFileText />} title={old?.name ?? 'Disbursement voucher'} subtitle="Pay out cash or a cheque; another person approves, a third posts" action={kind && (
         <Toolbar>
-          <ToolButton icon={<FiSearch />} label="Find" onClick={() => setFinding(true)} />
-          <Gated allowed={may || making} reason={setup.data?.problem ?? `You need New on ${old?.name ?? 'this type'} (Settings > Users > Transactions).`}>
-            <ToolButton icon={<FiFilePlus />} label="New" disabled={making || !setup.data} onClick={startNew} />
-          </Gated>
-          <ToolButton icon={<FiSave />} label="Save" form="disbursement-entry" type="submit" disabled={!making} />
-          <ToolButton icon={<FiX />} label="Cancel" disabled={!making} onClick={() => leaveNew(() => { setMaking(false); setDirty(false) })} />
+          {openId !== null && <ToolButton icon={<FiX />} label="Close" hint={may ? 'Back to a new voucher' : 'Back to the list'} onClick={() => setOpenId(null)} />}
           <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
-          <ToolButton icon={<FiChevronUp />} label="Previous" hint="Page Up" disabled={making || entries.length === 0 || at === 0} onClick={() => step(-1)} />
-          <ToolButton icon={<FiChevronDown />} label="Next" hint="Page Down" disabled={making || entries.length === 0 || at === entries.length - 1} onClick={() => step(1)} />
+          <ToolButton icon={<FiChevronUp />} label="Previous" hint="Page Up" disabled={entries.length === 0 || at === 0} onClick={() => step(-1)} />
+          <ToolButton icon={<FiChevronDown />} label="Next" hint="Page Down" disabled={entries.length === 0 || at === entries.length - 1} onClick={() => step(1)} />
           {shown && !making && <Typography variant="body2" sx={{ ml: 1 }} color="text.secondary">{at + 1} of {entries.length}</Typography>}
         </Toolbar>
       )} />
@@ -116,15 +114,18 @@ export function BackOfficeDisbursement() {
       {kind && setup.data?.problem && <Alert severity="warning" sx={{ mb: 1.5 }}>{setup.data.problem}</Alert>}
       {kind === null && old && <NotMadeHere type={old} otherwise="Use a Cash Voucher or a Check Voucher where one fits." />}
       {kind && making && setup.data && (
-        <NewVoucher key={kind} kind={kind} setup={setup.data} onDirty={setDirty}
-          onSaved={(v) => { setMaking(false); setDirty(false); void list.refetch().then(() => setOpenId(keyOf(v))) }} />
+        <NewVoucher key={`${kind}-${formKey}`} kind={kind} setup={setup.data} onDirty={setDirty} onCancel={cancelNew}
+          onSaved={(v) => { setDirty(false); setFormKey((k) => k + 1); void list.refetch().then(() => setOpenId(keyOf(v))) }} />
       )}
       {kind && !making && shown && <VoucherView key={keyOf(shown)} voucher={shown} onChanged={() => void list.refetch()} />}
-      {kind && !making && !shown && (
-        <Panel>
-          <Typography sx={{ mb: 1.5 }} color="text.secondary">
-            Press New to make a {LABEL[kind]}, or open one waiting below (Find searches them all). Posted vouchers leave this list; they are under Front Office.
-          </Typography>
+      {kind && openId !== null && !shown && <Typography color="text.secondary">Opening the voucher…</Typography>}
+      {kind && openId === null && (
+        <Panel sx={{ mt: making ? 3 : 0 }}>
+          {!may && setup.data && !setup.data.problem && (
+            <Typography sx={{ mb: 1 }} color="warning.main">You need New on {old?.name ?? 'this type'} to make one (Settings &gt; Users &gt; Transactions); you can still open the ones waiting.</Typography>
+          )}
+          <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>Waiting {LABEL[kind]}s</Typography>
+          <Typography variant="body2" sx={{ mb: 1 }} color="text.secondary">Posted vouchers leave this list; they are under Front Office.</Typography>
           <EntryList entries={entries.slice(0, 12)} loading={list.isLoading} error={list.error as Error | null} onOpen={open} empty={`No ${LABEL[kind]} is waiting for approval or posting.`} />
         </Panel>
       )}
@@ -140,7 +141,7 @@ export function BackOfficeDisbursement() {
 interface Line { account: string; accountName: string; debit: string }
 const blank = (): Line => ({ account: '', accountName: '', debit: '' })
 
-function NewVoucher({ kind, setup, onDirty, onSaved }: { kind: Kind; setup: NonNullable<Awaited<ReturnType<typeof getVoucherSetup>>>; onDirty: (d: boolean) => void; onSaved: (v: { year: number; controlNo: number }) => void }) {
+function NewVoucher({ kind, setup, onDirty, onSaved, onCancel }: { kind: Kind; setup: NonNullable<Awaited<ReturnType<typeof getVoucherSetup>>>; onDirty: (d: boolean) => void; onSaved: (v: { year: number; controlNo: number }) => void; onCancel: () => void }) {
   const me = useMe()
   const requestKey = useRequestKey()
   const check = kind === 'CKV'
@@ -293,7 +294,8 @@ function NewVoucher({ kind, setup, onDirty, onSaved }: { kind: Kind; setup: NonN
       <Panel>
         <TextField fullWidth multiline minRows={3} size="small" label="Description" required value={explanation} onChange={(e) => { touch(); setExplanation(e.target.value) }} slotProps={{ htmlInput: { maxLength: 2000 } }} />
         {missing.length > 0 && <Typography variant="body2" sx={{ mt: 1 }} color="text.secondary">To save, fill in {missing.join(', ')}.</Typography>}
-        <Stack direction="row" sx={{ mt: 1.5, justifyContent: 'flex-end' }}>
+        <Stack direction="row" spacing={1} sx={{ mt: 1.5, justifyContent: 'flex-end' }}>
+          <Button variant="outlined" onClick={onCancel}>Cancel</Button>
           <Button type="submit" variant="contained" startIcon={<FiSave />} disabled={missing.length > 0 || save.isPending || !credit}>Save and send for approval</Button>
         </Stack>
       </Panel>
