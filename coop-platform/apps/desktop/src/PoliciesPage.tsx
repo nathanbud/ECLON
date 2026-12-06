@@ -7,9 +7,10 @@ import {
 } from './api/policies'
 import { Hinted, InfoTip, PageTitle, ReasonDialog } from './appleUi'
 import { appBackground, glass } from './glass'
+import { when } from './profile/format'
 import { AccountPicker } from './ui/AccountPicker'
 import { LoadingBlock } from './ui/Loading'
-import { notifyError } from './ui/notices'
+import { notify, notifyError } from './ui/notices'
 
 const KEY = ['policies']
 
@@ -28,6 +29,19 @@ export function cannotChange(p: Policy, data: Pick<Policies, 'superAdmin' | 'app
   if (p.superAdmin && !data.superAdmin) return 'A system switch: only a super administrator changes it.'
   if (p.pending) return 'A change is waiting for approval.'
   if (p.approval && !data.approvalsSetUp) return 'This database is not set up for approving policy changes yet (Settings > System > Database changes).'
+  return null
+}
+
+const NUMERIC = new Set(['MONEY', 'PERCENT', 'NUMBER', 'DECIMAL'])
+
+/** What is wrong with a typed number, checked as the person types; null when it is fine (or not a number policy). */
+export function valueProblem(p: Pick<Policy, 'kind' | 'min' | 'max'>, value: string): string | null {
+  if (!NUMERIC.has(p.kind) || value.trim() === '') return null
+  const v = value.trim()
+  if (p.kind === 'NUMBER' ? !/^-?\d+$/.test(v) : !/^-?\d+(\.\d+)?$/.test(v)) return p.kind === 'NUMBER' ? 'Use a whole number.' : 'Use a number.'
+  const n = Number(v)
+  if (p.min != null && n < Number(p.min)) return `Use at least ${p.min}.`
+  if (p.max != null && n > Number(p.max)) return `Use at most ${p.max}.`
   return null
 }
 
@@ -89,9 +103,10 @@ function ValueInput({ p, data, value, name, onChange }: { p: Policy; data: Polic
     )
   }
   const limits = [p.min != null ? `at least ${p.min}` : null, p.max != null ? `at most ${p.max}` : null].filter(Boolean).join(', ')
+  const problem = valueProblem(p, value)
   return (
-    <TextField label={p.label} value={value} fullWidth autoFocus onChange={(e) => onChange(e.target.value, '')}
-      inputMode={p.kind === 'TEXT' ? 'text' : 'decimal'} helperText={limits ? `Use ${limits}${p.kind === 'PERCENT' ? ' (percent)' : ''}.` : undefined} />
+    <TextField label={p.label} value={value} fullWidth autoFocus onChange={(e) => onChange(e.target.value, '')} error={!!problem}
+      inputMode={p.kind === 'TEXT' ? 'text' : 'decimal'} helperText={problem ?? (limits ? `Use ${limits}${p.kind === 'PERCENT' ? ' (percent)' : ''}.` : undefined)} />
   )
 }
 
@@ -106,14 +121,15 @@ export default function PoliciesPage() {
   const data = q.data
   const [editing, setEditing] = useState<{ p: Policy; value: string; name: string } | null>(null)
   const [rejecting, setRejecting] = useState<Policy | null>(null)
+  const [onlyMissing, setOnlyMissing] = useState(false)
   const done = (d: Policies) => qc.setQueryData(KEY, d)
   const change = useMutation({
-    mutationFn: ({ reason }: { reason: string }) => changePolicy(editing!.p.key, editing!.value, reason),
-    onSuccess: (d) => {
+    mutationFn: ({ reason }: { reason: string; approval: boolean }) => changePolicy(editing!.p.key, editing!.value, reason),
+    onSuccess: (d, { approval }) => {
       done(d)
       setEditing(null)
+      notify(approval ? 'Sent for approval: it applies once another administrator approves it.' : 'Saved: it applies from now on. Recorded in the audit log.')
     },
-    meta: { done: 'Saved and recorded in the audit log. A change to an account, type, fee or rate waits for another administrator to approve it.' },
   })
   const approve = useMutation({ mutationFn: approvePolicyChange, onSuccess: done, onError: notifyError, meta: { done: 'Approved: the new value applies from now on.' } })
   const withdraw = useMutation({ mutationFn: withdrawPolicyChange, onSuccess: done, onError: notifyError, meta: { done: 'Your request was withdrawn.' } })
@@ -127,6 +143,7 @@ export default function PoliciesPage() {
   })
   const groups = data ? [...new Set(data.policies.map((p) => p.group))] : []
   const missing = data ? data.policies.filter((p) => p.value == null).length : 0
+  const listed = data ? data.policies.filter((p) => !(onlyMissing && missing > 0) || p.value == null) : []
 
   return (
     <Box component="main" sx={(t) => ({ minHeight: 'calc(100dvh - 44px)', p: 2, background: appBackground(t) })}>
@@ -141,15 +158,27 @@ export default function PoliciesPage() {
           : (
             <>
               {missing > 0 && (
-                <Typography color="warning.main" sx={{ mb: 1.5 }}>
-                  {missing === 1 ? '1 account or type is' : `${missing} accounts or types are`} not chosen yet; what needs {missing === 1 ? 'it' : 'them'} is refused until {missing === 1 ? 'it is' : 'they are'}.
-                </Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 1.5 }}>
+                  <Typography color="warning.main">
+                    {missing === 1 ? '1 account or type is' : `${missing} accounts or types are`} not chosen yet; what needs {missing === 1 ? 'it' : 'them'} is refused until {missing === 1 ? 'it is' : 'they are'}.
+                  </Typography>
+                  <Button size="small" aria-pressed={onlyMissing} onClick={() => setOnlyMissing(!onlyMissing)}>{onlyMissing ? 'Show all policies' : 'Show only these'}</Button>
+                </Box>
               )}
-              {groups.map((g, gi) => (
+              {groups.filter((g) => listed.some((p) => p.group === g)).map((g, gi) => {
+                const rows = listed.filter((p) => p.group === g)
+                const all = data.policies.filter((p) => p.group === g)
+                const groupApproval = all.every((p) => p.approval)
+                const groupSuper = all.every((p) => p.superAdmin)
+                return (
                 <Box key={g} component="section" aria-labelledby={`policy-group-${gi}`} sx={(t) => ({ p: 2, mb: 2, ...glass(t) })}>
-                  <Typography id={`policy-group-${gi}`} variant="overline" component="h2" color="text.secondary">{g}</Typography>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Typography id={`policy-group-${gi}`} variant="overline" component="h2" color="text.secondary">{g}</Typography>
+                    {groupApproval && <Chip size="small" variant="outlined" label="Changes need approval" />}
+                    {groupSuper && <Chip size="small" variant="outlined" label="Super administrators only" />}
+                  </Box>
                   <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-                    {data.policies.filter((p) => p.group === g).map((p) => {
+                    {rows.map((p) => {
                       const blocked = cannotChange(p, data)
                       const mine = p.pending?.requestedBy.toLowerCase() === data.user.toLowerCase()
                       return (
@@ -161,11 +190,11 @@ export default function PoliciesPage() {
                           <Box sx={{ flex: '1 1 220px', minWidth: 0 }}>
                             <Typography variant="body1" color={p.value == null ? 'warning.main' : 'text.primary'} sx={{ fontVariantNumeric: 'tabular-nums' }}>{shown(p)}</Typography>
                             {!p.chosen && p.value != null && <Typography variant="caption" color="text.secondary">Starting value</Typography>}
-                            {p.chosen && p.updatedBy && <Typography variant="caption" color="text.secondary">Set by {p.updatedBy}{p.updatedAt ? `, ${p.updatedAt.replace('T', ' ')}` : ''}</Typography>}
+                            {p.chosen && p.updatedBy && <Typography variant="caption" color="text.secondary">Set by {p.updatedBy}{p.updatedAt ? `, ${when(p.updatedAt)}` : ''}</Typography>}
                           </Box>
                           <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                            {p.approval && <Chip size="small" variant="outlined" label="Needs approval" />}
-                            {p.superAdmin && <Chip size="small" variant="outlined" label="Super administrator" />}
+                            {p.approval && !groupApproval && <Chip size="small" variant="outlined" label="Needs approval" />}
+                            {p.superAdmin && !groupSuper && <Chip size="small" variant="outlined" label="Super administrator" />}
                             <Hinted tip={blocked ?? `Change ${p.label.toLowerCase()}.`} about={`Why ${p.label}`}>
                               <Button size="small" disabled={!!blocked} aria-label={`Change ${p.label}`}
                                 onClick={() => setEditing({ p, value: p.value ?? '', name: p.valueName ?? '' })}>Change</Button>
@@ -192,7 +221,8 @@ export default function PoliciesPage() {
                     })}
                   </Box>
                 </Box>
-              ))}
+                )
+              })}
             </>
           )}
         {editing && data && (
@@ -200,9 +230,9 @@ export default function PoliciesPage() {
             open title={`Change ${editing.p.label.toLowerCase()}?`}
             intro={editing.p.approval ? 'It applies once another administrator approves it.' : 'It applies from the next action that uses it.'}
             confirm={editing.p.approval ? 'Ask for approval' : 'Save'}
-            canSubmit={editing.value.trim() !== '' && editing.value !== (editing.p.chosen ? editing.p.value : null)}
+            canSubmit={editing.value.trim() !== '' && editing.value !== (editing.p.chosen ? editing.p.value : null) && !valueProblem(editing.p, editing.value)}
             busy={change.isPending} error={change.error ? (change.error as Error).message : null}
-            onCancel={() => setEditing(null)} onConfirm={(reason) => change.mutate({ reason })}
+            onCancel={() => setEditing(null)} onConfirm={(reason) => change.mutate({ reason, approval: editing.p.approval })}
           >
             <Box sx={{ mb: 1.5 }}>
               <ValueInput p={editing.p} data={data} value={editing.value} name={editing.name} onChange={(v, n) => setEditing({ ...editing, value: v, name: n })} />

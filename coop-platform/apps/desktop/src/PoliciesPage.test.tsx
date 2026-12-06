@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Policies, Policy } from './api/policies'
-import PoliciesPage, { cannotChange, shown } from './PoliciesPage'
+import PoliciesPage, { cannotChange, shown, valueProblem } from './PoliciesPage'
 import { AppThemeProvider } from './theme'
 import { Notices } from './ui/notices'
 
@@ -48,6 +48,34 @@ describe('Policies', () => {
     expect(shown({ kind: 'ACCOUNT', value: null, valueName: null })).toBe('Not chosen')
     expect(cannotChange(data().policies[3], data())).toContain('super administrator')
     expect(cannotChange(data().policies[3], data({ superAdmin: true }))).toBeNull()
+    const n = { kind: 'NUMBER' as const, min: '3', max: '100' }
+    expect(valueProblem(n, '5')).toBeNull()
+    expect(valueProblem(n, '500')).toBe('Use at most 100.')
+    expect(valueProblem(n, '2.5')).toBe('Use a whole number.')
+    expect(valueProblem({ kind: 'MONEY', min: '0', max: null }, '12.50')).toBeNull()
+    expect(valueProblem({ kind: 'TEXT', min: null, max: null }, 'abc')).toBeNull()
+  })
+
+  it('shows only the policies not chosen yet, and the approval rule once per group', async () => {
+    show()
+    await userEvent.click(await screen.findByRole('button', { name: 'Show only these' }))
+    expect(screen.queryByText('Wrong passwords before an account is locked')).not.toBeInTheDocument()
+    expect(screen.getByText('Dividend fund')).toBeInTheDocument()
+    expect(screen.getByText('Changes need approval')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Show all policies' }))
+    expect(screen.getByText('Wrong passwords before an account is locked')).toBeInTheDocument()
+  })
+
+  it('refuses a number out of range while typing', async () => {
+    show()
+    await userEvent.click(await screen.findByRole('button', { name: 'Change Wrong passwords before an account is locked' }))
+    const dialog = await screen.findByRole('dialog')
+    const value = within(dialog).getByRole('textbox', { name: 'Wrong passwords before an account is locked' })
+    await userEvent.clear(value)
+    await userEvent.type(value, '500')
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Audit finding 2026-3')
+    expect(within(dialog).getByText('Use at most 100.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 
   it('lists the policies by group, with the accounts not chosen', async () => {
@@ -70,6 +98,7 @@ describe('Policies', () => {
     await userEvent.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Audit finding 2026-3')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(api.changePolicy).toHaveBeenCalledWith('security.max_failed_sign_ins', '5', 'Audit finding 2026-3'))
+    expect(await screen.findByText(/Saved: it applies from now on/)).toBeInTheDocument()
   })
 
   it('lets another administrator approve a waiting change', async () => {
