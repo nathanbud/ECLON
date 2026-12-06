@@ -92,6 +92,7 @@ public class Ledger implements OnConnectionSwitch {
 
         List<Object[]> lines = new ArrayList<>();
         List<Object[]> gl = new ArrayList<>();
+        boolean memo = v.style() == Voucher.Style.DEBIT_CREDIT_MEMO;
         int seq = 0;
         for (Voucher.Line l : v.lines()) {
             Voucher.People p = v.people();
@@ -100,10 +101,10 @@ public class Ledger implements OnConnectionSwitch {
                 Voucher.Member m = l.member();
                 jdbc.update("""
                         INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, ClientIDDT, DTSLC_CODE, DTSLT_CODE, DTREF_NO,
-                          DTSLE_CODE, DTCTS_NUM, DTSL_DATE, DTADJ_FLAG, DTAMT, DTAMTDUE, DTENCDBY, DTAPPRVBY, DTPOSTBY, DTREFERENCE, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 0, ?, ?, ?, '', 0, 0, 0)
+                          DTSLE_CODE, DTCTS_NUM, DTSL_DATE, DTADJ_FLAG, DTAMT, DTAMTDUE, DTENCDBY, DTAPPRVBY, DTPOSTBY, DTUPD_TAG, DTREFERENCE, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 0, ?, ?, ?, ?, ?, 0, 0, 0)
                         """, v.branch(), year, v.module(), v.code(), ctl, seq++, l.dept(), l.account(), m.clientId(), m.slc(), m.typeCode(), m.refNo(), m.event(), m.cts(), day,
-                    l.amount().value(), p.encodedBy(), p.approvedBy(), p.postedBy());
+                    l.amount().value(), p.encodedBy(), p.approvedBy(), p.postedBy(), memo ? 1 : null, l.reference() == null ? "" : l.reference());
                 memberLedgerRow(v.branch(), m.clientId(), new CashVoucher.MemberLine(m.slc(), m.typeCode(), m.refNo(), m.event(), m.cts(), l.account(), l.amount()),
                     v.date(), v.code(), ctl, docNo, null, null);
                 gl.add(new Object[]{v.branch(), l.account(), day, v.code(), l.dept(), l.amount().debit(), l.amount().credit(), Timestamp.valueOf(now)});
@@ -111,6 +112,8 @@ public class Ledger implements OnConnectionSwitch {
             }
             lines.add(switch (v.style()) {
                 case GENERAL_JOURNAL -> new Object[]{v.branch(), year, v.module(), v.code(), ctl, seq++, l.dept(), l.account(), day, l.amount().value(), p.encodedBy(), p.approvedBy(), p.postedBy()};
+                case DEBIT_CREDIT_MEMO -> new Object[]{v.branch(), year, v.module(), v.code(), ctl, seq++, l.dept(), l.account(), day, l.amount().value(), p.encodedBy(), p.approvedBy(), p.postedBy(),
+                    l.reference() == null ? "" : l.reference()};
                 case CLOSING_ENTRY -> new Object[]{v.branch(), year, v.module(), v.code(), ctl, seq++, l.dept(), l.account(), l.amount().value(), p.encodedBy(), p.approvedBy(), p.postedBy()};
             });
             gl.add(new Object[]{v.branch(), l.account(), day, v.code(), l.dept(), l.amount().debit(), l.amount().credit(), Timestamp.valueOf(now)});
@@ -121,6 +124,11 @@ public class Ledger implements OnConnectionSwitch {
                     INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, DTSL_DATE, DTAMT, DTAMTDUE,
                       DTENCDBY, DTAPPRVBY, DTPOSTBY, DTREFERENCE, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, '', 0, 0, 0)
+                    """;
+            case DEBIT_CREDIT_MEMO -> """
+                    INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, DTSL_DATE, DTAMT, DTAMTDUE,
+                      DTENCDBY, DTAPPRVBY, DTPOSTBY, DTUPD_TAG, DTREFERENCE, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 1, ?, 0, 0, 0)
                     """;
             case CLOSING_ENTRY -> """
                     INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, DTSL_DATE, DTADJ_FLAG, DTAMT,

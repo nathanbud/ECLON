@@ -152,6 +152,32 @@ class MemoFlowTest {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'MEMO_POST' AND entity_id = ?", Integer.class, String.valueOf(id)));
     }
 
+    /** Every column of every row a memo writes, as the old system's Debit/Credit Memo (golden snapshot: a move onto the posting engine must give the same). */
+    @Test
+    void aPostedMemoWritesExactlyTheseRows() {
+        long id = approved(create(DAY.toString(), from("3.25"), fee("3.25")));
+        var posted = memos.post(id, as(poster));
+        long ctl = Long.parseLong(posted.documentNo().substring(1));
+        int dept = jdbc.queryForObject("SELECT COALESCE(AccessDepartment, 0) FROM access WHERE AccessID = ?", Integer.class, makerId);
+        int seq = jdbc.queryForObject("SELECT SEQNO FROM sldtl WHERE TR_CODE = 2 AND TR_CTLNO = ? AND TR_DATE = ?", Integer.class, ctl, DAY.toString());
+        String savingsGl = jdbc.queryForObject("SELECT DTACCT_CODE FROM transdt WHERE DTTR_BRCODE = 1 AND DTTR_YEAR = ? AND DTTR_MODULE = 1 AND DTTR_CODE = 2 AND DTTR_CTLNO = ? AND DTSEQ_NO = 0",
+            String.class, YEAR, ctl);
+        int cts = jdbc.queryForObject("SELECT DTCTS_NUM FROM transdt WHERE DTTR_BRCODE = 1 AND DTTR_YEAR = ? AND DTTR_MODULE = 1 AND DTTR_CODE = 2 AND DTTR_CTLNO = ? AND DTSEQ_NO = 0",
+            Integer.class, YEAR, ctl);
+        String snap = ph.coop.core.accounting.ledger.LedgerSnapshot.take(jdbc,
+            new ph.coop.core.accounting.ledger.LedgerSnapshot.Where(1, YEAR, 1, 2, ctl, DAY, 2, List.of(savingsGl, ledgerAccount)),
+            List.of(ph.coop.core.accounting.ledger.LedgerSnapshot.ph("ctl", ctl, "tr_ctlno", "dttr_ctlno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("docNo", posted.documentNo(), "tr_docno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("maker", makerId, "dtencdby"), ph.coop.core.accounting.ledger.LedgerSnapshot.ph("approver", approverId, "dtapprvby"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("poster", posterId, "dtpostby"), ph.coop.core.accounting.ledger.LedgerSnapshot.ph("dept", dept, "dtdept", "gltransdept"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("client", fromClient, "tr_clientid", "clientiddt", "sl_clientid"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("type", fromType, "dtslt_code", "slt_code"), ph.coop.core.accounting.ledger.LedgerSnapshot.ph("ref", fromRef, "dtref_no", "ref_no"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("seq", seq, "seqno"), ph.coop.core.accounting.ledger.LedgerSnapshot.ph("status", cts, "dtcts_num"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("savingsGl", savingsGl, "dtacct_code", "gltransacct_code"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("feeGl", ledgerAccount, "dtacct_code", "gltransacct_code")));
+        ph.coop.core.accounting.ledger.LedgerSnapshot.assertMatches("memo", snap);
+    }
+
     @Test
     void aMemoCanMoveMoneyBetweenAMemberAndALedgerAccount() {
         long id = approved(create(DAY.toString(), from("2.50"), fee("2.50")));

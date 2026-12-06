@@ -25,9 +25,13 @@ public record Voucher(String requestKey, String username, int branch, int module
      * One line: the account, the department, and the amount (+ debit, - credit). A line on a member's account (General Journal only, such as an opening
      * balance) names it in {@code member}; its account is then the control account of that member account, and the member's ledger gets a row too.
      */
-    public record Line(String account, int dept, Money amount, Member member) {
+    public record Line(String account, int dept, Money amount, Member member, String reference) {
+        public Line(String account, int dept, Money amount, Member member) {
+            this(account, dept, amount, member, null);
+        }
+
         public Line(String account, int dept, Money amount) {
-            this(account, dept, amount, null);
+            this(account, dept, amount, null, null);
         }
     }
 
@@ -56,6 +60,11 @@ public record Voucher(String requestKey, String username, int branch, int module
          * Year-end Closing Entry (module 1, type 99): document number of 8 digits, no line date, adjustment flag 1, posted mark 1, reference blank,
          * no amount due; a general-ledger row per line, plus the {@link GlOnly} rows. Dated 31 December in a year about to close, so no period check.
          */
-        CLOSING_ENTRY
+        CLOSING_ENTRY,
+        /**
+         * Debit/Credit Memo (module 1, type 2): document number {@code *} + 7 digits, each line dated, amount due 0, posted mark 1 on every line, the line's
+         * note as its reference; a member line has adjustment flag 1 and the member's ledger row, a ledger line none; a general-ledger row per line.
+         */
+        DEBIT_CREDIT_MEMO
     }
 }

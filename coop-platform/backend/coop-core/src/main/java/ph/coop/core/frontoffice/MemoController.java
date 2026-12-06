@@ -10,7 +10,6 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -31,7 +30,6 @@ import ph.coop.core.accounting.close.ClosedBooks;
 import ph.coop.core.audit.AuditLog;
 import ph.coop.core.db.Db;
 import ph.coop.core.frontoffice.MemberLedgerPoster.Master;
-import ph.coop.core.frontoffice.MemberLedgerPoster.MemberLine;
 
 /**
  * Debit/credit memos: one balanced entry that moves money between members' savings or share capital accounts and general ledger accounts (the old system's DCM, transsum module 1
@@ -81,7 +79,11 @@ class MemoController {
 
     private final ph.coop.core.businessday.BusinessDay businessDay;
 
-    MemoController(JdbcTemplate jdbc, Db db, MemberLedgerPoster poster, Clock clock, ClosedBooks books, ph.coop.core.businessday.BusinessDay businessDay) {
+    private final ph.coop.core.accounting.ledger.Ledger ledger;
+
+    MemoController(JdbcTemplate jdbc, Db db, MemberLedgerPoster poster, Clock clock, ClosedBooks books, ph.coop.core.businessday.BusinessDay businessDay,
+                   ph.coop.core.accounting.ledger.Ledger ledger) {
+        this.ledger = ledger;
         this.businessDay = businessDay;
         this.jdbc = jdbc;
         this.db = db;
@@ -207,42 +209,26 @@ class MemoController {
         List<String> problems = check(r.branch(), lines);
         if (!problems.isEmpty()) throw conflict(String.join(" ", problems));
 
-        LocalDateTime now = LocalDateTime.now(clock).withNano(0);
-        Timestamp stamp = Timestamp.valueOf(now);
-        LocalDate day = r.date();
-        int year = day.getYear();
-        long ctl = db.nextControlNumber(r.branch(), 1, 2, year);
-        String docNo = String.format("*%07d", ctl);
-        Integer firstMember = lines.stream().filter(MemoRules.Line::member).map(MemoRules.Line::clientId).findFirst().orElse(null);
-        jdbc.update("""
-                INSERT INTO transsum (TR_BRCODE, TR_YEAR, TR_MODULE, TR_CODE, TR_CTLNO, TR_DOCNO, TR_CLIENTID, TR_DATE, TR_TIME, BATCH_NO, EXPLANATION, IS_FO, DATETIMEADDED)
-                VALUES (?, ?, 1, 2, ?, ?, ?, ?, ?, ?, ?, 0, ?)
-                """, r.branch(), year, ctl, docNo, firstMember, day.toString(), now.format(DateTimeFormatter.ofPattern("HH:mm:ss")), day.format(DateTimeFormatter.BASIC_ISO_DATE),
-            r.description().substring(0, Math.min(r.description().length(), 200)), stamp);
-
-        String sql = """
-                INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, ClientIDDT, DTSLC_CODE, DTSLT_CODE, DTREF_NO, DTSLE_CODE, DTCTS_NUM,
-                  DTSL_DATE, DTADJ_FLAG, DTAMT, DTAMTDUE, DTENCDBY, DTAPPRVBY, DTPOSTBY, DTUPD_TAG, DTREFERENCE, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
-                VALUES (?, ?, 1, 2, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 1, ?, 0, 0, 0)
-                """;
-        int seq = 0;
+        // the posting engine writes it (header, lines, members' ledger rows, general ledger) as the old system's Debit/Credit Memo; this only says what
+        List<ph.coop.core.accounting.ledger.Voucher.Line> vl = new ArrayList<>();
         for (MemoRules.Line l : lines) {
-            BigDecimal signed = l.signed();
-            String note = l.note() == null ? "" : l.note();
+            ph.coop.core.accounting.ledger.Money amount = ph.coop.core.accounting.ledger.Money.of(l.signed());
             if (l.member()) {
                 Master m = master(l.kind());
                 MemberLedgerPoster.Account a = poster.account(m, r.branch(), l.clientId(), l.typeCode(), l.refNo());
                 String gl = poster.glAccount(r.branch(), m.slc(), l.typeCode(), 11, a.status());
-                jdbc.update(sql, r.branch(), year, ctl, seq++, creator.dept(), gl, l.clientId(), m.slc(), l.typeCode(), l.refNo(), 11, a.status(), day.toString(), 1, signed,
-                    creator.id(), approver.id(), postedBy.id(), note);
-                poster.writeGlLine(r.branch(), gl, day, 2, creator.dept(), signed, stamp);
-                poster.writeLedgerRow(r.branch(), l.clientId(), new MemberLine(m.slc(), l.typeCode(), l.refNo(), 11, a.status(), gl, signed), day, 2, ctl, docNo, null, null);
+                vl.add(new ph.coop.core.accounting.ledger.Voucher.Line(gl, creator.dept(), amount,
+                    new ph.coop.core.accounting.ledger.Voucher.Member(l.clientId(), m.slc(), l.typeCode(), l.refNo(), 11, a.status()), l.note()));
             } else {
-                jdbc.update(sql, r.branch(), year, ctl, seq++, creator.dept(), l.accountCode(), null, null, null, null, null, null, day.toString(), null, signed,
-                    creator.id(), approver.id(), postedBy.id(), note);
-                poster.writeGlLine(r.branch(), l.accountCode(), day, 2, creator.dept(), signed, stamp);
+                vl.add(new ph.coop.core.accounting.ledger.Voucher.Line(l.accountCode(), creator.dept(), amount, null, l.note()));
             }
         }
+        var written = ledger.write(new ph.coop.core.accounting.ledger.Voucher("memo-" + id, auth.getName(), r.branch(), 1, 2, r.date(), r.description(),
+            ph.coop.core.accounting.ledger.Voucher.Style.DEBIT_CREDIT_MEMO, new ph.coop.core.accounting.ledger.Voucher.People(creator.id(), approver.id(), postedBy.id()), vl, null));
+        Timestamp stamp = Timestamp.valueOf(LocalDateTime.now(clock).withNano(0));
+        int year = written.year();
+        long ctl = written.controlNo();
+        String docNo = written.documentNo();
         int n = jdbc.update("UPDATE ecis_memo SET status = 'POSTED', posted_by = ?, posted_at = ?, tr_year = ?, tr_ctlno = ? WHERE id = ? AND status = 'APPROVED'", auth.getName(), stamp, year, ctl, id);
         if (n != 1) throw conflict("The memo changed while you were posting it. Reload it.");
         audit(auth, "MEMO_POST", id, "APPROVED", "POSTED", "doc " + docNo);
