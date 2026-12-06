@@ -125,8 +125,9 @@ Built (see [loans….md](state/loans-phase-10-read-only-so-far.md) and [loan-pos
 - Loan payments in cash or cheque with interest first and a suggested penalty (other figures need a supervisor); penalty waiver journals.
 - Loan Setup: types, purposes, collateral, deductions, COA links, co-maker hold types, amortization reference and calculator. See [loan-setup-window-and-coa-links.md](state/loan-setup-window-and-coa-links.md).
 - Diminishing-balance and annuity schedules.
+- Loan adjustments: a payment's split, a payment on the wrong loan, reclassification (current, past due, litigation, restructured), write-off; three people, reversible. See [loan-adjustments.md](state/loan-adjustments.md).
 
-Not built: the exact old penalty formula (modes 1, 5, 6; penalty columns of the worksheet unconfirmed), straight-line and AnnuityRate schedules, defer, releasing co-maker holds, payments by journal or remittance, loans with unearned interest, collection and provisioning, routing applications through the workflow engine.
+Not built: the exact old penalty formula (modes 1, 5, 6; penalty columns of the worksheet unconfirmed), straight-line and AnnuityRate schedules, defer, releasing co-maker holds, payments by journal or remittance, loans with unearned interest, collection, provisioning and recoveries after a write-off, routing applications through the workflow engine.
 
 ## Cash and teller
 

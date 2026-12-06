@@ -19,12 +19,12 @@ export interface Entry {
 }
 
 /** The Trans. type list: every type of the old system with its code and how much the old data used it; the ones not made here are greyed but can be chosen to see why. */
-export function TypePicker({ types, value, onChange, extra, fullWidth }: {
+export function TypePicker({ types, value, onChange, extras = [], fullWidth }: {
   types: BackOfficeType[]; value: string; onChange: (v: string) => void; fullWidth?: boolean
-  /** A choice after the old system's types, below a line (the journal window's Penalty Waiver). */
-  extra?: { value: string; label: string; note: string }
+  /** Choices after the old system's types, below a line (the journal window's Loan Adjustment and Penalty Waiver). */
+  extras?: { value: string; label: string; note: string }[]
 }) {
-  const name = (v: string) => (extra && v === extra.value ? extra.label : types.find((t) => String(t.id) === v)?.name ?? '')
+  const name = (v: string) => extras.find((x) => x.value === v)?.label ?? types.find((t) => String(t.id) === v)?.name ?? ''
   return (
     <TextField select size="small" label="Transaction type" value={value} onChange={(e) => onChange(e.target.value)} sx={{ width: fullWidth ? '100%' : 260 }}
       slotProps={{ select: { renderValue: (v) => name(String(v)), MenuProps: { slotProps: { paper: { sx: { maxHeight: 440 } } } } } }}>
@@ -39,13 +39,13 @@ export function TypePicker({ types, value, onChange, extra, fullWidth }: {
           </MenuItem>
         )
       })}
-      {extra && <Divider />}
-      {extra && (
-        <MenuItem value={extra.value} sx={{ display: 'block', py: 0.5 }}>
-          <Typography variant="subtitle2" component="p">{extra.label}</Typography>
-          <Typography variant="caption" color="text.secondary">{extra.note}</Typography>
+      {extras.length > 0 && <Divider />}
+      {extras.map((x) => (
+        <MenuItem key={x.value} value={x.value} sx={{ display: 'block', py: 0.5 }}>
+          <Typography variant="subtitle2" component="p">{x.label}</Typography>
+          <Typography variant="caption" color="text.secondary">{x.note}</Typography>
         </MenuItem>
-      )}
+      ))}
     </TextField>
   )
 }
