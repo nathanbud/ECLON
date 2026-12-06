@@ -431,6 +431,8 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
           },
         },
         MuiDialogTitle: { styleOverrides: { root: { fontSize: TYPE.title3, fontWeight: 600, letterSpacing: '-0.01em', lineHeight: 1.3 } } },
+        // A dialog's dividers (DialogContent dividers): the edge of a control, so the line under the title and above the buttons is plainly seen.
+        MuiDialogContent: { styleOverrides: { dividers: { borderTopColor: edge, borderBottomColor: edge } } },
         MuiDialogContentText: { styleOverrides: { root: { fontSize: TYPE.body, color: secondary } } },
         MuiBackdrop: { styleOverrides: { root: { '&:not(.MuiBackdrop-invisible)': { backgroundColor: dark ? 'rgba(0,0,0,0.5)' : 'rgba(0,0,0,0.26)' } } } },
         MuiSnackbarContent: { styleOverrides: { root: { fontSize: TYPE.body, borderRadius: SURFACE_RADIUS - 2 } } },
