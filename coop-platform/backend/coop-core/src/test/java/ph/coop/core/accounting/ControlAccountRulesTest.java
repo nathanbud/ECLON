@@ -60,4 +60,32 @@ class ControlAccountRulesTest {
         assertTrue(!GROUPS.groupOf().get("10110129").equals(GROUPS.groupOf().get("2010101")));
         assertEquals("Loans Receivable: Salary Loan", GROUPS.titles().get(GROUPS.groupOf().get("10110129")));
     }
+
+    // the posting engine's rule: savings 22/1 links its principal (status 15) to 2010101; 2010101 is a control account, 40101 is not
+    private static String engine(ControlAccountRules.Posting... lines) {
+        return ControlAccountRules.postingProblem(List.of(lines), "2010101"::equals,
+            (key) -> key.equals("22/1/15") ? java.util.Set.of("2010101") : java.util.Set.of(), Map.of("2010101", "Savings deposits"));
+    }
+
+    @Test
+    void theEngineRefusesAControlAccountLineWithNoMember() {
+        String p = engine(new ControlAccountRules.Posting("2010101", false, null, null, null, null), new ControlAccountRules.Posting("40101", false, null, null, null, null));
+        assertTrue(p != null && p.contains("2010101 (Savings deposits) is the control account") && p.contains("nothing was posted"), p);
+    }
+
+    @Test
+    void theEngineTakesAMemberLineOnItsLinkedAccountAndPlainLinesElsewhere() {
+        assertNull(engine(new ControlAccountRules.Posting("2010101", true, 22, 1, 11, 15), new ControlAccountRules.Posting("40101", false, null, null, null, null)));
+    }
+
+    @Test
+    void theEngineRefusesAMemberPrincipalOnAnotherAccount() {
+        String p = engine(new ControlAccountRules.Posting("2010199", true, 22, 1, 11, 15));
+        assertTrue(p != null && p.contains("posts its principal to 2010101 (Savings deposits), not to 2010199"), p);
+    }
+
+    @Test
+    void theEngineLeavesOtherEventsAndUnlinkedTypesToTheirScreens() {
+        assertNull(engine(new ControlAccountRules.Posting("41148", true, 22, 1, 23, 15), new ControlAccountRules.Posting("2019999", true, 22, 9, 11, 15)));
+    }
 }

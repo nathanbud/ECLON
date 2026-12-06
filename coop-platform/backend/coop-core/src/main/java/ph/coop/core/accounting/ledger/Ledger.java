@@ -1,5 +1,6 @@
 package ph.coop.core.accounting.ledger;
 
+import ph.coop.core.accounting.ControlAccountRules;
 import ph.coop.core.connection.DatabaseChanges;
 import java.math.BigDecimal;
 import java.sql.Date;
@@ -41,9 +42,11 @@ public class Ledger implements OnConnectionSwitch {
     private final Clock clock;
     private final BusinessDay businessDay;
     private final ph.coop.core.businessday.DrawerOpening drawers;
+    private final ph.coop.core.accounting.ControlAccounts controls;
     private volatile Boolean keysKept;
 
-    public Ledger(JdbcTemplate jdbc, Db db, Clock clock, BusinessDay businessDay, ph.coop.core.businessday.DrawerOpening drawers) {
+    public Ledger(JdbcTemplate jdbc, Db db, Clock clock, BusinessDay businessDay, ph.coop.core.businessday.DrawerOpening drawers, ph.coop.core.accounting.ControlAccounts controls) {
+        this.controls = controls;
         this.jdbc = jdbc;
         this.db = db;
         this.clock = clock;
@@ -204,6 +207,7 @@ public class Ledger implements OnConnectionSwitch {
         int year = day.getYear();
 
         PostingPeriods.requireOpen(jdbc, branch, day);
+        requireControlsKept(branch, v.lines().stream().map((l) -> new ControlAccountRules.Posting(l.account(), l.slc() != 0, l.slc(), l.typeCode(), l.event(), l.cts())).toList());
         // the drawer is counted at the start of the business day before any cash crosses the window
         drawers.requireOpen(branch, day, p.event(), p.drawerNumber());
         long ctl = db.nextControlNumber(branch, module, code, year);
@@ -334,6 +338,7 @@ public class Ledger implements OnConnectionSwitch {
         }
         LocalDate day = businessDay.postingDate(v.branch());
         PostingPeriods.requireOpen(jdbc, v.branch(), day);
+        requireControlsKept(v.branch(), v.lines().stream().map((l) -> new ControlAccountRules.Posting(l.account(), l.slc() != null, l.slc(), l.slt(), l.event(), l.cts())).toList());
         List<Voucher.Line> check = v.lines().stream().map((l) -> new Voucher.Line(l.account(), l.dept(), l.amount())).toList();
         String problem = LedgerRules.problem(check);
         if (problem != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, problem);
@@ -456,6 +461,7 @@ public class Ledger implements OnConnectionSwitch {
         }
         businessDay.requireStarted(v.branch());
         PostingPeriods.requireOpen(jdbc, v.branch(), v.date());
+        requireControlsKept(v.branch(), v.lines().stream().map((l) -> new ControlAccountRules.Posting(l.account(), l.member(), l.slc(), l.slt(), l.event(), l.cts())).toList());
         List<Voucher.Line> check = v.lines().stream().map((l) -> new Voucher.Line(l.account(), l.dept(), l.amount())).toList();
         String problem = LedgerRules.problem(check);
         if (problem != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, problem);
@@ -544,6 +550,12 @@ public class Ledger implements OnConnectionSwitch {
         return day;
     }
 
+    /** Refuses lines that would make a control account and the members' accounts disagree ({@link ControlAccountRules#postingProblem}). */
+    private void requireControlsKept(int branch, List<ControlAccountRules.Posting> lines) {
+        String problem = controls.postingProblem(branch, lines);
+        if (problem != null) throw new ResponseStatusException(HttpStatus.CONFLICT, problem);
+    }
+
     /** Refuses an unknown, summary or switched-off account. */
     private void requirePostable(int branch, List<String> accounts) {
         for (String account : accounts) {
@@ -622,6 +634,15 @@ public class Ledger implements OnConnectionSwitch {
             // closing a year brings every income and expense account to zero, even one switched off during the year
             if (!closing && ((Number) a.get(0).get("off")).intValue() != 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Account " + account + " is switched off.");
         }
+        // a control account moves only with a member's account; a General Journal is held to that by the journal itself (an administrator's written
+        // reason allows an exception) and the year-end close touches only income and expense accounts
+        List<ControlAccountRules.Posting> postings = v.lines().stream().map((l) -> {
+            Voucher.Member m = l.member();
+            boolean member = m != null && m.clientId() > 0;
+            return new ControlAccountRules.Posting(l.account(), member, member ? m.slc() : null, member ? m.typeCode() : null, member ? m.event() : null, member ? m.cts() : null);
+        }).toList();
+        if (v.style() == Voucher.Style.GENERAL_JOURNAL || closing) postings = postings.stream().filter(ControlAccountRules.Posting::member).toList();
+        requireControlsKept(v.branch(), postings);
         // the year-end close is dated 31 December of the year it closes; its own checks decide whether that year may be closed
         if (!closing) PostingPeriods.requireOpen(jdbc, v.branch(), v.date());
     }

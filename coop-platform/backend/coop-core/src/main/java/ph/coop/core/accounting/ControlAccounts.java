@@ -18,7 +18,7 @@ public class ControlAccounts implements OnConnectionSwitch {
 
     private static final long KEEP_MS = 5 * 60_000L;
 
-    private record Kept(SlReconciliation.Groups groups, Map<String, String> names, long at) {}
+    private record Kept(SlReconciliation.Groups groups, Map<String, String> names, Map<String, java.util.Set<String>> principal, long at) {}
 
     private final JdbcTemplate jdbc;
     private final Map<Integer, Kept> kept = new ConcurrentHashMap<>();
@@ -49,7 +49,10 @@ public class ControlAccounts implements OnConnectionSwitch {
         Map<String, String> names = new HashMap<>();
         jdbc.query("SELECT COAID, COADesc FROM coa WHERE COABR_CODE = ? AND COAID IN (SELECT GLControlACCT_CODE FROM glcontrol WHERE GLControlBR_CODE = ? AND GLControlSLE_CODE = 11)",
             (rs) -> { names.put(rs.getString(1).trim(), rs.getString(2) == null ? "" : rs.getString(2).trim()); }, branch, branch);
-        k = new Kept(SlReconciliation.groups(links, typeNames, classNames), Map.copyOf(names), System.currentTimeMillis());
+        Map<String, java.util.Set<String>> principal = new HashMap<>();
+        jdbc.query("SELECT GLControlSLC_CODE, GLControlSLT_CODE, GLControlCTS_NUM, GLControlACCT_CODE FROM glcontrol WHERE GLControlBR_CODE = ? AND GLControlSLE_CODE = 11 ORDER BY 1, 2, 3, 4",
+            (rs) -> { if (rs.getString(4) != null) principal.computeIfAbsent(rs.getInt(1) + "/" + rs.getInt(2) + "/" + rs.getInt(3), (x) -> new java.util.TreeSet<>()).add(rs.getString(4).trim()); }, branch);
+        k = new Kept(SlReconciliation.groups(links, typeNames, classNames), Map.copyOf(names), Map.copyOf(principal), System.currentTimeMillis());
         kept.put(branch, k);
         return k;
     }
@@ -57,6 +60,12 @@ public class ControlAccounts implements OnConnectionSwitch {
     /** Whether an account is a control account of the branch. */
     public boolean isControl(int branch, String account) {
         return account != null && load(branch).groups().groupOf().containsKey(account.trim());
+    }
+
+    /** Why the posting engine may not write these lines ({@link ControlAccountRules#postingProblem}), or null when it may. */
+    public String postingProblem(int branch, List<ControlAccountRules.Posting> lines) {
+        Kept k = load(branch);
+        return ControlAccountRules.postingProblem(lines, (a) -> k.groups().groupOf().containsKey(a), (key) -> k.principal().getOrDefault(key, java.util.Set.of()), k.names());
     }
 
     /** Why a journal with these lines may not be posted (it changes a control account's balance), or null when it may. */
