@@ -1,4 +1,4 @@
-import { alpha, Autocomplete, Box, Button, ButtonBase, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, List, ListItem, ListItemButton, ListSubheader, MenuItem, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography } from '@mui/material'
+import { alpha, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, List, ListItem, ListItemButton, ListSubheader, MenuItem, Radio, RadioGroup, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -8,7 +8,7 @@ import {
   checkAccountTypeDelete, deleteAccountType, getCashDifferenceAccounts, getChart, setCashDifferenceAccounts, getLinkSuggestions, removeAccountTypeLink, updateAccountType,
   type AccountType, type AccountTypeClass, type AccountTypeForm, type AccountTypeLink, type ChartAccount,
 } from './api'
-import { AboutNote, Dot, Hinted, listTable, PageTitle, ReasonDialog, SectionLabel, Surface } from './appleUi'
+import { AboutNote, Dot, Hinted, InfoTip, listTable, PageTitle, ReasonDialog, SectionLabel, Surface } from './appleUi'
 import { appBackground } from './glass'
 import { RADIUS } from './theme'
 import { useLeaveGuard } from './leaveGuard'
@@ -400,24 +400,6 @@ function FormStep({ n, title, done, children }: { n: number; title: string; done
   )
 }
 
-/** One of the two ways to start a new type, as a selectable card: its title and one line of what it means. */
-function StartChoice({ on, title, text, onPick }: { on: boolean; title: string; text: string; onPick: () => void }) {
-  return (
-    <ButtonBase role="radio" aria-checked={on} onClick={onPick} focusRipple={false}
-      sx={(t) => ({
-        flex: '1 1 220px', display: 'flex', alignItems: 'flex-start', gap: 1.25, textAlign: 'left', p: 1.25, borderRadius: `${RADIUS + 3}px`, border: 1,
-        borderColor: on ? t.palette.primary.main : t.palette.divider, bgcolor: on ? alpha(t.palette.primary.main, t.palette.mode === 'dark' ? 0.16 : 0.06) : 'transparent',
-        '&:hover': { borderColor: on ? t.palette.primary.main : t.palette.text.secondary },
-        '&.Mui-focusVisible': { outline: `3px solid ${alpha(t.palette.primary.main, 0.4)}`, outlineOffset: 1 },
-      })}>
-      <Box aria-hidden sx={(t) => ({ width: 16, height: 16, mt: 0.25, flexShrink: 0, borderRadius: '50%', border: on ? `5px solid ${t.palette.primary.main}` : `1.5px solid ${t.palette.text.secondary}` })} />
-      <Box sx={{ minWidth: 0 }}>
-        <Typography variant="subtitle2" component="span" sx={{ display: 'block' }}>{title}</Typography>
-        <Typography variant="body2" component="span" color="text.secondary">{text}</Typography>
-      </Box>
-    </ButtonBase>
-  )
-}
 
 /**
  * Adding a type, on the right side where the type will be kept (not a pop-up). First how it starts: blank, with its own settings and the accounts chosen here, or as a copy of
@@ -491,9 +473,12 @@ function NewTypePanel({ cls, onCancel, onSaved }: { cls: AccountTypeClass; onCan
         <Stack spacing={2.5} sx={{ p: 2 }}>
           {!firstOfClass && (
             <Box>
-              <Box role="radiogroup" aria-label="How it starts" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-                <StartChoice on={mode === 'blank'} title="Start blank" text="Its own settings, and the accounts you choose below." onPick={() => pickMode('blank')} />
-                <StartChoice on={mode === 'copy'} title="Copy an existing type" text="Starts with that type's settings and accounts; change any of them below." onPick={() => pickMode('copy')} />
+              <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 1 }}>
+                <RadioGroup row aria-label="How it starts" value={mode} onChange={(e) => pickMode(e.target.value as 'copy' | 'blank')}>
+                  <FormControlLabel value="blank" control={<Radio size="small" />} label="Start blank" />
+                  <FormControlLabel value="copy" control={<Radio size="small" />} label="Copy an existing type" />
+                </RadioGroup>
+                <InfoTip label="About how a type starts">Start blank: its own settings, and the accounts you choose below. Copy: it starts with that type's settings and accounts, and you can change any of them below.</InfoTip>
               </Box>
               {mode === 'copy' && (
                 <Box sx={{ maxWidth: 420, mt: 1.5 }}>

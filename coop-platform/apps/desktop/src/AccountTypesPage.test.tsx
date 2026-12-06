@@ -160,7 +160,7 @@ describe('Account types', () => {
     const form = await screen.findByRole('group', { name: 'New savings deposit type' })
     expect(screen.queryByRole('dialog')).toBeNull() // not a pop-up
     const how = within(form).getByRole('radiogroup', { name: 'How it starts' })
-    expect(within(how).getByRole('radio', { name: /Copy an existing type/ })).toBeChecked() // copying is a choice, not a step
+    expect(within(how).getByRole('radio', { name: 'Copy an existing type' })).toBeChecked() // copying is a choice, not a step
     for (const step of ['Name and settings', 'Ledger accounts it will post to']) expect(within(form).getByRole('region', { name: step })).toBeInTheDocument()
     const add = within(form).getByRole('button', { name: 'Add type' })
     expect(add).toBeDisabled()
@@ -235,7 +235,7 @@ describe('Account types', () => {
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'New type in Savings Deposit' }))
     const form = await screen.findByRole('group', { name: 'New savings deposit type' })
-    await user.click(within(form).getByRole('radio', { name: /Start blank/ }))
+    await user.click(within(form).getByRole('radio', { name: 'Start blank' }))
     expect(within(form).getByLabelText('Interest rate (% a year)')).toHaveValue('') // nothing copied
     expect(within(form).queryByLabelText('Copy from')).toBeNull()
     await user.type(within(form).getByRole('textbox', { name: /^Name/ }), 'SD - Fresh')
