@@ -179,24 +179,26 @@ export default function AccountTypesPage({ kind }: { kind?: string | null } = {}
   )
 }
 
-function TypeFields({ cls, f, set, disabled }: { cls: AccountTypeClass; f: Fields; set: (p: Partial<Fields>) => void; disabled: boolean }) {
+/** The type's own settings. `oneColumn` stacks them (the New type dialog); `withoutName` leaves the name to the caller, which puts it first. */
+function TypeFields({ cls, f, set, disabled, oneColumn = false, withoutName = false }: { cls: AccountTypeClass; f: Fields; set: (p: Partial<Fields>) => void; disabled: boolean; oneColumn?: boolean; withoutName?: boolean }) {
   const help = HELP[cls.id] ?? {}
   const amount = (v: string) => v.replace(/[^0-9.]/g, '')
+  if (withoutName && cls.fields.length === 0) return null
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.75 }}>
-      <Hinted tip={NAME_TIP}><TextField required label="Name" value={f.name} disabled={disabled} onChange={(e) => set({ name: e.target.value })} slotProps={{ htmlInput: { maxLength: 100 } }} /></Hinted>
+    <Box sx={{ display: 'grid', gridTemplateColumns: oneColumn ? '1fr' : { xs: '1fr', sm: '1fr 1fr' }, gap: 1.75 }}>
+      {!withoutName && <Hinted tip={NAME_TIP}><TextField required label="Name" value={f.name} disabled={disabled} onChange={(e) => set({ name: e.target.value })} slotProps={{ htmlInput: { maxLength: 100 } }} /></Hinted>}
       {cls.fields.includes('interestRate') && (
-        <Hinted tip={help.interestRate}><TextField label="Interest rate (% a year)" value={f.interestRate} disabled={disabled} onChange={(e) => set({ interestRate: amount(e.target.value) })} slotProps={{ htmlInput: { inputMode: 'decimal' } }} /></Hinted>
+        <Hinted tip={help.interestRate}><TextField fullWidth={oneColumn} label="Interest rate (% a year)" value={f.interestRate} disabled={disabled} onChange={(e) => set({ interestRate: amount(e.target.value) })} slotProps={{ htmlInput: { inputMode: 'decimal' } }} /></Hinted>
       )}
       {cls.fields.includes('minBalance') && (
-        <Hinted tip={help.minBalance}><TextField label="Minimum balance" value={f.minBalance} disabled={disabled} onChange={(e) => set({ minBalance: amount(e.target.value) })} slotProps={{ htmlInput: { inputMode: 'decimal' } }} /></Hinted>
+        <Hinted tip={help.minBalance}><TextField fullWidth={oneColumn} label="Minimum balance" value={f.minBalance} disabled={disabled} onChange={(e) => set({ minBalance: amount(e.target.value) })} slotProps={{ htmlInput: { inputMode: 'decimal' } }} /></Hinted>
       )}
       {cls.fields.includes('maxBalance') && (
-        <Hinted tip="The most an account may hold; a deposit that would go over it is refused. Empty for no limit."><TextField label="Maximum balance" value={f.maxBalance} disabled={disabled} onChange={(e) => set({ maxBalance: amount(e.target.value) })} slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+        <Hinted tip="The most an account may hold; a deposit that would go over it is refused. Empty for no limit."><TextField fullWidth={oneColumn} label="Maximum balance" value={f.maxBalance} disabled={disabled} onChange={(e) => set({ maxBalance: amount(e.target.value) })} slotProps={{ htmlInput: { inputMode: 'decimal' } }}
           /></Hinted>
       )}
       {cls.fields.includes('dormantAfterMonths') && (
-        <Hinted tip="With no deposit or withdrawal for this long, an account is listed under Savings dormancy for review. Empty for never."><TextField label="Dormant after (months)" value={f.dormantAfterMonths} disabled={disabled} onChange={(e) => set({ dormantAfterMonths: e.target.value.replace(/\D/g, '') })} slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 3 } }}
+        <Hinted tip="With no deposit or withdrawal for this long, an account is listed under Savings dormancy for review. Empty for never."><TextField fullWidth={oneColumn} label="Dormant after (months)" value={f.dormantAfterMonths} disabled={disabled} onChange={(e) => set({ dormantAfterMonths: e.target.value.replace(/\D/g, '') })} slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 3 } }}
           /></Hinted>
       )}
     </Box>
@@ -366,17 +368,19 @@ function NewTypeDialog({ cls, onClose, onSaved }: { cls: AccountTypeClass; onClo
     onError: notifyError, mutationFn: () => createAccountType(cls.id, copyFrom, formOf(f, reason.trim())), onSuccess: onSaved })
   const ready = f.name.trim() !== '' && reason.trim() !== '' && !save.isPending
   return (
-    <Dialog open onClose={save.isPending ? undefined : onClose} fullWidth maxWidth="sm">
+    <Dialog open onClose={save.isPending ? undefined : onClose} fullWidth maxWidth="xs">
       <form onSubmit={(e) => { e.preventDefault(); if (ready) save.mutate() }}>
         <DialogTitle>New {cls.name.toLowerCase()} type</DialogTitle>
-        <DialogContent>
-          <Stack spacing={1.75} sx={{ mt: 1 }}>
-            <Hinted tip="The new type starts with this one's settings and posts to the same chart accounts until its links are changed."><TextField select label="Copy from" value={copyFrom}
+        <DialogContent dividers>
+          <Stack spacing={1.75} sx={{ pt: 0.5 }}>
+            <Hinted tip={NAME_TIP}><TextField required autoFocus fullWidth label="Name" value={f.name} onChange={(e) => setF((cur) => ({ ...cur, name: e.target.value }))} slotProps={{ htmlInput: { maxLength: 100 } }} /></Hinted>
+            <Hinted tip="The new type starts with this one's settings and posts to the same chart accounts until its links are changed."><TextField select fullWidth label="Copy settings and accounts from" value={copyFrom}
               onChange={(e) => { const c = Number(e.target.value); setCopyFrom(c); const s = sources.find((t) => t.code === c); if (s) setF((cur) => ({ ...fieldsOf(s), name: cur.name, disabled: false })) }}>
               {sources.map((t) => <MenuItem key={t.code} value={t.code}>{code4(t.code)} {t.name}{t.disabled ? ' (switched off)' : ''}</MenuItem>)}
             </TextField></Hinted>
-            <TypeFields cls={cls} f={f} set={(p) => setF((cur) => ({ ...cur, ...p }))} disabled={false} />
-            <Hinted tip="Kept in the audit log. A type cannot be deleted afterwards, only switched off."><TextField required label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} /></Hinted>
+            {cls.fields.length > 0 && <Typography variant="overline" component="h3" color="text.secondary" sx={{ lineHeight: 1, pt: 0.5 }}>Settings</Typography>}
+            <TypeFields cls={cls} f={f} set={(p) => setF((cur) => ({ ...cur, ...p }))} disabled={false} oneColumn withoutName />
+            <Hinted tip="Kept in the audit log."><TextField required fullWidth multiline minRows={2} label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} /></Hinted>
           </Stack>
         </DialogContent>
         <DialogActions>
