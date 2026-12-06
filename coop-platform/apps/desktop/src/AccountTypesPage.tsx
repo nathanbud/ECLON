@@ -1,10 +1,10 @@
-import { alpha, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, List, ListItem, ListItemButton, ListSubheader, MenuItem, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography } from '@mui/material'
+import { alpha, Autocomplete, Box, Button, ButtonBase, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, List, ListItem, ListItemButton, ListSubheader, MenuItem, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { FiCheck, FiFilePlus, FiPlus, FiTrash2 } from 'react-icons/fi'
 import {
-  addAccountTypeLink, addCashDrawer, getCashSetup, setUpCash, changeAccountTypeLink, createAccountTypeWithLinks, createFirstAccountType, getAccountTypeLinkOptions, getAccountTypeLinks, getAccountTypes, getCashDrawers,
+  addAccountTypeLink, addCashDrawer, getCashSetup, setUpCash, changeAccountTypeLink, createAccountTypeWithLinks, createBlankAccountType, getAccountTypeLinkOptions, getAccountTypeLinks, getAccountTypes, getCashDrawers,
   checkAccountTypeDelete, deleteAccountType, getCashDifferenceAccounts, getChart, setCashDifferenceAccounts, getLinkSuggestions, removeAccountTypeLink, updateAccountType,
   type AccountType, type AccountTypeClass, type AccountTypeForm, type AccountTypeLink, type ChartAccount,
 } from './api'
@@ -400,49 +400,86 @@ function FormStep({ n, title, done, children }: { n: number; title: string; done
   )
 }
 
+/** One of the two ways to start a new type, as a selectable card: its title and one line of what it means. */
+function StartChoice({ on, title, text, onPick }: { on: boolean; title: string; text: string; onPick: () => void }) {
+  return (
+    <ButtonBase role="radio" aria-checked={on} onClick={onPick} focusRipple={false}
+      sx={(t) => ({
+        flex: '1 1 220px', display: 'flex', alignItems: 'flex-start', gap: 1.25, textAlign: 'left', p: 1.25, borderRadius: `${RADIUS + 3}px`, border: 1,
+        borderColor: on ? t.palette.primary.main : t.palette.divider, bgcolor: on ? alpha(t.palette.primary.main, t.palette.mode === 'dark' ? 0.16 : 0.06) : 'transparent',
+        '&:hover': { borderColor: on ? t.palette.primary.main : t.palette.text.secondary },
+        '&.Mui-focusVisible': { outline: `3px solid ${alpha(t.palette.primary.main, 0.4)}`, outlineOffset: 1 },
+      })}>
+      <Box aria-hidden sx={(t) => ({ width: 16, height: 16, mt: 0.25, flexShrink: 0, borderRadius: '50%', border: on ? `5px solid ${t.palette.primary.main}` : `1.5px solid ${t.palette.text.secondary}` })} />
+      <Box sx={{ minWidth: 0 }}>
+        <Typography variant="subtitle2" component="span" sx={{ display: 'block' }}>{title}</Typography>
+        <Typography variant="body2" component="span" color="text.secondary">{text}</Typography>
+      </Box>
+    </ButtonBase>
+  )
+}
+
 /**
- * Adding a type, on the right side where the type will be kept (not a pop-up): 1 what it starts from, 2 its name and settings, 3 the ledger accounts it will post to, each shown
- * before it is added and changeable there; then one Add type saves all of it together. The first type of a class has nothing to copy: its name, then the account its balance
- * posts to. Nothing is saved until Add type, and leaving with something typed asks first.
+ * Adding a type, on the right side where the type will be kept (not a pop-up). First how it starts: blank, with its own settings and the accounts chosen here, or as a copy of
+ * an existing type (its settings and accounts, each changeable here); then 1 its name and settings, 2 the ledger accounts it will post to. One Add type saves all of it together.
+ * The first type of a class can only start blank. Nothing is saved until Add type, and leaving with something typed asks first.
  */
 function NewTypePanel({ cls, onCancel, onSaved }: { cls: AccountTypeClass; onCancel: () => void; onSaved: (t: AccountType, msg: string) => void }) {
   const firstOfClass = cls.types.length === 0
   const sources = cls.types
+  const [mode, setMode] = useState<'copy' | 'blank'>(firstOfClass ? 'blank' : 'copy')
   const [copyFrom, setCopyFrom] = useState<number | null>(firstOfClass ? null : (sources.find((t) => !t.disabled)?.code ?? sources[0].code))
-  const src = sources.find((t) => t.code === copyFrom) ?? null
+  const copying = mode === 'copy' && copyFrom != null
+  const src = copying ? (sources.find((t) => t.code === copyFrom) ?? null) : null
   const blank: Fields = { name: '', priority: '', interestRate: '', minBalance: '', maxBalance: '', dormantAfterMonths: '', disabled: false }
   const [f, setF] = useState<Fields>(src ? { ...fieldsOf(src), name: '', disabled: false } : blank)
-  const srcLinks = useQuery({ queryKey: ['account-type-links', cls.id, copyFrom], queryFn: () => getAccountTypeLinks(cls.id, copyFrom!), enabled: copyFrom != null })
+  const srcLinks = useQuery({ queryKey: ['account-type-links', cls.id, copyFrom], queryFn: () => getAccountTypeLinks(cls.id, copyFrom!), enabled: copying })
+  const choices = useQuery({ queryKey: ['account-type-link-options', cls.id], queryFn: () => getAccountTypeLinkOptions(cls.id), staleTime: 300_000, enabled: mode === 'blank' })
   const { chart, options } = usePostingAccounts()
   const [picks, setPicks] = useState<Record<string, ChartAccount>>({}) // copied links pointed elsewhere, by event/number
   const [changing, setChanging] = useState<string | null>(null)
-  const [balance, setBalance] = useState<ChartAccount | null>(null) // the first type's balance account
-  const keyOf = (l: AccountTypeLink) => `${l.event}/${l.number}`
+  const [chosen, setChosen] = useState<Record<string, ChartAccount | null>>({}) // a blank type's accounts, by event/number
+  const keyOf = (l: { event: number; number: number }) => `${l.event}/${l.number}`
   const kindOf = (code: string | null) => chart.data?.find((a) => a.code === code)?.type
 
+  // a blank type's rows: the balance once per account status (the first is required, the others follow it unless chosen), then each other posting the class uses (optional)
+  const statuses = choices.data?.statuses ?? []
+  const blankRows = (choices.data?.events ?? []).flatMap((e) => e.id === 11
+    ? statuses.map((s, i) => ({ event: 11, number: s.id, what: e.name, status: s.name, required: i === 0 }))
+    : [{ event: e.id, number: 99, what: e.name, status: 'Any', required: false }])
+  const mainBalance = blankRows.find((r) => r.required)
+  const mainAccount = mainBalance ? chosen[keyOf(mainBalance)] ?? null : null
+
+  const pickMode = (m: 'copy' | 'blank') => {
+    if (m === mode) return
+    setMode(m); setPicks({}); setChanging(null); setChosen({})
+    setF((cur) => (m === 'copy' && src == null && copyFrom != null ? { ...fieldsOf(sources.find((t) => t.code === copyFrom)!), name: cur.name, disabled: false } : m === 'copy' ? cur : { ...blank, name: cur.name }))
+  }
   const startFrom = (code: number) => {
     setCopyFrom(code); setPicks({}); setChanging(null)
     const s = sources.find((t) => t.code === code)
     if (s) setF((cur) => ({ ...fieldsOf(s), name: cur.name, disabled: false }))
   }
+  const blankLinks = () => blankRows.flatMap((r) => {
+    const a = chosen[keyOf(r)] ?? (r.event === 11 ? mainAccount : null)
+    return a ? [{ event: r.event, number: r.number, account: a.code }] : []
+  })
   const save = useMutation({
     onError: notifyError,
-    mutationFn: () => firstOfClass
-      ? createFirstAccountType(cls.id, { name: f.name.trim(), fullName: '', account: balance!.code, reason: '' })
-      : createAccountTypeWithLinks(cls.id, copyFrom!, formOf(f, ''), Object.entries(picks).map(([k, a]) => { const [event, number] = k.split('/').map(Number); return { event, number, account: a.code } })),
+    mutationFn: () => copying
+      ? createAccountTypeWithLinks(cls.id, copyFrom!, formOf(f, ''), Object.entries(picks).map(([k, a]) => { const [event, number] = k.split('/').map(Number); return { event, number, account: a.code } }))
+      : createBlankAccountType(cls.id, formOf(f, ''), blankLinks()),
     onSuccess: (t) => {
       const changed = Object.keys(picks).length
-      onSaved(t, firstOfClass
-        ? `${code4(t.code)} ${t.name} was added with its balance account. Add its other ledger links below.`
-        : `${code4(t.code)} ${t.name} was added with ${srcLinks.data?.length ?? 0} ledger link${srcLinks.data?.length === 1 ? '' : 's'}${changed ? `, ${changed} of them pointed at the accounts you chose` : ''}.`)
+      const n = copying ? srcLinks.data?.length ?? 0 : blankLinks().length
+      onSaved(t, `${code4(t.code)} ${t.name} was added with ${n} ledger link${n === 1 ? '' : 's'}${copying && changed ? `, ${changed} of them pointed at the accounts you chose` : ''}.`)
     },
   })
   const named = f.name.trim() !== ''
-  const accountsReady = firstOfClass ? balance != null : srcLinks.data != null
-  const missing = [!named && 'a name', firstOfClass && !balance && 'the account its balance posts to'].filter(Boolean) as string[]
+  const accountsReady = copying ? srcLinks.data != null : mainAccount != null
+  const missing = [!named && 'a name', !copying && !mainAccount && 'the account its balance posts to'].filter(Boolean) as string[]
   const ready = named && accountsReady && !save.isPending
-  useLeaveGuard(named || Object.keys(picks).length > 0 || balance ? `The new ${cls.name.toLowerCase()} type has not been added.` : null)
-  let n = 0
+  useLeaveGuard(named || Object.keys(picks).length > 0 || Object.values(chosen).some(Boolean) ? `The new ${cls.name.toLowerCase()} type has not been added.` : null)
 
   return (
     <Surface label={`New ${cls.name.toLowerCase()} type`}>
@@ -453,32 +490,28 @@ function NewTypePanel({ cls, onCancel, onSaved }: { cls: AccountTypeClass; onCan
         </Box>
         <Stack spacing={2.5} sx={{ p: 2 }}>
           {!firstOfClass && (
-            <FormStep n={++n} title="Start from" done={copyFrom != null}>
-              <Box sx={{ maxWidth: 420 }}>
-                <Hinted tip="The new type starts with this type's settings and ledger accounts. You can change any of them below before adding it.">
-                  <TextField select fullWidth label="Copy settings and accounts from" value={copyFrom ?? ''} onChange={(e) => startFrom(Number(e.target.value))}>
+            <Box>
+              <Box role="radiogroup" aria-label="How it starts" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                <StartChoice on={mode === 'blank'} title="Start blank" text="Its own settings, and the accounts you choose below." onPick={() => pickMode('blank')} />
+                <StartChoice on={mode === 'copy'} title="Copy an existing type" text="Starts with that type's settings and accounts; change any of them below." onPick={() => pickMode('copy')} />
+              </Box>
+              {mode === 'copy' && (
+                <Box sx={{ maxWidth: 420, mt: 1.5 }}>
+                  <TextField select fullWidth label="Copy from" value={copyFrom ?? ''} onChange={(e) => startFrom(Number(e.target.value))}>
                     {sources.map((t) => <MenuItem key={t.code} value={t.code}>{code4(t.code)} {t.name}{t.disabled ? ' (switched off)' : ''}</MenuItem>)}
                   </TextField>
-                </Hinted>
-              </Box>
-            </FormStep>
+                </Box>
+              )}
+            </Box>
           )}
-          <FormStep n={++n} title={cls.fields.length > 0 ? 'Name and settings' : 'Name'} done={named}>
+          <FormStep n={1} title={cls.fields.length > 0 ? 'Name and settings' : 'Name'} done={named}>
             <Stack spacing={1.75} sx={{ maxWidth: 420 }}>
               <Hinted tip={NAME_TIP}><TextField required autoFocus fullWidth label="Name" value={f.name} onChange={(e) => setF((cur) => ({ ...cur, name: e.target.value }))} slotProps={{ htmlInput: { maxLength: 100 } }} /></Hinted>
               <TypeFields cls={cls} f={f} set={(p) => setF((cur) => ({ ...cur, ...p }))} disabled={false} oneColumn withoutName />
             </Stack>
           </FormStep>
-          <FormStep n={++n} title={firstOfClass ? 'Where its balance posts' : 'Ledger accounts it will post to'} done={firstOfClass ? balance != null : srcLinks.data != null}>
-            {firstOfClass ? (
-              <Stack spacing={1} sx={{ maxWidth: 420 }}>
-                <Hinted tip="The chart account that carries the balance of accounts of this type. Its other ledger links are added after it is added.">
-                  <Autocomplete fullWidth options={options} value={balance} onChange={(_, v) => setBalance(v)} loading={chart.isLoading} getOptionLabel={label} isOptionEqualToValue={(a, b) => a.code === b.code}
-                    renderInput={(p) => <TextField {...p} required label="Balance posts to" />} />
-                </Hinted>
-                <Suggested cls={cls.id} event={11} number={99} name={f.name.trim()} options={options} chosen={balance?.code ?? null} onPick={setBalance} />
-              </Stack>
-            ) : (
+          <FormStep n={2} title="Ledger accounts it will post to" done={accountsReady}>
+            {copying ? (
               <>
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
                   Copied from {src ? `${code4(src.code)} ${src.name}` : 'the type above'}. Check each one; change any that should post elsewhere.
@@ -520,10 +553,47 @@ function NewTypePanel({ cls, onCancel, onSaved }: { cls: AccountTypeClass; onCan
                           </TableRow>
                         )
                       })}
-                      {srcLinks.data?.length === 0 && <TableRow><TableCell colSpan={4} align="center" sx={{ py: 2, color: 'text.secondary' }}>The type it starts from has no ledger link; add them after it is added.</TableCell></TableRow>}
+                      {srcLinks.data?.length === 0 && <TableRow><TableCell colSpan={4} align="center" sx={{ py: 2, color: 'text.secondary' }}>The type it copies has no ledger link; add them after it is added.</TableCell></TableRow>}
                     </TableBody>
                   </Table>
                 </Box>
+              </>
+            ) : (
+              <>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                  Choose where each posting goes. The balance is needed; the others can be left empty and added later.
+                </Typography>
+                <Box sx={(t) => ({ border: 1, borderColor: 'divider', borderRadius: `${RADIUS + 1}px`, overflow: 'hidden', bgcolor: t.palette.background.paper })}>
+                  <Table size="small" aria-label="Ledger accounts it will post to" sx={(t) => listTable(t)}>
+                    <TableHead><TableRow><TableCell>Posting</TableCell><TableCell>Account status</TableCell><TableCell>Chart account</TableCell></TableRow></TableHead>
+                    <TableBody>
+                      {choices.isLoading && <TableRow><TableCell colSpan={3}><Loading what="the postings this class uses" /></TableCell></TableRow>}
+                      {choices.error && <TableRow><TableCell colSpan={3}><Alert severity="error">{(choices.error as Error).message}</Alert></TableCell></TableRow>}
+                      {blankRows.map((r) => {
+                        const k = keyOf(r)
+                        const follows = r.event === 11 && !r.required && !chosen[k] && mainAccount
+                        return (
+                          <TableRow key={k}>
+                            <TableCell>{r.what}</TableCell>
+                            <TableCell>{r.status}</TableCell>
+                            <TableCell sx={{ minWidth: 280 }}>
+                              <Autocomplete fullWidth size="small" options={options} value={chosen[k] ?? null} loading={chart.isLoading}
+                                onChange={(_, v) => setChosen((cur) => ({ ...cur, [k]: v }))} getOptionLabel={label} isOptionEqualToValue={(a, b) => a.code === b.code}
+                                renderInput={(p) => <TextField {...p} required={r.required} label={`${r.what}${r.event === 11 ? ` (${r.status.toLowerCase()})` : ''}`}
+                                  placeholder={follows ? `Same as ${mainBalance!.status.toLowerCase()}: ${mainAccount!.code}` : r.required ? undefined : 'Optional'} slotProps={{ ...p.slotProps, inputLabel: { ...p.slotProps?.inputLabel, shrink: true } }} />} />
+                            </TableCell>
+                          </TableRow>
+                        )
+                      })}
+                    </TableBody>
+                  </Table>
+                </Box>
+                {mainBalance && (
+                  <Box sx={{ mt: 1 }}>
+                    <Suggested cls={cls.id} event={11} number={mainBalance.number} name={f.name.trim()} options={options} chosen={mainAccount?.code ?? null}
+                      onPick={(a) => setChosen((cur) => ({ ...cur, [keyOf(mainBalance)]: a }))} />
+                  </Box>
+                )}
               </>
             )}
           </FormStep>

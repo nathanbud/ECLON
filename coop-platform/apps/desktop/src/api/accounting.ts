@@ -329,6 +329,9 @@ export const createAccountType = (cls: number, copyFrom: number, f: AccountTypeF
 /** Adds a type as a copy of another with the ledger accounts chosen in the form, in one step (nothing is kept if any of it is refused). */
 export const createAccountTypeWithLinks = (cls: number, copyFrom: number, form: AccountTypeForm, links: { event: number; number: number; account: string }[]) =>
   send<AccountType>('POST', `${TYPES}/${cls}/new?copyFrom=${copyFrom}`, { form, links })
+/** Adds a type from nothing: its own settings and the ledger accounts chosen (at least one balance), in one step. */
+export const createBlankAccountType = (cls: number, form: AccountTypeForm, links: { event: number; number: number; account: string }[]) =>
+  send<AccountType>('POST', `${TYPES}/${cls}/blank`, { form, links })
 export const getAccountTypeLinks = (cls: number, code: number) => getJson<AccountTypeLink[]>(`${TYPES}/${cls}/${code}/accounts`)
 export const changeAccountTypeLink = (cls: number, code: number, event: number, number: number, account: string, reason: string) =>
   send<AccountTypeLink[]>('PUT', `${TYPES}/${cls}/${code}/accounts`, { event, number, account, reason })

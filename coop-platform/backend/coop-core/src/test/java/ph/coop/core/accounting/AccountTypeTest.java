@@ -124,6 +124,19 @@ class AccountTypeTest {
         assertThrows(ResponseStatusException.class, () -> types.createWithLinks(22, 1, new AccountTypeController.NewType(f, List.of(new AccountTypeController.LinkChoice(11, 15, "412"))), me()));
     }
 
+    @Test void aBlankTypeIsAddedWithItsOwnSettingsAndTheAccountsChosen() {
+        Form f = new Form("SD - Blank Start", "SD - Blank Start", 25, new BigDecimal("0.75"), new BigDecimal("200"), false, null);
+        TypeRow made = types.createBlank(22, new AccountTypeController.NewType(f, List.of(new AccountTypeController.LinkChoice(11, 15, "2010106"))), me());
+        assertEquals(0, new BigDecimal("0.75").compareTo(made.interestRate()));
+        assertEquals(List.of("11/15/2010106"), types.links(22, made.code(), me()).stream().map((l) -> l.event() + "/" + l.number() + "/" + l.account()).toList());
+        assertEquals("Added as a new type, not copied from another", jdbc.queryForObject("SELECT reason FROM ecis_audit_log WHERE action = 'account.type.create' AND entity_id = ?", String.class, "1/22/" + made.code()));
+    }
+
+    @Test void aBlankTypeNeedsABalanceAccount() {
+        Form f = new Form("SD - No Balance", "SD - No Balance", 26, null, null, false, null);
+        assertThrows(ResponseStatusException.class, () -> types.createBlank(22, new AccountTypeController.NewType(f, List.of()), me()));
+    }
+
     @Test void aNewTypeIsACopyWithItsLedgerLinks() {
         TypeRow from = savings(1);
         TypeRow made = types.create(22, 1, new Form("SD - Test Youth", "SD - Test Youth savings", 20, new BigDecimal("2.50"), new BigDecimal("100"), false, "new product"), me());

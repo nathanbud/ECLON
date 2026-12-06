@@ -30,7 +30,7 @@ vi.mock('./api', async (orig) => ({
   createAccountTypeWithLinks: (c: number, from: number, f: unknown, links: unknown) => create(c, from, f, links),
   changeAccountTypeLink: (...a: unknown[]) => move(...a),
   getChart: () => chart(),
-  createFirstAccountType: (c: number, f: unknown) => first(c, f),
+  createBlankAccountType: (c: number, f: unknown, l: unknown) => first(c, f, l),
   addAccountTypeLink: (...a: unknown[]) => addLink(...a),
   getAccountTypeLinkOptions: (c: number) => linkOptions(c),
   getCashDrawers: () => drawers(),
@@ -159,7 +159,9 @@ describe('Account types', () => {
     await user.click(await screen.findByRole('button', { name: 'New type in Savings Deposit' }))
     const form = await screen.findByRole('group', { name: 'New savings deposit type' })
     expect(screen.queryByRole('dialog')).toBeNull() // not a pop-up
-    for (const step of ['Start from', 'Name and settings', 'Ledger accounts it will post to']) expect(within(form).getByRole('region', { name: step })).toBeInTheDocument()
+    const how = within(form).getByRole('radiogroup', { name: 'How it starts' })
+    expect(within(how).getByRole('radio', { name: /Copy an existing type/ })).toBeChecked() // copying is a choice, not a step
+    for (const step of ['Name and settings', 'Ledger accounts it will post to']) expect(within(form).getByRole('region', { name: step })).toBeInTheDocument()
     const add = within(form).getByRole('button', { name: 'Add type' })
     expect(add).toBeDisabled()
     expect(within(form).getByText('To add it, give a name.')).toBeInTheDocument()
@@ -225,20 +227,42 @@ describe('Account types', () => {
     expect(within(dialog).getByLabelText(/Post to/)).toHaveValue('2010106 Savings - Kaya')
   })
 
-  it('adds the first type of a class that has none, with the account its balance posts to', async () => {
+  it('starts a type blank: empty settings, the accounts chosen, the other balance statuses following the first', async () => {
+    first.mockResolvedValue(type(22, 9, 'SD - Fresh', { accounts: 0 }))
+    chart.mockResolvedValue([acct('2010101', 'Savings deposits', 2), acct('2010106', 'Savings - Kaya', 2)])
+    linkOptions.mockResolvedValue({ events: [{ id: 11, name: 'Deposit balance' }, { id: 75, name: 'Accrued interest payable' }], statuses: [{ id: 15, name: 'Active' }, { id: 16, name: 'Dormant' }] })
+    show()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'New type in Savings Deposit' }))
+    const form = await screen.findByRole('group', { name: 'New savings deposit type' })
+    await user.click(within(form).getByRole('radio', { name: /Start blank/ }))
+    expect(within(form).getByLabelText('Interest rate (% a year)')).toHaveValue('') // nothing copied
+    expect(within(form).queryByLabelText('Copy from')).toBeNull()
+    await user.type(within(form).getByRole('textbox', { name: /^Name/ }), 'SD - Fresh')
+    expect(within(form).getByText('To add it, give the account its balance posts to.')).toBeInTheDocument()
+    await user.click(await within(form).findByLabelText(/Deposit balance \(active\)/))
+    await user.click(await screen.findByRole('option', { name: '2010106 Savings - Kaya' }))
+    expect(within(form).getByPlaceholderText('Same as active: 2010106')).toBeInTheDocument()
+    await user.click(within(form).getByRole('button', { name: 'Add type' }))
+    await waitFor(() => expect(first).toHaveBeenCalledWith(22, expect.objectContaining({ name: 'SD - Fresh', interestRate: null, reason: '' }),
+      [{ event: 11, number: 15, account: '2010106' }, { event: 11, number: 16, account: '2010106' }]))
+  })
+
+  it('adds the first type of a class that has none, starting blank', async () => {
     first.mockResolvedValue(type(14, 1, 'Deposits paid', { links: 1 }))
+    chart.mockResolvedValue([acct('2010101', 'Savings deposits', 2), acct('2010106', 'Savings - Kaya', 2)])
+    linkOptions.mockResolvedValue({ events: [{ id: 11, name: 'Balance' }], statuses: [{ id: 15, name: 'Active' }] })
     show()
     const user = userEvent.setup()
     await user.click(await screen.findByText('No types yet'))
     await user.click(await screen.findByRole('button', { name: 'Add the first type' }))
     const form = await screen.findByRole('group', { name: 'New misc. asset type' })
-    expect(within(form).getByText('To add it, give a name and the account its balance posts to.')).toBeInTheDocument()
+    expect(within(form).queryByRole('radiogroup', { name: 'How it starts' })).toBeNull() // nothing to copy
     await user.type(within(form).getByRole('textbox', { name: /^Name/ }), 'Deposits paid')
-    await user.click(within(form).getByLabelText(/Balance posts to/))
+    await user.click(await within(form).findByLabelText(/Balance \(active\)/))
     await user.click(await screen.findByRole('option', { name: '2010106 Savings - Kaya' }))
-    expect(within(form).queryByLabelText(/^Reason/)).toBeNull()
     await user.click(within(form).getByRole('button', { name: 'Add type' }))
-    await waitFor(() => expect(first).toHaveBeenCalledWith(14, { name: 'Deposits paid', fullName: '', account: '2010106', reason: '' }))
+    await waitFor(() => expect(first).toHaveBeenCalledWith(14, expect.objectContaining({ name: 'Deposits paid', reason: '' }), [{ event: 11, number: 15, account: '2010106' }]))
   })
 
   it('adds a link only for a posting the type does not have yet', async () => {

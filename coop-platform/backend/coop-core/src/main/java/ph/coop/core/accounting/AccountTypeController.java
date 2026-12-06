@@ -371,6 +371,46 @@ public class AccountTypeController {
     }
 
     /**
+     * Adds a type from nothing (owner's choice 2026-12-06: copying is an option, not a step): its name and settings as given, everything else at the table's own defaults, and the
+     * ledger links chosen in the form, of which at least one must be a balance. Each link is checked as an added link is. One transaction: nothing is kept if any of it is refused.
+     * Works for a class with types and for one without.
+     */
+    @PostMapping("/{cls}/blank")
+    @Transactional
+    public TypeRow createBlank(@PathVariable int cls, @RequestBody NewType in, Authentication auth) {
+        if (in == null || in.form() == null) throw bad("Give the new type's name.");
+        int branch = branch(auth);
+        if (jdbc.queryForObject("SELECT COUNT(*) FROM slclass WHERE SLClassID = ?", Integer.class, cls) == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This database has no class " + cls + ", so nothing was saved. Reload the page and add the type under one of the classes listed.");
+        }
+        requireLinkEditing(cls, false);
+        String why = createReason(in.form().reason(), "Added as a new type, not copied from another");
+        Map<String, Object> cols = columns(branch, cls, in.form(), null);
+        LinkOptions o = options(cls);
+        List<LinkChoice> links = in.links() == null ? List.of() : in.links();
+        if (links.stream().noneMatch((l) -> AccountTypeRules.BY_STATUS.contains(l.event()) && l.account() != null && !l.account().isBlank())) {
+            throw bad("Choose the account its balance posts to, so the type can be posted to. Nothing was saved.");
+        }
+        Integer next = jdbc.queryForObject("SELECT COALESCE(MAX(SLTypeSLT_CODE), 0) + 1 FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ?", Integer.class, branch, cls);
+        if (next == null || next > 999) throw new ResponseStatusException(HttpStatus.CONFLICT, "There is no type code left in this class.");
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("SLTypeBR_CODE", branch);
+        row.put("SLTypeSLC_CODE", cls);
+        row.put("SLTypeSLT_CODE", next);
+        row.put("SLTypePriority", 99);
+        row.put("SLTypeIsDisabled", 0);
+        row.putAll(cols);
+        row.put("SLTypeUPDDATETIME", now());
+        row.put("SLTypeUpdUser", userId(auth));
+        insertType(row);
+        for (LinkChoice l : links) if (l.account() != null && !l.account().isBlank()) insertLink(branch, cls, next, o, l.event(), l.number(), l.account());
+        Map<String, Object> shown = new LinkedHashMap<>(cols);
+        shown.put("links", links.stream().filter((l) -> l.account() != null && !l.account().isBlank()).map((l) -> l.event() + "/" + l.number() + "=" + l.account().trim()).toList());
+        audit(auth, "account.type.create", branch + "/" + cls + "/" + next, null, shown, why);
+        return find(branch, cls, next);
+    }
+
+    /**
      * Adds the first type of a class that has none, so there is nothing to copy: its names, and one ledger link for its balance on the class's first account status. Everything else
      * starts at the table's own defaults; the other links are added afterwards.
      */
@@ -549,22 +589,31 @@ public class AccountTypeController {
         find(branch, cls, code);
         requireLinkEditing(cls, false);
         String why = reason(in == null ? null : in.reason());
-        LinkOptions o = options(cls);
-        if (o.events().stream().noneMatch((e) -> e.id() == in.event())) throw bad("This class does not use that kind of posting.");
+        int number = insertLink(branch, cls, code, options(cls), in.event(), in.number(), in.account());
+        audit(auth, "account.type.link.add", branch + "/" + cls + "/" + code, null, map("event", in.event(), "number", number, "account", in.account().trim()), why);
+        return links(cls, code, auth);
+    }
+
+    /**
+     * Writes one ledger link the type does not have: a posting the class uses, for one account status when it is a balance and for all of them (99) otherwise, to an account that
+     * takes postings. Its balance side is the one the class's other types use for that posting, or the account's kind. Returns the status number written.
+     */
+    private int insertLink(int branch, int cls, int code, LinkOptions o, int event, int status, String to) {
+        if (o.events().stream().noneMatch((e) -> e.id() == event)) throw bad("This class does not use that kind of posting.");
         int number = 99;
-        if (AccountTypeRules.BY_STATUS.contains(in.event())) {
-            number = in.number();
+        if (AccountTypeRules.BY_STATUS.contains(event)) {
+            number = status;
             int n = number;
             if (o.statuses().stream().noneMatch((s) -> s.id() == n)) throw bad("Choose the account status the balance link is for.");
         }
-        if (!jdbc.queryForList("SELECT 1 FROM glcontrol" + LINK_KEY, branch, cls, code, in.event(), number).isEmpty()) throw bad("This type already has that link. Change it instead.");
-        int kind = postable(branch, in.account());
+        if (to == null || to.isBlank()) throw bad("Give the account number.");
+        if (!jdbc.queryForList("SELECT 1 FROM glcontrol" + LINK_KEY, branch, cls, code, event, number).isEmpty()) throw bad("This type already has that link. Change it instead.");
+        int kind = postable(branch, to.trim());
         List<Integer> side = jdbc.queryForList("SELECT BAL_TYPE FROM glcontrol WHERE GLControlBR_CODE = ? AND GLControlSLC_CODE = ? AND GLControlSLE_CODE = ? AND BAL_TYPE IS NOT NULL GROUP BY BAL_TYPE ORDER BY COUNT(*) DESC LIMIT 1",
-            Integer.class, branch, cls, in.event());
+            Integer.class, branch, cls, event);
         jdbc.update("INSERT INTO glcontrol (GLControlBR_CODE, GLControlSLC_CODE, GLControlSLT_CODE, GLControlSLE_CODE, GLControlCTS_NUM, GLControlACCT_CODE, BAL_TYPE) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            branch, cls, code, in.event(), number, in.account().trim(), side.isEmpty() ? AccountTypeRules.balanceSide(kind) : side.get(0));
-        audit(auth, "account.type.link.add", branch + "/" + cls + "/" + code, null, map("event", in.event(), "number", number, "account", in.account().trim()), why);
-        return links(cls, code, auth);
+            branch, cls, code, event, number, to.trim(), side.isEmpty() ? AccountTypeRules.balanceSide(kind) : side.get(0));
+        return number;
     }
 
     /** Removes a ledger link nothing was ever posted through. The last balance link of a type stays: without it the type cannot be posted to at all. */
