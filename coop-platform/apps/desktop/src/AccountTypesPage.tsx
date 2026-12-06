@@ -1,10 +1,10 @@
 import { alpha, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, List, ListItem, ListItemButton, ListSubheader, MenuItem, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useState } from 'react'
-import { FiFilePlus, FiPlus, FiTrash2 } from 'react-icons/fi'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { FiCheck, FiFilePlus, FiPlus, FiTrash2 } from 'react-icons/fi'
 import {
-  addAccountTypeLink, addCashDrawer, getCashSetup, setUpCash, changeAccountTypeLink, createAccountType, createFirstAccountType, getAccountTypeLinkOptions, getAccountTypeLinks, getAccountTypes, getCashDrawers,
+  addAccountTypeLink, addCashDrawer, getCashSetup, setUpCash, changeAccountTypeLink, createAccountTypeWithLinks, createFirstAccountType, getAccountTypeLinkOptions, getAccountTypeLinks, getAccountTypes, getCashDrawers,
   checkAccountTypeDelete, deleteAccountType, getCashDifferenceAccounts, getChart, setCashDifferenceAccounts, getLinkSuggestions, removeAccountTypeLink, updateAccountType,
   type AccountType, type AccountTypeClass, type AccountTypeForm, type AccountTypeLink, type ChartAccount,
 } from './api'
@@ -108,7 +108,7 @@ export default function AccountTypesPage({ kind }: { kind?: string | null } = {}
                     </ListSubheader>
                     <List dense disablePadding sx={{ px: 0.75 }}>
                       {c.types.map((t) => {
-                        const on = at?.cls === c.id && at.code === t.code
+                        const on = !adding && at?.cls === c.id && at.code === t.code
                         return (
                           <ListItem key={t.code} disablePadding
                             sx={{
@@ -120,10 +120,10 @@ export default function AccountTypesPage({ kind }: { kind?: string | null } = {}
                             secondaryAction={c.managed === 'EDIT' && (
                               <Tooltip title={`Delete ${t.name}`}>
                                 <IconButton className="type-delete" size="small" edge="end" aria-label={`Delete ${t.name}`}
-                                  onClick={() => { setDone(null); setPicked({ cls: c.id, code: t.code }); setDeleteAsk(true) }}><FiTrash2 /></IconButton>
+                                  onClick={() => { setDone(null); setAdding(null); setPicked({ cls: c.id, code: t.code }); setDeleteAsk(true) }}><FiTrash2 /></IconButton>
                               </Tooltip>
                             )}>
-                            <ListItemButton selected={on} onClick={() => { setDone(null); setPicked({ cls: c.id, code: t.code }) }}
+                            <ListItemButton selected={on} onClick={() => { setDone(null); setAdding(null); setPicked({ cls: c.id, code: t.code }) }}
                               sx={(th) => ({
                                 gap: 1, minHeight: 30, py: 0.25, pl: 1, pr: 4.5, borderRadius: `${RADIUS + 1}px`,
                                 '&.Mui-selected, &.Mui-selected:hover': { bgcolor: alpha(th.palette.primary.main, th.palette.mode === 'dark' ? 0.24 : 0.12) },
@@ -136,7 +136,7 @@ export default function AccountTypesPage({ kind }: { kind?: string | null } = {}
                         )
                       })}
                       {c.types.length === 0 && (
-                        <ListItemButton selected={at?.cls === c.id} onClick={() => { setDone(null); setPicked({ cls: c.id, code: null }) }} sx={{ minHeight: 30, py: 0.25, pl: 1, borderRadius: `${RADIUS + 1}px` }}>
+                        <ListItemButton selected={!adding && at?.cls === c.id} onClick={() => { setDone(null); setAdding(null); setPicked({ cls: c.id, code: null }) }} sx={{ minHeight: 30, py: 0.25, pl: 1, borderRadius: `${RADIUS + 1}px` }}>
                           <Typography component="span" color="text.secondary" sx={{ fontStyle: 'italic' }}>No types yet</Typography>
                         </ListItemButton>
                       )}
@@ -147,7 +147,9 @@ export default function AccountTypesPage({ kind }: { kind?: string | null } = {}
             </Box>
           </Surface>
 
-          {cls && type ? (
+          {adding ? (
+            <NewTypePanel key={adding.id} cls={adding} onCancel={() => setAdding(null)} onSaved={(t, msg) => shown(t, msg)} />
+          ) : cls && type ? (
             <Stack spacing={2}>
               <TypePanel key={`${cls.id}/${type.code}`} cls={cls} type={type} deleteAsk={deleteAsk} onDeleteAsked={() => setDeleteAsk(false)} onSaved={(msg) => { setDone(msg); void refresh() }}
                 onDeleted={(msg) => { setDone(msg); setPicked(null); void refresh() }} />
@@ -167,13 +169,6 @@ export default function AccountTypesPage({ kind }: { kind?: string | null } = {}
             </Surface>
           ) : <Typography color="text.secondary" sx={{ p: 2 }}>{classes.isLoading ? 'Loading…' : 'Choose a type on the left.'}</Typography>}
         </Box>
-        {adding && adding.types.length > 0 && (
-          <NewTypeDialog cls={adding} onClose={() => setAdding(null)}
-            onSaved={(t) => shown(t, `${code4(t.code)} ${t.name} was added. It posts to the same accounts as the type it was copied from until its links are changed.`)} />
-        )}
-        {adding && adding.types.length === 0 && (
-          <FirstTypeDialog cls={adding} onClose={() => setAdding(null)} onSaved={(t) => shown(t, `${code4(t.code)} ${t.name} was added with its balance link. Add its other ledger links below.`)} />
-        )}
       </Box>
     </Box>
   )
@@ -358,38 +353,6 @@ function summary(cls: AccountTypeClass, was: Fields, now: Fields): string {
   return parts.length ? `Changing: ${parts.join('; ')}.` : 'Nothing has changed.'
 }
 
-function NewTypeDialog({ cls, onClose, onSaved }: { cls: AccountTypeClass; onClose: () => void; onSaved: (t: AccountType) => void }) {
-  const sources = cls.types
-  const [copyFrom, setCopyFrom] = useState(sources.find((t) => !t.disabled)?.code ?? sources[0].code)
-  const src = sources.find((t) => t.code === copyFrom) ?? sources[0]
-  const [f, setF] = useState<Fields>({ ...fieldsOf(src), name: '', disabled: false })
-  // no reason is asked for a new type: the audit log records what was added and from which type
-  const save = useMutation({
-    onError: notifyError, mutationFn: () => createAccountType(cls.id, copyFrom, formOf(f, '')), onSuccess: onSaved })
-  const ready = f.name.trim() !== '' && !save.isPending
-  return (
-    <Dialog open onClose={save.isPending ? undefined : onClose} fullWidth maxWidth="xs">
-      <form onSubmit={(e) => { e.preventDefault(); if (ready) save.mutate() }}>
-        <DialogTitle>New {cls.name.toLowerCase()} type</DialogTitle>
-        <DialogContent dividers>
-          <Stack spacing={1.75} sx={{ pt: 0.5 }}>
-            <Hinted tip={NAME_TIP}><TextField required autoFocus fullWidth label="Name" value={f.name} onChange={(e) => setF((cur) => ({ ...cur, name: e.target.value }))} slotProps={{ htmlInput: { maxLength: 100 } }} /></Hinted>
-            <Hinted tip="The new type starts with this one's settings and posts to the same chart accounts until its links are changed."><TextField select fullWidth label="Copy settings and accounts from" value={copyFrom}
-              onChange={(e) => { const c = Number(e.target.value); setCopyFrom(c); const s = sources.find((t) => t.code === c); if (s) setF((cur) => ({ ...fieldsOf(s), name: cur.name, disabled: false })) }}>
-              {sources.map((t) => <MenuItem key={t.code} value={t.code}>{code4(t.code)} {t.name}{t.disabled ? ' (switched off)' : ''}</MenuItem>)}
-            </TextField></Hinted>
-            {cls.fields.length > 0 && <Typography variant="overline" component="h3" color="text.secondary" sx={{ lineHeight: 1, pt: 0.5 }}>Settings</Typography>}
-            <TypeFields cls={cls} f={f} set={(p) => setF((cur) => ({ ...cur, ...p }))} disabled={false} oneColumn withoutName />
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={onClose} disabled={save.isPending}>Cancel</Button>
-          <Button type="submit" variant="contained" disabled={!ready}>Add type</Button>
-        </DialogActions>
-      </form>
-    </Dialog>
-  )
-}
 
 /**
  * The chart accounts the server suggests for a ledger link (what the class's other types use for the same posting, then accounts whose names match), as chips that fill in the
@@ -421,40 +384,168 @@ function Suggested({ cls, event, number, type, name, options, chosen, onPick }: 
 }
 
 /** Posting accounts that are in use. */
+/** One numbered part of the new type form: its number in a small circle, its title, and its fields under it. */
+function FormStep({ n, title, done, children }: { n: number; title: string; done: boolean; children: ReactNode }) {
+  return (
+    <Box component="section" aria-label={title} sx={{ display: 'grid', gridTemplateColumns: '28px 1fr', columnGap: 1.5 }}>
+      <Box aria-hidden sx={(t) => ({
+        width: 24, height: 24, borderRadius: '50%', display: 'grid', placeItems: 'center', typography: 'caption', fontWeight: 600, mt: 0.25,
+        bgcolor: done ? t.palette.primary.main : alpha(t.palette.text.primary, 0.08), color: done ? t.palette.primary.contrastText : 'text.secondary',
+      })}>{done ? <FiCheck /> : n}</Box>
+      <Box sx={{ minWidth: 0 }}>
+        <Typography variant="subtitle2" component="h3" sx={{ lineHeight: '28px', mb: 1 }}>{title}</Typography>
+        {children}
+      </Box>
+    </Box>
+  )
+}
+
+/**
+ * Adding a type, on the right side where the type will be kept (not a pop-up): 1 what it starts from, 2 its name and settings, 3 the ledger accounts it will post to, each shown
+ * before it is added and changeable there; then one Add type saves all of it together. The first type of a class has nothing to copy: its name, then the account its balance
+ * posts to. Nothing is saved until Add type, and leaving with something typed asks first.
+ */
+function NewTypePanel({ cls, onCancel, onSaved }: { cls: AccountTypeClass; onCancel: () => void; onSaved: (t: AccountType, msg: string) => void }) {
+  const firstOfClass = cls.types.length === 0
+  const sources = cls.types
+  const [copyFrom, setCopyFrom] = useState<number | null>(firstOfClass ? null : (sources.find((t) => !t.disabled)?.code ?? sources[0].code))
+  const src = sources.find((t) => t.code === copyFrom) ?? null
+  const blank: Fields = { name: '', priority: '', interestRate: '', minBalance: '', maxBalance: '', dormantAfterMonths: '', disabled: false }
+  const [f, setF] = useState<Fields>(src ? { ...fieldsOf(src), name: '', disabled: false } : blank)
+  const srcLinks = useQuery({ queryKey: ['account-type-links', cls.id, copyFrom], queryFn: () => getAccountTypeLinks(cls.id, copyFrom!), enabled: copyFrom != null })
+  const { chart, options } = usePostingAccounts()
+  const [picks, setPicks] = useState<Record<string, ChartAccount>>({}) // copied links pointed elsewhere, by event/number
+  const [changing, setChanging] = useState<string | null>(null)
+  const [balance, setBalance] = useState<ChartAccount | null>(null) // the first type's balance account
+  const keyOf = (l: AccountTypeLink) => `${l.event}/${l.number}`
+  const kindOf = (code: string | null) => chart.data?.find((a) => a.code === code)?.type
+
+  const startFrom = (code: number) => {
+    setCopyFrom(code); setPicks({}); setChanging(null)
+    const s = sources.find((t) => t.code === code)
+    if (s) setF((cur) => ({ ...fieldsOf(s), name: cur.name, disabled: false }))
+  }
+  const save = useMutation({
+    onError: notifyError,
+    mutationFn: () => firstOfClass
+      ? createFirstAccountType(cls.id, { name: f.name.trim(), fullName: '', account: balance!.code, reason: '' })
+      : createAccountTypeWithLinks(cls.id, copyFrom!, formOf(f, ''), Object.entries(picks).map(([k, a]) => { const [event, number] = k.split('/').map(Number); return { event, number, account: a.code } })),
+    onSuccess: (t) => {
+      const changed = Object.keys(picks).length
+      onSaved(t, firstOfClass
+        ? `${code4(t.code)} ${t.name} was added with its balance account. Add its other ledger links below.`
+        : `${code4(t.code)} ${t.name} was added with ${srcLinks.data?.length ?? 0} ledger link${srcLinks.data?.length === 1 ? '' : 's'}${changed ? `, ${changed} of them pointed at the accounts you chose` : ''}.`)
+    },
+  })
+  const named = f.name.trim() !== ''
+  const accountsReady = firstOfClass ? balance != null : srcLinks.data != null
+  const missing = [!named && 'a name', firstOfClass && !balance && 'the account its balance posts to'].filter(Boolean) as string[]
+  const ready = named && accountsReady && !save.isPending
+  useLeaveGuard(named || Object.keys(picks).length > 0 || balance ? `The new ${cls.name.toLowerCase()} type has not been added.` : null)
+  let n = 0
+
+  return (
+    <Surface label={`New ${cls.name.toLowerCase()} type`}>
+      <Box component="form" onSubmit={(e: React.FormEvent) => { e.preventDefault(); if (ready) save.mutate() }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 1.5, borderBottom: 1, borderColor: 'divider' }}>
+          <Typography variant="h5" component="h2" sx={{ flex: 1, minWidth: 0 }}>New {cls.name.toLowerCase()} type</Typography>
+          <Chip size="small" label="Not added yet" />
+        </Box>
+        <Stack spacing={2.5} sx={{ p: 2 }}>
+          {!firstOfClass && (
+            <FormStep n={++n} title="Start from" done={copyFrom != null}>
+              <Box sx={{ maxWidth: 420 }}>
+                <Hinted tip="The new type starts with this type's settings and ledger accounts. You can change any of them below before adding it.">
+                  <TextField select fullWidth label="Copy settings and accounts from" value={copyFrom ?? ''} onChange={(e) => startFrom(Number(e.target.value))}>
+                    {sources.map((t) => <MenuItem key={t.code} value={t.code}>{code4(t.code)} {t.name}{t.disabled ? ' (switched off)' : ''}</MenuItem>)}
+                  </TextField>
+                </Hinted>
+              </Box>
+            </FormStep>
+          )}
+          <FormStep n={++n} title={cls.fields.length > 0 ? 'Name and settings' : 'Name'} done={named}>
+            <Stack spacing={1.75} sx={{ maxWidth: 420 }}>
+              <Hinted tip={NAME_TIP}><TextField required autoFocus fullWidth label="Name" value={f.name} onChange={(e) => setF((cur) => ({ ...cur, name: e.target.value }))} slotProps={{ htmlInput: { maxLength: 100 } }} /></Hinted>
+              <TypeFields cls={cls} f={f} set={(p) => setF((cur) => ({ ...cur, ...p }))} disabled={false} oneColumn withoutName />
+            </Stack>
+          </FormStep>
+          <FormStep n={++n} title={firstOfClass ? 'Where its balance posts' : 'Ledger accounts it will post to'} done={firstOfClass ? balance != null : srcLinks.data != null}>
+            {firstOfClass ? (
+              <Stack spacing={1} sx={{ maxWidth: 420 }}>
+                <Hinted tip="The chart account that carries the balance of accounts of this type. Its other ledger links are added after it is added.">
+                  <Autocomplete fullWidth options={options} value={balance} onChange={(_, v) => setBalance(v)} loading={chart.isLoading} getOptionLabel={label} isOptionEqualToValue={(a, b) => a.code === b.code}
+                    renderInput={(p) => <TextField {...p} required label="Balance posts to" />} />
+                </Hinted>
+                <Suggested cls={cls.id} event={11} number={99} name={f.name.trim()} options={options} chosen={balance?.code ?? null} onPick={setBalance} />
+              </Stack>
+            ) : (
+              <>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                  Copied from {src ? `${code4(src.code)} ${src.name}` : 'the type above'}. Check each one; change any that should post elsewhere.
+                </Typography>
+                <Box sx={(t) => ({ border: 1, borderColor: 'divider', borderRadius: `${RADIUS + 1}px`, overflow: 'hidden', bgcolor: t.palette.background.paper })}>
+                  <Table size="small" aria-label="Ledger accounts it will post to" sx={(t) => listTable(t)}>
+                    <TableHead><TableRow><TableCell>Posting</TableCell><TableCell>Account status</TableCell><TableCell>Chart account</TableCell><TableCell sx={{ width: 120 }} /></TableRow></TableHead>
+                    <TableBody>
+                      {srcLinks.isLoading && <TableRow><TableCell colSpan={4}><Loading what="the accounts it will post to" /></TableCell></TableRow>}
+                      {srcLinks.error && <TableRow><TableCell colSpan={4}><Alert severity="error">{(srcLinks.error as Error).message}</Alert></TableCell></TableRow>}
+                      {(srcLinks.data ?? []).map((l) => {
+                        const k = keyOf(l)
+                        const pick = picks[k]
+                        const kind = kindOf(l.account)
+                        return (
+                          <TableRow key={k}>
+                            <TableCell>{l.what}</TableCell>
+                            <TableCell>{l.statusName ?? 'Any'}</TableCell>
+                            <TableCell sx={{ minWidth: 260 }}>
+                              {changing === k ? (
+                                <Autocomplete fullWidth openOnFocus size="small" options={options.filter((a) => a.code !== l.account && (kind == null || a.type === kind))} value={pick ?? null}
+                                  onChange={(_, v) => { if (v) setPicks((cur) => ({ ...cur, [k]: v })); setChanging(null) }} onBlur={() => setChanging(null)}
+                                  getOptionLabel={label} isOptionEqualToValue={(a, b) => a.code === b.code}
+                                  renderInput={(p) => <TextField {...p} autoFocus label={`${l.what} posts to`} />} />
+                              ) : pick ? (
+                                <Box>
+                                  <Box component="span" sx={tabular}>{pick.code}</Box> {pick.name} <Chip size="small" color="primary" variant="outlined" label="Changed" sx={{ ml: 0.5 }} />
+                                  <Typography variant="caption" component="p" color="text.secondary">was {l.account} {l.accountName}</Typography>
+                                </Box>
+                              ) : (
+                                <><Box component="span" sx={tabular}>{l.account}</Box> {l.accountName}</>
+                              )}
+                            </TableCell>
+                            <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                              {pick
+                                ? <Button size="small" onClick={() => setPicks((cur) => { const next = { ...cur }; delete next[k]; return next })}>Undo</Button>
+                                : changing !== k && <Button size="small" onClick={() => setChanging(k)}>Change</Button>}
+                            </TableCell>
+                          </TableRow>
+                        )
+                      })}
+                      {srcLinks.data?.length === 0 && <TableRow><TableCell colSpan={4} align="center" sx={{ py: 2, color: 'text.secondary' }}>The type it starts from has no ledger link; add them after it is added.</TableCell></TableRow>}
+                    </TableBody>
+                  </Table>
+                </Box>
+              </>
+            )}
+          </FormStep>
+        </Stack>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 1.5, borderTop: 1, borderColor: 'divider' }}>
+          <Typography variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>
+            {missing.length > 0 ? `To add it, give ${missing.join(' and ')}.` : 'Nothing is saved until you add it.'}
+          </Typography>
+          <Button onClick={onCancel} disabled={save.isPending}>Cancel</Button>
+          <Button type="submit" variant="contained" disabled={!ready}>Add type</Button>
+        </Box>
+      </Box>
+    </Surface>
+  )
+}
+
 function usePostingAccounts() {
   const chart = useQuery({ queryKey: ['chart'], queryFn: getChart })
   const options = useMemo(() => (chart.data ?? []).filter((a) => !a.summary && !a.disabled), [chart.data])
   return { chart, options }
 }
 
-function FirstTypeDialog({ cls, onClose, onSaved }: { cls: AccountTypeClass; onClose: () => void; onSaved: (t: AccountType) => void }) {
-  const { chart, options } = usePostingAccounts()
-  const [name, setName] = useState('')
-  const [account, setAccount] = useState<ChartAccount | null>(null)
-  const save = useMutation({
-    onError: notifyError, mutationFn: () => createFirstAccountType(cls.id, { name: name.trim(), fullName: '', account: account!.code, reason: '' }), onSuccess: onSaved })
-  const ready = name.trim() !== '' && account != null && !save.isPending
-  return (
-    <Dialog open onClose={save.isPending ? undefined : onClose} fullWidth maxWidth="sm">
-      <form onSubmit={(e) => { e.preventDefault(); if (ready) save.mutate() }}>
-        <DialogTitle>First {cls.name.toLowerCase()} type</DialogTitle>
-        <DialogContent dividers>
-          <Stack spacing={1.75} sx={{ pt: 0.5 }}>
-            <Hinted tip={NAME_TIP}><TextField required autoFocus fullWidth label="Name" value={name} onChange={(e) => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: 100 } }} /></Hinted>
-            <Hinted tip="The chart account that carries the balance of accounts of this type"><Autocomplete fullWidth options={options} value={account} onChange={(_, v) => setAccount(v)} loading={chart.isLoading} getOptionLabel={label} isOptionEqualToValue={(a, b) => a.code === b.code}
-              renderInput={(p) => <TextField {...p} required label="Balance posts to" />} /></Hinted>
-            <Suggested cls={cls.id} event={11} number={99} name={name.trim()} options={options} chosen={account?.code ?? null} onPick={setAccount} />
-            {(chart.error) && <Alert severity="error">{((chart.error) as Error).message}</Alert>}
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={onClose} disabled={save.isPending}>Cancel</Button>
-          <Button type="submit" variant="contained" disabled={!ready}>Add type</Button>
-        </DialogActions>
-      </form>
-    </Dialog>
-  )
-}
 
 function LinkDialog({ cls, type, link, onClose, onSaved }: { cls: AccountTypeClass; type: AccountType; link: AccountTypeLink; onClose: () => void; onSaved: (rows: AccountTypeLink[]) => void }) {
   const all = useQuery({ queryKey: ['chart'], queryFn: getChart })

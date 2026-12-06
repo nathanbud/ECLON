@@ -111,6 +111,19 @@ class AccountTypeTest {
         assertEquals("Added as a copy of type 1", jdbc.queryForObject("SELECT reason FROM ecis_audit_log WHERE action = 'account.type.create' AND entity_id = ?", String.class, "1/22/" + made.code()));
     }
 
+    @Test void aNewTypeIsAddedWithTheAccountsChosenInTheForm() {
+        Form f = new Form("SD - Form Pick", "SD - Form Pick", 23, new BigDecimal("1.00"), new BigDecimal("100"), false, null);
+        TypeRow made = types.createWithLinks(22, 1, new AccountTypeController.NewType(f, List.of(new AccountTypeController.LinkChoice(11, 15, "2010106"))), me());
+        assertEquals("2010106", types.links(22, made.code(), me()).stream().filter((l) -> l.event() == 11 && l.number() == 15).findFirst().orElseThrow().account());
+        assertEquals("Chosen when the type was added", jdbc.queryForObject("SELECT reason FROM ecis_audit_log WHERE action = 'account.type.link.change' AND entity_id = ?", String.class, "1/22/" + made.code()));
+    }
+
+    @Test void anAccountOfAnotherKindInTheFormIsRefused() {
+        // the whole add is one transaction (@Transactional), so in the application nothing of the type is kept; inside this test's own transaction only the refusal can be seen
+        Form f = new Form("SD - Bad Pick", "SD - Bad Pick", 24, new BigDecimal("1.00"), new BigDecimal("100"), false, null);
+        assertThrows(ResponseStatusException.class, () -> types.createWithLinks(22, 1, new AccountTypeController.NewType(f, List.of(new AccountTypeController.LinkChoice(11, 15, "412"))), me()));
+    }
+
     @Test void aNewTypeIsACopyWithItsLedgerLinks() {
         TypeRow from = savings(1);
         TypeRow made = types.create(22, 1, new Form("SD - Test Youth", "SD - Test Youth savings", 20, new BigDecimal("2.50"), new BigDecimal("100"), false, "new product"), me());

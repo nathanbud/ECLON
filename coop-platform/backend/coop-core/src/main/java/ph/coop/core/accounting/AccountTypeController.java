@@ -346,6 +346,30 @@ public class AccountTypeController {
         return find(branch, cls, next);
     }
 
+    /** A ledger link chosen in the new type form: where one copied link of the new type should post instead. */
+    public record LinkChoice(int event, int number, String account) {}
+    /** The new type form: the type's own values and the copied links the person pointed elsewhere before adding it. */
+    public record NewType(Form form, List<LinkChoice> links) {}
+
+    /**
+     * Adds a type as a copy of another, with the accounts chosen in the form, in one step: the type, its copied links, and each link the person pointed at another account (checked
+     * as a link change is: an account that takes postings, of the same kind). Nothing is kept if any of it is refused.
+     */
+    @PostMapping("/{cls}/new")
+    @Transactional
+    public TypeRow createWithLinks(@PathVariable int cls, @RequestParam int copyFrom, @RequestBody NewType in, Authentication auth) {
+        if (in == null || in.form() == null) throw bad("Give the new type's name.");
+        int branch = branch(auth);
+        TypeRow made = create(cls, copyFrom, in.form(), auth);
+        if (in.links() != null) {
+            for (LinkChoice c : in.links()) {
+                String now = jdbc.queryForList("SELECT GLControlACCT_CODE FROM glcontrol" + LINK_KEY, String.class, branch, cls, made.code(), c.event(), c.number()).stream().findFirst().orElse(null);
+                if (c.account() != null && !c.account().trim().equals(now)) moveLink(branch, cls, made.code(), c.event(), c.number(), c.account(), "Chosen when the type was added", auth);
+            }
+        }
+        return find(branch, cls, made.code());
+    }
+
     /**
      * Adds the first type of a class that has none, so there is nothing to copy: its names, and one ledger link for its balance on the class's first account status. Everything else
      * starts at the table's own defaults; the other links are added afterwards.
@@ -488,9 +512,15 @@ public class AccountTypeController {
         find(branch, cls, code);
         requireLinkEditing(cls, true);
         String why = reason(in == null ? null : in.reason());
-        String account = in.account() == null ? "" : in.account().trim();
+        moveLink(branch, cls, code, in.event(), in.number(), in.account(), why, auth);
+        return links(cls, code, auth);
+    }
+
+    /** Points one ledger link at another account of the same kind (and, for share capital's Active balance, the hidden Dormant and Closed links with it), audited. */
+    private void moveLink(int branch, int cls, int code, int event, int number, String to, String why, Authentication auth) {
+        String account = to == null ? "" : to.trim();
         if (account.isEmpty()) throw bad("Give the account number.");
-        List<String> was = jdbc.queryForList("SELECT GLControlACCT_CODE FROM glcontrol" + LINK_KEY, String.class, branch, cls, code, in.event(), in.number());
+        List<String> was = jdbc.queryForList("SELECT GLControlACCT_CODE FROM glcontrol" + LINK_KEY, String.class, branch, cls, code, event, number);
         if (was.isEmpty()) throw bad("This type has no such ledger link.");
         if (account.equals(was.get(0))) throw bad("That is already the linked account.");
         int kind = postable(branch, account);
@@ -498,15 +528,14 @@ public class AccountTypeController {
         if (!old.isEmpty() && old.get(0) != null && kind != 0 && old.get(0) != kind) {
             throw bad("Account " + account + " is not the same kind of account as " + was.get(0) + " (asset, liability, equity, revenue or expense). Choose one of the same kind.");
         }
-        jdbc.update("UPDATE glcontrol SET GLControlACCT_CODE = ?" + LINK_KEY, account, branch, cls, code, in.event(), in.number());
-        if (in.event() == AccountTypeRules.BALANCE_EVENT && in.number() == AccountTypeRules.ACTIVE && cls == AccountTypeRules.SHARE_CAPITAL) {
+        jdbc.update("UPDATE glcontrol SET GLControlACCT_CODE = ?" + LINK_KEY, account, branch, cls, code, event, number);
+        if (event == AccountTypeRules.BALANCE_EVENT && number == AccountTypeRules.ACTIVE && cls == AccountTypeRules.SHARE_CAPITAL) {
             // the hidden Dormant and Closed links an older database may still have follow Active, so no status posts somewhere no one can see
             jdbc.update("UPDATE glcontrol SET GLControlACCT_CODE = ? WHERE GLControlBR_CODE = ? AND GLControlSLC_CODE = ? AND GLControlSLT_CODE = ? AND GLControlSLE_CODE = ? AND GLControlCTS_NUM <> ?",
-                account, branch, cls, code, in.event(), in.number());
+                account, branch, cls, code, event, number);
         }
-        audit(auth, "account.type.link.change", branch + "/" + cls + "/" + code, map("event", in.event(), "number", in.number(), "account", was.get(0)),
-            map("event", in.event(), "number", in.number(), "account", account), why);
-        return links(cls, code, auth);
+        audit(auth, "account.type.link.change", branch + "/" + cls + "/" + code, map("event", event, "number", number, "account", was.get(0)),
+            map("event", event, "number", number, "account", account), why);
     }
 
     /**
