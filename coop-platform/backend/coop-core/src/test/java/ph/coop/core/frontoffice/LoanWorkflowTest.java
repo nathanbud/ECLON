@@ -124,6 +124,15 @@ class LoanWorkflowTest {
         assertEquals(0, new BigDecimal("-4950.00").compareTo((BigDecimal) lines.get(2).get("DTAMT")));
         assertEquals(2, ((Number) lines.get(0).get("DTUPD_TAG")).intValue());
         assertEquals(ids[0], ((Number) lines.get(0).get("DTENCDBY")).intValue());
+        // every column of the waiting release voucher, as approval has always written it (golden snapshot: the posting engine must write the same)
+        int dept = jdbc.queryForObject("SELECT DTDEPT FROM transdt WHERE DTTR_BRCODE = 1 AND DTTR_YEAR = ? AND DTTR_MODULE = 2 AND DTTR_CODE = 21 AND DTTR_CTLNO = ? AND DTSEQ_NO = 1",
+            Integer.class, a.year(), a.voucherControlNo());
+        ph.coop.core.accounting.ledger.LedgerSnapshot.assertMatches("loan-application-voucher", ph.coop.core.accounting.ledger.LedgerSnapshot.voucherShape(jdbc, 1, a.year(), 2, 21,
+            a.voucherControlNo(), Long.MAX_VALUE, List.of(ph.coop.core.accounting.ledger.LedgerSnapshot.ph("ctl", a.voucherControlNo(), "tr_ctlno", "dttr_ctlno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("docNo", a.voucherDocumentNo(), "tr_docno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("client", client, "tr_clientid", "clientiddt"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("encoder", ids[0], "dtencdby"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("dept", dept, "dtdept"))));
 
         // the voucher: the application's approver may not approve it; the verifier may, and then the approver may post it
         ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> releases.approve(a.year(), a.voucherControlNo(), approver));

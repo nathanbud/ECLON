@@ -1,13 +1,9 @@
 package ph.coop.core.loan;
 
 
-import ph.coop.core.accounting.close.PostingPeriods;
 import ph.coop.core.audit.AuditLog;import java.math.BigDecimal;
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +33,8 @@ import ph.coop.core.frontoffice.FrontOfficeAccess;
 @RestController
 @RequestMapping("/api/loan-applications")
 public class LoanApplicationWorkflowController {
+
+    private final ph.coop.core.accounting.ledger.Ledger ledger;
 
     private static final int LOAN_CLASS = 12, NEW = 1, VERIFIED = 2, APPROVED = 3, MODULE = 2, VOUCHER = 21, PENDING = 2;
 
@@ -93,7 +91,8 @@ public class LoanApplicationWorkflowController {
 
     LoanApplicationWorkflowController(JdbcTemplate jdbc, PlatformTransactionManager txm, Clock clock, Db db, SingleHandGrants single, LoanBook book, CoMakerHolds holds, LoanSteps steps,
                                       FrontOfficeAccess frontOffice, ph.coop.core.businessday.BusinessDay businessDay, ph.coop.core.accounting.ProductRoles roles,
-                                      ph.coop.core.feature.Features features) {
+                                      ph.coop.core.feature.Features features, ph.coop.core.accounting.ledger.Ledger ledger) {
+        this.ledger = ledger;
         this.roles = roles;
         this.features = features;
 
@@ -221,28 +220,16 @@ public class LoanApplicationWorkflowController {
                 List<String> verifiers = jdbc.queryForList("SELECT username FROM ecis_audit_log WHERE action = 'loan.application.verify' AND entity_id = ? ORDER BY at DESC LIMIT 1", String.class, s.branch() + "/" + id);
                 if (!verifiers.isEmpty() && verifiers.get(0).equalsIgnoreCase(auth.getName())) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You verified this application, so someone else must approve it.");
             }
-            LocalDateTime now = LocalDateTime.now(clock);
-            LocalDate day = businessDay.postingDate(s.branch());
-            int year = day.getYear();
-            PostingPeriods.requireOpen(jdbc, s.branch(), day);
-            long ctl = db.nextControlNumber(s.branch(), MODULE, VOUCHER, year);
-            String docNo = String.format("%08d", ctl);
             String explanation = "per Approved " + p.item().typeName() + " of " + upperName(s.branch(), p.item().clientId());
-            jdbc.update("""
-                    INSERT INTO transsum (TR_BRCODE, TR_YEAR, TR_MODULE, TR_CODE, TR_CTLNO, TR_DOCNO, TR_DATE, TR_TIME, TR_CLIENTID, BATCH_NO, EXPLANATION, IS_FO, DATETIMEADDED)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
-                    """, s.branch(), year, MODULE, VOUCHER, ctl, docNo, day.toString(), now.format(DateTimeFormatter.ofPattern("HH:mm:ss")), p.item().clientId(),
-                day.format(DateTimeFormatter.BASIC_ISO_DATE), explanation, Timestamp.valueOf(now.withNano(0)));
-            int seq = 1;
-            for (VLine l : p.lines()) {
-                boolean member = l.slc() != null;
-                jdbc.update("""
-                        INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, ClientIDDT, DTSLC_CODE, DTSLT_CODE, DTREF_NO,
-                          DTSLE_CODE, DTCTS_NUM, DTSL_DATE, DTADJ_FLAG, DTCOCI_TYPE, DTAMT, DTENCDBY, DTUPD_TAG, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 0, 0, 0)
-                        """, s.branch(), year, MODULE, VOUCHER, ctl, seq++, p.dept(), l.account(), member ? p.item().clientId() : null, l.slc(), l.slt(), l.ref(), l.event(), l.cts(),
-                    member ? day.toString() : null, member ? 1 : null, l.amount(), p.encoder(), PENDING);
-            }
+            // the posting engine writes the release voucher, waiting for approval, in the old loan approval's form
+            List<ph.coop.core.accounting.ledger.WaitingVoucher.Line> lines = p.lines().stream().map((l) -> new ph.coop.core.accounting.ledger.WaitingVoucher.Line(l.account(), p.dept(),
+                l.slc(), l.slt(), l.ref(), l.event(), l.cts(), ph.coop.core.accounting.ledger.Money.of(l.amount()))).toList();
+            var written = ledger.encodeWaiting(new ph.coop.core.accounting.ledger.WaitingVoucher("loan-application-" + s.branch() + "-" + id, auth.getName(), s.branch(), VOUCHER,
+                p.item().clientId(), explanation, p.encoder(), lines, ph.coop.core.accounting.ledger.WaitingVoucher.Form.LOAN_RELEASE));
+            LocalDate day = written.date();
+            int year = written.year();
+            long ctl = written.controlNo();
+            String docNo = written.documentNo();
             jdbc.update("UPDATE loanapp SET STATUSID = ?, APPRV_DATE = ?, APPRVBY = ?, TR_CTLNO = ? WHERE BR_CODE = ? AND ID = ? AND STATUSID IN (?, ?)",
                 APPROVED, day.toString(), s.id(), ctl, s.branch(), id, NEW, VERIFIED);
             audit(auth, "loan.application.approve", s.branch(), id, "voucher " + year + "/" + ctl + " amount " + p.item().amount().toPlainString());

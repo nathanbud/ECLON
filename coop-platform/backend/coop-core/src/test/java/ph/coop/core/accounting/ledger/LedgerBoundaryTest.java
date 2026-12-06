@@ -23,9 +23,9 @@ class LedgerBoundaryTest {
 
     /** Still writing the posted tables themselves, each to move onto the ledger with a golden snapshot first. */
     private static final Set<String> NOT_MOVED_YET = Set.of(
-        "ChequeClearingController.java", "ChequeReturnController.java", "DividendController.java",
+        "ChequeReturnController.java", "DividendController.java",
         "SavingsInterestController.java",
-        "TimeDepositAccrualController.java", "TimeDepositClosureController.java", "LoanApplicationWorkflowController.java");
+        "TimeDepositAccrualController.java", "TimeDepositClosureController.java");
 
     @Test
     void onlyTheLedgerWritesThePostedTables() throws IOException {

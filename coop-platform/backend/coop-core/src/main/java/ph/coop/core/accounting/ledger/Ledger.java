@@ -330,21 +330,22 @@ public class Ledger implements OnConnectionSwitch {
         LocalDateTime now = LocalDateTime.now(clock).withNano(0);
         int year = day.getYear();
         long ctl = db.nextControlNumber(v.branch(), 2, v.code(), year);
-        String docNo = String.format("*%07d", ctl);
+        boolean release = v.form() == WaitingVoucher.Form.LOAN_RELEASE;
+        String docNo = release ? String.format("%08d", ctl) : String.format("*%07d", ctl);
         jdbc.update("""
                 INSERT INTO transsum (TR_BRCODE, TR_YEAR, TR_MODULE, TR_CODE, TR_CTLNO, TR_DOCNO, TR_DATE, TR_TIME, TR_CLIENTID, BATCH_NO, EXPLANATION, IS_FO, DATETIMEADDED)
                 VALUES (?, ?, 2, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
                 """, v.branch(), year, v.code(), ctl, docNo, day.toString(), now.format(DateTimeFormatter.ofPattern("HH:mm:ss")), v.clientId() > 0 ? v.clientId() : null,
             day.format(DateTimeFormatter.BASIC_ISO_DATE), LedgerRules.explanation(v.explanation()), Timestamp.valueOf(now));
-        int seq = 0;
+        int seq = release ? 1 : 0;
         for (WaitingVoucher.Line l : v.lines()) {
             boolean m = l.member();
             jdbc.update("""
                     INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, ClientIDDT, DTSLC_CODE, DTSLT_CODE, DTREF_NO,
-                      DTSLE_CODE, DTCTS_NUM, DTSL_DATE, DTADJ_FLAG, DTAMT, DTENCDBY, DTUPD_TAG, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
-                    VALUES (?, ?, 2, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 2, 0, 0, 0)
+                      DTSLE_CODE, DTCTS_NUM, DTSL_DATE, DTADJ_FLAG, DTCOCI_TYPE, DTAMT, DTENCDBY, DTUPD_TAG, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
+                    VALUES (?, ?, 2, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 2, 0, 0, 0)
                     """, v.branch(), year, v.code(), ctl, seq++, l.dept(), l.account(), m ? v.clientId() : null, m ? l.slc() : null, m ? l.slt() : null, m ? l.refNo() : null,
-                m ? l.event() : null, m ? l.cts() : null, day.toString(), m ? 1 : null, l.amount().value(), v.encodedBy());
+                m ? l.event() : null, m ? l.cts() : null, m || !release ? day.toString() : null, m ? 1 : null, release ? 1 : null, l.amount().value(), v.encodedBy());
         }
         if (keysKept()) remember(v.requestKey(), v.username(), v.branch(), year, 2, v.code(), ctl, docNo, day, now);
         AuditLog.write(jdbc, v.username(), "ledger.voucher.encode", "transsum", v.branch() + "/" + year + "/2/" + v.code() + "/" + ctl, null,
@@ -415,6 +416,16 @@ public class Ledger implements OnConnectionSwitch {
         AuditLog.write(jdbc, username, "ledger.voucher.post", "transsum", branch + "/" + year + "/2/" + code + "/" + ctl, null,
             "posted by user " + posterId + ", " + lines.size() + " lines" + (cheque == null ? "" : ", cheque " + cheque.number() + " bank " + cheque.bankCode() + " " + cheque.amount().value().toPlainString()), null);
         return day;
+    }
+
+    /**
+     * Marks a cheque taken at the window (a Cash Receipt's tender, type 10) cleared by the bank. Returns false when it was already cleared or is not
+     * such a cheque. The caller records when and why (ecis_cheque_clearing) and audits it.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean markChequeCleared(int year, long ctl, int seq) {
+        return jdbc.update("UPDATE transck SET CKISCLEARED = 1 WHERE CKTR_YEAR = ? AND CKTR_CODE = 10 AND CKTR_CTLNO = ? AND CKSEQ_NO = ? AND CKCOCI_TYPE = 2 AND COALESCE(CKISCLEARED, 0) = 0",
+            year, ctl, seq) > 0;
     }
 
     /** Refuses an unknown, summary or switched-off account. */
