@@ -1,13 +1,9 @@
 package ph.coop.core.frontoffice;
 
 
-import ph.coop.core.accounting.close.PostingPeriods;
 import ph.coop.core.audit.AuditLog;import java.math.BigDecimal;
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,7 +56,11 @@ class BankCashController {
     @org.springframework.beans.factory.annotation.Autowired
     CashAccounts cashAccounts;
 
-    BankCashController(FrontOfficeAccess access, MemberLedgerPoster poster, JdbcTemplate jdbc, Db db, Clock clock, DrawerBalances balances, PlatformTransactionManager txm, ph.coop.core.businessday.BusinessDay businessDay) {
+    private final ph.coop.core.accounting.ledger.Ledger ledger;
+
+    BankCashController(FrontOfficeAccess access, MemberLedgerPoster poster, JdbcTemplate jdbc, Db db, Clock clock, DrawerBalances balances, PlatformTransactionManager txm, ph.coop.core.businessday.BusinessDay businessDay,
+                       ph.coop.core.accounting.ledger.Ledger ledger) {
+        this.ledger = ledger;
 
         this.businessDay = businessDay;
         this.access = access;
@@ -137,33 +137,23 @@ class BankCashController {
                 BigDecimal book = jdbc.queryForObject("SELECT COALESCE(SUM(GLTransDR_AMT) + SUM(GLTransCR_AMT), 0) FROM gltrans WHERE GLTransBR_CODE = ? AND GLTransACCT_CODE = ?", BigDecimal.class, branch, bank.ledgerAccount());
                 if (book.compareTo(amount) < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The ledger shows only " + book.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString() + " in " + bank.name() + ".");
             }
-            LocalDateTime now = LocalDateTime.now(clock).withNano(0);
             LocalDate day = businessDay.postingDate(branch);
-            int year = day.getYear();
-            PostingPeriods.requireOpen(jdbc, branch, day);
-            long ctl = db.nextControlNumber(branch, MODULE, code, year);
-            String docNo = SharePaymentRules.documentNo(null, ctl);
             String explanation = ((in ? "CIB-" : "BW ") + bank.name() + (req.remarks() == null || req.remarks().isBlank() ? "" : " " + req.remarks().trim()));
-            explanation = explanation.substring(0, Math.min(explanation.length(), 200));
-            jdbc.update("""
-                    INSERT INTO transsum (TR_BRCODE, TR_YEAR, TR_MODULE, TR_CODE, TR_CTLNO, TR_DOCNO, TR_DATE, TR_TIME, BATCH_NO, EXPLANATION, IS_FO, DATETIMEADDED)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
-                    """, branch, year, MODULE, code, ctl, docNo, day.toString(), now.format(DateTimeFormatter.ofPattern("HH:mm:ss")), day.format(DateTimeFormatter.BASIC_ISO_DATE),
-                explanation, Timestamp.valueOf(now));
             String vaultAccount = cheques ? cashAccounts.cheques(branch, HandoverRules.VAULT, HandoverRules.VAULT_NUMBER) : cashAccounts.cash(branch, HandoverRules.VAULT, HandoverRules.VAULT_NUMBER);
             int vaultType = cheques ? 3 : 1, vaultEvent = cheques ? HandoverRules.chequeEvent(HandoverRules.VAULT) : HandoverRules.VAULT;
-            String sql = """
-                    INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, DTSLC_CODE, DTSLT_CODE, DTREF_NO,
-                      DTSLE_CODE, DTCTS_NUM, DTCOCI_TYPE, DTAMT, DTENCDBY, DTPOSTBY, DTUPD_TAG, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 11, ?, 1, ?, ?, 1, ?, ?, ?, 1, 0, 0, 0)
-                    """;
-            // deposit: the vault is credited and the bank debited; withdrawal: the other way round
+            // deposit: the vault is credited and the bank debited; withdrawal: the other way round. The posting engine writes it.
             BigDecimal vaultAmount = in ? amount.negate() : amount;
-            jdbc.update(sql, branch, year, MODULE, code, ctl, 0, p.dept(), vaultAccount, vaultType, vaultEvent, HandoverRules.VAULT_NUMBER, vaultAmount, p.id(), p.id());
-            jdbc.update(sql, branch, year, MODULE, code, ctl, 1, p.dept(), bank.ledgerAccount(), BANK_TYPE, bank.event(), bank.bankId(), vaultAmount.negate(), p.id(), p.id());
-            Timestamp stamp = Timestamp.valueOf(now);
-            poster.writeGlLine(branch, vaultAccount, day, code, p.dept(), vaultAmount, stamp);
-            poster.writeGlLine(branch, bank.ledgerAccount(), day, code, p.dept(), vaultAmount.negate(), stamp);
+            String key = ph.coop.core.accounting.ledger.RequestKeys.current("bank-cash", auth.getName());
+            var written = ledger.write(new ph.coop.core.accounting.ledger.Voucher(key == null ? "bank-cash/" + java.util.UUID.randomUUID() : key, auth.getName(), branch, MODULE, code, day,
+                explanation, ph.coop.core.accounting.ledger.Voucher.Style.CASH_POSITION, new ph.coop.core.accounting.ledger.Voucher.People(p.id(), 0, p.id()),
+                List.of(new ph.coop.core.accounting.ledger.Voucher.Line(vaultAccount, p.dept(), ph.coop.core.accounting.ledger.Money.of(vaultAmount),
+                        ph.coop.core.accounting.ledger.Voucher.Member.cashPosition(vaultType, vaultEvent, HandoverRules.VAULT_NUMBER)),
+                    new ph.coop.core.accounting.ledger.Voucher.Line(bank.ledgerAccount(), p.dept(), ph.coop.core.accounting.ledger.Money.of(vaultAmount.negate()),
+                        ph.coop.core.accounting.ledger.Voucher.Member.cashPosition(BANK_TYPE, bank.event(), bank.bankId()))), null));
+            if (written.repeated()) return new Posted(written.year(), written.controlNo(), written.documentNo(), bank.name(), amount, vaultBefore);
+            int year = written.year();
+            long ctl = written.controlNo();
+            String docNo = written.documentNo();
             if (!cheques) {
             long denomSum = db.insertReturningId("INSERT INTO denomsum (BR_CODE, TR_CODE, TR_CTLNO, FROM_USERID, TO_USERID) VALUES (?, ?, ?, ?, ?)", "ID",
                 branch, code, ctl, in ? null : p.id(), in ? p.id() : null);

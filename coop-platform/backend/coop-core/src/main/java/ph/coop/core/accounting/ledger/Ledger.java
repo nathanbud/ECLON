@@ -83,12 +83,12 @@ public class Ledger implements OnConnectionSwitch {
         String docNo = LedgerRules.documentNo(v.style(), ctl);
         Date day = Date.valueOf(v.date());
         // the header names the first member on the voucher, as the old system's memos and journals with member lines do
-        Integer firstMember = v.lines().stream().filter((l) -> l.member() != null).map((l) -> l.member().clientId()).findFirst().orElse(null);
+        Integer firstMember = v.lines().stream().filter((l) -> l.member() != null && l.member().clientId() > 0).map((l) -> l.member().clientId()).findFirst().orElse(null);
         jdbc.update("""
                 INSERT INTO transsum (TR_BRCODE, TR_YEAR, TR_MODULE, TR_CODE, TR_CTLNO, TR_DOCNO, TR_CLIENTID, TR_DATE, TR_TIME, BATCH_NO, EXPLANATION, IS_FO, DATETIMEADDED)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, v.branch(), year, v.module(), v.code(), ctl, docNo, firstMember, day, now.format(DateTimeFormatter.ofPattern("HH:mm:ss")),
-                v.date().format(DateTimeFormatter.BASIC_ISO_DATE), LedgerRules.explanation(v.explanation()), Timestamp.valueOf(now));
+                v.date().format(DateTimeFormatter.BASIC_ISO_DATE), LedgerRules.explanation(v.explanation()), v.style() == Voucher.Style.CASH_POSITION ? 1 : 0, Timestamp.valueOf(now));
 
         List<Object[]> lines = new ArrayList<>();
         List<Object[]> gl = new ArrayList<>();
@@ -96,6 +96,19 @@ public class Ledger implements OnConnectionSwitch {
         int seq = 0;
         for (Voucher.Line l : v.lines()) {
             Voucher.People p = v.people();
+            if (v.style() == Voucher.Style.CASH_POSITION) {
+                // a cash position (vault, drawer, bank): sub-ledger codes on the line, tender 1, no member's ledger row
+                Voucher.Member m = l.member();
+                if (m == null || m.clientId() != 0) throw new IllegalArgumentException("Every line of a cash movement is on a cash position.");
+                jdbc.update("""
+                        INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, DTSLC_CODE, DTSLT_CODE, DTREF_NO,
+                          DTSLE_CODE, DTCTS_NUM, DTCOCI_TYPE, DTAMT, DTENCDBY, DTPOSTBY, DTUPD_TAG, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 1, 0, 0, 0)
+                        """, v.branch(), year, v.module(), v.code(), ctl, seq++, l.dept(), l.account(), m.slc(), m.typeCode(), m.refNo(), m.event(), m.cts(),
+                    l.amount().value(), p.encodedBy(), p.postedBy());
+                gl.add(new Object[]{v.branch(), l.account(), day, v.code(), l.dept(), l.amount().debit(), l.amount().credit(), Timestamp.valueOf(now)});
+                continue;
+            }
             if (l.member() != null) {
                 // a member line: the control account's line with the member's account on it (as a Debit/Credit Memo writes it), then the member's ledger row
                 Voucher.Member m = l.member();
@@ -115,6 +128,7 @@ public class Ledger implements OnConnectionSwitch {
                 case MARKED_POSTED -> new Object[]{v.branch(), year, v.module(), v.code(), ctl, seq++, l.dept(), l.account(), day, l.amount().value(), p.encodedBy(), p.approvedBy(), p.postedBy(),
                     l.reference() == null ? "" : l.reference()};
                 case CLOSING_ENTRY -> new Object[]{v.branch(), year, v.module(), v.code(), ctl, seq++, l.dept(), l.account(), l.amount().value(), p.encodedBy(), p.approvedBy(), p.postedBy()};
+                case CASH_POSITION -> throw new IllegalStateException("handled above");
             });
             gl.add(new Object[]{v.branch(), l.account(), day, v.code(), l.dept(), l.amount().debit(), l.amount().credit(), Timestamp.valueOf(now)});
         }
@@ -130,6 +144,7 @@ public class Ledger implements OnConnectionSwitch {
                       DTENCDBY, DTAPPRVBY, DTPOSTBY, DTUPD_TAG, DTREFERENCE, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 1, ?, 0, 0, 0)
                     """;
+            case CASH_POSITION -> "SELECT 1";
             case CLOSING_ENTRY -> """
                     INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, DTSL_DATE, DTADJ_FLAG, DTAMT,
                       DTENCDBY, DTAPPRVBY, DTPOSTBY, DTUPD_TAG, DTREFERENCE, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
