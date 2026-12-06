@@ -41,6 +41,7 @@ class MemoFlowTest {
     @Autowired MemoController memos;
     @Autowired JdbcTemplate jdbc;
     @Autowired ph.coop.core.db.Db db;
+    @Autowired ph.coop.core.accounting.DailyReconciliation reconciliation;
 
     private String maker, approver, poster;
     private int makerId, approverId, posterId;
@@ -176,6 +177,23 @@ class MemoFlowTest {
                 ph.coop.core.accounting.ledger.LedgerSnapshot.ph("savingsGl", savingsGl, "dtacct_code", "gltransacct_code"),
                 ph.coop.core.accounting.ledger.LedgerSnapshot.ph("feeGl", ledgerAccount, "dtacct_code", "gltransacct_code")));
         ph.coop.core.accounting.ledger.LedgerSnapshot.assertMatches("memo", snap);
+    }
+
+    /** End Day's reconciliation: a memo moves a member's ledger and its control account together; a row on the control account alone shows as a difference. */
+    @Test
+    void theDaysReconciliationFindsAControlAccountMovedWithoutItsMembers() {
+        long id = approved(create(DAY.toString(), from("4.00"), fee("4.00")));
+        var posted = memos.post(id, as(poster));
+        assertTrue(reconciliation.differences(1, DAY).isEmpty(), "the memo moved both sides");
+        String savingsGl = jdbc.queryForObject("SELECT DTACCT_CODE FROM transdt WHERE DTTR_BRCODE = 1 AND DTTR_YEAR = ? AND DTTR_MODULE = 1 AND DTTR_CODE = 2 AND DTTR_CTLNO = ? AND DTSEQ_NO = 0",
+            String.class, YEAR, Long.parseLong(posted.documentNo().substring(1)));
+        jdbc.update("""
+                INSERT INTO gltrans (GLTransBR_CODE, GLTransACCT_CODE, GLTransTR_DATE, GLTransTR_CODE, GLTransDEPT, GLTransDR_AMT, GLTransCR_AMT, GLTransDR_BALB4, GLTransCR_BALB4, GLTransSUM_BALB4, GLTransSYNC, GLTransLASTUPDATED)
+                VALUES (1, ?, ?, 1, 1, 7.00, 0, 0, 0, 0, 1, NOW())
+                """, savingsGl, java.sql.Date.valueOf(DAY));
+        var off = reconciliation.differences(1, DAY);
+        assertEquals(1, off.size());
+        assertEquals(0, new BigDecimal("7.00").compareTo(off.get(0).difference().abs()));
     }
 
     @Test

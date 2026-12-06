@@ -28,7 +28,11 @@ public class DayEndChecks {
     private final JdbcTemplate jdbc;
     private final ph.coop.core.db.Db db;
 
-    DayEndChecks(JdbcTemplate jdbc, ph.coop.core.db.Db db, VoucherPayableReports vouchers, ph.coop.core.accounting.ProductRoles roles) {
+    private final ph.coop.core.accounting.DailyReconciliation reconciliation;
+
+    DayEndChecks(JdbcTemplate jdbc, ph.coop.core.db.Db db, VoucherPayableReports vouchers, ph.coop.core.accounting.ProductRoles roles,
+                 ph.coop.core.accounting.DailyReconciliation reconciliation) {
+        this.reconciliation = reconciliation;
         this.jdbc = jdbc;
         this.db = db;
         this.vouchers = vouchers;
@@ -49,6 +53,7 @@ public class DayEndChecks {
         out.add(drawers(branch, day));
         out.add(handoffs(branch));
         out.add(balanced(branch, day));
+        out.add(reconciled(branch, day));
         out.add(waitingVouchers(branch, day));
         out.add(approvals(branch));
         out.add(drafts(branch));
@@ -128,6 +133,23 @@ public class DayEndChecks {
         String label = "Debits equal credits";
         return off.isEmpty() ? new Check("balanced", label, true, "Every voucher posted on the day balances.", true)
             : new Check("balanced", label, false, "Not balanced: " + join(off) + ". Tell the accountant.", true);
+    }
+
+    /**
+     * The day's reconciliation: the members' ledgers and their control accounts moved by the same amounts that day. A difference means a posting wrote one
+     * side and not the other, or the wrong account; it must be found before the day is closed.
+     */
+    private Check reconciled(int branch, LocalDate day) {
+        String label = "Members' ledgers agree with their control accounts";
+        List<ph.coop.core.accounting.SlReconciliation.Group> off;
+        try {
+            off = reconciliation.differences(branch, day);
+        } catch (DataAccessException e) {
+            return new Check("reconciled", label, false, "The day's movements could not be compared (" + e.getMostSpecificCause().getMessage() + "). Tell the accountant.", true);
+        }
+        if (off.isEmpty()) return new Check("reconciled", label, true, "The day's movements on members' accounts equal those on their control accounts.", true);
+        List<String> items = off.stream().map((g) -> g.title() + " (members " + peso(g.members()) + ", ledger " + peso(g.ledger()) + ")").toList();
+        return new Check("reconciled", label, false, "Moved differently today: " + join(items) + ". Tell the accountant; Reports > SL reconciliation shows the accounts.", true);
     }
 
     /** Vouchers dated that day that are encoded but not yet approved or posted, by kind. */
