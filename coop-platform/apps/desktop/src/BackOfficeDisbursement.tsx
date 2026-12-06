@@ -2,12 +2,12 @@ import { Box, Button, Divider, IconButton, MenuItem, Stack, Table, TableBody, Ta
 import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { FiChevronDown, FiChevronUp, FiFilePlus, FiPlus, FiSave, FiSearch, FiTrash2, FiX } from 'react-icons/fi'
+import { FiChevronDown, FiChevronUp, FiFilePlus, FiFileText, FiPlus, FiSave, FiSearch, FiTrash2, FiX } from 'react-icons/fi'
 import {
   approveWaitingVoucher, checkFoDraftPost, createFoDraft, deleteFoDraft, getBankCashBanks, getMember, getVoucherSetup, getWaitingVoucher, getWaitingVouchers,
   listBackOfficeTypes, postFoDraft, postWaitingVoucher, searchPostingAccounts, type BackOfficeType, type DraftPostIn, type FoDraftPayload, type WaitingVoucher,
 } from './api'
-import { DiscardDialog, EntryList, FindDialog, NotMadeHere, Panel, ReadOnly, ToolButton, Toolbar, Totals, TypePicker, type Entry } from './BackOfficeParts'
+import { DiscardDialog, EntryList, FindDialog, NotMadeHere, Panel, ReadOnly, SectionHeader, ToolButton, Toolbar, Totals, TypePicker, type Entry } from './BackOfficeParts'
 import { EntryStepStatus } from './EntryStepStatus'
 import { useLeaveGuard } from './leaveGuard'
 import MoneyField from './MoneyField'
@@ -78,7 +78,7 @@ export function BackOfficeDisbursement() {
 
   return (
     <>
-      {kind && (
+      <SectionHeader icon={<FiFileText />} title={old?.name ?? 'Disbursement voucher'} subtitle="Pay out cash or a cheque; another person approves, a third posts" action={kind && (
         <Toolbar>
           <ToolButton icon={<FiSearch />} label="Find" onClick={() => setFinding(true)} />
           <Gated allowed={may || making} reason={setup.data?.problem ?? `You need New on ${old?.name ?? 'this type'} (Settings > Users > Transactions).`}>
@@ -91,7 +91,7 @@ export function BackOfficeDisbursement() {
           <ToolButton icon={<FiChevronDown />} label="Next" hint="Page Down" disabled={making || entries.length === 0 || at === entries.length - 1} onClick={() => step(1)} />
           {shown && !making && <Typography variant="body2" sx={{ ml: 1 }} color="text.secondary">{at + 1} of {entries.length}</Typography>}
         </Toolbar>
-      )}
+      )} />
 
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ mb: 1.5 }}>
         <Panel sx={{ flex: 3 }}>

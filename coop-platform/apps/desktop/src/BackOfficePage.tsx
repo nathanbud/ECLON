@@ -1,16 +1,16 @@
-import { Box, Button, Checkbox, Chip, Divider, FormControlLabel, IconButton, MenuItem, Stack, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography } from '@mui/material'
+import { Box, Button, Checkbox, Chip, Divider, FormControlLabel, IconButton, InputAdornment, MenuItem, Stack, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { FiChevronDown, FiChevronUp, FiFilePlus, FiPlus, FiSave, FiSearch, FiTrash2, FiX } from 'react-icons/fi'
+import { FiCalendar, FiChevronDown, FiChevronUp, FiEdit3, FiFilePlus, FiFileText, FiGrid, FiHash, FiList, FiPlus, FiSave, FiSearch, FiTrash2 } from 'react-icons/fi'
 import {
-  cancelMemo, createJournal, createMemo, getJournal, getMemo, getMemoAccounts, journalStep, listBackOfficeTypes, listJournals, listMemos, memoStep, reverseJournal, reverseMemo,
+  cancelMemo, createJournal, getBusinessDayStatus, createMemo, getJournal, getMemo, getMemoAccounts, journalStep, listBackOfficeTypes, listJournals, listMemos, memoStep, reverseJournal, reverseMemo,
   searchPostingAccounts, type BackOfficeType, type MemoKind, type MemoLineIn,
 } from './api'
 import { BackOfficeDisbursement as DisbursementWindow } from './BackOfficeDisbursement'
-import { DiscardDialog, EntryList, FindDialog, NotMadeHere, Panel, ReadOnly, ToolButton, Toolbar, Totals, TypePicker, type Entry } from './BackOfficeParts'
+import { DiscardDialog, EntryList, FindDialog, IconTile, NotMadeHere, Panel, ReadOnly, SectionHeader, ToolButton, Toolbar, Totals, TypePicker, type Entry } from './BackOfficeParts'
 import { EntryStepStatus } from './EntryStepStatus'
-import { appBackground } from './glass'
+import { appBackground, glass } from './glass'
 import { useLeaveGuard } from './leaveGuard'
 import MoneyField from './MoneyField'
 import PenaltyWaiversTab from './PenaltyWaiversTab'
@@ -47,6 +47,7 @@ const FALLBACK: BackOfficeType[] = [
 const LABEL: Record<TypeId, string> = { GJ: 'general journal', DCM: 'debit/credit memo', WAIVER: 'penalty waiver' }
 const KINDS: [MemoKind, string][] = [['LEDGER', 'Ledger account'], ['SAVINGS', 'Member savings'], ['SHARE', 'Member share capital']]
 const today = () => new Date().toLocaleDateString('en-CA')
+const hashIcon = <InputAdornment position="start" sx={{ color: 'text.secondary' }}><FiHash aria-hidden /></InputAdornment>
 const dateText = (d: string) => fmtDate(d) ?? d
 
 interface ShownLine { account: string; title: string | null; clientId: number | null; clientName: string | null; debit: number; credit: number }
@@ -75,7 +76,25 @@ const detailOf = async (type: TypeId, id: number): Promise<{ lines: ShownLine[];
   }
 }
 
-/** The Back Office tile: the old system's two windows side by side as tabs. A tab name from the menu, the search or the inbox picks the window and its type. */
+/** The business date the entries are dated on, beside the title (Business Day decides it); hidden where the server does not use business days. */
+function BusinessDatePill() {
+  const q = useQuery({ queryKey: ['business-day-status'], queryFn: getBusinessDayStatus, refetchInterval: 60_000, retry: false, staleTime: 15_000 })
+  const s = q.data
+  if (!s || !s.inUse) return null
+  const date = s.openDate ? new Date(`${s.openDate}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : null
+  return (
+    <Box role="status" aria-label={date ? `Business date ${date}` : 'Posting closed: no business day is open'}
+      sx={(t) => ({ ...glass(t), display: 'flex', alignItems: 'center', gap: 1.25, px: 1.5, py: 0.75 })}>
+      <Box aria-hidden sx={{ color: 'primary.main', display: 'grid', fontSize: 20 }}><FiCalendar /></Box>
+      <Box>
+        <Typography variant="caption" color="text.secondary" component="p">Business date</Typography>
+        <Typography variant="subtitle2" component="p" color={date ? 'text.primary' : 'warning.main'}>{date ?? 'Posting closed'}</Typography>
+      </Box>
+    </Box>
+  )
+}
+
+/** The Back Office tile: the old system's two windows side by side as tabs, on one card. A tab name from the menu, the search or the inbox picks the window and its type. */
 export default function BackOfficePage({ initialTab }: { initialTab?: string }) {
   const me = useMe()
   const [window_, setWindow] = useState<'journal' | 'disbursement'>(() => (initialTab === DISBURSEMENTS_TAB ? 'disbursement' : 'journal'))
@@ -83,23 +102,40 @@ export default function BackOfficePage({ initialTab }: { initialTab?: string }) 
   return (
     <Box component="main" sx={(t) => ({ minHeight: 'calc(100dvh - 44px)', p: 2, background: appBackground(t) })}>
       <Box sx={{ maxWidth: 1180, mx: 'auto' }}>
-        <Stack direction="row" spacing={2} sx={{ mb: 0.5, alignItems: 'center' }}>
-          <Typography component="h1" sx={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em', flex: 1 }}>Back Office</Typography>
+        <Stack direction="row" spacing={2} sx={{ mb: 2, alignItems: 'center', flexWrap: 'wrap', rowGap: 1.5 }}>
+          <IconTile icon={<FiGrid />} solid size={48} />
+          <Box sx={{ flex: 1, minWidth: 200 }}>
+            <Typography variant="h4" component="h1">Back Office</Typography>
+            <Typography variant="body2" color="text.secondary">Manage journal transactions and disbursements</Typography>
+          </Box>
           {window_ === 'journal' && <BranchSelect value={branchCode} onChange={setBranchCode} />}
+          <BusinessDatePill />
         </Stack>
-        <Tabs value={window_} onChange={(_, v) => setWindow(v)} sx={{ mb: 1.5 }} aria-label="Back Office windows">
-          <Tab value="journal" label="General Journal Transactions" />
-          <Tab value="disbursement" label="Disbursement Transactions" />
+        <Tabs value={window_} onChange={(_, v) => setWindow(v)} aria-label="Back Office windows" sx={{ px: 1 }}>
+          <Tab value="journal" icon={<FiEdit3 />} iconPosition="start" label="General Journal Transactions" />
+          <Tab value="disbursement" icon={<FiFileText />} iconPosition="start" label="Disbursement Transactions" />
         </Tabs>
-        {window_ === 'journal'
-          ? <JournalWindow key={branchCode} initialTab={initialTab} branchCode={branchCode} />
-          : <DisbursementWindow />}
+        <Box sx={(t) => ({ ...glass(t, { elevated: true }), p: 2 })}>
+          {window_ === 'journal'
+            ? <JournalWindow key={branchCode} initialTab={initialTab} branchCode={branchCode} />
+            : <DisbursementWindow />}
+        </Box>
       </Box>
     </Box>
   )
 }
 
-/** The General Journal Transactions window (pics/backoffice.png). */
+/** What the section header says for each type. */
+const HEADS: Record<TypeId, [string, string]> = {
+  GJ: ['Journal Entry', 'Create and post general journal entries'],
+  DCM: ['Debit/Credit Memo', 'Correct members’ accounts and the ledger together'],
+  WAIVER: ['Penalty Waivers', 'Waiver journals for loan payments charged less penalty'],
+}
+
+/** Two fields to a row, as the window's form. */
+const formGrid = { display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, columnGap: 3, rowGap: 2, maxWidth: 940, mb: 2 } as const
+
+/** The General Journal Transactions window. */
 function JournalWindow({ initialTab, branchCode }: { initialTab?: string; branchCode: number }) {
   const me = useMe()
   const [choice, setChoice] = useState<string>(() => BY_TAB[initialTab ?? ''] ?? '1')
@@ -125,6 +161,7 @@ function JournalWindow({ initialTab, branchCode }: { initialTab?: string; branch
   const choose = (c: string) => { if (c !== choice) leaveNew(() => { setChoice(c); setOpenId(null); setMaking(false); setDirty(false) }) }
   const open = (id: number) => leaveNew(() => { setMaking(false); setDirty(false); setOpenId(id) })
   const startNew = () => leaveNew(() => { setOpenId(null); setDirty(false); setMaking(true) })
+  const cancelNew = () => leaveNew(() => { setMaking(false); setDirty(false) })
   // Page Up / Page Down: the entry above or below in the list (newest first), as in the old window
   const step = (d: -1 | 1) => {
     if (entries.length === 0) return
@@ -132,60 +169,54 @@ function JournalWindow({ initialTab, branchCode }: { initialTab?: string; branch
     if (next >= 0 && next < entries.length) open(entries[next].id)
   }
   usePageKeys(entry, step)
+  const [title, subtitle] = type ? HEADS[type] : ['Journal Entry', 'This type is not made in this window']
 
   return (
     <>
-      <Box>
+      <SectionHeader icon={<FiFileText />} title={title} subtitle={subtitle} action={entry && (
+        <Toolbar>
+          <ToolButton icon={<FiSearch />} label="Find" onClick={() => setFinding(true)} />
+          <ToolButton icon={<FiFilePlus />} label="New" disabled={making} onClick={startNew} />
+          <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
+          <ToolButton icon={<FiChevronUp />} label="Previous" hint="Page Up" disabled={making || entries.length === 0 || at === 0} onClick={() => step(-1)} />
+          <ToolButton icon={<FiChevronDown />} label="Next" hint="Page Down" disabled={making || entries.length === 0 || at === entries.length - 1} onClick={() => step(1)} />
+          {shown && !making && <Typography variant="body2" sx={{ ml: 1 }} color="text.secondary">{at + 1} of {entries.length}</Typography>}
+        </Toolbar>
+      )} />
 
+      <Box sx={formGrid}>
+        <TypePicker fullWidth types={types} value={choice} onChange={choose} extra={{ value: WAIVER, label: 'Penalty Waiver', note: 'Waiver journals for loan payments charged less penalty' }} />
         {entry && (
-          <Toolbar>
-            <ToolButton icon={<FiSearch />} label="Find" onClick={() => setFinding(true)} />
-            <ToolButton icon={<FiFilePlus />} label="New" disabled={making} onClick={startNew} />
-            <ToolButton icon={<FiSave />} label="Save" form="backoffice-entry" type="submit" disabled={!making} />
-            <ToolButton icon={<FiX />} label="Cancel" disabled={!making} onClick={() => leaveNew(() => { setMaking(false); setDirty(false) })} />
-            <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
-            <ToolButton icon={<FiChevronUp />} label="Previous" hint="Page Up" disabled={making || entries.length === 0 || at === 0} onClick={() => step(-1)} />
-            <ToolButton icon={<FiChevronDown />} label="Next" hint="Page Down" disabled={making || entries.length === 0 || at === entries.length - 1} onClick={() => step(1)} />
-            {shown && !making && <Typography variant="body2" sx={{ ml: 1 }} color="text.secondary">{at + 1} of {entries.length}</Typography>}
-          </Toolbar>
-        )}
-
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ mb: 1.5 }}>
-          <Panel sx={{ flex: 3 }}>
-            <Stack direction="row" spacing={2} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1.5 }}>
-              <TypePicker types={types} value={choice} onChange={choose} extra={{ value: WAIVER, label: 'Penalty Waiver', note: 'Waiver journals for loan payments charged less penalty' }} />
-              {entry && <ReadOnly label="Control No." value={making ? 'Assigned when saved' : shown?.reference ?? '—'} />}
-              {entry && shown && !making && <EntryStepStatus status={shown.status} />}
-              {shown?.reversal && !making && <Chip size="small" variant="outlined" label="Reversal" />}
-            </Stack>
-          </Panel>
-          {entry && !making && shown && (
-            <Panel sx={{ flex: 2 }}>
-              <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap', rowGap: 1 }}>
-                <ReadOnly label="Trans. date" value={dateText(shown.date)} />
-                <ReadOnly label="Made by" value={shown.createdBy} />
-                {shown.approvedBy && <ReadOnly label="Approved by" value={shown.approvedBy} />}
-                {shown.postedBy && <ReadOnly label="Posted by" value={shown.postedBy} />}
-                {shown.documentNo && <ReadOnly label="Document" value={shown.documentNo} />}
-              </Stack>
-            </Panel>
-          )}
-        </Stack>
-
-        {type === 'WAIVER' && <PenaltyWaiversTab />}
-        {type === null && old && <NotMadeHere type={old} otherwise="Use a General Journal or a Debit/Credit Memo where one fits." />}
-        {entry && making && (
-          <NewEntry key={type + branchCode} type={type as TypeId} branchCode={branchCode} onDirty={setDirty}
-            onSaved={(id) => { setMaking(false); setDirty(false); void list.refetch().then(() => setOpenId(id)) }} />
-        )}
-        {entry && !making && shown && <EntryView type={type as TypeId} entry={shown} user={me.username} admin={me.admin} onChanged={() => void list.refetch()} onOpen={(id) => { void list.refetch().then(() => setOpenId(id)) }} />}
-        {entry && !making && !shown && (
-          <Panel>
-            <Typography sx={{ mb: 1.5 }} color="text.secondary">Press New to make a {LABEL[type as TypeId]}, or open one below (Find searches them all).</Typography>
-            <EntryList entries={entries.slice(0, 12)} loading={list.isLoading} error={list.error as Error | null} onOpen={open} />
-          </Panel>
+          <TextField size="small" label="Control No." value={making ? '' : shown?.reference ?? ''} placeholder={making ? 'Auto-assigned when saved' : 'Open or make an entry'}
+            slotProps={{ input: { readOnly: true, startAdornment: <InputAdornment position="start"><FiHash aria-hidden /></InputAdornment> }, inputLabel: { shrink: true } }}
+            sx={{ '& .MuiOutlinedInput-root': { bgcolor: 'action.hover' } }} />
         )}
       </Box>
+      {entry && !making && shown && (
+        <Stack direction="row" spacing={3} sx={{ mb: 2, alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
+          <EntryStepStatus status={shown.status} />
+          {shown.reversal && <Chip size="small" variant="outlined" label="Reversal" />}
+          <ReadOnly label="Transaction date" value={dateText(shown.date)} />
+          <ReadOnly label="Made by" value={shown.createdBy} />
+          {shown.approvedBy && <ReadOnly label="Approved by" value={shown.approvedBy} />}
+          {shown.postedBy && <ReadOnly label="Posted by" value={shown.postedBy} />}
+          {shown.documentNo && <ReadOnly label="Document" value={shown.documentNo} />}
+        </Stack>
+      )}
+
+      {type === 'WAIVER' && <PenaltyWaiversTab />}
+      {type === null && old && <NotMadeHere type={old} otherwise="Use a General Journal or a Debit/Credit Memo where one fits." />}
+      {entry && making && (
+        <NewEntry key={type + branchCode} type={type as TypeId} branchCode={branchCode} onDirty={setDirty} onCancel={cancelNew}
+          onSaved={(id) => { setMaking(false); setDirty(false); void list.refetch().then(() => setOpenId(id)) }} />
+      )}
+      {entry && !making && shown && <EntryView type={type as TypeId} entry={shown} user={me.username} admin={me.admin} onChanged={() => void list.refetch()} onOpen={(id) => { void list.refetch().then(() => setOpenId(id)) }} />}
+      {entry && !making && !shown && (
+        <Panel>
+          <Typography sx={{ mb: 1.5 }} color="text.secondary">Press New to make a {LABEL[type as TypeId]}, or open one below (Find searches them all).</Typography>
+          <EntryList entries={entries.slice(0, 12)} loading={list.isLoading} error={list.error as Error | null} onOpen={open} />
+        </Panel>
+      )}
       {finding && <FindDialog entries={entries} loading={list.isLoading} error={list.error as Error | null} typeLabel={LABEL[type as TypeId] ?? ''}
         onClose={() => setFinding(false)} onOpen={(id) => { setFinding(false); open(id) }} />}
       {discarding && <DiscardDialog onKeep={() => setDiscarding(null)} onDiscard={() => { const move = discarding; setDiscarding(null); move() }} />}
@@ -220,7 +251,7 @@ function MemberAccount({ branchCode, line, onChange }: { branchCode: number; lin
   )
 }
 
-function NewEntry({ type, branchCode, onDirty, onSaved }: { type: TypeId; branchCode: number; onDirty: (d: boolean) => void; onSaved: (id: number) => void }) {
+function NewEntry({ type, branchCode, onDirty, onSaved, onCancel }: { type: TypeId; branchCode: number; onDirty: (d: boolean) => void; onSaved: (id: number) => void; onCancel: () => void }) {
   const memo = type === 'DCM'
   const me = useMe()
   const [reference, setReference] = useState('')
@@ -238,7 +269,7 @@ function NewEntry({ type, branchCode, onDirty, onSaved }: { type: TypeId; branch
   const balanced = difference === 0 && dr > 0
   const lineDone = (l: DraftLine) => (l.kind === 'LEDGER' ? !!l.account.trim() : !!l.memberAccount) && (Number(l.debit) > 0) !== (Number(l.credit) > 0)
   const missing = [
-    !memo && !reference.trim() ? 'the Ref. Number' : null,
+    !memo && !reference.trim() ? 'the reference number' : null,
     memo && description.trim().length < 5 ? 'the description (the reason and who authorised it)' : null,
     !lines.every(lineDone) ? 'every entry (an account and either a debit or a credit)' : null,
     !balanced ? 'equal debits and credits' : null,
@@ -263,35 +294,42 @@ function NewEntry({ type, branchCode, onDirty, onSaved }: { type: TypeId; branch
     },
     onSuccess: onSaved,
   })
+  const addLine = () => { touch(); setLines((ls) => [...ls, blankLine()]) }
   return (
     <Box component="form" id="backoffice-entry" onSubmit={(e) => { e.preventDefault(); if (missing.length === 0 && !save.isPending) save.mutate() }}>
-      <Panel sx={{ mb: 1.5 }}>
-        <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap', rowGap: 1.5 }}>
-          {memo
-            ? <ReadOnly label="Ref. Number" value="Assigned when saved" />
-            : <TextField size="small" label="Ref. Number" required value={reference} onChange={(e) => { touch(); setReference(e.target.value) }} slotProps={{ htmlInput: { maxLength: 40 } }} />}
-          <TextField size="small" type="date" label="Trans. date" value={date} onChange={(e) => { touch(); setDate(e.target.value) }} slotProps={{ inputLabel: { shrink: true }, htmlInput: memo ? { max: today() } : undefined }} />
-        </Stack>
-      </Panel>
+      <Box sx={formGrid}>
+        {memo
+          ? <TextField size="small" label="Reference number" value="" placeholder="Auto-assigned when saved" slotProps={{ input: { readOnly: true, startAdornment: hashIcon }, inputLabel: { shrink: true } }} sx={{ '& .MuiOutlinedInput-root': { bgcolor: 'action.hover' } }} />
+          : <TextField size="small" label="Reference number" required value={reference} placeholder="Enter reference number" onChange={(e) => { touch(); setReference(e.target.value) }}
+              slotProps={{ htmlInput: { maxLength: 40 }, input: { startAdornment: hashIcon }, inputLabel: { shrink: true } }} />}
+        <TextField size="small" type="date" label="Transaction date" required value={date} onChange={(e) => { touch(); setDate(e.target.value) }}
+          slotProps={{ inputLabel: { shrink: true }, htmlInput: memo ? { max: today() } : undefined }} />
+      </Box>
 
-      <Panel sx={{ mb: 1.5 }}>
-        <Typography component="h2" sx={{ fontWeight: 700, mb: 1 }}>GL/SL Entries</Typography>
-        {memo && <Typography variant="body2" sx={{ mb: 1 }} color="text.secondary">On a member&rsquo;s account a debit takes money out and a credit puts it in.</Typography>}
+      <Panel sx={{ p: 0, mb: 2, overflow: 'hidden' }}>
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', p: 1.5 }}>
+          <IconTile icon={<FiList />} size={32} />
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography variant="subtitle2" component="h3">GL/SL Entries</Typography>
+            <Typography variant="body2" color="text.secondary">{memo ? 'On a member’s account a debit takes money out and a credit puts it in' : 'Add the affected accounts for this journal entry'}</Typography>
+          </Box>
+          <Button variant="outlined" startIcon={<FiPlus />} onClick={addLine}>Add entry</Button>
+        </Stack>
         <Table size="small" aria-label="GL/SL entries">
           <TableHead>
             <TableRow>
-              <TableCell sx={{ width: 32 }}>#</TableCell>
+              <TableCell sx={{ width: 40 }} align="center">#</TableCell>
               {memo && <TableCell sx={{ width: 190 }}>Applies to</TableCell>}
               <TableCell>{memo ? 'Account / member' : 'Account'}</TableCell>
-              <TableCell align="right" sx={{ width: 150 }}>Debit</TableCell>
-              <TableCell align="right" sx={{ width: 150 }}>Credit</TableCell>
-              <TableCell sx={{ width: 44 }} />
+              <TableCell align="right" sx={{ width: 170 }}>Debit</TableCell>
+              <TableCell align="right" sx={{ width: 170 }}>Credit</TableCell>
+              <TableCell align="center" sx={{ width: 64 }}>Action</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {lines.map((l, i) => (
               <TableRow key={i}>
-                <TableCell>{i + 1}</TableCell>
+                <TableCell align="center">{i + 1}</TableCell>
                 {memo && (
                   <TableCell>
                     <TextField select size="small" fullWidth label="Applies to" value={l.kind} onChange={(e) => set(i, { kind: e.target.value as MemoKind, account: '', accountName: '', memberAccount: '' })}>
@@ -301,48 +339,50 @@ function NewEntry({ type, branchCode, onDirty, onSaved }: { type: TypeId; branch
                 )}
                 <TableCell>
                   {l.kind === 'LEDGER'
-                    ? <AccountPicker code={l.account} desc={l.accountName} label={`Entry ${i + 1} account`} width={320} placeholder="Account number or name"
+                    ? <AccountPicker code={l.account} desc={l.accountName} label={`Entry ${i + 1} account`} width={380} placeholder="Select account number or name"
                         search={(q) => searchPostingAccounts(branchCode, q)} recentKey="coop.journalRecentAccounts"
                         onPick={(a) => set(i, { account: a?.code ?? '', accountName: a?.description ?? '' })} />
                     : <MemberAccount key={l.kind} branchCode={branchCode} line={l} onChange={(patch) => set(i, patch)} />}
                 </TableCell>
                 <TableCell><MoneyField size="small" label="Debit" value={l.debit} onValueChange={(v) => set(i, { debit: v })} fullWidth /></TableCell>
                 <TableCell><MoneyField size="small" label="Credit" value={l.credit} onValueChange={(v) => set(i, { credit: v })} fullWidth /></TableCell>
-                <TableCell><IconButton aria-label={`Remove entry ${i + 1}`} disabled={lines.length <= 2} onClick={() => { touch(); setLines((ls) => ls.filter((_, j) => j !== i)) }}><FiTrash2 /></IconButton></TableCell>
+                <TableCell align="center"><IconButton aria-label={`Remove entry ${i + 1}`} disabled={lines.length <= 2} onClick={() => { touch(); setLines((ls) => ls.filter((_, j) => j !== i)) }}><FiTrash2 /></IconButton></TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
-        <Button size="small" startIcon={<FiPlus />} sx={{ mt: 1 }} onClick={() => { touch(); setLines((ls) => [...ls, blankLine()]) }}>Add entry</Button>
+        <Box sx={{ px: 1, py: 0.75 }}><Button startIcon={<FiPlus />} onClick={addLine} aria-label="Add another entry">Add entry</Button></Box>
         <Totals debit={dr} credit={cr} />
       </Panel>
 
-      <Panel>
-        <TextField fullWidth multiline minRows={3} size="small" label={memo ? 'Description: the reason and who authorised it' : 'Description'} value={description}
-          onChange={(e) => { touch(); setDescription(e.target.value) }} slotProps={{ htmlInput: { maxLength: memo ? 200 : 255 } }} />
-        {!memo && me.admin && (
-          <Box sx={{ mt: 1 }}>
+      <TextField fullWidth multiline minRows={2} size="small" label={memo ? 'Description: the reason and who authorised it' : 'Description'} value={description}
+        placeholder="Enter transaction description…" onChange={(e) => { touch(); setDescription(e.target.value) }}
+        slotProps={{ htmlInput: { maxLength: memo ? 200 : 255 }, inputLabel: { shrink: true },
+          input: { startAdornment: <InputAdornment position="start" sx={{ alignSelf: 'flex-start', mt: 1.25, color: 'text.secondary' }}><FiFileText aria-hidden /></InputAdornment> } }} />
+
+      {!memo && me.admin && direct && (
+        <Box sx={{ mt: 1.5 }}>
+          <Typography variant="body2" sx={{ mb: 1 }} color="text.secondary">
+            A journal changes the general ledger only, so a control account such as Savings Deposit would no longer equal the members&rsquo; accounts.
+            Use a debit/credit memo to change members&rsquo; balances. Use this only for an opening balance or an approved correction; the reason is kept in the audit log.
+          </Typography>
+          <TextField fullWidth size="small" label="Why it changes a control account" value={directReason} required
+            onChange={(e) => { touch(); setDirectReason(e.target.value) }} slotProps={{ htmlInput: { maxLength: 250 } }} />
+        </Box>
+      )}
+      {missing.length > 0 && <Typography variant="body2" sx={{ mt: 1.5 }} color="text.secondary">To save, fill in {missing.join(', ')}.</Typography>}
+      <Stack direction="row" spacing={1} sx={{ mt: 2, alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
+        <Box sx={{ flex: 1, minWidth: 240 }}>
+          {!memo && me.admin && (
             <FormControlLabel
               control={<Checkbox size="small" checked={direct} onChange={(e) => { touch(); setDirect(e.target.checked) }} />}
               label={<Typography>This journal changes a control account directly (administrators only)</Typography>}
             />
-            {direct && (
-              <>
-                <Typography variant="body2" sx={{ mb: 1 }} color="text.secondary">
-                  A journal changes the general ledger only, so a control account such as Savings Deposit would no longer equal the members&rsquo; accounts.
-                  Use a debit/credit memo to change members&rsquo; balances. Use this only for an opening balance or an approved correction; the reason is kept in the audit log.
-                </Typography>
-                <TextField fullWidth size="small" label="Why it changes a control account" value={directReason} required
-                  onChange={(e) => { touch(); setDirectReason(e.target.value) }} slotProps={{ htmlInput: { maxLength: 250 } }} />
-              </>
-            )}
-          </Box>
-        )}
-        {missing.length > 0 && <Typography variant="body2" sx={{ mt: 1 }} color="text.secondary">To save, fill in {missing.join(', ')}.</Typography>}
-        <Stack direction="row" sx={{ mt: 1.5, justifyContent: 'flex-end' }}>
-          <Button type="submit" variant="contained" startIcon={<FiSave />} disabled={missing.length > 0 || save.isPending}>Save draft</Button>
-        </Stack>
-      </Panel>
+          )}
+        </Box>
+        <Button variant="outlined" onClick={onCancel}>Cancel</Button>
+        <Button type="submit" variant="contained" startIcon={<FiSave />} disabled={missing.length > 0 || save.isPending}>{memo ? 'Save memo' : 'Save journal entry'}</Button>
+      </Stack>
     </Box>
   )
 }
@@ -375,12 +415,15 @@ function EntryView({ type, entry, user, admin, onChanged, onOpen }: { type: Type
   const lines = detail.data?.lines ?? []
   const dr = lines.reduce((t, l) => t + l.debit, 0)
   const cr = lines.reduce((t, l) => t + l.credit, 0)
-    const s = entry.status
+  const s = entry.status
 
   return (
     <>
-      <Panel sx={{ mb: 1.5 }}>
-        <Typography component="h2" sx={{ fontWeight: 700, mb: 1 }}>GL/SL Entries</Typography>
+      <Panel sx={{ p: 0, mb: 2, overflow: 'hidden' }}>
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', p: 1.5 }}>
+          <IconTile icon={<FiList />} size={32} />
+          <Typography variant="subtitle2" component="h3">GL/SL Entries</Typography>
+        </Stack>
         <Table size="small" aria-label="GL/SL entries">
           <TableHead>
             <TableRow>
@@ -406,7 +449,7 @@ function EntryView({ type, entry, user, admin, onChanged, onOpen }: { type: Type
         {detail.data && <Totals debit={dr} credit={cr} />}
       </Panel>
 
-      <Panel>
+      <Panel sx={{ mb: 2 }}>
         <Typography variant="caption" color="text.secondary">Description</Typography>
         <Typography sx={{ whiteSpace: 'pre-wrap', mb: 1.5 }}>{entry.description || '—'}</Typography>
         {detail.data?.cancelReason && <Alert severity="info" sx={{ mb: 1.5 }}>Cancelled: {detail.data.cancelReason}</Alert>}

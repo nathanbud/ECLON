@@ -78,11 +78,11 @@ describe('Back Office: Disbursement Transactions', () => {
   it('is the second window, with every disbursement type of the old system and the vouchers waiting', async () => {
     show()
     expect(screen.getByRole('tab', { name: 'Disbursement Transactions' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('combobox', { name: 'Trans. type' })).toHaveTextContent('Cash Voucher')
+    expect(screen.getByRole('combobox', { name: 'Transaction type' })).toHaveTextContent('Cash Voucher')
     const row = (await screen.findByText('00000812')).closest('tr')!
     expect(within(row).getByRole('img', { name: /At step 2 of 3: Review/ })).toBeInTheDocument()
     const user = userEvent.setup()
-    await user.click(screen.getByRole('combobox', { name: 'Trans. type' }))
+    await user.click(screen.getByRole('combobox', { name: 'Transaction type' }))
     expect(await screen.findByRole('option', { name: /Check Voucher.*CKV · 1,153 in the old data/ })).toBeInTheDocument()
     await user.click(screen.getByRole('option', { name: /^Loan Voucher/ }))
     expect(screen.getByText(/Made by the Loan Module/)).toBeInTheDocument()
@@ -126,7 +126,7 @@ describe('Back Office: Disbursement Transactions', () => {
     show()
     const user = userEvent.setup()
     await screen.findByText('00000812')
-    await user.click(screen.getByRole('combobox', { name: 'Trans. type' }))
+    await user.click(screen.getByRole('combobox', { name: 'Transaction type' }))
     await user.click(await screen.findByRole('option', { name: /^Check Voucher/ }))
     await user.click(screen.getByRole('button', { name: 'New' }))
     await fillVoucher(user)
@@ -159,7 +159,7 @@ describe('Back Office: Disbursement Transactions', () => {
     const user = userEvent.setup()
     await user.click(await screen.findByText('00000812'))
     expect(await screen.findByText('Seminars')).toBeInTheDocument()
-    expect(within(screen.getByLabelText('Totals')).getByText(/Difference/)).toHaveTextContent('0.00')
+    expect(screen.getByLabelText('Totals')).toHaveTextContent(/Difference\D*0\.00/)
     expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
   })
 

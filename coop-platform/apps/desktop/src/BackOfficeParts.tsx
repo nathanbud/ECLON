@@ -1,12 +1,12 @@
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TableRow, TableSortLabel, TextField, Tooltip, Typography } from '@mui/material'
+import { alpha, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TableRow, TableSortLabel, TextField, Tooltip, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useState, type ReactNode } from 'react'
-import { FiArrowDown, FiArrowUp } from 'react-icons/fi'
+import { FiArrowDown, FiArrowUp, FiCheck, FiAlertTriangle } from 'react-icons/fi'
 import type { BackOfficeType } from './api'
 import { DEFAULT_SORT, describeSort, nextSort, SORT_KEYS, sortEntries, type Sort, type SortKey } from './backOfficeSort'
 import { EntryStepStatus } from './EntryStepStatus'
-import { glass } from './glass'
 import { fmtDate } from './profile/format'
+import { SURFACE_RADIUS } from './theme'
 import { money } from './ui/format'
 import { labelOf } from './ui/labels'
 
@@ -19,14 +19,14 @@ export interface Entry {
 }
 
 /** The Trans. type list: every type of the old system with its code and how much the old data used it; the ones not made here are greyed but can be chosen to see why. */
-export function TypePicker({ types, value, onChange, extra }: {
-  types: BackOfficeType[]; value: string; onChange: (v: string) => void
+export function TypePicker({ types, value, onChange, extra, fullWidth }: {
+  types: BackOfficeType[]; value: string; onChange: (v: string) => void; fullWidth?: boolean
   /** A choice after the old system's types, below a line (the journal window's Penalty Waiver). */
   extra?: { value: string; label: string; note: string }
 }) {
   const name = (v: string) => (extra && v === extra.value ? extra.label : types.find((t) => String(t.id) === v)?.name ?? '')
   return (
-    <TextField select size="small" label="Trans. type" value={value} onChange={(e) => onChange(e.target.value)} sx={{ width: 260 }}
+    <TextField select size="small" label="Transaction type" value={value} onChange={(e) => onChange(e.target.value)} sx={{ width: fullWidth ? '100%' : 260 }}
       slotProps={{ select: { renderValue: (v) => name(String(v)), MenuProps: { slotProps: { paper: { sx: { maxHeight: 440 } } } } } }}>
       {types.map((t) => {
         const here = !!t.entry
@@ -67,8 +67,33 @@ export function NotMadeHere({ type, otherwise }: { type: BackOfficeType; otherwi
   )
 }
 
+/** The entry's commands (Find, New, Previous, Next…), in a row; it sits in the section header of the window. */
 export function Toolbar({ children }: { children: ReactNode }) {
-  return <Stack direction="row" spacing={0.5} role="toolbar" aria-label="Entry" sx={(t) => ({ ...glass(t), p: 0.75, mb: 1.5, alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 })}>{children}</Stack>
+  return <Stack direction="row" spacing={0.5} role="toolbar" aria-label="Entry" sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}>{children}</Stack>
+}
+
+/** A square of the accent behind an icon: solid for the page, soft for a section. */
+export function IconTile({ icon, solid = false, size = 36 }: { icon: ReactNode; solid?: boolean; size?: number }) {
+  return (
+    <Box aria-hidden sx={(t) => ({
+      flex: '0 0 auto', width: size, height: size, borderRadius: `${SURFACE_RADIUS}px`, display: 'grid', placeItems: 'center', fontSize: size * 0.5,
+      bgcolor: solid ? t.palette.primary.main : alpha(t.palette.primary.main, 0.12), color: solid ? t.palette.primary.contrastText : t.palette.primary.main,
+    })}>{icon}</Box>
+  )
+}
+
+/** A section's heading strip: its icon, title and one line of what it is for, with its commands at the right. */
+export function SectionHeader({ icon, title, subtitle, action, id }: { icon: ReactNode; title: string; subtitle?: string; action?: ReactNode; id?: string }) {
+  return (
+    <Box sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', p: 1.5, mb: 2, borderRadius: `${SURFACE_RADIUS}px`, bgcolor: alpha(t.palette.primary.main, 0.06) })}>
+      <IconTile icon={icon} />
+      <Box sx={{ flex: '1 1 220px', minWidth: 0 }}>
+        <Typography id={id} variant="h6" component="h2">{title}</Typography>
+        {subtitle && <Typography variant="body2" color="text.secondary">{subtitle}</Typography>}
+      </Box>
+      {action}
+    </Box>
+  )
 }
 
 export function ToolButton({ icon, label, hint, ...rest }: { icon: ReactNode; label: string; hint?: string; onClick?: () => void; disabled?: boolean; form?: string; type?: 'submit' }) {
@@ -76,8 +101,9 @@ export function ToolButton({ icon, label, hint, ...rest }: { icon: ReactNode; la
   return hint ? <Tooltip title={hint}><span>{b}</span></Tooltip> : b
 }
 
+/** A part of the window: a solid surface on the window's glass card (glass is never stacked on glass). */
 export function Panel({ children, sx }: { children: ReactNode; sx?: object }) {
-  return <Box sx={(t) => ({ ...glass(t), p: 1.75, ...sx })}>{children}</Box>
+  return <Box sx={(t) => ({ bgcolor: 'background.paper', border: `1px solid ${t.palette.divider}`, borderRadius: `${SURFACE_RADIUS}px`, p: 1.75, ...sx })}>{children}</Box>
 }
 
 export function ReadOnly({ label, value }: { label: string; value: string }) {
@@ -168,13 +194,27 @@ export function FindDialog({ entries, loading, error, typeLabel, onClose, onOpen
   )
 }
 
+/** The totals bar under the entries: total debit, total credit, and the difference, green with a check when they balance. */
 export function Totals({ debit, credit }: { debit: number; credit: number }) {
   const difference = Math.round((debit - credit) * 100) / 100
+  const even = difference === 0
+  const figure = (label: string, value: number, color?: string) => (
+    <Box sx={{ minWidth: 130, px: 2 }}>
+      <Typography variant="body2" color={color ?? 'text.secondary'}>{label}</Typography>
+      <Typography variant="h6" component="p" color={color} sx={{ fontVariantNumeric: 'tabular-nums' }}>{money(value)}</Typography>
+    </Box>
+  )
   return (
-    <Stack direction="row" spacing={3} sx={{ mt: 1.5, justifyContent: 'flex-end', fontVariantNumeric: 'tabular-nums' }} aria-label="Totals">
-      <Typography>Debit <b>{money(debit)}</b></Typography>
-      <Typography>Credit <b>{money(credit)}</b></Typography>
-      <Typography color={difference === 0 ? 'success.main' : 'error.main'}>Difference <b>{money(Math.abs(difference))}</b></Typography>
+    <Stack direction="row" aria-label="Totals" divider={<Divider orientation="vertical" flexItem />}
+      sx={(t) => ({ justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap', rowGap: 1, py: 1.5, px: 1, bgcolor: alpha(t.palette.primary.main, 0.05), borderTop: `1px solid ${t.palette.divider}` })}>
+      {figure('Total debit', debit)}
+      {figure('Total credit', credit)}
+      <Box sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 1.5, pr: 1, borderRadius: `${SURFACE_RADIUS}px`, bgcolor: alpha(even ? t.palette.success.main : t.palette.error.main, 0.08) })}>
+        {figure('Difference', Math.abs(difference), even ? 'success.main' : 'error.main')}
+        <Box aria-hidden sx={(t) => ({ width: 26, height: 26, borderRadius: '50%', display: 'grid', placeItems: 'center', color: t.palette.common.white, bgcolor: even ? 'success.main' : 'error.main' })}>
+          {even ? <FiCheck /> : <FiAlertTriangle />}
+        </Box>
+      </Box>
     </Stack>
   )
 }
