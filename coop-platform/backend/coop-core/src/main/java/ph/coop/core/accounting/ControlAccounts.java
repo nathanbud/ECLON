@@ -18,7 +18,7 @@ public class ControlAccounts implements OnConnectionSwitch {
 
     private static final long KEEP_MS = 5 * 60_000L;
 
-    private record Kept(SlReconciliation.Groups groups, Map<String, String> names, Map<String, java.util.Set<String>> principal, long at) {}
+    private record Kept(SlReconciliation.Groups groups, List<SlReconciliation.Link> links, Map<String, String> names, Map<String, java.util.Set<String>> principal, long at) {}
 
     private final JdbcTemplate jdbc;
     private final Map<Integer, Kept> kept = new ConcurrentHashMap<>();
@@ -52,9 +52,36 @@ public class ControlAccounts implements OnConnectionSwitch {
         Map<String, java.util.Set<String>> principal = new HashMap<>();
         jdbc.query("SELECT GLControlSLC_CODE, GLControlSLT_CODE, GLControlCTS_NUM, GLControlACCT_CODE FROM glcontrol WHERE GLControlBR_CODE = ? AND GLControlSLE_CODE = 11 ORDER BY 1, 2, 3, 4",
             (rs) -> { if (rs.getString(4) != null) principal.computeIfAbsent(rs.getInt(1) + "/" + rs.getInt(2) + "/" + rs.getInt(3), (x) -> new java.util.TreeSet<>()).add(rs.getString(4).trim()); }, branch);
-        k = new Kept(SlReconciliation.groups(links, typeNames, classNames), Map.copyOf(names), Map.copyOf(principal), System.currentTimeMillis());
+        k = new Kept(SlReconciliation.groups(links, typeNames, classNames), List.copyOf(links), Map.copyOf(names), Map.copyOf(principal), System.currentTimeMillis());
         kept.put(branch, k);
         return k;
+    }
+
+    /** A group of control accounts and the members' account types that post to them, as SL reconciliation compares them. */
+    public record Scope(String group, String title, List<String> accounts, List<int[]> types) {}
+
+    /** The groups these accounts belong to (accounts that are not control accounts are left out), each once, in the order first met. */
+    public List<Scope> scopes(int branch, java.util.Collection<String> accounts) {
+        Kept k = load(branch);
+        Map<String, Scope> out = new java.util.LinkedHashMap<>();
+        for (String a : accounts) {
+            String g = a == null ? null : k.groups().groupOf().get(a.trim());
+            if (g == null || out.containsKey(g)) continue;
+            List<String> acc = new java.util.ArrayList<>();
+            List<int[]> types = new java.util.ArrayList<>();
+            for (SlReconciliation.Link l : k.links()) {
+                if (!g.equals(k.groups().groupOf().get(l.account()))) continue;
+                if (!acc.contains(l.account())) acc.add(l.account());
+                if (types.stream().noneMatch((t) -> t[0] == l.slc() && t[1] == l.slt())) types.add(new int[] {l.slc(), l.slt()});
+            }
+            out.put(g, new Scope(g, k.groups().titles().getOrDefault(g, g), List.copyOf(acc), List.copyOf(types)));
+        }
+        return List.copyOf(out.values());
+    }
+
+    /** An account's name in the chart, as kept for the control accounts (null for another account). */
+    public String nameOf(int branch, String account) {
+        return account == null ? null : load(branch).names().get(account.trim());
     }
 
     /** Whether an account is a control account of the branch. */

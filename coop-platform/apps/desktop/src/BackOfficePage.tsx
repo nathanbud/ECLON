@@ -15,6 +15,7 @@ import { ToolbarPortal } from './toolbarSlot'
 import { appBackground, glass } from './glass'
 import { useLeaveGuard } from './leaveGuard'
 import MoneyField from './MoneyField'
+import GlSlAdjustmentsTab from './GlSlAdjustmentsTab'
 import LoanAdjustmentsTab from './LoanAdjustmentsTab'
 import PenaltyWaiversTab from './PenaltyWaiversTab'
 import { fmtDate } from './profile/format'
@@ -35,25 +36,27 @@ import DocumentsPanel from './DocumentsPanel'
  * journal and the debit/credit memo; penalty waivers have their own list. Every entry still goes maker, then reviewer, then poster.
  */
 
-type TypeId = 'GJ' | 'DCM' | 'WAIVER' | 'LOAN_ADJ'
+type TypeId = 'GJ' | 'DCM' | 'WAIVER' | 'LOAN_ADJ' | 'GLSL_ADJ'
 /** The Trans. type list is every back-office type of the old system (transtype, module 1), read from the server; a choice is the old type number, or WAIVER. */
 const WAIVER = 'WAIVER'
 const LOAN_ADJ = 'LOAN_ADJ'
+const GLSL_ADJ = 'GLSL_ADJ'
 /** The choices after the old system's types: corrections to loans, and the penalty waiver list. */
 const EXTRAS = [
   { value: LOAN_ADJ, label: 'Loan Adjustment', note: 'Correct a loan: a payment’s split, the wrong loan, reclassify, write off' },
+  { value: GLSL_ADJ, label: 'GL/SL Adjustment', note: 'Controlled exception: a correction that must move a control account by itself' },
   { value: WAIVER, label: 'Penalty Waiver', note: 'Waiver journals for loan payments charged less penalty' },
 ]
 /** The tab name that opens the Disbursement Transactions window (side menu, search). */
 const DISBURSEMENTS_TAB = 'Disbursements'
 /** What the menu, the search and the inbox name, and the choice it opens: the general journal is old type 1, the memo type 2. */
-const BY_TAB: Record<string, string> = { 'General journal': '1', 'Debit/credit memos': '2', 'Penalty waivers': WAIVER, 'Loan adjustments': LOAN_ADJ }
+const BY_TAB: Record<string, string> = { 'General journal': '1', 'Debit/credit memos': '2', 'Penalty waivers': WAIVER, 'Loan adjustments': LOAN_ADJ, 'GL/SL adjustments': GLSL_ADJ }
 /** Used until the list comes from the server (or when it cannot): the two this window makes. */
 const FALLBACK: BackOfficeType[] = [
   { id: 1, name: 'General Journal', code: 'GJ', entries: 0, lastUsed: null, entry: 'GJ', madeElsewhere: null },
   { id: 2, name: 'Debit/Credit Memo', code: 'DCM', entries: 0, lastUsed: null, entry: 'DCM', madeElsewhere: null },
 ]
-const LABEL: Record<TypeId, string> = { GJ: 'general journal', DCM: 'debit/credit memo', WAIVER: 'penalty waiver', LOAN_ADJ: 'loan adjustment' }
+const LABEL: Record<TypeId, string> = { GJ: 'general journal', DCM: 'debit/credit memo', WAIVER: 'penalty waiver', LOAN_ADJ: 'loan adjustment', GLSL_ADJ: 'GL/SL adjustment' }
 const KINDS: [MemoKind, string][] = [['LEDGER', 'Ledger account'], ['SAVINGS', 'Member savings'], ['SHARE', 'Member share capital']]
 const today = () => new Date().toLocaleDateString('en-CA')
 const hashIcon = <InputAdornment position="start" sx={{ color: 'text.secondary' }}><FiHash aria-hidden /></InputAdornment>
@@ -168,6 +171,7 @@ const HEADS: Record<TypeId, [string, string]> = {
   DCM: ['Debit/Credit Memo', 'Correct members’ accounts and the ledger together'],
   WAIVER: ['Penalty Waivers', 'Waiver journals for loan payments charged less penalty'],
   LOAN_ADJ: ['Loan Adjustment', 'Correct a member’s loan: the loan and the general ledger move together'],
+  GLSL_ADJ: ['GL/SL Adjustment', 'The controlled exception: an administrator approves, and it may only bring a control account closer to its members'],
 }
 
 /** Two fields to a row, as the window's form. */
@@ -181,7 +185,7 @@ function JournalWindow({ initialTab, branchCode, find }: { initialTab?: string; 
   const types = typesQ.data && typesQ.data.length > 0 ? typesQ.data : FALLBACK
   const old = types.find((t) => String(t.id) === choice) ?? null
   // what the window does with the choice: make journals or memos, show the waivers, or (null) say the type is not made here
-  const type: TypeId | null = choice === WAIVER ? 'WAIVER' : choice === LOAN_ADJ ? 'LOAN_ADJ' : old?.entry === 'GJ' || old?.entry === 'DCM' ? old.entry : null
+  const type: TypeId | null = choice === WAIVER ? 'WAIVER' : choice === LOAN_ADJ ? 'LOAN_ADJ' : choice === GLSL_ADJ ? 'GLSL_ADJ' : old?.entry === 'GJ' || old?.entry === 'DCM' ? old.entry : null
   const [openId, setOpenId] = useState<number | null>(null)
   const [dirty, setDirty] = useState(false)
   const { finding, setFinding, setCanFind, setCanSave } = find
@@ -247,6 +251,7 @@ function JournalWindow({ initialTab, branchCode, find }: { initialTab?: string; 
 
       {type === 'WAIVER' && <PenaltyWaiversTab />}
       {type === 'LOAN_ADJ' && <LoanAdjustmentsTab branchCode={branchCode} />}
+      {type === 'GLSL_ADJ' && <GlSlAdjustmentsTab branchCode={branchCode} />}
       {type === null && old && <NotMadeHere type={old} otherwise="Use a General Journal or a Debit/Credit Memo where one fits." />}
       {entry && making && (
         <NewEntry key={`${type}${branchCode}-${formKey}`} type={type as TypeId} branchCode={branchCode} onDirty={setDirty} onCancel={cancelNew}
