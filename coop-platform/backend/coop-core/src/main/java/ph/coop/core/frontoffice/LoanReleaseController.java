@@ -2,10 +2,8 @@ package ph.coop.core.frontoffice;
 
 
 import ph.coop.core.audit.AuditLog;import java.math.BigDecimal;
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -20,7 +18,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import ph.coop.core.frontoffice.FrontOfficeAccess.Perms;
-import ph.coop.core.frontoffice.MemberLedgerPoster.MemberLine;
 import ph.coop.core.frontoffice.MemberLedgerPoster.Person;
 import ph.coop.core.loan.SingleHandGrants;
 
@@ -35,6 +32,8 @@ import ph.coop.core.loan.SingleHandGrants;
 class LoanReleaseController {
 
     private static final int MODULE = 2, CODE = 21, PENDING = 2, POSTED = 1;
+
+    private final ph.coop.core.accounting.ledger.Ledger ledger;
 
     record Voucher(int branchCode, int year, long controlNo, String documentNo, String date, int clientId, String explanation,
                    BigDecimal loanAmount, int encodedBy, Integer approvedBy, String status, String encodedByName, String approvedByName, String clientName) {}
@@ -53,7 +52,9 @@ class LoanReleaseController {
     private final SingleHandGrants single;
     private final ph.coop.core.loan.CoMakerHolds coMakerHolds;
 
-    LoanReleaseController(FrontOfficeAccess access, MemberLedgerPoster poster, JdbcTemplate jdbc, PlatformTransactionManager txm, Clock clock, SingleHandGrants single, ph.coop.core.loan.CoMakerHolds coMakerHolds, ph.coop.core.businessday.BusinessDay businessDay) {
+    LoanReleaseController(FrontOfficeAccess access, MemberLedgerPoster poster, JdbcTemplate jdbc, PlatformTransactionManager txm, Clock clock, SingleHandGrants single, ph.coop.core.loan.CoMakerHolds coMakerHolds, ph.coop.core.businessday.BusinessDay businessDay,
+                          ph.coop.core.accounting.ledger.Ledger ledger) {
+        this.ledger = ledger;
 
         this.businessDay = businessDay;
         this.single = single;
@@ -101,8 +102,7 @@ class LoanReleaseController {
             boolean alone = single.has(auth.getName());
             if (v.encodedBy() == p.id() && !alone) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You encoded this voucher, so someone else must approve it.");
             if (!alone && approvedApplication(p.branch(), year, controlNo) == p.id()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You approved the loan application, so someone else must approve its release voucher.");
-            jdbc.update("UPDATE transdt SET DTAPPRVBY = ? WHERE DTTR_BRCODE = ? AND DTTR_YEAR = ? AND DTTR_MODULE = ? AND DTTR_CODE = ? AND DTTR_CTLNO = ? AND DTUPD_TAG = ?",
-                p.id(), p.branch(), year, MODULE, CODE, controlNo, PENDING);
+            ledger.approveWaiting(p.branch(), year, CODE, controlNo, p.id(), auth.getName());
             audit(auth, "loan.release.approve", p, year, controlNo, "approved by " + p.id());
             return load(p.branch(), year, controlNo, false);
         });
@@ -121,19 +121,8 @@ class LoanReleaseController {
             if ((v.approvedBy() == p.id() || v.encodedBy() == p.id()) && !single.has(auth.getName())) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The person who encoded or approved a release voucher cannot post it.");
             }
-            LocalDate day = businessDay.postingDate(p.branch());
-            ph.coop.core.accounting.close.PostingPeriods.requireOpen(jdbc, p.branch(), day);
-            Timestamp stamp = Timestamp.valueOf(LocalDateTime.now(clock).withNano(0));
-            int updated = jdbc.update("UPDATE transdt SET DTPOSTBY = ?, DTUPD_TAG = ? WHERE DTTR_BRCODE = ? AND DTTR_YEAR = ? AND DTTR_MODULE = ? AND DTTR_CODE = ? AND DTTR_CTLNO = ? AND DTUPD_TAG = ?",
-                p.id(), POSTED, p.branch(), year, MODULE, CODE, controlNo, PENDING);
-            if (updated != d.lines().size()) throw new ResponseStatusException(HttpStatus.CONFLICT, "The voucher changed while posting; try again.");
-            for (Line l : d.lines()) {
-                if (l.slc() != null && l.slc() > 0) {
-                    poster.writeLedgerRow(p.branch(), v.clientId(), new MemberLine(l.slc(), l.slt(), l.refNo(), l.event(), l.cts() == null ? 99 : l.cts(), l.account(), l.amount()),
-                        day, CODE, controlNo, v.documentNo());
-                }
-                poster.writeGlLine(p.branch(), l.account(), day, CODE, l.dept(), l.amount(), stamp);
-            }
+            // the posting engine moves the lines to posted and writes the members' ledger rows and the general ledger
+            LocalDate day = ledger.postWaiting(p.branch(), year, CODE, controlNo, v.documentNo(), v.clientId(), p.id(), null, 0, auth.getName());
             int held = coMakerHolds.placeForVoucher(p.branch(), year, controlNo, p.id(), day);
             audit(auth, "loan.release.post", p, year, controlNo, "client " + v.clientId() + " loan " + v.loanAmount().toPlainString() + " doc " + v.documentNo() + (held > 0 ? " co-maker holds " + held : ""));
             return load(p.branch(), year, controlNo, false);

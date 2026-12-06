@@ -135,6 +135,31 @@ class ShareWithdrawalPostingTest {
         assertEquals(0, payableBefore.add(amount).compareTo(balance(29, 1, payableRef)), "payable went up");
         Integer ledger = jdbc.queryForObject("SELECT COUNT(*) FROM sldtl WHERE SL_BRCODE = 1 AND TR_CODE = 21 AND TR_CTLNO = ? AND SL_CLIENTID = ?", Integer.class, e.controlNo(), client);
         assertTrue(ledger != null && ledger >= 2);
+        // and once approved and posted (golden snapshot of the release voucher's posting: the posting engine must write the same)
+        int approverId = ((Number) jdbc.queryForObject("SELECT DTAPPRVBY FROM transdt WHERE DTTR_BRCODE = 1 AND DTTR_YEAR = ? AND DTTR_MODULE = 2 AND DTTR_CODE = 21 AND DTTR_CTLNO = ? AND DTSEQ_NO = 0",
+            Number.class, e.year(), e.controlNo())).intValue();
+        int posterId = ((Number) jdbc.queryForObject("SELECT DTPOSTBY FROM transdt WHERE DTTR_BRCODE = 1 AND DTTR_YEAR = ? AND DTTR_MODULE = 2 AND DTTR_CODE = 21 AND DTTR_CTLNO = ? AND DTSEQ_NO = 0",
+            Number.class, e.year(), e.controlNo())).intValue();
+        int seq0 = jdbc.queryForObject("SELECT MIN(SEQNO) FROM sldtl WHERE SL_BRCODE = 1 AND TR_CODE = 21 AND TR_CTLNO = ? AND SL_CLIENTID = ? AND SLC_CODE = 31", Integer.class, e.controlNo(), client);
+        int seq1 = jdbc.queryForObject("SELECT MIN(SEQNO) FROM sldtl WHERE SL_BRCODE = 1 AND TR_CODE = 21 AND TR_CTLNO = ? AND SL_CLIENTID = ? AND SLC_CODE = 29", Integer.class, e.controlNo(), client);
+        String posted = ph.coop.core.accounting.ledger.LedgerSnapshot.take(jdbc,
+            new ph.coop.core.accounting.ledger.LedgerSnapshot.Where(1, e.year(), 2, 21, e.controlNo(), day, 21, List.of((String) dt.get(0).get("DTACCT_CODE"), (String) dt.get(1).get("DTACCT_CODE"))),
+            List.of(ph.coop.core.accounting.ledger.LedgerSnapshot.ph("ctl", e.controlNo(), "tr_ctlno", "dttr_ctlno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("docNo", e.documentNo(), "tr_docno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("year", e.year(), "tr_year", "dttr_year"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("day", day, "tr_date", "dtsl_date", "gl_date", "gltranstr_date"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("batch", day.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE), "batch_no"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("encoder", encoderId, "dtencdby"), ph.coop.core.accounting.ledger.LedgerSnapshot.ph("approver", approverId, "dtapprvby"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("poster", posterId, "dtpostby"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("dept", ((Number) dt.get(0).get("DTDEPT")).intValue(), "dtdept", "gltransdept"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("client", client, "tr_clientid", "clientiddt", "sl_clientid"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("type", type, "dtslt_code", "slt_code"), ph.coop.core.accounting.ledger.LedgerSnapshot.ph("ref", ref, "dtref_no", "ref_no"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("payableRef", payableRef, "dtref_no", "ref_no"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("seq0", seq0, "seqno"), ph.coop.core.accounting.ledger.LedgerSnapshot.ph("seq1", seq1, "seqno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("status", ((Number) dt.get(0).get("DTCTS_NUM")).intValue(), "dtcts_num"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("shareGl", dt.get(0).get("DTACCT_CODE"), "dtacct_code", "gltransacct_code"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("payableGl", dt.get(1).get("DTACCT_CODE"), "dtacct_code", "gltransacct_code")));
+        ph.coop.core.accounting.ledger.LedgerSnapshot.assertMatches("release-voucher-posted", posted);
     }
 
     @Test
