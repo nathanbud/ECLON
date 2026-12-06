@@ -267,7 +267,8 @@ would block them in the installed app anyway).
 ### Spacing System
 - Base unit `{spacing.unit}` (MUI `spacing(1)`); use multiples (0.5, 1, 1.5, 2, 3) rather than odd pixels.
 - Inputs pad `{spacing.input-pad-y}` by `{spacing.input-pad-x}`, set once in the theme (`INPUT_PAD`). **Never pad an input on a screen**
-  (`inputPadding.test.tsx`).
+  (`inputPadding.test.tsx`). Account pickers (Autocomplete) get the same: the theme takes away MUI's own padding around their box, so a picker is as
+  tall as the fields beside it.
 - Table cells pad `{spacing.cell-pad}`; menu rows `{spacing.menu-row-pad}`, inset 4 px from the menu's edge.
 
 ### Grid & Container

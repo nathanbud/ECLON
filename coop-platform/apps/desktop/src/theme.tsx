@@ -340,6 +340,12 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
         },
         MuiAutocomplete: {
           styleOverrides: {
+            // MUI pads the box around a picker's input (6px small, 9px medium) on top of the input's own padding, so a picker stood taller than the fields
+            // beside it; the box gets none and the input the same INPUT_PAD as every other field (the right side keeps room for the arrow and clear button)
+            inputRoot: {
+              '&.MuiOutlinedInput-root, &.MuiOutlinedInput-root.MuiInputBase-sizeSmall': { paddingTop: 0, paddingBottom: 0, paddingLeft: 0 },
+              '&.MuiOutlinedInput-root .MuiAutocomplete-input, &.MuiOutlinedInput-root.MuiInputBase-sizeSmall .MuiAutocomplete-input': { padding: `${INPUT_PAD.y}px ${INPUT_PAD.x}px` },
+            },
             paper: { borderRadius: SURFACE_RADIUS - 2, boxShadow: floating },
             listbox: { padding: '4px 0' },
             option: { ...itemSx },
