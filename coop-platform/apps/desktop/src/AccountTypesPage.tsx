@@ -48,11 +48,11 @@ const HELP: Record<number, { interestRate?: string; minBalance?: string }> = {
  * Administrators only. Loan types are kept in Loan Setup and shown read only; the cash class keeps its fixed types, but its links can be repointed and a drawer added.
  */
 /**
- * The product kinds Settings > Products (and Accounting) open this screen on: the classes each covers, and its title and words. Without one, every
- * class is listed, as before.
+ * The product kinds Settings > Products (and Accounting) open this screen on: the classes each covers, in the order they are listed, and its title and words.
+ * Without one, every class is listed, as before.
  */
 export const PRODUCT_KINDS: Record<string, { title: string; text: string; classes: number[] }> = {
-  deposits: { title: 'Savings and deposit products', classes: [22, 24, 25, 31], text: 'The savings, time deposit and investment deposit plan types members hold: their interest rates, minimum and maximum balances, dormancy period, and the chart accounts each posts to. Share capital types are listed below them: the share capital a member of the type must hold, and the chart accounts each posts to.' },
+  deposits: { title: 'Savings and deposit products', classes: [31, 22, 24, 25], text: 'Share capital types first (the share capital a member of the type must hold), then the savings, time deposit and investment deposit plan types members hold: their interest rates, minimum and maximum balances, dormancy period, and the chart accounts each posts to.' },
   shares: { title: 'Share capital products', classes: [31], text: 'The share capital types members subscribe to: the share capital a member of the type must hold, and the chart accounts each posts to.' },
   funds: { title: 'Fund and payable products', classes: [26, 29], text: 'Member funds (such as mutual benefit and hospitalization assistance) and payables kept per member, and the chart accounts each posts to.' },
   receivables: { title: 'Receivable products', classes: [13, 14], text: 'Receivables kept per member, such as cash advances, and the chart accounts each posts to. Loans are kept in Loan products.' },
@@ -63,7 +63,7 @@ export default function AccountTypesPage({ kind }: { kind?: string | null } = {}
   const qc = useQueryClient()
   const all = useQuery({ queryKey: ['account-types'], queryFn: getAccountTypes })
   const product = kind ? PRODUCT_KINDS[kind] : undefined
-  const classes = { ...all, data: product ? all.data?.filter((c) => product.classes.includes(c.id)) : all.data }
+  const classes = { ...all, data: product ? all.data?.filter((c) => product.classes.includes(c.id)).sort((a, b) => product.classes.indexOf(a.id) - product.classes.indexOf(b.id)) : all.data }
   const [picked, setPicked] = useState<{ cls: number; code: number | null } | null>(null)
   const [adding, setAdding] = useState<AccountTypeClass | null>(null)
   const [deleteAsk, setDeleteAsk] = useState(false) // Delete was pressed on the picked type's row in the left list; its panel opens the check and clears this
@@ -102,7 +102,7 @@ export default function AccountTypesPage({ kind }: { kind?: string | null } = {}
                       </Typography>
                       {c.managed === 'EDIT' && (
                         <Tooltip title={`New ${c.name.toLowerCase()} type`}>
-                          <IconButton size="small" color="primary" aria-label={`New type in ${c.name}`} onClick={() => { setDone(null); setAdding(c) }}><FiPlus /></IconButton>
+                          <Button size="small" startIcon={<FiPlus />} aria-label={`New type in ${c.name}`} onClick={() => { setDone(null); setAdding(c) }} sx={{ flexShrink: 0 }}>New</Button>
                         </Tooltip>
                       )}
                     </ListSubheader>

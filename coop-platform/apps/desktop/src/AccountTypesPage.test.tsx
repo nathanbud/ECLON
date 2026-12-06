@@ -97,6 +97,15 @@ describe('Account types', () => {
     for (const other of ['Cash and COCI', 'Loans Receivable', 'Accts Payable', 'Misc. Asset']) expect(within(nav).queryByText(other)).toBeNull()
   })
 
+  it('lists share capital first among the savings and deposit products', async () => {
+    list.mockResolvedValue([...classes, { id: 31, name: 'Share Capital', managed: 'EDIT', fields: [], types: [type(31, 1, 'Paid-up Common')] }])
+    show('deposits')
+    const nav = await screen.findByRole('navigation', { name: 'Account types by class' })
+    await within(nav).findByText('Share Capital')
+    const headings = within(nav).getAllByText(/^(Share Capital|Savings Deposit)$/).map((e) => e.textContent)
+    expect(headings).toEqual(['Share Capital', 'Savings Deposit'])
+  })
+
   it('says so when the database has none of a product kind', async () => {
     show('shares')
     expect(await screen.findByText('This database has none of these accounts set up.')).toBeInTheDocument()
