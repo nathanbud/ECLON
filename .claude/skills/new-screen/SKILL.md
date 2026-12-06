@@ -80,7 +80,7 @@ sizes). Paths below are under `coop-platform/apps/desktop/src` unless they say o
 1. `npm run check` in `coop-platform/apps/desktop` (type-check, lint, all Vitest tests including `DESIGN.test.ts`).
 2. Impeccable's detector on the changed files, from `coop-platform/apps/desktop`:
    `sh ../../../.claude/skills/impeccable/scripts/impeccable detect --json <files>`. Fix what it finds or say why it is a false positive.
-   Where Impeccable and DESIGN.md disagree, DESIGN.md wins; raise the conflict with the owner instead of applying it.
+   Where Impeccable and DESIGN.md disagree, DESIGN.md wins; raise the conflict with the owner instead of applying it. Where the `apple-design` skill and DESIGN.md disagree, apple-design wins (owner's choice 2026-12-06): change DESIGN.md and the theme to follow it, in the same commit.
 3. For a larger screen, `/impeccable audit <file>`.
 4. Look at it in the running app when possible (`npm run dev`), light and dark, at the 720 px opening height.
 5. Update the docs:
