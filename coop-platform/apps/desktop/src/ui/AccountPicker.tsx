@@ -13,9 +13,10 @@ const remember = (key: string, a: PickedAccount) => {
 
 /**
  * Finds a ledger account by number or name as you type, instead of asking for the number. With nothing typed it offers the accounts used
- * last on this computer (kept per {@code recentKey}). {@code search} decides which accounts may be chosen.
+ * last on this computer (kept per {@code recentKey}). {@code search} decides which accounts may be chosen. With {@code showName} the chosen account reads
+ * as its number and name (where the box is wide enough, as in the Back Office entries); otherwise as its number.
  */
-export function AccountPicker({ code, desc, onPick, label, search, recentKey, autoFocus, placeholder = 'Account', width = 150, sx }: {
+export function AccountPicker({ code, desc, onPick, label, search, recentKey, autoFocus, placeholder = 'Account', width = 150, sx, showName = false }: {
   code: string
   desc: string
   onPick: (a: PickedAccount | null) => void
@@ -26,6 +27,7 @@ export function AccountPicker({ code, desc, onPick, label, search, recentKey, au
   placeholder?: string
   width?: number
   sx?: SxProps<Theme>
+  showName?: boolean
 }) {
   const [input, setInput] = useState('')
   const [q, setQ] = useState('')
@@ -39,7 +41,7 @@ export function AccountPicker({ code, desc, onPick, label, search, recentKey, au
   return (
     <Autocomplete
       size="small" options={options} value={value} filterOptions={(o) => o} autoHighlight openOnFocus
-      getOptionLabel={(o) => o.code} isOptionEqualToValue={(a, b) => a.code === b.code}
+      getOptionLabel={(o) => (showName && o.description ? `${o.code} — ${o.description}` : o.code)} isOptionEqualToValue={(a, b) => a.code === b.code}
       groupBy={() => (q.length >= 1 ? 'Accounts' : 'Recently used')}
       onChange={(_, v) => { if (v) remember(recentKey, v); onPick(v) }} onInputChange={(_, v, reason) => { if (reason === 'input') setInput(v) }}
       noOptionsText="Type an account number or part of its name"

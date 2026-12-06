@@ -270,7 +270,7 @@ function NewVoucher({ kind, setup, onDirty, onSaved, onCancel }: { kind: Kind; s
               <TableRow key={i}>
                 <TableCell>{i + 1}</TableCell>
                 <TableCell>
-                  <AccountPicker code={l.account} desc={l.accountName} label={`Entry ${i + 1} account`} width={340} placeholder="Account number or name"
+                  <AccountPicker code={l.account} desc={l.accountName} label={`Entry ${i + 1} account`} width={340} showName placeholder="Account number or name"
                     search={(q) => searchPostingAccounts(me.branchCode ?? 1, q)} recentKey="coop.voucherRecentAccounts"
                     onPick={(a) => set(i, { account: a?.code ?? '', accountName: a?.description ?? '' })} />
                 </TableCell>

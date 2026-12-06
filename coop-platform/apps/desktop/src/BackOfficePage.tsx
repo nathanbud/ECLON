@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { FiCalendar, FiChevronDown, FiChevronUp, FiEdit3, FiFileText, FiGrid, FiHash, FiList, FiPlus, FiSave, FiTrash2, FiX } from 'react-icons/fi'
 import {
-  cancelMemo, createJournal, getBusinessDayStatus, createMemo, getJournal, getMemo, getMemoAccounts, journalStep, listBackOfficeTypes, listJournals, listMemos, memoStep, reverseJournal, reverseMemo,
+  cancelMemo, createJournal, getBusinessDayStatus, createMemo, getChart, getJournal, getMemo, getMemoAccounts, journalStep, listBackOfficeTypes, listJournals, listMemos, memoStep, reverseJournal, reverseMemo,
   searchPostingAccounts, type BackOfficeType, type MemoKind, type MemoLineIn,
 } from './api'
 import { BackOfficeDisbursement as DisbursementWindow } from './BackOfficeDisbursement'
@@ -65,8 +65,10 @@ const listOf = async (type: TypeId, branchCode: number): Promise<Entry[]> => {
 
 const detailOf = async (type: TypeId, id: number): Promise<{ lines: ShownLine[]; cancelReason: string | null }> => {
   if (type === 'GJ') {
-    const d = await getJournal(id)
-    return { lines: d.lines.map((l) => ({ account: l.accountCode, title: null, clientId: null, clientName: null, debit: l.debit, credit: l.credit })), cancelReason: null }
+    // the journal keeps account numbers only; the names come from the chart, so each line reads as number and name
+    const [d, chart] = await Promise.all([getJournal(id), getChart().catch(() => [])])
+    const names = new Map(chart.map((c) => [c.code, c.name]))
+    return { lines: d.lines.map((l) => ({ account: l.accountCode, title: names.get(l.accountCode) ?? null, clientId: null, clientName: null, debit: l.debit, credit: l.credit })), cancelReason: null }
   }
   const d = await getMemo(id)
   return {
@@ -374,7 +376,7 @@ function NewEntry({ type, branchCode, onDirty, onSaved, onCancel }: { type: Type
                 )}
                 <TableCell>
                   {l.kind === 'LEDGER'
-                    ? <AccountPicker code={l.account} desc={l.accountName} label={`Entry ${i + 1} account`} width={380} placeholder="Select account number or name"
+                    ? <AccountPicker code={l.account} desc={l.accountName} label={`Entry ${i + 1} account`} width={380} showName placeholder="Select account number or name"
                         search={(q) => searchPostingAccounts(branchCode, q)} recentKey="coop.journalRecentAccounts"
                         onPick={(a) => set(i, { account: a?.code ?? '', accountName: a?.description ?? '' })} />
                     : <MemberAccount key={l.kind} branchCode={branchCode} line={l} onChange={(patch) => set(i, patch)} />}

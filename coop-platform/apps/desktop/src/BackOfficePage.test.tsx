@@ -46,6 +46,7 @@ vi.mock('./api', async (orig) => ({
   createMemo: (body: unknown) => memoCreated(body),
   memoStep: () => memoStepped(),
   listJournals: vi.fn(async () => journals),
+  getChart: vi.fn(async () => [{ code: '50101', name: 'Office supplies expense' }, { code: '10001', name: 'Cash on hand' }]),
   getJournal: vi.fn(async (id: number) => ({ summary: journals.find((j) => j.id === id)!, lines: [{ accountCode: '50101', debit: 250, credit: 0 }, { accountCode: '10001', debit: 0, credit: 250 }] })),
   createJournal: (body: unknown) => journalCreated(body),
   journalStep: (...a: unknown[]) => journalStepped(...(a as [])),
@@ -178,6 +179,7 @@ describe('Back Office', () => {
       await user.click(await screen.findByRole('option', { name: option }))
     }
     await pick(1, '5', /Office supplies/)
+    expect(screen.getByRole('combobox', { name: 'Entry 1 account' })).toHaveValue('50101 — Office supplies') // the number and the name
     await pick(2, '1', /Cash on hand/)
     await user.type(screen.getAllByLabelText('Debit')[0], '250')
     await user.tab()
@@ -306,6 +308,13 @@ describe('Back Office', () => {
     await user.keyboard('{Alt>}1{/Alt}')
     expect(screen.getByRole('tab', { name: 'General Journal Transactions' })).toHaveAttribute('aria-selected', 'true')
   }, 45_000)
+
+  it('shows each line of a saved journal with its account name', async () => {
+    show()
+    await userEvent.click(await screen.findByText('GJ-0001'))
+    expect(await screen.findByText('Office supplies expense')).toBeInTheDocument()
+    expect(screen.getByText('Cash on hand')).toBeInTheDocument()
+  })
 
   it('Ctrl+N goes to a new entry: from an open one, or asking first when something is typed', async () => {
     show()
