@@ -7,7 +7,7 @@ import { ACCENTS, accentOf } from '../accents'
 import { notifyError } from '../ui/notices'
 import type { View } from '../Dashboard'
 import { useMe } from '../session'
-import { tileFill, useThemeMode, type ThemeMode, RADIUS } from '../theme'
+import { tileFill, useThemeMode, type AppLook, type ThemeMode, RADIUS } from '../theme'
 import { nameCase } from '../ui/format'
 import { byDomain, HOME, screenFor, type Screen } from './screens'
 
@@ -66,11 +66,39 @@ function ColourChoice() {
   )
 }
 
-/** The theme choice at the foot of the menu: Light, Dark, or follow the computer's setting, with the colour above it. Stays at the bottom while the menu scrolls. */
+const LOOKS: { look: AppLook; label: string }[] = [{ look: 'classic', label: 'Classic' }, { look: 'minimal', label: 'Minimal' }]
+
+/** The look: Classic (coloured tiles and icon squares) or Minimal (flat and quiet). Kept on this computer. */
+function LookChoice() {
+  const { look, setLook } = useThemeMode()
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, px: 1.5, pt: 1 }}>
+      <Typography variant="caption" color="text.secondary" sx={{ mr: 'auto' }} id="look-label">Look</Typography>
+      <Box role="radiogroup" aria-labelledby="look-label" sx={{ display: 'flex', gap: 0.5 }}>
+        {LOOKS.map((o) => {
+          const on = look === o.look
+          return (
+            <ButtonBase key={o.look} role="radio" aria-checked={on} onClick={() => setLook(o.look)}
+              sx={(t) => ({
+                height: 24, px: 1, borderRadius: `${RADIUS}px`, fontSize: 12, fontWeight: on ? 500 : 400,
+                color: on ? 'text.primary' : 'text.secondary', bgcolor: on ? t.palette.action.selected : 'transparent',
+                '&:hover': { bgcolor: on ? undefined : t.palette.action.hover },
+                '&.Mui-focusVisible': { outline: `2px solid ${t.palette.primary.main}`, outlineOffset: -1 },
+              })}
+            >{o.label}</ButtonBase>
+          )
+        })}
+      </Box>
+    </Box>
+  )
+}
+
+/** The theme choice at the foot of the menu: Light, Dark, or follow the computer's setting, with the look and the colour above it. Stays at the bottom while the menu scrolls. */
 function ThemeChoice() {
   const { mode, setMode } = useThemeMode()
   return (
     <Box sx={(t) => ({ position: 'sticky', bottom: 0, mt: 'auto', borderTop: `1px solid ${t.palette.divider}`, backgroundColor: t.palette.background.paper })}>
+    <LookChoice />
     <ColourChoice />
     <Box role="radiogroup" aria-label="Theme" sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 0.5, p: 1 }}>
       {THEMES.map((o) => {

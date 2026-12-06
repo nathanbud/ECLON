@@ -42,26 +42,41 @@ const ROWS = 2
 const tileRadius = `${SURFACE_RADIUS}px`
 const focusRing = { outline: '3px solid rgba(47,122,79,0.55)', outlineOffset: '2px' }
 
-/** One screen: a quiet square on paper, its icon in the area's colour in the middle, its name at the bottom left and a count, when there is one, at the top right. */
+/** One screen: a square in the area's colour (Classic) or a quiet paper square with its icon in that colour (Minimal), its icon in the middle, its name at the bottom left and a count, when there is one, at the top right. */
 function Tile({ screen, color, onOpen, badge, large = false }: { screen: Screen; color: Tint; onOpen: () => void; badge?: number; large?: boolean }) {
   const c = tileFill[color]
   const size = large ? TILE : SMALL
   return (
     <ButtonBase
       onClick={onOpen} aria-label={badge ? `${screen.label}, ${badge} waiting` : screen.label} title={screen.note}
-      sx={{
-        position: 'relative', width: size, height: size, borderRadius: tileRadius, color: 'text.primary', overflow: 'hidden',
-        display: 'grid', placeItems: 'center', bgcolor: 'background.paper', border: 1, borderColor: 'divider',
-        transition: `background-color 160ms ${EASE}, border-color 160ms ${EASE}, transform 160ms ${EASE}`,
-        '&:hover': { bgcolor: alpha(c, 0.06), borderColor: alpha(c, 0.35) },
+      sx={(t) => ({
+        position: 'relative', width: size, height: size, borderRadius: tileRadius, overflow: 'hidden', display: 'grid', placeItems: 'center',
         '&:active': { transform: 'scale(0.97)', transitionDuration: '90ms' },
         '&.Mui-focusVisible': focusRing,
-        '@media (prefers-reduced-motion: reduce)': { transition: 'none', '&:active': { transform: 'none' } },
-      }}
+        ...(t.minimal
+          ? {
+              color: 'text.primary', bgcolor: 'background.paper', border: 1, borderColor: 'divider',
+              transition: `background-color 160ms ${EASE}, border-color 160ms ${EASE}, transform 160ms ${EASE}`,
+              '&:hover': { bgcolor: alpha(c, 0.06), borderColor: alpha(c, 0.35) },
+            }
+          : {
+              color: '#fff', background: `linear-gradient(160deg, color-mix(in srgb, ${c} 86%, white) 0%, ${c} 100%)`, boxShadow: `0 1px 2px ${c}40`,
+              transition: `transform 200ms ${EASE}, box-shadow 200ms ${EASE}, filter 200ms ${EASE}`,
+              '&:hover': { filter: 'brightness(1.08)', transform: 'translateY(-2px)', boxShadow: `0 8px 18px ${c}55` },
+            }),
+        '@media (prefers-reduced-motion: reduce)': { transition: 'none', '&:hover': { transform: 'none' }, '&:active': { transform: 'none' } },
+      })}
     >
-      <Box aria-hidden sx={(t) => ({ fontSize: large ? 30 : 24, lineHeight: 0, mb: large ? 2 : 1.75, color: t.palette.mode === 'dark' ? tint[color][1] : c })}>{screen.icon}</Box>
+      <Box aria-hidden sx={(t) => t.minimal
+        ? { fontSize: large ? 30 : 24, lineHeight: 0, mb: large ? 2 : 1.75, color: t.palette.mode === 'dark' ? tint[color][1] : c }
+        : { fontSize: large ? 34 : 26, lineHeight: 0, mb: large ? 2 : 1.75, opacity: 0.96 }}>{screen.icon}</Box>
       {!!badge && (
-        <Box aria-hidden sx={(t) => ({ position: 'absolute', top: 6, right: 6, minWidth: 20, height: 20, px: 0.75, borderRadius: '10px', bgcolor: t.palette.error.main, color: t.palette.error.contrastText, fontSize: 11, fontWeight: 600, display: 'grid', placeItems: 'center' })}>{badge}</Box>
+        <Box aria-hidden sx={(t) => ({
+          position: 'absolute', fontSize: 11, fontWeight: 600, display: 'grid', placeItems: 'center', height: 20, px: 0.75,
+          ...(t.minimal
+            ? { top: 6, right: 6, minWidth: 20, borderRadius: '10px', bgcolor: t.palette.error.main, color: t.palette.error.contrastText }
+            : { top: 0, right: 0, minWidth: 22, borderBottomLeftRadius: '6px', bgcolor: 'rgba(0,0,0,0.3)' }),
+        })}>{badge}</Box>
       )}
       <Typography sx={{
         position: 'absolute', left: large ? 8 : 7, right: large ? 8 : 7, bottom: large ? 6 : 5, textAlign: 'left', fontWeight: 500, fontSize: large ? 13 : 12, lineHeight: 1.2,

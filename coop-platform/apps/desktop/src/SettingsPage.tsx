@@ -117,10 +117,16 @@ const categories: Category[] = [
 
 const stored = () => { try { return sessionStorage.getItem(LAST) } catch { return null } }
 
-/** The icon of a group or item: plain, in the secondary text colour, so the words lead (the colour is kept in the list for when it is wanted again). */
-function Badge({ size, children }: { color: string; size: number; children: ReactNode }) {
+/** The icon of a group or item: a coloured rounded square as in the system Settings of macOS and iOS (Classic), or plain in the secondary text colour (Minimal). */
+function Badge({ color, size, children }: { color: string; size: number; children: ReactNode }) {
   return (
-    <Box aria-hidden sx={{ width: size, height: size, flexShrink: 0, color: 'text.secondary', display: 'grid', placeItems: 'center', fontSize: size * 0.62 }}>{children}</Box>
+    <Box aria-hidden sx={(t) => (t.minimal
+      ? { width: size, height: size, flexShrink: 0, color: 'text.secondary', display: 'grid', placeItems: 'center', fontSize: size * 0.62 }
+      : {
+          width: size, height: size, flexShrink: 0, borderRadius: `${Math.round(size * 0.27)}px`, color: '#fff', bgcolor: color,
+          display: 'grid', placeItems: 'center', fontSize: size * 0.58, boxShadow: 'inset 0 0 0 0.5px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.25)',
+          backgroundImage: 'linear-gradient(180deg, rgba(255,255,255,0.18), rgba(255,255,255,0))',
+        })}>{children}</Box>
   )
 }
 

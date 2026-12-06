@@ -44,7 +44,12 @@ export const brandPanel = (t: Theme) => {
 }
 
 /** The soft colour wash behind glass surfaces, so the glass has something to refract: a faint wash of the chosen colour (accents.ts) on the canvas. */
-export const appBackground = (t: Theme) => (t.palette.mode === 'dark' ? '#0a0d0b' : LIGHT.canvas)
+export const appBackground = (t: Theme) =>
+  t.minimal
+    ? (t.palette.mode === 'dark' ? '#0a0d0b' : LIGHT.canvas)
+    : t.palette.mode === 'dark'
+      ? `radial-gradient(1200px 600px at 15% 0%, ${alpha(t.palette.primary.main, 0.16)} 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, ${alpha(t.palette.primary.main, 0.09)} 0%, transparent 55%), #0a0d0b`
+      : `radial-gradient(1200px 600px at 15% 0%, ${alpha(t.palette.primary.main, 0.13)} 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, ${alpha(t.palette.primary.main, 0.07)} 0%, transparent 55%), ${LIGHT.canvas}`
 
 /**
  * Frosted-glass surface: translucent fill, background blur, a lit rim and layered shadows for depth.

@@ -48,6 +48,17 @@ describe('the side menu', () => {
     expect(within(themes).getByRole('radio', { name: /Light/ })).not.toBeChecked()
   })
 
+  it('chooses Classic or Minimal; Classic unless changed, kept on this computer', async () => {
+    localStorage.removeItem('coop.look')
+    renderNav()
+    const looks = screen.getByRole('radiogroup', { name: 'Look' })
+    expect(within(looks).getByRole('radio', { name: 'Classic' })).toBeChecked()
+    await userEvent.setup().click(within(looks).getByRole('radio', { name: 'Minimal' }))
+    expect(within(looks).getByRole('radio', { name: 'Minimal' })).toBeChecked()
+    expect(localStorage.getItem('coop.look')).toBe('minimal')
+    localStorage.removeItem('coop.look')
+  })
+
   it("picks a colour; only an administrator can make it everyone's default", async () => {
     renderNav()
     const user = userEvent.setup()

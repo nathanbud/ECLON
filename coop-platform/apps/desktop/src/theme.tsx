@@ -5,8 +5,17 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { materializeIn } from './motion'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
+/** The look: Classic (coloured tiles, icon squares, the green wash) or Minimal (flat canvas, paper tiles, plain icons). Kept on this computer. */
+export type AppLook = 'classic' | 'minimal'
+
+declare module '@mui/material/styles' {
+  interface Theme { minimal: boolean }
+  interface ThemeOptions { minimal?: boolean }
+}
 
 const KEY = 'coop.themeMode'
+const LOOK_KEY = 'coop.look'
+const readLook = (): AppLook => { try { return localStorage.getItem(LOOK_KEY) === 'minimal' ? 'minimal' : 'classic' } catch { return 'classic' } }
 const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI Variable", "Segoe UI", Inter, Roboto, sans-serif'
 
 // Apple system colours as [light, dark], used for tiles and accents.
@@ -58,6 +67,7 @@ const readAccent = (key: string): AccentId | null => {
 
 interface ThemeCtx {
   mode: ThemeMode; resolved: 'light' | 'dark'; setMode: (m: ThemeMode) => void
+  look: AppLook; setLook: (l: AppLook) => void
   /** the colour in use: the person's own choice, else the cooperative's default */
   accent: AccentId
   /** the cooperative's default (set by an administrator), and the person's own choice (null: follow the default) */
@@ -70,7 +80,7 @@ interface ThemeCtx {
 }
 
 const Ctx = createContext<ThemeCtx>({
-  mode: 'system', resolved: 'light', setMode: () => {}, accent: DEFAULT_ACCENT, orgAccent: DEFAULT_ACCENT, personalAccent: null,
+  mode: 'system', resolved: 'light', setMode: () => {}, look: 'classic', setLook: () => {}, accent: DEFAULT_ACCENT, orgAccent: DEFAULT_ACCENT, personalAccent: null,
   setAccentUser: () => {}, setPersonalAccent: () => {}, setOrgAccent: () => {},
 })
 
@@ -78,6 +88,11 @@ export const useThemeMode = () => useContext(Ctx)
 
 export function AppThemeProvider({ children }: { children: ReactNode }) {
   const [mode, setModeState] = useState<ThemeMode>(readStored)
+  const [look, setLookState] = useState<AppLook>(readLook)
+  const setLook = useCallback((l: AppLook) => {
+    setLookState(l)
+    try { localStorage.setItem(LOOK_KEY, l) } catch { /* storage unavailable */ }
+  }, [])
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
   const [orgAccent, setOrgAccentState] = useState<AccentId>(() => readAccent(DEFAULT_KEY) ?? DEFAULT_ACCENT)
   const [user, setUser] = useState<string | null>(null)
@@ -130,6 +145,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
     const tip = dark ? 'rgba(72,72,76,0.97)' : 'rgba(38,38,40,0.94)'
     const itemSx = { fontSize: TYPE.body, lineHeight: `${LINE + 2}px`, minHeight: CONTROL_H, padding: '4px 8px', margin: '0 4px', borderRadius: RADIUS }
     return createTheme({
+      minimal: look === 'minimal',
       palette: {
         mode: resolved,
         primary: dark ? { main: accent, contrastText: ON_DARK_ACCENT } : { main: accent, contrastText: '#fff' },
@@ -405,12 +421,12 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
         MuiSnackbarContent: { styleOverrides: { root: { fontSize: TYPE.body, borderRadius: SURFACE_RADIUS - 2 } } },
       },
     })
-  }, [resolved, accentId])
+  }, [resolved, accentId, look])
 
   useEffect(() => { document.documentElement.dataset.theme = resolved }, [resolved])
 
   return (
-    <Ctx.Provider value={{ mode, resolved, setMode, accent: accentId, orgAccent, personalAccent, setAccentUser, setPersonalAccent, setOrgAccent }}>
+    <Ctx.Provider value={{ mode, resolved, setMode, look, setLook, accent: accentId, orgAccent, personalAccent, setAccentUser, setPersonalAccent, setOrgAccent }}>
       <ThemeProvider theme={theme}>
         <CssBaseline />
         {children}

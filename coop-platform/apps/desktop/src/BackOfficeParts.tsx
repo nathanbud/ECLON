@@ -1,14 +1,14 @@
-import { alpha, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TableRow, TableSortLabel, TextField, Tooltip, Typography } from '@mui/material'
+import { alpha, Box, Button, useTheme, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TableRow, TableSortLabel, TextField, Tooltip, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useState, type MutableRefObject, type ReactNode } from 'react'
 import { FiArrowDown, FiArrowUp, FiCheck, FiAlertTriangle, FiSearch, FiX } from 'react-icons/fi'
 import type { BackOfficeType } from './api'
 import { DEFAULT_SORT, describeSort, filterEntries, filtersSet, NO_FILTER, nextSort, SORT_KEYS, sortEntries, yearsOf, type EntryFilter, type Sort, type SortKey } from './backOfficeSort'
 import { EntryStepStatus } from './EntryStepStatus'
+import { InfoTip } from './appleUi'
 import { fmtDate } from './profile/format'
 import { SURFACE_RADIUS } from './theme'
 import { money } from './ui/format'
-import { InfoTip } from './appleUi'
 import { labelOf } from './ui/labels'
 
 /** The pieces both Back Office windows (General Journal Transactions and Disbursement Transactions) are made of, after the old system's windows. */
@@ -99,13 +99,24 @@ export function IconTile({ icon, solid = false, size = 36 }: { icon: ReactNode; 
   )
 }
 
-/** A section's heading: its title, what it is for behind an ⓘ, and its commands at the right. No icon or tinted strip: the words lead. */
-export function SectionHeader({ title, subtitle, action, id }: { icon?: ReactNode; title: string; subtitle?: string; action?: ReactNode; id?: string }) {
-  return (
+/** A section's heading strip: its icon, title and one line of what it is for, with its commands at the right. In the Minimal look: the title, what it is for behind an ⓘ, and the commands. */
+export function SectionHeader({ icon, title, subtitle, action, id }: { icon: ReactNode; title: string; subtitle?: string; action?: ReactNode; id?: string }) {
+  const minimal = useTheme().minimal
+  if (minimal) return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 1.5, minHeight: 32 }}>
       <Box sx={{ flex: '1 1 220px', minWidth: 0, display: 'flex', alignItems: 'center', gap: 0.25 }}>
         <Typography id={id} variant="h6" component="h2">{title}</Typography>
         {subtitle && <InfoTip label={`About ${title}`}>{subtitle}</InfoTip>}
+      </Box>
+      {action}
+    </Box>
+  )
+  return (
+    <Box sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', p: 1.5, mb: 2, borderRadius: `${SURFACE_RADIUS}px`, bgcolor: alpha(t.palette.primary.main, 0.06) })}>
+      <IconTile icon={icon} />
+      <Box sx={{ flex: '1 1 220px', minWidth: 0 }}>
+        <Typography id={id} variant="h6" component="h2">{title}</Typography>
+        {subtitle && <Typography variant="body2" color="text.secondary">{subtitle}</Typography>}
       </Box>
       {action}
     </Box>
