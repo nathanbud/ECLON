@@ -62,9 +62,9 @@ public record Voucher(String requestKey, String username, int branch, int module
          */
         CLOSING_ENTRY,
         /**
-         * Debit/Credit Memo (module 1, type 2): document number {@code *} + 7 digits, each line dated, amount due 0, posted mark 1 on every line, the line's
+         * Debit/Credit Memo (module 1, type 2) and the penalty waiver journal (module 1, type 1): document number {@code *} + 7 digits, each line dated, amount due 0, posted mark 1 on every line, the line's
          * note as its reference; a member line has adjustment flag 1 and the member's ledger row, a ledger line none; a general-ledger row per line.
          */
-        DEBIT_CREDIT_MEMO
+        MARKED_POSTED
     }
 }

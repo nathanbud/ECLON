@@ -92,7 +92,7 @@ public class Ledger implements OnConnectionSwitch {
 
         List<Object[]> lines = new ArrayList<>();
         List<Object[]> gl = new ArrayList<>();
-        boolean memo = v.style() == Voucher.Style.DEBIT_CREDIT_MEMO;
+        boolean memo = v.style() == Voucher.Style.MARKED_POSTED;
         int seq = 0;
         for (Voucher.Line l : v.lines()) {
             Voucher.People p = v.people();
@@ -112,7 +112,7 @@ public class Ledger implements OnConnectionSwitch {
             }
             lines.add(switch (v.style()) {
                 case GENERAL_JOURNAL -> new Object[]{v.branch(), year, v.module(), v.code(), ctl, seq++, l.dept(), l.account(), day, l.amount().value(), p.encodedBy(), p.approvedBy(), p.postedBy()};
-                case DEBIT_CREDIT_MEMO -> new Object[]{v.branch(), year, v.module(), v.code(), ctl, seq++, l.dept(), l.account(), day, l.amount().value(), p.encodedBy(), p.approvedBy(), p.postedBy(),
+                case MARKED_POSTED -> new Object[]{v.branch(), year, v.module(), v.code(), ctl, seq++, l.dept(), l.account(), day, l.amount().value(), p.encodedBy(), p.approvedBy(), p.postedBy(),
                     l.reference() == null ? "" : l.reference()};
                 case CLOSING_ENTRY -> new Object[]{v.branch(), year, v.module(), v.code(), ctl, seq++, l.dept(), l.account(), l.amount().value(), p.encodedBy(), p.approvedBy(), p.postedBy()};
             });
@@ -125,7 +125,7 @@ public class Ledger implements OnConnectionSwitch {
                       DTENCDBY, DTAPPRVBY, DTPOSTBY, DTREFERENCE, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, '', 0, 0, 0)
                     """;
-            case DEBIT_CREDIT_MEMO -> """
+            case MARKED_POSTED -> """
                     INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, DTSL_DATE, DTAMT, DTAMTDUE,
                       DTENCDBY, DTAPPRVBY, DTPOSTBY, DTUPD_TAG, DTREFERENCE, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 1, ?, 0, 0, 0)

@@ -224,7 +224,7 @@ class MemoController {
             }
         }
         var written = ledger.write(new ph.coop.core.accounting.ledger.Voucher("memo-" + id, auth.getName(), r.branch(), 1, 2, r.date(), r.description(),
-            ph.coop.core.accounting.ledger.Voucher.Style.DEBIT_CREDIT_MEMO, new ph.coop.core.accounting.ledger.Voucher.People(creator.id(), approver.id(), postedBy.id()), vl, null));
+            ph.coop.core.accounting.ledger.Voucher.Style.MARKED_POSTED, new ph.coop.core.accounting.ledger.Voucher.People(creator.id(), approver.id(), postedBy.id()), vl, null));
         Timestamp stamp = Timestamp.valueOf(LocalDateTime.now(clock).withNano(0));
         int year = written.year();
         long ctl = written.controlNo();
