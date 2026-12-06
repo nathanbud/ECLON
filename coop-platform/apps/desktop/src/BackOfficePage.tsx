@@ -248,6 +248,7 @@ function JournalWindow({ initialTab, branchCode, find }: { initialTab?: string; 
         </Panel>
       )}
       {finding && entry && <FindDialog entries={entries} loading={list.isLoading} error={list.error as Error | null} typeLabel={LABEL[type as TypeId] ?? ''}
+        types={types.filter((t) => t.entry === 'GJ' || t.entry === 'DCM').map((t) => ({ value: String(t.id), label: t.name }))} type={choice} onType={choose}
         onClose={() => setFinding(false)} onOpen={(id) => { setFinding(false); open(id) }} />}
       {discarding && <DiscardDialog onKeep={() => setDiscarding(null)} onDiscard={() => { const move = discarding; setDiscarding(null); move() }} />}
     </>

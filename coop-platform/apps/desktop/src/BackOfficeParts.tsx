@@ -1,9 +1,9 @@
 import { alpha, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TableRow, TableSortLabel, TextField, Tooltip, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useState, type MutableRefObject, type ReactNode } from 'react'
-import { FiArrowDown, FiArrowUp, FiCheck, FiAlertTriangle } from 'react-icons/fi'
+import { FiArrowDown, FiArrowUp, FiCheck, FiAlertTriangle, FiSearch, FiX } from 'react-icons/fi'
 import type { BackOfficeType } from './api'
-import { DEFAULT_SORT, describeSort, nextSort, SORT_KEYS, sortEntries, type Sort, type SortKey } from './backOfficeSort'
+import { DEFAULT_SORT, describeSort, filterEntries, filtersSet, NO_FILTER, nextSort, SORT_KEYS, sortEntries, yearsOf, type EntryFilter, type Sort, type SortKey } from './backOfficeSort'
 import { EntryStepStatus } from './EntryStepStatus'
 import { fmtDate } from './profile/format'
 import { SURFACE_RADIUS } from './theme'
@@ -151,7 +151,8 @@ export function EntryList({ entries, loading, error, onOpen, empty = 'No entries
       </TableHead>
       <TableBody>
         {entries.map((e) => (
-          <TableRow key={e.id} hover onClick={() => onOpen(e.id)} sx={{ cursor: 'pointer' }}>
+          <TableRow key={e.id} hover tabIndex={0} aria-label={`Open ${e.reference}`} onClick={() => onOpen(e.id)}
+            onKeyDown={(k) => { if (k.key === 'Enter') { k.preventDefault(); onOpen(e.id) } }} sx={{ cursor: 'pointer' }}>
             <TableCell>{e.reference}{e.reversal ? ' (reversal)' : ''}</TableCell>
             <TableCell>{fmtDate(e.date)}</TableCell>
             <TableCell>{e.description}</TableCell>
@@ -165,40 +166,83 @@ export function EntryList({ entries, loading, error, onOpen, empty = 'No entries
   )
 }
 
-export function FindDialog({ entries, loading, error, typeLabel, onClose, onOpen }: { entries: Entry[]; loading: boolean; error: Error | null; typeLabel: string; onClose: () => void; onOpen: (id: number) => void }) {
-  const [q, setQ] = useState('')
-  const [status, setStatus] = useState('')
+/**
+ * Find, after the old Transaction Filter window (pics/design/find.png): the type, year, control or reference number, a date range, the explanation and the
+ * status, set in a panel; the entries that pass show under it as they are typed, in the order chosen, and open with a click or Enter. Enter in a filter opens
+ * the entry when only one is left. (The old window's department is not kept on these entries, so it is not offered.)
+ */
+export function FindDialog({ entries, loading, error, typeLabel, onClose, onOpen, types, type, onType }: {
+  entries: Entry[]; loading: boolean; error: Error | null; typeLabel: string; onClose: () => void; onOpen: (id: number) => void
+  /** The types this window makes, to search another one without leaving the pop-up. */
+  types?: { value: string; label: string }[]; type?: string; onType?: (value: string) => void
+}) {
+  const [f, setF] = useState<EntryFilter>(NO_FILTER)
+  const set = (patch: Partial<EntryFilter>) => setF((x) => ({ ...x, ...patch }))
   // the order lasts while the pop-up is open; it opens on the date, newest first
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT)
-  const text = q.trim().toLowerCase()
-  const found = sortEntries(entries.filter((e) => (!status || e.status === status) && (!text || `${e.reference} ${e.description} ${e.createdBy}`.toLowerCase().includes(text))), sort)
+  const found = sortEntries(filterEntries(entries, f), sort)
+  const years = yearsOf(entries)
+  const used = filtersSet(f)
+  const badRange = !!f.from && !!f.to && f.from > f.to
+  const onlyOne = (k: { key: string; preventDefault: () => void }) => { if (k.key === 'Enter' && found.length === 1) { k.preventDefault(); onOpen(found[0].id) } }
+  const field = { size: 'small' as const, fullWidth: true, onKeyDown: onlyOne }
   return (
-    <Dialog open onClose={onClose} maxWidth="md" fullWidth>
-      <DialogTitle>Find a {typeLabel.toLowerCase()}</DialogTitle>
+    <Dialog open onClose={onClose} maxWidth="md" fullWidth aria-labelledby="find-title">
+      <DialogTitle id="find-title" component="div" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pb: 1 }}>
+        <IconTile icon={<FiSearch />} size={32} />
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Typography variant="h6" component="h2">Find a {typeLabel.toLowerCase()}</Typography>
+        </Box>
+        <IconButton aria-label="Close Find" onClick={onClose}><FiX /></IconButton>
+      </DialogTitle>
       <DialogContent>
-        <Stack direction="row" spacing={1.5} sx={{ my: 1 }}>
-          <TextField autoFocus size="small" label="Control No., description or who made it" value={q} onChange={(e) => setQ(e.target.value)} sx={{ flex: 1 }} />
-          <TextField select size="small" label="Status" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ width: 170 }}>
-            <MenuItem value="">All</MenuItem>
-            {['DRAFT', 'FOR_REVIEW', 'APPROVED', 'POSTED', 'CANCELLED'].map((s) => <MenuItem key={s} value={s}>{labelOf(s)}</MenuItem>)}
-          </TextField>
+        <Box component="section" aria-label="Filters" sx={(t) => ({ p: 1.5, mb: 2, borderRadius: `${SURFACE_RADIUS}px`, bgcolor: alpha(t.palette.primary.main, 0.05), border: `1px solid ${t.palette.divider}` })}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: '2fr 1fr 1.4fr 1.2fr' }, gap: 1.5 }}>
+            {types && types.length > 1 && onType
+              ? <TextField select {...field} label="Transaction type" value={type ?? ''} onChange={(e) => onType(e.target.value)}>
+                  {types.map((t) => <MenuItem key={t.value} value={t.value}>{t.label}</MenuItem>)}
+                </TextField>
+              : <TextField {...field} label="Transaction type" value={typeLabel} slotProps={{ input: { readOnly: true } }} />}
+            <TextField select {...field} label="Year" value={f.year} onChange={(e) => set({ year: e.target.value })}>
+              <MenuItem value="">Any year</MenuItem>
+              {years.map((y) => <MenuItem key={y} value={y}>{y}</MenuItem>)}
+            </TextField>
+            <TextField {...field} autoFocus label="Control or reference no." value={f.number} onChange={(e) => set({ number: e.target.value })} />
+            <TextField select {...field} label="Status" value={f.status} onChange={(e) => set({ status: e.target.value })}>
+              <MenuItem value="">Any status</MenuItem>
+              {['DRAFT', 'FOR_REVIEW', 'APPROVED', 'POSTED', 'CANCELLED'].map((st) => <MenuItem key={st} value={st}>{labelOf(st)}</MenuItem>)}
+            </TextField>
+            <TextField {...field} type="date" label="From" value={f.from} onChange={(e) => set({ from: e.target.value })} slotProps={{ inputLabel: { shrink: true } }}
+              error={badRange} helperText={badRange ? 'After To' : undefined} />
+            <TextField {...field} type="date" label="To" value={f.to} onChange={(e) => set({ to: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
+            <Box sx={{ gridColumn: { xs: 'auto', sm: '1 / -1', md: '3 / -1' } }}>
+              <TextField {...field} label="Explanation contains" value={f.explanation} onChange={(e) => set({ explanation: e.target.value })} />
+            </Box>
+          </Box>
+        </Box>
+        <Stack direction="row" spacing={1} sx={{ mb: 1, alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
+          <Typography variant="body2" sx={{ flex: 1, minWidth: 220 }} color="text.secondary" aria-live="polite">
+            {found.length} of {entries.length} · {describeSort(sort)}
+          </Typography>
           <TextField select size="small" label="Sort by" value={sort.key} sx={{ width: 170 }}
             onChange={(e) => { const key = e.target.value as SortKey; setSort({ key, dir: SORT_KEYS.find((k) => k.key === key)?.first ?? 'asc' }) }}>
             {SORT_KEYS.map((k) => <MenuItem key={k.key} value={k.key}>{k.label}</MenuItem>)}
           </TextField>
           <Tooltip title="Reverse the order">
-            <IconButton aria-label={`Order: ${describeSort(sort)}. Reverse it`} onClick={() => setSort((s) => nextSort(s, s.key))}>
+            <IconButton aria-label={`Order: ${describeSort(sort)}. Reverse it`} onClick={() => setSort((x) => nextSort(x, x.key))}>
               {sort.dir === 'asc' ? <FiArrowUp /> : <FiArrowDown />}
             </IconButton>
           </Tooltip>
         </Stack>
-        <Typography variant="body2" sx={{ mb: 1 }} color="text.secondary" aria-live="polite">
-          {found.length} of {entries.length} · {describeSort(sort)}. Press a column heading to sort by it.
-        </Typography>
-        <EntryList entries={found} loading={loading} error={error} onOpen={onOpen} sort={sort} onSort={(key) => setSort((s) => nextSort(s, key))}
-          empty={entries.length === 0 ? 'No entries of this type yet.' : 'Nothing matches. Clear the search or choose another status.'} />
+        <Box sx={{ maxHeight: 340, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: `${SURFACE_RADIUS}px` }}>
+          <EntryList entries={found} loading={loading} error={error} onOpen={onOpen} sort={sort} onSort={(key) => setSort((x) => nextSort(x, key))}
+            empty={entries.length === 0 ? 'No entries of this type yet.' : 'Nothing matches these filters. Clear one or all of them.'} />
+        </Box>
       </DialogContent>
-      <DialogActions><Button onClick={onClose}>Close</Button></DialogActions>
+      <DialogActions sx={{ px: 3, pb: 2 }}>
+        <Button disabled={used === 0} onClick={() => setF(NO_FILTER)} sx={{ mr: 'auto' }}>{used === 0 ? 'Clear filters' : `Clear filters (${used})`}</Button>
+        <Button variant="contained" onClick={onClose}>Close</Button>
+      </DialogActions>
     </Dialog>
   )
 }

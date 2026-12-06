@@ -131,6 +131,7 @@ export function BackOfficeDisbursement({ find }: { find: FindControl }) {
         </Panel>
       )}
       {finding && kind && <FindDialog entries={entries} loading={list.isLoading} error={list.error as Error | null} typeLabel={`${LABEL[kind]} waiting`}
+        types={types.filter((t) => t.entry === 'CV' || t.entry === 'CKV').map((t) => ({ value: String(t.id), label: t.name }))} type={choice} onType={choose}
         onClose={() => setFinding(false)} onOpen={(id) => { setFinding(false); open(id) }} />}
       {discarding && <DiscardDialog onKeep={() => setDiscarding(null)} onDiscard={() => { const move = discarding; setDiscarding(null); move() }} />}
     </>

@@ -305,6 +305,24 @@ describe('Back Office', () => {
     expect(screen.getByRole('tab', { name: 'General Journal Transactions' })).toHaveAttribute('aria-selected', 'true')
   }, 45_000)
 
+  it('filters in Find like the old Transaction Filter, opens the one match with Enter, and clears the filters', async () => {
+    show()
+    const user = userEvent.setup()
+    await screen.findByText('GJ-0001')
+    await user.keyboard('{Control>}f{/Control}')
+    const dialog = await screen.findByRole('dialog', { name: /Find a general journal/ })
+    expect(within(dialog).getByText(/2 of 2/)).toBeInTheDocument()
+    await user.type(within(dialog).getByLabelText('Explanation contains'), 'rent')
+    expect(within(dialog).getByText(/1 of 2/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Clear filters (1)' })).toBeEnabled()
+    await user.click(within(dialog).getByRole('button', { name: 'Clear filters (1)' }))
+    expect(within(dialog).getByText(/2 of 2/)).toBeInTheDocument()
+    await user.type(within(dialog).getByLabelText('Control or reference no.'), '0001{Enter}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(await screen.findByText('Office supplies')).toBeInTheDocument()
+    expect(screen.getByText('2 of 2')).toBeInTheDocument()
+  })
+
   it('sorts the Find list by the Sort by choice, the reverse button, and the column headings', async () => {
     show()
     const user = userEvent.setup()
