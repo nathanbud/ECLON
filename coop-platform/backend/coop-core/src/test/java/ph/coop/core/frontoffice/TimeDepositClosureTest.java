@@ -163,6 +163,14 @@ class TimeDepositClosureTest {
         for (Map<String, Object> l : dt) sum = sum.add((BigDecimal) l.get("DTAMT"));
         assertEquals(0, sum.signum(), "the voucher balances");
         assertEquals(0, q.due().negate().compareTo((BigDecimal) dt.get(dt.size() - 1).get("DTAMT")));
+        // the voucher as encoded (golden snapshot of its format: the posting engine must write the same)
+        ph.coop.core.accounting.ledger.LedgerSnapshot.assertMatches("td-payout-encoded", ph.coop.core.accounting.ledger.LedgerSnapshot.voucherShape(jdbc, 1, e.year(), 2, 21, e.controlNo(), Long.MAX_VALUE,
+            List.of(ph.coop.core.accounting.ledger.LedgerSnapshot.ph("ctl", e.controlNo(), "tr_ctlno", "dttr_ctlno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("docNo", String.format("*%07d", e.controlNo()), "tr_docno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("client", client, "tr_clientid", "clientiddt"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("encoder", dt.get(0).get("DTENCDBY"), "dtencdby"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("dept", dt.get(0).get("DTDEPT"), "dtdept"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("cert", r1, "dtref_no"))));
         release.approve(e.year(), e.controlNo(), as(approver));
         release.post(e.year(), e.controlNo(), as(poster));
         BigDecimal left = jdbc.queryForObject("SELECT COALESCE(-SUM(AMT), 0) FROM sldtl WHERE SL_BRCODE = 1 AND SL_CLIENTID = ? AND SLC_CODE = 24 AND SLT_CODE = 2 AND REF_NO = ? AND SLE_CODE = 11", BigDecimal.class, c1, r1);
@@ -181,6 +189,14 @@ class TimeDepositClosureTest {
         for (Map<String, Object> l : rl) rsum = rsum.add((BigDecimal) l.get("DTAMT"));
         assertEquals(0, rsum.signum());
         assertTrue(rl.stream().noneMatch((l) -> "442202".equals(l.get("DTACCT_CODE"))));
+        ph.coop.core.accounting.ledger.LedgerSnapshot.assertMatches("td-renewal-encoded", ph.coop.core.accounting.ledger.LedgerSnapshot.voucherShape(jdbc, 1, re.year(), 2, 21, re.controlNo(), Long.MAX_VALUE,
+            List.of(ph.coop.core.accounting.ledger.LedgerSnapshot.ph("ctl", re.controlNo(), "tr_ctlno", "dttr_ctlno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("docNo", String.format("*%07d", re.controlNo()), "tr_docno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("client", client, "tr_clientid", "clientiddt"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("encoder", rl.get(0).get("DTENCDBY"), "dtencdby"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("dept", rl.get(0).get("DTDEPT"), "dtdept"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("cert", r2, "dtref_no"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("newCert", re.newCertificate(), "dtref_no"))));
         release.approve(re.year(), re.controlNo(), as(approver));
         release.post(re.year(), re.controlNo(), as(poster));
         BigDecimal fresh = jdbc.queryForObject("SELECT COALESCE(-SUM(AMT), 0) FROM sldtl WHERE SL_BRCODE = 1 AND SL_CLIENTID = ? AND SLC_CODE = 24 AND SLT_CODE = 1 AND REF_NO = ? AND SLE_CODE = 11", BigDecimal.class, c2, re.newCertificate());

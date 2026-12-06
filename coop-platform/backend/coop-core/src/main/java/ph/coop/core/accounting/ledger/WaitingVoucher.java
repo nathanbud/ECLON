@@ -16,9 +16,10 @@ public record WaitingVoucher(String requestKey, String username, int branch, int
     /**
      * How the voucher is numbered and its lines marked. {@code VOUCHER}: document number {@code *} + 7 digits, lines from 0, no tender type, every line
      * dated. {@code LOAN_RELEASE}: the release voucher an approved loan application makes, as the old system's loan approval writes it: document number
-     * 8 digits, lines from 1, tender type 1, only member lines dated.
+     * 8 digits, lines from 1, tender type 1, only member lines dated. {@code ADJUSTED}: as {@code VOUCHER}, with the adjustment flag on the plain lines too
+     * (the time deposit closure's vouchers, as the old system wrote many Cash Vouchers).
      */
-    public enum Form { VOUCHER, LOAN_RELEASE }
+    public enum Form { VOUCHER, LOAN_RELEASE, ADJUSTED }
 
     public WaitingVoucher(String requestKey, String username, int branch, int code, int clientId, String explanation, int encodedBy, List<Line> lines) {
         this(requestKey, username, branch, code, clientId, explanation, encodedBy, lines, Form.VOUCHER);

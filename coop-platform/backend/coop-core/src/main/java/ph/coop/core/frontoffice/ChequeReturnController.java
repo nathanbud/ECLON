@@ -2,12 +2,9 @@ package ph.coop.core.frontoffice;
 
 
 import ph.coop.core.connection.DatabaseChanges;
-import ph.coop.core.accounting.close.PostingPeriods;
 import ph.coop.core.audit.AuditLog;import java.math.BigDecimal;
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,7 +22,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import ph.coop.core.db.Db;
 import ph.coop.core.frontoffice.HandoverRules.Drawer;
-import ph.coop.core.frontoffice.MemberLedgerPoster.MemberLine;
 import ph.coop.core.frontoffice.MemberLedgerPoster.Person;
 
 /**
@@ -72,8 +68,11 @@ class ChequeReturnController {
     @org.springframework.beans.factory.annotation.Autowired
     CashAccounts cashAccounts;
 
+    private final ph.coop.core.accounting.ledger.Ledger ledger;
+
     ChequeReturnController(JdbcTemplate jdbc, Db db, Clock clock, MemberLedgerPoster poster, BankCashController banks, OverrideController overrides, DrawerBalances balances,
-                           PlatformTransactionManager txm, ph.coop.core.businessday.BusinessDay businessDay) {
+                           PlatformTransactionManager txm, ph.coop.core.businessday.BusinessDay businessDay, ph.coop.core.accounting.ledger.Ledger ledger) {
+        this.ledger = ledger;
 
         this.businessDay = businessDay;
         this.jdbc = jdbc;
@@ -282,40 +281,23 @@ class ChequeReturnController {
             if (found.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "A supervisor has to approve this return first.");
             long approver = found.get(0)[1];
 
-            LocalDateTime now = LocalDateTime.now(clock).withNano(0);
             LocalDate day = businessDay.postingDate(p.branch());
-            int year = day.getYear();
-            PostingPeriods.requireOpen(jdbc, p.branch(), day);
-            long ctl = db.nextControlNumber(p.branch(), 1, 1, year);
-            String docNo = SharePaymentRules.documentNo(null, ctl);
             String explanation = "RETURNED CHECK " + c.number() + " deposited " + LocalDate.parse(c.receiptDate()).format(DateTimeFormatter.ofPattern("MM/dd/yyyy")) + " " + c.documentNo();
-            Timestamp stamp = Timestamp.valueOf(now);
-            jdbc.update("""
-                    INSERT INTO transsum (TR_BRCODE, TR_YEAR, TR_MODULE, TR_CODE, TR_CTLNO, TR_DOCNO, TR_CLIENTID, TR_DATE, TR_TIME, BATCH_NO, EXPLANATION, IS_FO, DATETIMEADDED)
-                    VALUES (?, ?, 1, 1, ?, ?, ?, ?, ?, ?, ?, 0, ?)
-                    """, p.branch(), year, ctl, docNo, c.clientId(), day.toString(), now.format(DateTimeFormatter.ofPattern("HH:mm:ss")), day.format(DateTimeFormatter.BASIC_ISO_DATE),
-                explanation.substring(0, Math.min(explanation.length(), 200)), stamp);
-
-            String sql = """
-                    INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, ClientIDDT, DTSLC_CODE, DTSLT_CODE, DTREF_NO, DTSLE_CODE, DTCTS_NUM,
-                      DTSL_DATE, DTADJ_FLAG, DTAMT, DTAMTDUE, DTENCDBY, DTAPPRVBY, DTPOSTBY, DTUPD_TAG, DTREFERENCE, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
-                    VALUES (?, ?, 1, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 1, '', 0, 0, 0)
-                    """;
-            // each line the cheque paid is debited back (savings out, the loan's principal and charges owed again, share capital out); then the place it is now is credited
-            int seqNo = 0;
-            for (Paid l : c.paid()) {
-                jdbc.update(sql, p.branch(), year, ctl, seqNo++, p.dept(), l.account(), c.clientId(), l.slc(), l.typeCode(), l.refNo(), l.event(), l.cts(), day.toString(), 1, l.amount(),
-                    p.id(), approver, p.id());
-                poster.writeGlLine(p.branch(), l.account(), day, 1, p.dept(), l.amount(), stamp);
-                poster.writeLedgerRow(p.branch(), c.clientId(), new MemberLine(l.slc(), l.typeCode(), l.refNo(), l.event(), l.cts(), l.account(), l.amount()), day, 1, ctl, docNo, null, null);
-            }
-            jdbc.update(sql, p.branch(), year, ctl, seqNo, p.dept(), pl.account(), null, pl.slt() == null ? null : 11, pl.slt(), pl.slt() == null ? null : 1, pl.event(), pl.number(), day.toString(),
-                null, c.amount().negate(), p.id(), approver, p.id());
-            poster.writeGlLine(p.branch(), pl.account(), day, 1, p.dept(), c.amount().negate(), stamp);
+            // each line the cheque paid is debited back (savings out, the loan's principal and charges owed again, share capital out); then the place it is now is
+            // credited (a drawer's or the vault's cheques, or a bank). The posting engine writes it as a posted journal.
+            List<ph.coop.core.accounting.ledger.Voucher.Line> lines = new java.util.ArrayList<>();
+            for (Paid l : c.paid())
+                lines.add(new ph.coop.core.accounting.ledger.Voucher.Line(l.account(), p.dept(), ph.coop.core.accounting.ledger.Money.of(l.amount()), new ph.coop.core.accounting.ledger.Voucher.Member(c.clientId(), l.slc(), l.typeCode(), l.refNo(), l.event(), l.cts())));
+            lines.add(new ph.coop.core.accounting.ledger.Voucher.Line(pl.account(), p.dept(), ph.coop.core.accounting.ledger.Money.of(c.amount().negate()),
+                pl.slt() == null ? null : ph.coop.core.accounting.ledger.Voucher.Member.cashPosition(pl.slt(), pl.event(), pl.number())));
+            var written = ledger.write(new ph.coop.core.accounting.ledger.Voucher("cheque-return-" + found.get(0)[0], auth.getName(), p.branch(), 1, 1, day, explanation, ph.coop.core.accounting.ledger.Voucher.Style.MARKED_POSTED,
+                new ph.coop.core.accounting.ledger.Voucher.People(p.id(), (int) approver, p.id()), lines, null));
+            int year = written.year();
+            long ctl = written.controlNo();
+            String docNo = written.documentNo();
 
             // the cheque is cleared in the old data even when it came back; this also releases the hold on uncleared money (the debit above already took it away)
-            jdbc.update("UPDATE transck SET CKISCLEARED = 1 WHERE CKTR_BRCODE = ? AND CKTR_YEAR = ? AND CKTR_CODE = 10 AND CKTR_CTLNO = ? AND CKSEQ_NO = ? AND COALESCE(CKISCLEARED, 0) = 0",
-                p.branch(), c.year(), c.ctlNo(), c.seq());
+            ledger.markChequeCleared(c.year(), c.ctlNo(), c.seq());
             String ref = p.branch() + "/" + year + "/1/1/" + ctl;
             jdbc.update("UPDATE ecis_fo_override SET used_ref = ? WHERE id = ?", ref, found.get(0)[0]);
             AuditLog.write(jdbc, auth.getName(), "cheque.return.post", "transsum", ref, null, "cheque " + c.number() + " " + c.amount().toPlainString() + " from " + c.documentNo() + " to " + pl.text() + ", approved by user " + approver, null);

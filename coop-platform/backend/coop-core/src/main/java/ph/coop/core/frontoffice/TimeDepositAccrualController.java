@@ -3,7 +3,6 @@ package ph.coop.core.frontoffice;
 
 import ph.coop.core.accounting.close.PostingPeriods;
 import ph.coop.core.audit.AuditLog;import java.math.BigDecimal;
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -34,7 +33,6 @@ import ph.coop.core.deposit.TimeDepositAccrualRun.Credit;
 import ph.coop.core.deposit.TimeDepositAccrualRun.Group;
 import ph.coop.core.deposit.TimeDepositAccrualRun.Plan;
 import ph.coop.core.frontoffice.FrontOfficeAccess.Perms;
-import ph.coop.core.frontoffice.MemberLedgerPoster.MemberLine;
 import ph.coop.core.frontoffice.MemberLedgerPoster.Person;
 
 /**
@@ -68,7 +66,10 @@ class TimeDepositAccrualController {
     private final Clock clock;
     private final Db db;
 
-    TimeDepositAccrualController(FrontOfficeAccess access, MemberLedgerPoster poster, TimeDepositAccrualRun run, JdbcTemplate jdbc, PlatformTransactionManager txm, Clock clock, Db db, ph.coop.core.businessday.BusinessDay businessDay) {
+    private final ph.coop.core.accounting.ledger.Ledger ledger;
+
+    TimeDepositAccrualController(FrontOfficeAccess access, MemberLedgerPoster poster, TimeDepositAccrualRun run, JdbcTemplate jdbc, PlatformTransactionManager txm, Clock clock, Db db, ph.coop.core.businessday.BusinessDay businessDay, ph.coop.core.accounting.ledger.Ledger ledger) {
+        this.ledger = ledger;
 
         this.businessDay = businessDay;
         this.access = access;
@@ -178,30 +179,22 @@ class TimeDepositAccrualController {
                 List<Credit> all = e.getValue();
                 for (int from = 0; from < all.size(); from += CHUNK) {
                     List<Credit> part = all.subList(from, Math.min(all.size(), from + CHUNK));
-                    long ctl = db.nextControlNumber(p.branch(), MODULE, CODE, year);
-                    String docNo = String.format("%08d", ctl);
-                    jdbc.update("""
-                            INSERT INTO transsum (TR_BRCODE, TR_YEAR, TR_MODULE, TR_CODE, TR_CTLNO, TR_DOCNO, TR_DATE, TR_TIME, BATCH_NO, EXPLANATION, IS_FO, DATETIMEADDED)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
-                            """, p.branch(), year, MODULE, CODE, ctl, docNo, to.toString(), now.format(DateTimeFormatter.ofPattern("HH:mm:ss")), to.format(DateTimeFormatter.BASIC_ISO_DATE),
-                        explanation(plan, type), Timestamp.valueOf(now));
-                    String sql = """
-                            INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, ClientIDDT, DTSLC_CODE, DTSLT_CODE, DTREF_NO,
-                              DTSLE_CODE, DTCTS_NUM, DTSL_DATE, DTADJ_FLAG, DTAMT, DTENCDBY, DTUPD_TAG, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0)
-                            """;
-                    List<Object[]> rows = new ArrayList<>();
+                    // the posting engine writes the voucher, waiting for approval: each certificate's accrued interest credited, the expense debited per department
+                    List<ph.coop.core.accounting.ledger.BatchVoucher.Line> rows = new ArrayList<>();
                     Map<Integer, BigDecimal> perDept = new TreeMap<>();
-                    int seq = 1;
                     String gl = glCache.computeIfAbsent(String.valueOf(type), k -> poster.glAccount(p.branch(), 24, type, EVENT, STATUS));
                     for (Credit c : part) {
-                        rows.add(new Object[] {p.branch(), year, MODULE, CODE, ctl, seq++, c.dept(), gl, c.clientId(), 24, type, c.refNo(), EVENT, STATUS, to.toString(), 1, c.interest().negate(), p.id(), PENDING});
+                        rows.add(new ph.coop.core.accounting.ledger.BatchVoucher.Line(gl, c.dept(), c.clientId(), 24, type, c.refNo(), EVENT, STATUS,
+                            ph.coop.core.accounting.ledger.Money.of(c.interest().negate())));
                         perDept.merge(c.dept(), c.interest(), BigDecimal::add);
                     }
-                    for (Map.Entry<Integer, BigDecimal> d : perDept.entrySet()) {
-                        rows.add(new Object[] {p.branch(), year, MODULE, CODE, ctl, seq++, d.getKey(), expense, null, null, null, null, null, null, null, null, d.getValue(), p.id(), PENDING});
-                    }
-                    jdbc.batchUpdate(sql, rows);
+                    for (Map.Entry<Integer, BigDecimal> d : perDept.entrySet())
+                        rows.add(ph.coop.core.accounting.ledger.BatchVoucher.Line.plain(expense, d.getKey(), ph.coop.core.accounting.ledger.Money.of(d.getValue())));
+                    // a certificate's rows have no tender type (null), as in the old data
+                    var written = ledger.encodeBatch(new ph.coop.core.accounting.ledger.BatchVoucher("td-accrual/" + p.branch() + "/" + to + "/" + type + "/" + from, auth.getName(),
+                        p.branch(), MODULE, CODE, to, explanation(plan, type), p.id(), null, rows));
+                    long ctl = written.controlNo();
+                    String docNo = written.documentNo();
                     out.add(new VoucherRow(year, ctl, docNo, type, rows.size(), part.stream().map(Credit::interest).reduce(BigDecimal.ZERO, BigDecimal::add), p.id(), null, "WAITING FOR APPROVAL"));
                 }
             }
@@ -272,8 +265,7 @@ class TimeDepositAccrualController {
             if (!problems.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, String.join(" ", problems));
             if (lines.get(0).approver() != null) throw new ResponseStatusException(HttpStatus.CONFLICT, "This voucher was already approved, so there is nothing to approve. Reload the list to see where it stands; it can now be posted.");
             if (lines.get(0).encoder() == p.id()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You encoded this voucher, so someone else must approve it.");
-            jdbc.update("UPDATE transdt SET DTAPPRVBY = ? WHERE DTTR_BRCODE = ? AND DTTR_YEAR = ? AND DTTR_MODULE = ? AND DTTR_CODE = ? AND DTTR_CTLNO = ? AND DTUPD_TAG = ?",
-                p.id(), p.branch(), year, MODULE, CODE, controlNo, PENDING);
+            ledger.approveBatch(p.branch(), MODULE, year, CODE, controlNo, p.id(), auth.getName());
             audit(auth, "td.accrual.approve", p, year + "/" + controlNo, "approved by " + p.id());
             return row(p.branch(), year, controlNo);
         });
@@ -292,20 +284,9 @@ class TimeDepositAccrualController {
             Integer approver = lines.get(0).approver();
             if (approver == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "This voucher cannot be posted yet because nobody has approved it. Another person with the right to approve vouchers must approve it first.");
             if (approver == p.id() || lines.get(0).encoder() == p.id()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The person who encoded or approved an accrual voucher cannot post it.");
-            List<Map<String, Object>> head = jdbc.queryForList("SELECT TR_DATE, TR_DOCNO FROM transsum WHERE TR_BRCODE = ? AND TR_YEAR = ? AND TR_MODULE = ? AND TR_CODE = ? AND TR_CTLNO = ?", p.branch(), year, MODULE, CODE, controlNo);
-            LocalDate day = ((java.sql.Date) head.get(0).get("TR_DATE")).toLocalDate();
-            String docNo = (String) head.get(0).get("TR_DOCNO");
-            Timestamp stamp = Timestamp.valueOf(LocalDateTime.now(clock).withNano(0));
-            int updated = jdbc.update("UPDATE transdt SET DTPOSTBY = ?, DTUPD_TAG = ? WHERE DTTR_BRCODE = ? AND DTTR_YEAR = ? AND DTTR_MODULE = ? AND DTTR_CODE = ? AND DTTR_CTLNO = ? AND DTUPD_TAG = ?",
-                p.id(), POSTED, p.branch(), year, MODULE, CODE, controlNo, PENDING);
-            if (updated != lines.size()) throw new ResponseStatusException(HttpStatus.CONFLICT, "The voucher changed while posting; try again.");
-            for (Line l : lines) {
-                if (l.slc() != null) {
-                    // a certificate row has no tender type (null), as in the old data
-                    poster.writeLedgerRow(p.branch(), l.client(), new MemberLine(24, l.slt(), l.ref(), EVENT, l.cts() == null ? STATUS : l.cts(), l.account(), l.amount()), day, CODE, controlNo, docNo, null, null);
-                }
-                poster.writeGlLine(p.branch(), l.account(), day, CODE, l.dept(), l.amount(), stamp);
-            }
+            // the posting engine posts it on its own date: the certificates' ledger rows (no tender type) and the general ledger
+            ledger.postBatch(p.branch(), MODULE, year, CODE, controlNo, p.id(), null, auth.getName());
+            String docNo = String.format("%08d", controlNo);
             audit(auth, "td.accrual.post", p, year + "/" + controlNo, lines.size() + " lines doc " + docNo);
             return row(p.branch(), year, controlNo);
         });

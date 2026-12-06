@@ -106,7 +106,17 @@ class SavingsInterestRunTest {
         assertEquals("APPROVED", interest.approve(v.year(), v.controlNo(), approver).status());
         assertThrows(ResponseStatusException.class, () -> interest.post(v.year(), v.controlNo(), approver));
         assertThrows(ResponseStatusException.class, () -> interest.post(v.year(), v.controlNo(), encoder));
+        long glBefore = jdbc.queryForObject("SELECT COALESCE(MAX(GLTransID), 0) FROM gltrans", Long.class);
         assertEquals("POSTED", interest.post(v.year(), v.controlNo(), poster).status());
+        // the voucher as posted (golden snapshot of its format: the posting engine must write the same)
+        Map<String, Object> who = jdbc.queryForMap("SELECT DTENCDBY, DTAPPRVBY, DTPOSTBY FROM transdt WHERE DTTR_BRCODE = 1 AND DTTR_YEAR = ? AND DTTR_MODULE = 8 AND DTTR_CODE = 53 AND DTTR_CTLNO = ? AND DTSEQ_NO = 1",
+            v.year(), v.controlNo());
+        ph.coop.core.accounting.ledger.LedgerSnapshot.assertMatches("savings-interest", ph.coop.core.accounting.ledger.LedgerSnapshot.batchShape(jdbc, 1, v.year(), 8, 53, v.controlNo(), glBefore,
+            java.util.List.of(ph.coop.core.accounting.ledger.LedgerSnapshot.ph("ctl", v.controlNo(), "tr_ctlno", "dttr_ctlno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("docNo", v.documentNo(), "tr_docno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("encoder", who.values().toArray()[0], "dtencdby"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("approver", who.values().toArray()[1], "dtapprvby"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("poster", who.values().toArray()[2], "dtpostby"))));
 
         int members = jdbc.queryForObject("SELECT COUNT(*) FROM sldtl WHERE TR_CODE = 53 AND TR_CTLNO = ? AND TR_DATE = ?", Integer.class, v.controlNo(), quarter);
         assertEquals(v.lines() - jdbc.queryForObject("SELECT COUNT(*) FROM transdt WHERE DTTR_BRCODE = 1 AND DTTR_YEAR = 2026 AND DTTR_MODULE = 8 AND DTTR_CODE = 53 AND DTTR_CTLNO = ? AND DTAMT > 0", Integer.class, v.controlNo()), members);

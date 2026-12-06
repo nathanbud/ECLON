@@ -2,14 +2,10 @@ package ph.coop.core.frontoffice;
 
 
 import ph.coop.core.connection.DatabaseChanges;
-import ph.coop.core.accounting.close.PostingPeriods;
 import ph.coop.core.audit.AuditLog;import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -80,9 +76,12 @@ class TimeDepositClosureController {
     private final ph.coop.core.deposit.TimeDepositAccrualRun kinds;
     private final ph.coop.core.config.Policies policies;
 
+    private final ph.coop.core.accounting.ledger.Ledger ledger;
+
     TimeDepositClosureController(JdbcTemplate jdbc, Db db, Clock clock, FrontOfficeAccess access, MemberLedgerPoster poster, PlatformTransactionManager txm,
                                  ph.coop.core.member.KycGate kyc, ph.coop.core.businessday.BusinessDay businessDay,
-                                 ph.coop.core.deposit.TimeDepositAccrualRun kinds, ph.coop.core.config.Policies policies) {
+                                 ph.coop.core.deposit.TimeDepositAccrualRun kinds, ph.coop.core.config.Policies policies, ph.coop.core.accounting.ledger.Ledger ledger) {
+        this.ledger = ledger;
         this.kinds = kinds;
         this.policies = policies;
 
@@ -193,11 +192,7 @@ class TimeDepositClosureController {
             pre, a.termFee(), pre && !lockIn ? (r.pretermRate() == null ? TimeDepositClosureRules.shortTermRate() : r.pretermRate()) : null, daysHeld);
     }
 
-    private static final String LINE = """
-            INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, ClientIDDT, DTSLC_CODE, DTSLT_CODE, DTREF_NO,
-              DTSLE_CODE, DTCTS_NUM, DTSL_DATE, DTADJ_FLAG, DTAMT, DTENCDBY, DTUPD_TAG, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 0, 0, 0)
-            """;
+
 
     /** The Lock In interest withdrawal: what it would be, and why it cannot be encoded when it cannot. */
     record InterestRequest(int clientId, int typeCode, int refNo, BigDecimal amount, String explanation) {}
@@ -264,27 +259,21 @@ class TimeDepositClosureController {
             InterestQuote q = interestBuild(p, req);
             if (!q.problems().isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, String.join(" ", q.problems()));
             int branch = p.branch();
-            LocalDateTime now = LocalDateTime.now(clock).withNano(0);
-            LocalDate day = businessDay.postingDate(branch);
-            int year = day.getYear();
-            PostingPeriods.requireOpen(jdbc, branch, day);
-            long ctl = db.nextControlNumber(branch, MODULE, CODE, year);
-            String docNo = SharePaymentRules.documentNo(null, ctl);
             String text = req.explanation() == null || req.explanation().isBlank() ? "LOCK IN INTEREST WITHDRAWAL" : req.explanation().trim();
-            text = text.substring(0, Math.min(text.length(), 200));
-            jdbc.update("""
-                    INSERT INTO transsum (TR_BRCODE, TR_YEAR, TR_MODULE, TR_CODE, TR_CTLNO, TR_DOCNO, TR_DATE, TR_TIME, TR_CLIENTID, BATCH_NO, EXPLANATION, IS_FO, DATETIMEADDED)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
-                    """, branch, year, MODULE, CODE, ctl, docNo, day.toString(), now.format(DateTimeFormatter.ofPattern("HH:mm:ss")), req.clientId(), day.format(DateTimeFormatter.BASIC_ISO_DATE), text, Timestamp.valueOf(now));
-            int[] seq = {0};
+            // the posting engine writes the Cash Voucher, waiting for approval, with the adjustment flag on every line as the old vouchers have
+            List<ph.coop.core.accounting.ledger.WaitingVoucher.Line> wl = new java.util.ArrayList<>();
             if (q.fromAccrual().signum() > 0)
-                jdbc.update(LINE, branch, year, MODULE, CODE, ctl, seq[0]++, p.dept(), poster.glAccount(branch, CLASS_TD, req.typeCode(), ACCRUED, 99), req.clientId(), CLASS_TD, req.typeCode(), req.refNo(),
-                    ACCRUED, 99, day.toString(), q.fromAccrual(), p.id(), PENDING);
+                wl.add(new ph.coop.core.accounting.ledger.WaitingVoucher.Line(poster.glAccount(branch, CLASS_TD, req.typeCode(), ACCRUED, 99), p.dept(), CLASS_TD, req.typeCode(), req.refNo(), ACCRUED, 99, ph.coop.core.accounting.ledger.Money.of(q.fromAccrual())));
             if (q.expense().signum() > 0)
-                jdbc.update(LINE, branch, year, MODULE, CODE, ctl, seq[0]++, p.dept(), policies.account(ph.coop.core.config.Policies.TD_INTEREST_EXPENSE, "the time deposit's interest"), null, null, null, null, null, null, day.toString(), q.expense(), p.id(), PENDING);
+                wl.add(new ph.coop.core.accounting.ledger.WaitingVoucher.Line(policies.account(ph.coop.core.config.Policies.TD_INTEREST_EXPENSE, "the time deposit's interest"), p.dept(), null, null, null, null, null, ph.coop.core.accounting.ledger.Money.of(q.expense())));
             Integer payable = payableAccount(branch, req.clientId());
-            jdbc.update(LINE, branch, year, MODULE, CODE, ctl, seq[0]++, p.dept(), poster.glAccount(branch, PAYABLE, 1, PRINCIPAL, ACTIVE), req.clientId(), PAYABLE, 1, payable, PRINCIPAL, ACTIVE, day.toString(),
-                q.amount().negate(), p.id(), PENDING);
+            wl.add(new ph.coop.core.accounting.ledger.WaitingVoucher.Line(poster.glAccount(branch, PAYABLE, 1, PRINCIPAL, ACTIVE), p.dept(), PAYABLE, 1, payable, PRINCIPAL, ACTIVE, ph.coop.core.accounting.ledger.Money.of(q.amount().negate())));
+            String key = ph.coop.core.accounting.ledger.RequestKeys.current("td-interest", auth.getName());
+            var written = ledger.encodeWaiting(new ph.coop.core.accounting.ledger.WaitingVoucher(key == null ? "td-interest/" + java.util.UUID.randomUUID() : key, auth.getName(), branch, CODE, req.clientId(), text, p.id(), wl,
+                ph.coop.core.accounting.ledger.WaitingVoucher.Form.ADJUSTED));
+            int year = written.year();
+            long ctl = written.controlNo();
+            String docNo = written.documentNo();
             AuditLog.write(jdbc, auth.getName(), "td.interest.encode", "transsum", branch + "/" + year + "/" + MODULE + "/" + CODE + "/" + ctl, null, "client " + req.clientId() + " certificate " + req.typeCode() + "/" + req.refNo() + " interest " + q.amount().toPlainString()
                     + " from accrual " + q.fromAccrual().toPlainString() + " expense " + q.expense().toPlainString() + " doc " + docNo, null);
             return new Encoded(branch, year, ctl, docNo, "INTEREST", req.clientId(), q.clientName(), q.amount(), null, null, q.amount());
@@ -309,27 +298,17 @@ class TimeDepositClosureController {
             if (!q.problems().isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, String.join(" ", q.problems()));
             boolean renew = "RENEW".equals(q.mode());
             int branch = p.branch();
-            LocalDateTime now = LocalDateTime.now(clock).withNano(0);
             LocalDate day = businessDay.postingDate(branch);
-            int year = day.getYear();
-            PostingPeriods.requireOpen(jdbc, branch, day);
-            long ctl = db.nextControlNumber(branch, MODULE, CODE, year);
-            String docNo = SharePaymentRules.documentNo(null, ctl);
             String text = req.explanation() == null || req.explanation().isBlank()
                 ? (q.preterm() ? pretermText(q) : renew ? "RENEWAL OF MATURED " + (q.lockIn() ? "LOCK IN" : "TD") + " " + q.termDays() + " DAYS @ " + q.ratePercent().stripTrailingZeros().toPlainString() + "%" + (q.withdraw().signum() > 0 ? "; " + q.withdraw().toPlainString() + " WITHDRAWAL" : "") : (q.lockIn() ? "MATURED LOCK IN WITHDRAWAL, " + q.interestYears() + " YEARS INTEREST" : "MATURED TD WITHDRAWAL"))
                 : req.explanation().trim();
             text = text.substring(0, Math.min(text.length(), 200));
-            jdbc.update("""
-                    INSERT INTO transsum (TR_BRCODE, TR_YEAR, TR_MODULE, TR_CODE, TR_CTLNO, TR_DOCNO, TR_DATE, TR_TIME, TR_CLIENTID, BATCH_NO, EXPLANATION, IS_FO, DATETIMEADDED)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
-                    """, branch, year, MODULE, CODE, ctl, docNo, day.toString(), now.format(DateTimeFormatter.ofPattern("HH:mm:ss")), req.clientId(), day.format(DateTimeFormatter.BASIC_ISO_DATE), text, Timestamp.valueOf(now));
-
-            int[] seq = {0};
-            // a ledger line (class, type, ref, event, status) or, with class 0, a plain general ledger line
+            // a ledger line (class, type, ref, event, status) or, with class 0, a plain general ledger line; the posting engine writes them all at the end
+            List<ph.coop.core.accounting.ledger.WaitingVoucher.Line> wl = new java.util.ArrayList<>();
             java.util.function.BiConsumer<Object[], BigDecimal> line = (spec, amount) -> {
                 boolean plain = (int) spec[0] == 0;
-                jdbc.update(LINE, branch, year, MODULE, CODE, ctl, seq[0]++, p.dept(), spec[4], plain ? null : req.clientId(), plain ? null : spec[0], plain ? null : spec[1], plain ? null : spec[2],
-                    plain ? null : spec[3], plain ? null : spec[5], day.toString(), amount, p.id(), PENDING);
+                wl.add(new ph.coop.core.accounting.ledger.WaitingVoucher.Line((String) spec[4], p.dept(), plain ? null : (Integer) spec[0], plain ? null : (Integer) spec[1], plain ? null : (Integer) spec[2],
+                    plain ? null : (Integer) spec[3], plain ? null : (Integer) spec[5], ph.coop.core.accounting.ledger.Money.of(amount)));
             };
             String tdGl = poster.glAccount(branch, CLASS_TD, req.typeCode(), PRINCIPAL, ACTIVE);
             int nt = q.newTypeCode();
@@ -357,6 +336,12 @@ class TimeDepositClosureController {
                 toPayable = q.due();
                 line.accept(new Object[] {PAYABLE, 1, payable, PRINCIPAL, payableGl, ACTIVE}, toPayable.negate());
             }
+            String key = ph.coop.core.accounting.ledger.RequestKeys.current("td-closure", auth.getName());
+            var written = ledger.encodeWaiting(new ph.coop.core.accounting.ledger.WaitingVoucher(key == null ? "td-closure/" + java.util.UUID.randomUUID() : key, auth.getName(), branch, CODE, req.clientId(), text, p.id(), wl,
+                ph.coop.core.accounting.ledger.WaitingVoucher.Form.ADJUSTED));
+            int year = written.year();
+            long ctl = written.controlNo();
+            String docNo = written.documentNo();
             AuditLog.write(jdbc, auth.getName(), q.preterm() ? "td.pretermination.encode" : renew ? "td.renewal.encode" : "td.payout.encode", "transsum", branch + "/" + year + "/" + MODULE + "/" + CODE + "/" + ctl, null, "client " + req.clientId() + " certificate " + req.typeCode() + "/" + req.refNo() + " principal " + q.principal().toPlainString() + " interest " + q.interest().toPlainString()
                     + (q.lockIn() ? " lock in years " + q.interestYears() : "") + (renew ? " new certificate " + nt + "/" + newRef + " " + q.newPrincipal().toPlainString() : "") + " doc " + docNo, null);
             return new Encoded(branch, year, ctl, docNo, q.mode(), req.clientId(), q.clientName(), q.due(), newRef, q.newPrincipal(), toPayable);
