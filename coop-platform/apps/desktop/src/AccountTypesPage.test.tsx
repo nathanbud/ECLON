@@ -75,8 +75,8 @@ describe('Account types', () => {
   it('lists the types by class and opens the first one that can be changed, with its ledger accounts', async () => {
     show()
     const nav = await screen.findByRole('navigation', { name: 'Account types by class' })
-    expect(await within(nav).findByText('22 Savings Deposit')).toBeInTheDocument()
-    expect(within(nav).getByText('14 Misc. Asset')).toBeInTheDocument() // a class with no types is listed, to add its first one
+    expect(await within(nav).findByText('Savings Deposit')).toBeInTheDocument()
+    expect(within(nav).getByText('Misc. Asset')).toBeInTheDocument() // a class with no types is listed, to add its first one
     expect(await screen.findByRole('heading', { name: 'SD - Regular' })).toBeInTheDocument()
     expect(screen.getByText(/37,705 accounts/)).toBeInTheDocument()
     expect(screen.getByLabelText('Interest rate (% a year)')).toHaveValue('1')
@@ -93,8 +93,8 @@ describe('Account types', () => {
     show('deposits')
     expect(await screen.findByRole('heading', { name: 'Savings and deposit products' })).toBeInTheDocument()
     const nav = await screen.findByRole('navigation', { name: 'Account types by class' })
-    expect(await within(nav).findByText('22 Savings Deposit')).toBeInTheDocument()
-    for (const other of ['11 Cash and COCI', '12 Loans Receivable', '26 Accts Payable', '14 Misc. Asset']) expect(within(nav).queryByText(other)).toBeNull()
+    expect(await within(nav).findByText('Savings Deposit')).toBeInTheDocument()
+    for (const other of ['Cash and COCI', 'Loans Receivable', 'Accts Payable', 'Misc. Asset']) expect(within(nav).queryByText(other)).toBeNull()
   })
 
   it('says so when the database has none of a product kind', async () => {
@@ -305,7 +305,7 @@ describe('Account types', () => {
     delCheck.mockResolvedValueOnce({ deletable: false, problems: ['It is in use: 37,705 accounts. Switch it off instead; a type that was used stays so its history can still be read.'], links: 2 })
     show()
     await screen.findByRole('heading', { name: 'SD - Regular' })
-    await userEvent.click(screen.getByRole('button', { name: 'Delete type' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete SD - Regular' }))
     const refused = await screen.findByRole('dialog', { name: 'SD - Regular cannot be deleted' })
     expect(refused).toHaveTextContent('37,705 accounts')
     expect(del).not.toHaveBeenCalled()
@@ -317,7 +317,7 @@ describe('Account types', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
     delCheck.mockResolvedValueOnce({ deletable: true, problems: [], links: 2 })
     del.mockResolvedValueOnce({ deleted: true, name: 'SD - Regular', links: 2 })
-    await userEvent.click(screen.getByRole('button', { name: 'Delete type' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete SD - Regular' }))
     const ask = await screen.findByRole('dialog', { name: 'Delete SD - Regular' })
     expect(within(ask).getByRole('button', { name: 'Delete type' })).toBeDisabled()
     await userEvent.type(within(ask).getByLabelText(/Reason/), 'added by mistake')
@@ -331,6 +331,16 @@ describe('Account types', () => {
     await screen.findByRole('heading', { name: 'SD - Regular' })
     await userEvent.click(screen.getByText('Cash-on-Hand'))
     await screen.findByRole('heading', { name: 'Cash-on-Hand' })
-    expect(screen.queryByRole('button', { name: 'Delete type' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Delete Cash-on-Hand' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Delete Salary Loan' })).toBeNull()
+  })
+
+  it('deletes from the row of another type than the one open, opening that type first', async () => {
+    delCheck.mockResolvedValueOnce({ deletable: true, problems: [], links: 0 })
+    show()
+    await screen.findByRole('heading', { name: 'SD - Regular' })
+    await userEvent.click(screen.getByRole('button', { name: 'Delete Other Payable' }))
+    expect(await screen.findByRole('dialog', { name: 'Delete Other Payable' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Other Payable', hidden: true })).toBeInTheDocument()
   })
 })

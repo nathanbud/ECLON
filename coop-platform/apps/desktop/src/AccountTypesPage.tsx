@@ -1,4 +1,4 @@
-import { Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, List, ListItemButton, ListSubheader, MenuItem, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography } from '@mui/material'
+import { alpha, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, List, ListItem, ListItemButton, ListSubheader, MenuItem, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
@@ -10,6 +10,7 @@ import {
 } from './api'
 import { AboutNote, Dot, Hinted, listTable, PageTitle, ReasonDialog, SectionLabel, Surface } from './appleUi'
 import { appBackground } from './glass'
+import { RADIUS } from './theme'
 import { useLeaveGuard } from './leaveGuard'
 import { AccountPicker } from './ui/AccountPicker'
 import { Loading } from './ui/Loading'
@@ -65,6 +66,7 @@ export default function AccountTypesPage({ kind }: { kind?: string | null } = {}
   const classes = { ...all, data: product ? all.data?.filter((c) => product.classes.includes(c.id)) : all.data }
   const [picked, setPicked] = useState<{ cls: number; code: number | null } | null>(null)
   const [adding, setAdding] = useState<AccountTypeClass | null>(null)
+  const [deleteAsk, setDeleteAsk] = useState(false) // Delete was pressed on the picked type's row in the left list; its panel opens the check and clears this
   const [done, setDone] = useState<string | null>(null)
 
   const first = useMemo(() => {
@@ -86,31 +88,56 @@ export default function AccountTypesPage({ kind }: { kind?: string | null } = {}
         {product && all.data && classes.data?.length === 0 && <Alert severity="info" sx={{ mb: 1.5 }}>This database has none of these accounts set up.</Alert>}
         {done && <Alert severity="success" onClose={() => setDone(null)} sx={{ mb: 1.5 }}>{done}</Alert>}
         {classes.error && <Alert severity="error" sx={{ mb: 1.5 }}>{(classes.error as Error).message}</Alert>}
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '300px 1fr' }, gap: 2, alignItems: 'start' }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '320px 1fr' }, gap: 2, alignItems: 'start' }}>
           <Surface label="Classes and types">
-            <Box component="nav" aria-label="Account types by class" sx={{ maxHeight: { md: 'calc(100dvh - 190px)' }, overflow: 'auto' }}>
+            <Box component="nav" aria-label="Account types by class" sx={{ maxHeight: { md: 'calc(100dvh - 190px)' }, overflow: 'auto', py: 0.75 }}>
               <List dense disablePadding>
-                {(classes.data ?? []).map((c) => (
-                  <Box component="li" key={c.id} sx={{ listStyle: 'none' }}>
-                    <ListSubheader component="div" sx={{ display: 'flex', alignItems: 'center', lineHeight: '30px', fontSize: 12, fontWeight: 600, bgcolor: 'background.paper' }}>
-                      <Box component="span" sx={{ flex: 1 }}>{c.id} {c.name}</Box>
-                      <Box component="span" sx={{ fontWeight: 400, ...tabular }}>{c.types.length}</Box>
+                {(classes.data ?? []).map((c, i) => (
+                  <Box component="li" key={c.id} sx={{ listStyle: 'none', pt: i === 0 ? 0 : 1 }}>
+                    {/* The group's heading: its name in small capitals, the class number and count quiet beside it, and + to add a type at the right. */}
+                    <ListSubheader component="div" disableSticky sx={{ display: 'flex', alignItems: 'center', gap: 0.75, lineHeight: '28px', px: 1.75, pr: 1, bgcolor: 'transparent' }}>
+                      <Typography variant="overline" component="span" color="text.secondary" sx={{ lineHeight: '28px', flex: 1, minWidth: 0 }} noWrap>{c.name}</Typography>
+                      <Typography variant="caption" component="span" color="text.secondary" sx={{ ...tabular }} aria-label={`Class ${c.id}, ${c.types.length} type${c.types.length === 1 ? '' : 's'}`}>
+                        {c.id} · {c.types.length}
+                      </Typography>
                       {c.managed === 'EDIT' && (
                         <Tooltip title={`New ${c.name.toLowerCase()} type`}>
-                          <IconButton size="small" aria-label={`New type in ${c.name}`} onClick={() => { setDone(null); setAdding(c) }} sx={{ ml: 0.5, mr: -1 }}><FiPlus /></IconButton>
+                          <IconButton size="small" color="primary" aria-label={`New type in ${c.name}`} onClick={() => { setDone(null); setAdding(c) }}><FiPlus /></IconButton>
                         </Tooltip>
                       )}
                     </ListSubheader>
-                    <List dense disablePadding>
-                      {c.types.map((t) => (
-                        <ListItemButton key={t.code} selected={at?.cls === c.id && at.code === t.code} onClick={() => { setDone(null); setPicked({ cls: c.id, code: t.code }) }} sx={{ py: 0.25, pl: 3, opacity: t.disabled ? 0.55 : 1 }}>
-                          <Typography variant="body2" component="span" color="text.secondary" sx={{ width: 40, ...tabular }}>{code4(t.code)}</Typography>
-                          <Typography component="span" noWrap>{t.name}</Typography>
-                        </ListItemButton>
-                      ))}
+                    <List dense disablePadding sx={{ px: 0.75 }}>
+                      {c.types.map((t) => {
+                        const on = at?.cls === c.id && at.code === t.code
+                        return (
+                          <ListItem key={t.code} disablePadding
+                            sx={{
+                              '& .MuiListItemSecondaryAction-root': { right: 6 },
+                              '& .type-delete': { opacity: 0, color: 'text.secondary', transition: 'opacity 120ms, color 120ms', '&:hover': { color: 'error.main' } },
+                              '&:hover .type-delete, &:focus-within .type-delete': { opacity: 1 },
+                              '@media (hover: none)': { '& .type-delete': { opacity: 1 } },
+                            }}
+                            secondaryAction={c.managed === 'EDIT' && (
+                              <Tooltip title={`Delete ${t.name}`}>
+                                <IconButton className="type-delete" size="small" edge="end" aria-label={`Delete ${t.name}`}
+                                  onClick={() => { setDone(null); setPicked({ cls: c.id, code: t.code }); setDeleteAsk(true) }}><FiTrash2 /></IconButton>
+                              </Tooltip>
+                            )}>
+                            <ListItemButton selected={on} onClick={() => { setDone(null); setPicked({ cls: c.id, code: t.code }) }}
+                              sx={(th) => ({
+                                gap: 1, minHeight: 30, py: 0.25, pl: 1, pr: 4.5, borderRadius: `${RADIUS + 1}px`,
+                                '&.Mui-selected, &.Mui-selected:hover': { bgcolor: alpha(th.palette.primary.main, th.palette.mode === 'dark' ? 0.24 : 0.12) },
+                              })}>
+                              <Typography variant="caption" component="span" color="text.secondary" sx={{ width: 34, flexShrink: 0, ...tabular }}>{code4(t.code)}</Typography>
+                              <Typography component="span" noWrap sx={{ flex: 1, minWidth: 0, fontWeight: on ? 600 : 400, color: on ? 'primary.main' : 'text.primary' }}>{t.name}</Typography>
+                              {t.disabled && <Chip size="small" label="Off" sx={{ flexShrink: 0 }} />}
+                            </ListItemButton>
+                          </ListItem>
+                        )
+                      })}
                       {c.types.length === 0 && (
-                        <ListItemButton selected={at?.cls === c.id} onClick={() => { setDone(null); setPicked({ cls: c.id, code: null }) }} sx={{ py: 0.25, pl: 3 }}>
-                          <Typography component="span" color="text.secondary">No types yet</Typography>
+                        <ListItemButton selected={at?.cls === c.id} onClick={() => { setDone(null); setPicked({ cls: c.id, code: null }) }} sx={{ minHeight: 30, py: 0.25, pl: 1, borderRadius: `${RADIUS + 1}px` }}>
+                          <Typography component="span" color="text.secondary" sx={{ fontStyle: 'italic' }}>No types yet</Typography>
                         </ListItemButton>
                       )}
                     </List>
@@ -122,7 +149,7 @@ export default function AccountTypesPage({ kind }: { kind?: string | null } = {}
 
           {cls && type ? (
             <Stack spacing={2}>
-              <TypePanel key={`${cls.id}/${type.code}`} cls={cls} type={type} onSaved={(msg) => { setDone(msg); void refresh() }}
+              <TypePanel key={`${cls.id}/${type.code}`} cls={cls} type={type} deleteAsk={deleteAsk} onDeleteAsked={() => setDeleteAsk(false)} onSaved={(msg) => { setDone(msg); void refresh() }}
                 onDeleted={(msg) => { setDone(msg); setPicked(null); void refresh() }} />
               {cls.managed === 'CASH' && <CashSetupPanel onSaved={(msg) => { setDone(msg); void qc.invalidateQueries({ queryKey: ['account-type-links'] }); void refresh() }} />}
               {cls.managed === 'CASH' && <Drawers onSaved={(msg) => { setDone(msg); void qc.invalidateQueries({ queryKey: ['account-type-links'] }); void refresh() }} />}
@@ -176,7 +203,7 @@ function TypeFields({ cls, f, set, disabled }: { cls: AccountTypeClass; f: Field
   )
 }
 
-function TypePanel({ cls, type, onSaved, onDeleted }: { cls: AccountTypeClass; type: AccountType; onSaved: (msg: string) => void; onDeleted: (msg: string) => void }) {
+function TypePanel({ cls, type, deleteAsk, onDeleteAsked, onSaved, onDeleted }: { cls: AccountTypeClass; type: AccountType; deleteAsk: boolean; onDeleteAsked: () => void; onSaved: (msg: string) => void; onDeleted: (msg: string) => void }) {
   const qc = useQueryClient()
   const editable = cls.managed === 'EDIT'
   const linksEditable = editable || cls.managed === 'CASH'
@@ -205,6 +232,12 @@ function TypePanel({ cls, type, onSaved, onDeleted }: { cls: AccountTypeClass; t
     mutationFn: (reason: string) => deleteAccountType(cls.id, type.code, reason),
     onSuccess: (r) => { setDeleting(false); onDeleted(`${code4(type.code)} ${r.name ?? type.name} was deleted${r.links ? `, with its ${r.links} ledger link${r.links === 1 ? '' : 's'}` : ''}.`) },
   })
+  // Delete was pressed on this type's row in the left list: open the check here, where Switch it off instead can use the form.
+  useEffect(() => {
+    if (!deleteAsk) return
+    onDeleteAsked()
+    if (editable) { del.reset(); setDeleting(true) } // eslint-disable-line react-hooks/set-state-in-effect -- opened by a press in the left list, not derived from props
+  }, [deleteAsk]) // eslint-disable-line react-hooks/exhaustive-deps
   const valid = f.name.trim() !== '' && NUMERIC.every((k) => f[k].trim() === '' || !isNaN(Number(f[k])))
 
   return (
@@ -219,7 +252,6 @@ function TypePanel({ cls, type, onSaved, onDeleted }: { cls: AccountTypeClass; t
               </Typography>
             </Box>
             <Dot color={type.disabled ? 'grey' : 'success'}>{type.disabled ? 'Switched off' : 'In use'}</Dot>
-            {editable && <Button size="small" color="error" startIcon={<FiTrash2 />} onClick={() => { del.reset(); setDeleting(true) }}>Delete type</Button>}
           </Box>
           {!editable && (
             <Alert severity="info" sx={{ mb: 1.5 }}>
