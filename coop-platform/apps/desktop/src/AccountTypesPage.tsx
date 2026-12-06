@@ -1,4 +1,4 @@
-import { Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, List, ListItemButton, ListSubheader, MenuItem, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography } from '@mui/material'
+import { Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, List, ListItemButton, ListSubheader, MenuItem, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
@@ -95,6 +95,11 @@ export default function AccountTypesPage({ kind }: { kind?: string | null } = {}
                     <ListSubheader component="div" sx={{ display: 'flex', alignItems: 'center', lineHeight: '30px', fontSize: 12, fontWeight: 600, bgcolor: 'background.paper' }}>
                       <Box component="span" sx={{ flex: 1 }}>{c.id} {c.name}</Box>
                       <Box component="span" sx={{ fontWeight: 400, ...tabular }}>{c.types.length}</Box>
+                      {c.managed === 'EDIT' && (
+                        <Tooltip title={`New ${c.name.toLowerCase()} type`}>
+                          <IconButton size="small" aria-label={`New type in ${c.name}`} onClick={() => { setDone(null); setAdding(c) }} sx={{ ml: 0.5, mr: -1 }}><FiPlus /></IconButton>
+                        </Tooltip>
+                      )}
                     </ListSubheader>
                     <List dense disablePadding>
                       {c.types.map((t) => (
@@ -117,7 +122,7 @@ export default function AccountTypesPage({ kind }: { kind?: string | null } = {}
 
           {cls && type ? (
             <Stack spacing={2}>
-              <TypePanel key={`${cls.id}/${type.code}`} cls={cls} type={type} onAdd={() => { setDone(null); setAdding(cls) }} onSaved={(msg) => { setDone(msg); void refresh() }}
+              <TypePanel key={`${cls.id}/${type.code}`} cls={cls} type={type} onSaved={(msg) => { setDone(msg); void refresh() }}
                 onDeleted={(msg) => { setDone(msg); setPicked(null); void refresh() }} />
               {cls.managed === 'CASH' && <CashSetupPanel onSaved={(msg) => { setDone(msg); void qc.invalidateQueries({ queryKey: ['account-type-links'] }); void refresh() }} />}
               {cls.managed === 'CASH' && <Drawers onSaved={(msg) => { setDone(msg); void qc.invalidateQueries({ queryKey: ['account-type-links'] }); void refresh() }} />}
@@ -171,7 +176,7 @@ function TypeFields({ cls, f, set, disabled }: { cls: AccountTypeClass; f: Field
   )
 }
 
-function TypePanel({ cls, type, onAdd, onSaved, onDeleted }: { cls: AccountTypeClass; type: AccountType; onAdd: () => void; onSaved: (msg: string) => void; onDeleted: (msg: string) => void }) {
+function TypePanel({ cls, type, onSaved, onDeleted }: { cls: AccountTypeClass; type: AccountType; onSaved: (msg: string) => void; onDeleted: (msg: string) => void }) {
   const qc = useQueryClient()
   const editable = cls.managed === 'EDIT'
   const linksEditable = editable || cls.managed === 'CASH'
@@ -214,7 +219,6 @@ function TypePanel({ cls, type, onAdd, onSaved, onDeleted }: { cls: AccountTypeC
               </Typography>
             </Box>
             <Dot color={type.disabled ? 'grey' : 'success'}>{type.disabled ? 'Switched off' : 'In use'}</Dot>
-            {editable && <Button size="small" startIcon={<FiPlus />} onClick={onAdd}>New type</Button>}
             {editable && <Button size="small" color="error" startIcon={<FiTrash2 />} onClick={() => { del.reset(); setDeleting(true) }}>Delete type</Button>}
           </Box>
           {!editable && (

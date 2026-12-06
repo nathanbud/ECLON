@@ -129,7 +129,7 @@ describe('Account types', () => {
     expect(await screen.findByText(/Loan types are kept in Settings > Products > Loan products/)).toBeInTheDocument()
     expect(screen.getByLabelText(/^Name/)).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'New type' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^New type in Loans/ })).not.toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Change' })).not.toBeInTheDocument())
   })
 
@@ -146,7 +146,7 @@ describe('Account types', () => {
     create.mockResolvedValue(type(22, 9, 'SD - Youth', { interestRate: 1, minBalance: 500, accounts: 0 }))
     show()
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'New type' }))
+    await user.click(await screen.findByRole('button', { name: 'New type in Savings Deposit' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByRole('heading', { name: 'New savings deposit type' })).toBeInTheDocument()
     const add = within(dialog).getByRole('button', { name: 'Add type' })
