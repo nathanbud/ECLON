@@ -3,7 +3,7 @@ version: alpha
 name: Coop Platform desktop
 description: >
   A calm, dense, Apple-style desktop app for cooperative staff (tellers, officers, accountants, administrators): soft off-white surfaces on a faintly green
-  canvas, frosted glass for the surfaces that float, one calm green for everything that can be pressed, 13 px text and 28 px controls so a busy screen
+  canvas, frosted glass for the surfaces that float, one calm green for everything that can be pressed, 13 px text and 32 px controls so a busy screen
   still fits and lines up. Written in the DESIGN.md format of VoltAgent/awesome-design-md (Google Stitch spec); the values below are the ones the
   code uses (src/theme.tsx, src/glass.ts, src/ui/notices.tsx) and DESIGN.test.ts fails if they drift apart.
 
@@ -101,14 +101,14 @@ rounded:
 
 spacing:
   unit: 8                 # MUI spacing(1)
-  input-pad-y: 5
+  input-pad-y: 7
   input-pad-x: 10
   button-pad: "4px 12px"
   cell-pad: "6px 12px"
   menu-row-pad: "4px 8px"
 
 sizes:
-  controlHeight: 28       # input, select, every button except large
+  controlHeight: 32       # input, select, every button except large
   controlHeight-large: 34 # a screen's one main action; also tabs
   chip: 22
   chip-small: 20
@@ -169,7 +169,7 @@ elevation:
 ## Overview
 
 A working tool for people who spend the whole day in it: tellers at the window, Membership Officers, accountants, administrators. It borrows the calm of
-macOS (system font, soft surfaces, frosted glass, one calm green) but is built for density: 13 px text, 28 px controls, tables with tight rows, so a teller's
+macOS (system font, soft surfaces, frosted glass, one calm green) but is built for density: 13 px text, 32 px controls, tables with tight rows, so a teller's
 screen holds a member, their balances and the form at once without scrolling.
 
 **Key characteristics**

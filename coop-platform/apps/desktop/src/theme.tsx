@@ -37,7 +37,7 @@ export const SURFACE_RADIUS = 10
 /** The Modern look's cards and grouped lists: rounder, as on macOS and iOS. */
 export const MODERN_RADIUS = 14
 /** The inner padding of every input, select and text area in the app (top and bottom, left and right, in pixels). Change it here and nowhere else. */
-export const INPUT_PAD = { y: 5, x: 10 } as const
+export const INPUT_PAD = { y: 7, x: 10 } as const
 const inputPad = `${INPUT_PAD.y}px ${INPUT_PAD.x}px`
 
 /**
@@ -46,7 +46,7 @@ const inputPad = `${INPUT_PAD.y}px ${INPUT_PAD.x}px`
  */
 export const TYPE = { caption: 11, footnote: 12, body: 13, headline: 15, title3: 17, title2: 20, title1: 22, large: 26, largeTitle: 28, display: 34 } as const
 /** The height of a one-line control: an input, a select and a button are all this tall, so they line up in a row. */
-export const CONTROL_H = 28
+export const CONTROL_H = 32
 const LINE = CONTROL_H - 2 * INPUT_PAD.y // the text line inside a control, at body size
 /** The same line as a multiple of the font size, so a field that sets larger type (the member finder, the sign-in form) grows with it and descenders are not cut. */
 const LINE_EM = LINE / TYPE.body
