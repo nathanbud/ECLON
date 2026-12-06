@@ -182,9 +182,23 @@ class LoanAdjustmentController {
         require(r, "DRAFT");
         if (!r.createdBy().equalsIgnoreCase(auth.getName()) && !admin(auth)) throw forbidden("Only the person who made the loan adjustment sends it for review.");
         stillPossible(r);
+        requireSupportingDocument(r);
         move(r, "FOR_REVIEW", null);
         audit(auth, "LOAN_ADJUSTMENT_SUBMIT", id, "DRAFT", "FOR_REVIEW", null);
         return get(id).summary();
+    }
+
+    /**
+     * A correction of a member's loan goes for review only with its supporting document attached (the member's letter, the official receipt that was
+     * split wrongly, the board resolution for a write-off), kept under Documents as kind LOAN_ADJUSTMENT with the adjustment's reference. A reversal
+     * undoes an adjustment that already had one.
+     */
+    private void requireSupportingDocument(Row r) {
+        if (r.kind() == Kind.REVERSAL) return;
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_document WHERE entity_type = 'LOAN_ADJUSTMENT' AND entity_id = ? AND status = 'ACTIVE'", Integer.class, r.reference());
+        if (n == null || n == 0)
+            throw conflict("Loan adjustment " + r.reference() + " has no supporting document attached, so it was not sent for review and is still a draft."
+                + " Attach the document that proves the correction (the receipt, the member's letter or the board's resolution) under Supporting documents, then send it again.");
     }
 
     @PostMapping("/{id}/approve")

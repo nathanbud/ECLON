@@ -24,6 +24,7 @@ const api = vi.hoisted(() => ({
   listLoanAdjustments: vi.fn(), getLoanAdjustment: vi.fn(), getAdjustableLoans: vi.fn(), previewLoanAdjustment: vi.fn(), createLoanAdjustment: vi.fn(),
   loanAdjustmentStep: vi.fn(), cancelLoanAdjustment: vi.fn(), reverseLoanAdjustment: vi.fn(),
 }))
+vi.mock('./DocumentsPanel', () => ({ default: ({ entityType, entityId }: { entityType: string; entityId: string }) => <p>Documents of {entityType} {entityId}</p> }))
 vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), ...api }))
 
 function show() {
@@ -87,6 +88,12 @@ describe('Loan adjustments', () => {
     await userEvent.click(await screen.findByRole('row', { name: 'Open LA-2026-0007' }))
     expect(await screen.findByText('Salary loan - current')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the supporting documents with the adjustment', async () => {
+    show()
+    await userEvent.click(await screen.findByRole('row', { name: 'Open LA-2026-0007' }))
+    expect(await screen.findByText('Documents of LOAN_ADJUSTMENT LA-2026-0007')).toBeInTheDocument()
   })
 
   it('shows a refusal as a pop-up', async () => {

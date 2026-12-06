@@ -8,6 +8,7 @@ import {
 } from './api'
 import { ReasonDialog } from './appleUi'
 import { Panel, ReadOnly, ToolButton, Toolbar } from './BackOfficeParts'
+import DocumentsPanel from './DocumentsPanel'
 import { EntryStepStatus } from './EntryStepStatus'
 import MoneyField from './MoneyField'
 import { useMe } from './session'
@@ -224,6 +225,10 @@ function AdjustmentView({ id, onClose, onOpen }: { id: number; onClose: () => vo
         intro={asking === 'cancel' ? 'Nothing was posted, so nothing changes in the ledger.' : 'A new adjustment with the lines swapped is made as a draft; it goes through review, approval and posting like this one.'}
         confirm={asking === 'cancel' ? 'Cancel it' : 'Make the reversal'} danger={asking === 'cancel'} busy={ask.isPending} error={ask.error ? (ask.error as Error).message : null}
         onCancel={() => { setAsking(null); ask.reset() }} onConfirm={(r) => ask.mutate(r)} />
+      <Panel>
+        <Typography variant="subtitle2" component="p" sx={{ mb: 1 }}>Supporting documents</Typography>
+        <DocumentsPanel entityType="LOAN_ADJUSTMENT" entityId={a.reference} />
+      </Panel>
     </Box>
   )
 }

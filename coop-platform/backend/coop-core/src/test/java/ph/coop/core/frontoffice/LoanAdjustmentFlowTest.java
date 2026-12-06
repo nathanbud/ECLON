@@ -96,7 +96,17 @@ class LoanAdjustmentFlowTest {
         return jdbc.queryForObject("SELECT LoanSTATUS FROM loan WHERE LoanBR_CODE = 1 AND ClientIDLoan = ? AND LoanSLC_CODE = 12 AND LoanSLT_CODE = ? AND LoanREF_NO = ?", Integer.class, client, type, ref);
     }
 
+    /** The supporting document a loan adjustment needs before review (a row only; rolled back with the test). */
+    private void attach(long id) {
+        String ref = adjustments.get(id).summary().reference();
+        jdbc.update("""
+                INSERT INTO ecis_document (branch_code, doc_no, entity_type, entity_id, title, object_key, file_name, mime_type, size_bytes, sha256, classification, retention_date, created_by, created_at)
+                VALUES (1, ?, 'LOAN_ADJUSTMENT', ?, 'Official receipt', 'test/none', 'or.pdf', 'application/pdf', 1, 'x', 'INTERNAL', '2036-12-31', 'test', CURRENT_TIMESTAMP)
+                """, "T" + id, ref);
+    }
+
     private long approvedAndPosted(long id) {
+        attach(id);
         adjustments.submit(id, as(maker));
         adjustments.approve(id, as(approver));
         adjustments.post(id, as(poster));
@@ -112,6 +122,9 @@ class LoanAdjustmentFlowTest {
         assertEquals(2, preview.lines().size());
 
         long id = adjustments.create(reallocate("5.00"), as(maker)).id();
+        ResponseStatusException none = assertThrows(ResponseStatusException.class, () -> adjustments.submit(id, as(maker)), "not for review without its supporting document");
+        assertTrue(none.getReason().contains("no supporting document"), none.getReason());
+        attach(id);
         adjustments.submit(id, as(maker));
         assertThrows(ResponseStatusException.class, () -> adjustments.approve(id, as(maker)), "the maker cannot approve");
         adjustments.approve(id, as(approver));

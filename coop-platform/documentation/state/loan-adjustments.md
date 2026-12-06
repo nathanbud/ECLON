@@ -40,3 +40,5 @@ against the ledger as it is; posting locks the loans and rebuilds the lines. Pos
 
 `LoanAdjustmentRulesTest`, `LoanAdjustmentFlowTest` (posts on a real loan of coop and rolls back: split correction, three-person rule, reclassify and its
 reversal, write-off of a current loan refused), `LoanAdjustmentsTab.test.tsx`.
+
+**Supporting document required** (2026-12-06): `submit` refuses (409) a draft with no ACTIVE `ecis_document` of kind `LOAN_ADJUSTMENT` whose entity id is the adjustment's reference (a reversal is exempt). The detail view shows `DocumentsPanel` for it; `DocumentRules` knows the kind (retention 10 years). Tested in `LoanAdjustmentFlowTest` and `LoanAdjustmentsTab.test.tsx`.
