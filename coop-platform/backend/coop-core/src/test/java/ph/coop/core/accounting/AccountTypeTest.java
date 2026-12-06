@@ -139,6 +139,15 @@ class AccountTypeTest {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'account.type.link.change' AND entity_id = '1/22/1' AND reason = 'separate ledger account'", Integer.class));
     }
 
+    @Test void shareCapitalShowsOnlyItsActiveLinkAndTheHiddenOnesFollowIt() {
+        String hidden = "SELECT COUNT(*) FROM glcontrol WHERE GLControlBR_CODE = 1 AND GLControlSLC_CODE = 31 AND GLControlSLT_CODE = 1 AND GLControlSLE_CODE = 11 AND GLControlCTS_NUM IN (16, 17)";
+        assumeTrue(jdbc.queryForObject(hidden, Integer.class) > 0, "share capital type 1 has no old Dormant or Closed link here");
+        assertEquals(List.of(15), types.links(31, 1, me()).stream().filter((l) -> l.event() == 11).map(AccountTypeController.Link::number).toList());
+        assertEquals(List.of(15), types.options(31).statuses().stream().map((o) -> o.id()).toList());
+        types.changeLink(31, 1, new LinkIn(11, 15, "3010102", "one share capital account"), me());
+        assertEquals(List.of("3010102"), jdbc.queryForList("SELECT DISTINCT GLControlACCT_CODE FROM glcontrol WHERE GLControlBR_CODE = 1 AND GLControlSLC_CODE = 31 AND GLControlSLT_CODE = 1 AND GLControlSLE_CODE = 11 ORDER BY 1", String.class));
+    }
+
     @Test void loanAndCashTypesAreNotChangedHere() {
         TypeRow one = savings(1);
         assertThrows(ResponseStatusException.class, () -> types.update(12, 3, new Form("Renamed loan", null, 99, null, null, false, "try"), me()));

@@ -27,6 +27,13 @@ class AccountTypeRulesTest {
         assertTrue(AccountTypeRules.fields(26).isEmpty());
     }
 
+    @Test void shareCapitalHasOnlyAnActiveBalanceLink() {
+        assertTrue(AccountTypeRules.balanceStatusShown(AccountTypeRules.SHARE_CAPITAL, AccountTypeRules.ACTIVE));
+        assertFalse(AccountTypeRules.balanceStatusShown(AccountTypeRules.SHARE_CAPITAL, 16));
+        assertFalse(AccountTypeRules.balanceStatusShown(AccountTypeRules.SHARE_CAPITAL, 17));
+        assertTrue(AccountTypeRules.balanceStatusShown(AccountTypeRules.SAVINGS, 16)); // savings still has dormant accounts
+    }
+
     @Test void loansAndCashAreKeptElsewhere() {
         assertEquals("LOAN_SETUP", AccountTypeRules.managed(12));
         assertEquals("CASH", AccountTypeRules.managed(11));

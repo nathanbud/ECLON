@@ -391,7 +391,7 @@ public class AccountTypeController {
         boolean edit = AccountTypeRules.EDIT.equals(AccountTypeRules.managed(cls));
         Map<Integer, String> statusNames = new LinkedHashMap<>();
         jdbc.query("SELECT CTS_TypeCode, CTS_TypeDesc FROM cts_type", (rs) -> { statusNames.put(rs.getInt(1), rs.getString(2)); });
-        return jdbc.query("""
+        List<Link> all = jdbc.query("""
             SELECT g.GLControlSLE_CODE, g.GLControlCTS_NUM, g.GLControlACCT_CODE, c.COADesc, COALESCE(c.COAisdisabled, 0)
             FROM glcontrol g LEFT JOIN coa c ON c.COABR_CODE = g.GLControlBR_CODE AND c.COAID = g.GLControlACCT_CODE
             WHERE g.GLControlBR_CODE = ? AND g.GLControlSLC_CODE = ? AND g.GLControlSLT_CODE = ?
@@ -402,6 +402,7 @@ public class AccountTypeController {
             String status = n == 99 ? null : AccountTypeRules.statusName(n) != null ? AccountTypeRules.statusName(n) : cls == AccountTypeRules.CASH ? "No. " + n : statusNames.get(n);
             return new Link(e, AccountTypeRules.eventName(cls, e), n, status, rs.getString(3), rs.getString(4), rs.getInt(5) == 0, edit);
         }, branch, cls, code);
+        return all.stream().filter((l) -> l.event() != AccountTypeRules.BALANCE_EVENT || AccountTypeRules.balanceStatusShown(cls, l.number())).toList();
     }
 
     /** The postings and account statuses a link of this class may be for, from the old lookup tables. */
@@ -415,7 +416,7 @@ public class AccountTypeController {
         List<Option> statuses = new ArrayList<>();
         jdbc.query("SELECT CTS_TypeCode, CTS_TypeDesc, CTS_TypeActive FROM cts_type ORDER BY CTS_TypeCode", (rs) -> {
             int n = rs.getInt(1);
-            if (n != 99 && AccountTypeRules.appliesTo(rs.getString(3), cls)) statuses.add(new Option(n, AccountTypeRules.statusName(n) != null ? AccountTypeRules.statusName(n) : rs.getString(2)));
+            if (n != 99 && AccountTypeRules.appliesTo(rs.getString(3), cls) && AccountTypeRules.balanceStatusShown(cls, n)) statuses.add(new Option(n, AccountTypeRules.statusName(n) != null ? AccountTypeRules.statusName(n) : rs.getString(2)));
         });
         return new LinkOptions(events, statuses);
     }
@@ -493,6 +494,11 @@ public class AccountTypeController {
             throw bad("Account " + account + " is not the same kind of account as " + was.get(0) + " (asset, liability, equity, revenue or expense). Choose one of the same kind.");
         }
         jdbc.update("UPDATE glcontrol SET GLControlACCT_CODE = ?" + LINK_KEY, account, branch, cls, code, in.event(), in.number());
+        if (in.event() == AccountTypeRules.BALANCE_EVENT && in.number() == AccountTypeRules.ACTIVE && cls == AccountTypeRules.SHARE_CAPITAL) {
+            // the hidden Dormant and Closed links an older database may still have follow Active, so no status posts somewhere no one can see
+            jdbc.update("UPDATE glcontrol SET GLControlACCT_CODE = ? WHERE GLControlBR_CODE = ? AND GLControlSLC_CODE = ? AND GLControlSLT_CODE = ? AND GLControlSLE_CODE = ? AND GLControlCTS_NUM <> ?",
+                account, branch, cls, code, in.event(), in.number());
+        }
         audit(auth, "account.type.link.change", branch + "/" + cls + "/" + code, map("event", in.event(), "number", in.number(), "account", was.get(0)),
             map("event", in.event(), "number", in.number(), "account", account), why);
         return links(cls, code, auth);

@@ -21,6 +21,9 @@ final class AccountTypeRules {
     static final int SAVINGS = 22;
     static final int TIME_DEPOSIT = 24;
     static final int SHARE_CAPITAL = 31;
+    /** The balance posting (event 11) and the Active account status. */
+    static final int BALANCE_EVENT = 11;
+    static final int ACTIVE = 15;
 
     static final String EDIT = "EDIT";
     static final String LOAN_SETUP = "LOAN_SETUP";
@@ -157,6 +160,15 @@ final class AccountTypeRules {
             case 75 -> "Accrued interest payable";
             default -> "Event " + event;
         };
+    }
+
+    /**
+     * Whether a balance link for this account status is shown and may be added. Share capital is posted under one link, Active (owner's choice 2026-12-06): shares do not
+     * go dormant, and a closed account has a zero balance (a membership closes only at zero), so Dormant and Closed links never carry anything. The old system made all three
+     * and pointed them at the same account; any left in a database are kept in step with Active rather than shown.
+     */
+    static boolean balanceStatusShown(int classId, int status) {
+        return classId != SHARE_CAPITAL || status == ACTIVE;
     }
 
     /** The account status a balance link applies to; null when the link is not by status. */
