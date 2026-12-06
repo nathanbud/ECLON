@@ -2,7 +2,6 @@ package ph.coop.core.frontoffice;
 
 
 import ph.coop.core.connection.DatabaseChanges;
-import ph.coop.core.accounting.close.PostingPeriods;
 import ph.coop.core.audit.AuditLog;import ph.coop.core.db.Db;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -85,7 +84,11 @@ class HandoverController {
     @org.springframework.beans.factory.annotation.Autowired
     CashAccounts cashAccounts;
 
-    HandoverController(JdbcTemplate jdbc, Db db, FrontOfficeAccess access, PlatformTransactionManager txManager, DrawerBalances balances, ph.coop.core.businessday.BusinessDay businessDay) {
+    private final ph.coop.core.accounting.ledger.Ledger ledger;
+
+    HandoverController(JdbcTemplate jdbc, Db db, FrontOfficeAccess access, PlatformTransactionManager txManager, DrawerBalances balances, ph.coop.core.businessday.BusinessDay businessDay,
+                       ph.coop.core.accounting.ledger.Ledger ledger) {
+        this.ledger = ledger;
 
         this.businessDay = businessDay;
         this.jdbc = jdbc;
@@ -671,57 +674,37 @@ class HandoverController {
      */
     private long postToLedger(Person encoder, Person fromUser, Person toUser, Person poster, Drawer from, Drawer to, BigDecimal amount, BigDecimal cheques,
                               Map<Integer, Integer> counts, String remarks, int trCode, long handoverId) {
-        LocalDateTime now = LocalDateTime.now();
         int branch = encoder.branch();
         LocalDate day = businessDay.postingDate(branch);
         int module = 4;
-        // Control numbers run on across years for each transfer type, so take the next after the highest. The lock keeps two people from taking the same one.
-        PostingPeriods.requireOpen(jdbc, branch, day);
-        long ctl = db.nextControlNumber(branch, module, trCode, day.getYear());
         String explanation = ((amount.signum() == 0 ? "Cheque transfer: " : "Cash transfer: ") + from.label() + " to " + to.label() + (remarks == null ? "" : " - " + remarks));
-        explanation = explanation.substring(0, Math.min(explanation.length(), 200));
-
-        jdbc.update("""
-                INSERT INTO transsum (TR_BRCODE, TR_YEAR, TR_MODULE, TR_CODE, TR_CTLNO, TR_DOCNO, TR_DATE, TR_TIME, BATCH_NO, EXPLANATION, IS_FO, DATETIMEADDED)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
-                """,
-            branch, day.getYear(), module, trCode, ctl, String.format("*%07d", ctl), day.toString(), now.format(DateTimeFormatter.ofPattern("HH:mm:ss")),
-            day.format(DateTimeFormatter.BASIC_ISO_DATE), explanation, Timestamp.valueOf(now.withNano(0)));
 
         // The receiving person is recorded as the approver; the old window leaves it empty when the head cashier moves cash to or from the vault.
         Integer approver = toUser == null || toUser.id() == encoder.id() ? null : toUser.id();
         // The cash pair comes first, then the cheque pair on the cheque accounts (sub-ledger type 3), as the old window wrote them.
-        // Cheques only: just the cheque pair, from sequence 0.
+        // Cheques only: just the cheque pair. Each line names the other side of the transfer. The posting engine writes it.
+        List<ph.coop.core.accounting.ledger.Voucher.Line> lines = new ArrayList<>();
         List<Object[]> pairs = new ArrayList<>();
         if (amount.signum() > 0) pairs.add(new Object[] {amount, 1});
         if (cheques.signum() > 0) pairs.add(new Object[] {cheques, 3});
-        int seqNo = 0;
         for (Object[] pair : pairs) {
-          BigDecimal pairAmount = (BigDecimal) pair[0];
-          int slt = (Integer) pair[1];
-          BigDecimal[] amounts = {pairAmount.negate(), pairAmount};
-          Drawer[] side = {from, to};
-          Drawer[] other = {to, from};
-          for (int k = 0; k < 2; k++) {
-            int seq = seqNo++;
-            String acct = slt == 3 ? cashAccounts.cheques(branch, side[k].event(), side[k].number()) : cashAccounts.cash(branch, side[k].event(), side[k].number());
-            int event = slt == 3 ? HandoverRules.chequeEvent(side[k].event()) : side[k].event();
-            int event2 = slt == 3 ? HandoverRules.chequeEvent(other[k].event()) : other[k].event();
-            jdbc.update("""
-                    INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, DTSLC_CODE, DTSLT_CODE, DTREF_NO,
-                      DTSLE_CODE, DTCTS_NUM, DTCOCI_TYPE, DTAMT, DTENCDBY, DTAPPRVBY, DTPOSTBY, DTUPD_TAG, DTSLE_CODE2, DTCTS_NUM2, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 11, ?, 1, ?, ?, 1, ?, ?, ?, ?, 1, ?, ?, 0, 0, 0)
-                    """,
-                branch, day.getYear(), module, trCode, ctl, seq, encoder.dept(), acct, slt, event, side[k].number(), amounts[k],
-                encoder.id(), approver, poster.id(), event2, other[k].number());
-            jdbc.update("""
-                    INSERT INTO gltrans (GLTransBR_CODE, GLTransACCT_CODE, GLTransTR_DATE, GLTransTR_CODE, GLTransDEPT, GLTransDR_AMT, GLTransCR_AMT,
-                      GLTransDR_BALB4, GLTransCR_BALB4, GLTransSUM_BALB4, GLTransSYNC, GLTransLASTUPDATED)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 1, ?)
-                    """,
-                branch, acct, day.toString(), trCode, encoder.dept(), k == 1 ? pairAmount : BigDecimal.ZERO, k == 0 ? pairAmount.negate() : BigDecimal.ZERO, Timestamp.valueOf(now.withNano(0)));
-          }
+            BigDecimal pairAmount = (BigDecimal) pair[0];
+            int slt = (Integer) pair[1];
+            BigDecimal[] amounts = {pairAmount.negate(), pairAmount};
+            Drawer[] side = {from, to};
+            Drawer[] other = {to, from};
+            for (int k = 0; k < 2; k++) {
+                String acct = slt == 3 ? cashAccounts.cheques(branch, side[k].event(), side[k].number()) : cashAccounts.cash(branch, side[k].event(), side[k].number());
+                int event = slt == 3 ? HandoverRules.chequeEvent(side[k].event()) : side[k].event();
+                int event2 = slt == 3 ? HandoverRules.chequeEvent(other[k].event()) : other[k].event();
+                lines.add(ph.coop.core.accounting.ledger.Voucher.Line.transfer(acct, encoder.dept(), ph.coop.core.accounting.ledger.Money.of(amounts[k]),
+                    ph.coop.core.accounting.ledger.Voucher.Member.cashPosition(slt, event, side[k].number()),
+                    ph.coop.core.accounting.ledger.Voucher.Member.cashPosition(slt, event2, other[k].number())));
+            }
         }
+        var written = ledger.write(new ph.coop.core.accounting.ledger.Voucher("cash-handover-" + handoverId, poster.username(), branch, module, trCode, day, explanation,
+            ph.coop.core.accounting.ledger.Voucher.Style.CASH_POSITION, new ph.coop.core.accounting.ledger.Voucher.People(encoder.id(), approver == null ? 0 : approver, poster.id()), lines, null));
+        long ctl = written.controlNo();
 
         long denomSum = db.insertReturningId("INSERT INTO denomsum (BR_CODE, TR_CODE, TR_CTLNO, FROM_USERID, TO_USERID) VALUES (?, ?, ?, ?, ?)", "ID",
             branch, trCode, ctl, fromUser == null ? null : fromUser.id(), toUser == null ? null : toUser.id());
@@ -729,7 +712,7 @@ class HandoverController {
             jdbc.update("INSERT INTO denomdtl (DENOMSUMID, DENOMTYPEID, QTY) VALUES (?, ?, ?)", denomSum, typeId, counts.getOrDefault(typeId, 0));
 
         balances.changed();
-        AuditLog.write(jdbc, (toUser != null ? toUser : poster).username(), "cash.transfer.post", "transsum", branch + "/" + day.getYear() + "/" + module + "/" + trCode + "/" + ctl, null, from.label() + " -> " + to.label() + " " + amount.toPlainString() + (cheques.signum() > 0 ? " + cheques " + cheques.toPlainString() : "") + " (handover " + handoverId + ")", null);
+        AuditLog.write(jdbc, (toUser != null ? toUser : poster).username(), "cash.transfer.post", "transsum", branch + "/" + written.year() + "/" + module + "/" + trCode + "/" + ctl, null, from.label() + " -> " + to.label() + " " + amount.toPlainString() + (cheques.signum() > 0 ? " + cheques " + cheques.toPlainString() : "") + " (handover " + handoverId + ")", null);
         return ctl;
     }
 

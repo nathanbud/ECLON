@@ -25,13 +25,22 @@ public record Voucher(String requestKey, String username, int branch, int module
      * One line: the account, the department, and the amount (+ debit, - credit). A line on a member's account (General Journal only, such as an opening
      * balance) names it in {@code member}; its account is then the control account of that member account, and the member's ledger gets a row too.
      */
-    public record Line(String account, int dept, Money amount, Member member, String reference) {
+    public record Line(String account, int dept, Money amount, Member member, String reference, Member counterpart) {
+        public Line(String account, int dept, Money amount, Member member, String reference) {
+            this(account, dept, amount, member, reference, null);
+        }
+
         public Line(String account, int dept, Money amount, Member member) {
-            this(account, dept, amount, member, null);
+            this(account, dept, amount, member, null, null);
         }
 
         public Line(String account, int dept, Money amount) {
-            this(account, dept, amount, null, null);
+            this(account, dept, amount, null, null, null);
+        }
+
+        /** A transfer between two cash positions: this line's position and the other side's (written as the line's second event and number). */
+        public static Line transfer(String account, int dept, Money amount, Member position, Member otherSide) {
+            return new Line(account, dept, amount, position, null, otherSide);
         }
     }
 
@@ -77,7 +86,7 @@ public record Voucher(String requestKey, String username, int branch, int module
         /**
          * Cash moved between positions (vault, drawers, banks) at the front office: document number {@code *} + 7 digits, the header marked front office
          * with no member, every line on a cash position ({@link Member#cashPosition}) with tender 1 and the posted mark, no date on the line, no
-         * approver and no member's ledger row; a general-ledger row per line.
+         * member's ledger row; the approver only when one is named (not 0), the other side of a transfer when given; a general-ledger row per line.
          */
         CASH_POSITION
     }

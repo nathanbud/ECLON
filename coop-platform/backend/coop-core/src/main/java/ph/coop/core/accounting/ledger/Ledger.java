@@ -102,10 +102,11 @@ public class Ledger implements OnConnectionSwitch {
                 if (m == null || m.clientId() != 0) throw new IllegalArgumentException("Every line of a cash movement is on a cash position.");
                 jdbc.update("""
                         INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, DTSLC_CODE, DTSLT_CODE, DTREF_NO,
-                          DTSLE_CODE, DTCTS_NUM, DTCOCI_TYPE, DTAMT, DTENCDBY, DTPOSTBY, DTUPD_TAG, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 1, 0, 0, 0)
+                          DTSLE_CODE, DTCTS_NUM, DTCOCI_TYPE, DTAMT, DTENCDBY, DTAPPRVBY, DTPOSTBY, DTUPD_TAG, DTSLE_CODE2, DTCTS_NUM2, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, 1, ?, ?, 0, 0, 0)
                         """, v.branch(), year, v.module(), v.code(), ctl, seq++, l.dept(), l.account(), m.slc(), m.typeCode(), m.refNo(), m.event(), m.cts(),
-                    l.amount().value(), p.encodedBy(), p.postedBy());
+                    l.amount().value(), p.encodedBy(), p.approvedBy() == 0 ? null : p.approvedBy(), p.postedBy(),
+                    l.counterpart() == null ? null : l.counterpart().event(), l.counterpart() == null ? null : l.counterpart().cts());
                 gl.add(new Object[]{v.branch(), l.account(), day, v.code(), l.dept(), l.amount().debit(), l.amount().credit(), Timestamp.valueOf(now)});
                 continue;
             }
