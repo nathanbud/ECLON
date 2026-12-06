@@ -7,7 +7,7 @@ import {
   approveWaitingVoucher, checkFoDraftPost, createFoDraft, deleteFoDraft, getBankCashBanks, getMember, getVoucherSetup, getWaitingVoucher, getWaitingVouchers,
   listBackOfficeTypes, postFoDraft, postWaitingVoucher, searchPostingAccounts, type BackOfficeType, type DraftPostIn, type FoDraftPayload, type WaitingVoucher,
 } from './api'
-import { DiscardDialog, EntryList, FindDialog, type FindControl, NotMadeHere, Panel, ReadOnly, SectionHeader, ToolButton, Toolbar, Totals, TypePicker, type Entry } from './BackOfficeParts'
+import { DiscardDialog, EntryList, FindDialog, type FindControl, focusForm, NotMadeHere, Panel, ReadOnly, SectionHeader, ToolButton, Toolbar, Totals, TypePicker, type Entry } from './BackOfficeParts'
 import { EntryStepStatus } from './EntryStepStatus'
 import { useLeaveGuard } from './leaveGuard'
 import MoneyField from './MoneyField'
@@ -79,6 +79,9 @@ export function BackOfficeDisbursement({ find }: { find: FindControl }) {
   usePageKeys(kind !== null, step)
   useEffect(() => { setCanFind(kind !== null); setCanSave(making) }, [kind, making, setCanFind, setCanSave])
   useEffect(() => { find.step.current = kind !== null ? step : null })
+  // New voucher (Ctrl+N), for a person who may make this type
+  const fresh = () => leaveNew(() => { setOpenId(null); setDirty(false); setFormKey((k) => k + 1); focusForm('disbursement-entry') })
+  useEffect(() => { find.fresh.current = kind !== null && may && setup.data ? fresh : null })
 
   return (
     <>

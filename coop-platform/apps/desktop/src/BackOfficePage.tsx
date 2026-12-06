@@ -8,7 +8,7 @@ import {
   searchPostingAccounts, type BackOfficeType, type MemoKind, type MemoLineIn,
 } from './api'
 import { BackOfficeDisbursement as DisbursementWindow } from './BackOfficeDisbursement'
-import { DiscardDialog, EntryList, FindDialog, type FindControl, IconTile, NotMadeHere, Panel, ReadOnly, SectionHeader, ToolButton, Toolbar, Totals, TypePicker, type Entry } from './BackOfficeParts'
+import { DiscardDialog, EntryList, FindDialog, type FindControl, focusForm, IconTile, NotMadeHere, Panel, ReadOnly, SectionHeader, ToolButton, Toolbar, Totals, TypePicker, type Entry } from './BackOfficeParts'
 import { EntryStepStatus } from './EntryStepStatus'
 import { BackOfficeMenu, mod } from './BackOfficeMenu'
 import { ToolbarPortal } from './toolbarSlot'
@@ -105,9 +105,10 @@ export default function BackOfficePage({ initialTab }: { initialTab?: string }) 
   const [canFind, setCanFind] = useState(false)
   const [canSave, setCanSave] = useState(false)
   const stepRef = useRef<((d: -1 | 1) => void) | null>(null)
-  const find: FindControl = { finding, setFinding, setCanFind, setCanSave, step: stepRef }
+  const freshRef = useRef<(() => void) | null>(null)
+  const find: FindControl = { finding, setFinding, setCanFind, setCanSave, step: stepRef, fresh: freshRef }
   const save = () => (document.getElementById(window_ === 'journal' ? 'backoffice-entry' : 'disbursement-entry') as HTMLFormElement | null)?.requestSubmit()
-  // The menu's shortcuts: Ctrl/Cmd+F Find, Ctrl/Cmd+S Save the entry being made, Alt+1 / Alt+2 the windows (Page Up / Page Down are the window's own).
+  // The menu's shortcuts: Ctrl/Cmd+N New entry, Ctrl/Cmd+F Find, Ctrl/Cmd+S Save the entry being made, Alt+1 / Alt+2 the windows (Page Up / Page Down are the window's own).
   const latest = useRef({ canFind, canSave, save })
   latest.current = { canFind, canSave, save }
   useEffect(() => {
@@ -116,6 +117,7 @@ export default function BackOfficePage({ initialTab }: { initialTab?: string }) 
       const k = e.key.toLowerCase()
       if (mod(e) && !e.altKey && k === 'f' && latest.current.canFind) { e.preventDefault(); setFinding(true) }
       else if (mod(e) && !e.altKey && k === 's') { e.preventDefault(); if (latest.current.canSave) latest.current.save() }
+      else if (mod(e) && !e.altKey && !e.shiftKey && k === 'n' && freshRef.current) { e.preventDefault(); freshRef.current() }
       else if (e.altKey && !mod(e) && (e.key === '1' || e.key === '2')) { e.preventDefault(); setWindow(e.key === '1' ? 'journal' : 'disbursement') }
     }
     window.addEventListener('keydown', on)
@@ -124,7 +126,7 @@ export default function BackOfficePage({ initialTab }: { initialTab?: string }) 
   return (
     <Box component="main" sx={(t) => ({ minHeight: 'calc(100dvh - 44px)', p: 2, background: appBackground(t) })}>
       <ToolbarPortal>
-        <BackOfficeMenu canFind={canFind} onFind={() => setFinding(true)} canSave={canSave} onSave={save} onStep={(d) => stepRef.current?.(d)} window={window_} onWindow={setWindow} />
+        <BackOfficeMenu canFind={canFind} onFind={() => setFinding(true)} canSave={canSave} onSave={save} onStep={(d) => stepRef.current?.(d)} onNew={() => freshRef.current?.()} window={window_} onWindow={setWindow} />
       </ToolbarPortal>
       <Box sx={{ maxWidth: 1180, mx: 'auto' }}>
         <Stack direction="row" spacing={2} sx={{ mb: 2, alignItems: 'center', flexWrap: 'wrap', rowGap: 1.5 }}>
@@ -199,6 +201,9 @@ function JournalWindow({ initialTab, branchCode, find }: { initialTab?: string; 
   usePageKeys(entry, step)
   useEffect(() => { setCanFind(entry); setCanSave(making) }, [entry, making, setCanFind, setCanSave])
   useEffect(() => { find.step.current = entry ? step : null })
+  // New entry (Ctrl+N): from a saved entry back to a blank form, or the form cleared (asking first when something is typed); the cursor goes to its first field
+  const fresh = () => leaveNew(() => { setOpenId(null); setDirty(false); setFormKey((k) => k + 1); focusForm('backoffice-entry') })
+  useEffect(() => { find.fresh.current = entry ? fresh : null })
   const [title, subtitle] = type ? HEADS[type] : ['Journal Entry', 'This type is not made in this window']
 
   return (

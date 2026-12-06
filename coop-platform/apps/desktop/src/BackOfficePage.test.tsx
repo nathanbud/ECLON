@@ -305,6 +305,23 @@ describe('Back Office', () => {
     expect(screen.getByRole('tab', { name: 'General Journal Transactions' })).toHaveAttribute('aria-selected', 'true')
   }, 45_000)
 
+  it('Ctrl+N goes to a new entry: from an open one, or asking first when something is typed', async () => {
+    show()
+    const user = userEvent.setup()
+    await user.click(await screen.findByText('GJ-0001'))
+    expect(await screen.findByText('Office supplies')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Reference number/)).not.toBeInTheDocument()
+    await user.keyboard('{Control>}n{/Control}')
+    const ref = await screen.findByLabelText(/Reference number/)
+    await waitFor(() => expect(ref).toHaveFocus())
+    await user.type(ref, 'GJ-0010')
+    await user.keyboard('{Control>}n{/Control}')
+    await user.click(within(await screen.findByRole('dialog', { name: 'Discard the entry?' })).getByRole('button', { name: 'Discard' }))
+    await waitFor(() => expect(screen.getByLabelText(/Reference number/)).toHaveValue(''))
+    await user.click(screen.getByRole('button', { name: /Back Office menu/ }))
+    expect(await screen.findByRole('menuitem', { name: /New entry.*Ctrl\+N/ })).toBeInTheDocument()
+  })
+
   it('filters in Find like the old Transaction Filter, opens the one match with Enter, and clears the filters', async () => {
     show()
     const user = userEvent.setup()

@@ -74,6 +74,13 @@ export function NotMadeHere({ type, otherwise }: { type: BackOfficeType; otherwi
 export interface FindControl {
   finding: boolean; setFinding: (open: boolean) => void; setCanFind: (can: boolean) => void
   setCanSave: (can: boolean) => void; step: MutableRefObject<((d: -1 | 1) => void) | null>
+  /** New entry (Ctrl+N): the window's blank form, or null where it cannot make one. */
+  fresh: MutableRefObject<(() => void) | null>
+}
+
+/** Puts the cursor in the first field a person types in, once the blank form is on screen. */
+export function focusForm(id: string) {
+  window.setTimeout(() => (document.querySelector(`#${id} input:not([readonly]):not([type="hidden"]), #${id} [role="combobox"]`) as HTMLElement | null)?.focus(), 0)
 }
 
 /** The entry's commands (Find, New, Previous, Next…), in a row; it sits in the section header of the window. */

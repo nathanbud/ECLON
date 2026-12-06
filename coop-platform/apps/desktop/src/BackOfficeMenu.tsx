@@ -1,6 +1,6 @@
 import { Button, Divider, ListItemIcon, ListItemText, Menu, MenuItem, Tooltip, Typography } from '@mui/material'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { FiCheck, FiChevronDown, FiChevronUp, FiSave, FiSearch } from 'react-icons/fi'
+import { FiCheck, FiChevronDown, FiChevronUp, FiFilePlus, FiSave, FiSearch } from 'react-icons/fi'
 
 export type BackOfficeWindow = 'journal' | 'disbursement'
 
@@ -11,18 +11,18 @@ const ALT = isMac ? '⌥' : 'Alt+'
 export const mod = (e: KeyboardEvent) => (isMac ? e.metaKey : e.ctrlKey)
 
 /** The Back Office shortcuts, as the menu and Settings > Documentation show them. */
-export const BACK_OFFICE_KEYS = { find: `${MOD}F`, save: `${MOD}S`, previous: 'Page Up', next: 'Page Down', journal: `${ALT}1`, disbursement: `${ALT}2`, menu: `${ALT}B` }
+export const BACK_OFFICE_KEYS = { new: `${MOD}N`, find: `${MOD}F`, save: `${MOD}S`, previous: 'Page Up', next: 'Page Down', journal: `${ALT}1`, disbursement: `${ALT}2`, menu: `${ALT}B` }
 
 const Shortcut = ({ children }: { children: ReactNode }) => (
   <Typography variant="body2" component="span" sx={{ ml: 4, fontVariantNumeric: 'tabular-nums' }} color="text.secondary">{children}</Typography>
 )
 
 /**
- * The "Back Office" menu in the title bar, like the Member Profile, Loan Module and Users menus: Find, Save the entry being made, Previous and Next,
+ * The "Back Office" menu in the title bar, like the Member Profile, Loan Module and Users menus: New entry, Find, Save the entry being made, Previous and Next,
  * and which of the two windows is open, each with its shortcut (the page listens for them). Alt+B opens it.
  */
-export function BackOfficeMenu({ canFind, onFind, canSave, onSave, onStep, window: open, onWindow }: {
-  canFind: boolean; onFind: () => void; canSave: boolean; onSave: () => void; onStep: (d: -1 | 1) => void
+export function BackOfficeMenu({ canFind, onFind, canSave, onSave, onStep, onNew, window: open, onWindow }: {
+  canFind: boolean; onFind: () => void; canSave: boolean; onSave: () => void; onStep: (d: -1 | 1) => void; onNew: () => void
   window: BackOfficeWindow; onWindow: (w: BackOfficeWindow) => void
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
@@ -61,6 +61,7 @@ export function BackOfficeMenu({ canFind, onFind, canSave, onSave, onStep, windo
         </Button>
       </Tooltip>
       <Menu anchorEl={anchor} open={!!anchor} onClose={close} slotProps={{ paper: { sx: { minWidth: 300, mt: 0.5 } } }}>
+        {row('New entry', <FiFilePlus />, K.new, onNew, !canFind)}
         {row('Find…', <FiSearch />, K.find, onFind, !canFind)}
         {row('Save', <FiSave />, K.save, onSave, !canSave)}
         <Divider />
