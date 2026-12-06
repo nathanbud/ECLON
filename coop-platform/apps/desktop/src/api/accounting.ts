@@ -52,7 +52,10 @@ export async function getTrialBalance(branchCode: number, from: string, to: stri
 export interface JournalSummary {
   id: number
   branchCode: number
+  /** The control number: the system's (GJ-year-id), or a system journal's own. */
   reference: string
+  /** The source document's number typed when it was made (a JV form, invoice or OR), if any. */
+  sourceRef?: string | null
   journalDate: string
   description: string | null
   status: 'DRAFT' | 'FOR_REVIEW' | 'APPROVED' | 'POSTED'

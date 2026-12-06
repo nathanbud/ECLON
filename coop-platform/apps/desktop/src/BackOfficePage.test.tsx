@@ -165,11 +165,13 @@ describe('Back Office', () => {
     expect(body.lines[1]).toMatchObject({ kind: 'SAVINGS', clientId: 200, typeCode: 1, refNo: 9, debit: 0, credit: 500 })
   }, 45_000) // many typed fields and menus: about 18 s in jsdom, close to the default 20 s
 
-  it('makes a general journal: needs the reference number and balanced entries, and shows the difference until then', async () => {
+  it('makes a general journal: the control number is the system’s, the reference number optional; needs balanced entries and shows the difference until then', async () => {
     show()
     const user = userEvent.setup()
     await screen.findByText('GJ-0001')
-    expect(screen.getByText(/To save, fill in the reference number/)).toBeInTheDocument()
+    expect(screen.queryByText(/fill in.*reference number/)).not.toBeInTheDocument() // optional: the source document’s number
+    expect(screen.getByLabelText('Control No.')).toHaveAttribute('placeholder', 'Auto-assigned when saved')
+    expect(screen.getByText(/To save, fill in every entry/)).toBeInTheDocument()
     await user.type(screen.getByLabelText(/Reference number/), 'GJ-0003')
     const pick = async (n: number, q: string, option: RegExp) => {
       await user.type(screen.getByRole('combobox', { name: `Entry ${n} account` }), q)

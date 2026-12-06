@@ -57,7 +57,7 @@ interface ShownLine { account: string; title: string | null; clientId: number | 
 const listOf = async (type: TypeId, branchCode: number): Promise<Entry[]> => {
   if (type === 'GJ') {
     return (await listJournals(branchCode)).map((j) => ({ id: j.id, reference: j.reference, date: j.journalDate, description: j.description ?? '', status: j.status, createdBy: j.createdBy,
-      approvedBy: j.approvedBy, postedBy: null, total: j.total, reversal: false, documentNo: null }))
+      approvedBy: j.approvedBy, postedBy: null, total: j.total, reversal: false, documentNo: j.sourceRef ?? null }))
   }
   return (await listMemos(branchCode)).map((m) => ({ id: m.id, reference: m.reference, date: m.memoDate, description: m.description, status: m.status, createdBy: m.createdBy,
     approvedBy: m.approvedBy, postedBy: m.postedBy, total: m.total, reversal: !!m.reverses, documentNo: m.documentNo }))
@@ -234,7 +234,7 @@ function JournalWindow({ initialTab, branchCode, find }: { initialTab?: string; 
           <ReadOnly label="Made by" value={shown.createdBy} />
           {shown.approvedBy && <ReadOnly label="Approved by" value={shown.approvedBy} />}
           {shown.postedBy && <ReadOnly label="Posted by" value={shown.postedBy} />}
-          {shown.documentNo && <ReadOnly label="Document" value={shown.documentNo} />}
+          {shown.documentNo && <ReadOnly label={type === 'GJ' ? 'Reference number' : 'Document'} value={shown.documentNo} />}
         </Stack>
       )}
 
@@ -305,7 +305,6 @@ function NewEntry({ type, branchCode, onDirty, onSaved, onCancel }: { type: Type
   const balanced = difference === 0 && dr > 0
   const lineDone = (l: DraftLine) => (l.kind === 'LEDGER' ? !!l.account.trim() : !!l.memberAccount) && (Number(l.debit) > 0) !== (Number(l.credit) > 0)
   const missing = [
-    !memo && !reference.trim() ? 'the reference number' : null,
     memo && description.trim().length < 5 ? 'the description (the reason and who authorised it)' : null,
     !lines.every(lineDone) ? 'every entry (an account and either a debit or a credit)' : null,
     !balanced ? 'equal debits and credits' : null,
@@ -336,7 +335,7 @@ function NewEntry({ type, branchCode, onDirty, onSaved, onCancel }: { type: Type
       <Box sx={formGrid}>
         {memo
           ? <TextField size="small" label="Reference number" value="" placeholder="Auto-assigned when saved" slotProps={{ input: { readOnly: true, startAdornment: hashIcon }, inputLabel: { shrink: true } }} sx={{ '& .MuiOutlinedInput-root': { bgcolor: 'action.hover' } }} />
-          : <TextField size="small" label="Reference number" required value={reference} placeholder="Enter reference number" onChange={(e) => { touch(); setReference(e.target.value) }}
+          : <TextField size="small" label="Reference number (optional)" value={reference} placeholder="The source document’s number, e.g. JV 1023" onChange={(e) => { touch(); setReference(e.target.value) }}
               slotProps={{ htmlInput: { maxLength: 40 }, input: { startAdornment: hashIcon }, inputLabel: { shrink: true } }} />}
         <TextField size="small" type="date" label="Transaction date" required value={date} onChange={(e) => { touch(); setDate(e.target.value) }}
           slotProps={{ inputLabel: { shrink: true }, htmlInput: memo ? { max: today() } : undefined }} />
