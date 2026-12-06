@@ -440,13 +440,13 @@ function FirstTypeDialog({ cls, onClose, onSaved }: { cls: AccountTypeClass; onC
     <Dialog open onClose={save.isPending ? undefined : onClose} fullWidth maxWidth="sm">
       <form onSubmit={(e) => { e.preventDefault(); if (ready) save.mutate() }}>
         <DialogTitle>First {cls.name.toLowerCase()} type</DialogTitle>
-        <DialogContent>
-          <Stack spacing={1.75} sx={{ mt: 1 }}>
-            <Hinted tip={NAME_TIP}><TextField required autoFocus label="Name" value={name} onChange={(e) => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: 100 } }} /></Hinted>
-            <Hinted tip="The chart account that carries the balance of accounts of this type"><Autocomplete options={options} value={account} onChange={(_, v) => setAccount(v)} loading={chart.isLoading} getOptionLabel={label} isOptionEqualToValue={(a, b) => a.code === b.code}
+        <DialogContent dividers>
+          <Stack spacing={1.75} sx={{ pt: 0.5 }}>
+            <Hinted tip={NAME_TIP}><TextField required autoFocus fullWidth label="Name" value={name} onChange={(e) => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: 100 } }} /></Hinted>
+            <Hinted tip="The chart account that carries the balance of accounts of this type"><Autocomplete fullWidth options={options} value={account} onChange={(_, v) => setAccount(v)} loading={chart.isLoading} getOptionLabel={label} isOptionEqualToValue={(a, b) => a.code === b.code}
               renderInput={(p) => <TextField {...p} required label="Balance posts to" />} /></Hinted>
             <Suggested cls={cls.id} event={11} number={99} name={name.trim()} options={options} chosen={account?.code ?? null} onPick={setAccount} />
-            <Hinted tip="Kept in the audit log. A type cannot be deleted afterwards, only switched off."><TextField required label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} /></Hinted>
+            <Hinted tip="Kept in the audit log."><TextField required fullWidth multiline minRows={2} label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} /></Hinted>
             {(chart.error) && <Alert severity="error">{((chart.error) as Error).message}</Alert>}
           </Stack>
         </DialogContent>
@@ -473,15 +473,15 @@ function LinkDialog({ cls, type, link, onClose, onSaved }: { cls: AccountTypeCla
     <Dialog open onClose={save.isPending ? undefined : onClose} fullWidth maxWidth="sm">
       <form onSubmit={(e) => { e.preventDefault(); if (ready) save.mutate() }}>
         <DialogTitle>{link.what}{link.statusName ? ` (${link.statusName.toLowerCase()})` : ''} of {type.name}</DialogTitle>
-        <DialogContent>
-          <Stack spacing={1.75} sx={{ mt: 1 }}>
+        <DialogContent dividers>
+          <Stack spacing={1.75} sx={{ pt: 0.5 }}>
             <Typography color="text.secondary">
               Now posts to <Box component="span" sx={tabular}>{link.account}</Box> {link.accountName}. New entries will go to the account you choose; entries already posted stay where they are, so move the balance with a journal if the old account should be emptied.
             </Typography>
-            <Hinted tip="Accounts of the same kind that take postings and are in use"><Autocomplete options={options} value={account} onChange={(_, v) => setAccount(v)} loading={all.isLoading} getOptionLabel={label} isOptionEqualToValue={(a, b) => a.code === b.code}
+            <Hinted tip="Accounts of the same kind that take postings and are in use"><Autocomplete fullWidth options={options} value={account} onChange={(_, v) => setAccount(v)} loading={all.isLoading} getOptionLabel={label} isOptionEqualToValue={(a, b) => a.code === b.code}
               renderInput={(p) => <TextField {...p} required autoFocus label="Post to" />} /></Hinted>
             <Suggested cls={cls.id} event={link.event} number={link.number} type={type.code} options={options} chosen={account?.code ?? null} onPick={setAccount} />
-            <Hinted tip="Kept in the audit log"><TextField required label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} /></Hinted>
+            <Hinted tip="Kept in the audit log."><TextField required fullWidth multiline minRows={2} label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} /></Hinted>
             {(all.error) && <Alert severity="error">{((all.error) as Error).message}</Alert>}
           </Stack>
         </DialogContent>
@@ -519,22 +519,22 @@ function AddLinkDialog({ cls, type, existing, onClose, onSaved }: {
     <Dialog open onClose={save.isPending ? undefined : onClose} fullWidth maxWidth="sm">
       <form onSubmit={(e) => { e.preventDefault(); if (ready) save.mutate() }}>
         <DialogTitle>Add a ledger link to {type.name}</DialogTitle>
-        <DialogContent>
-          <Stack spacing={1.75} sx={{ mt: 1 }}>
+        <DialogContent dividers>
+          <Stack spacing={1.75} sx={{ pt: 0.5 }}>
             {choices.data && events.length === 0 && <Alert severity="info">This type already has every link its class uses.</Alert>}
-            <Hinted tip="What the system posts through this link"><TextField select required label="Posting" value={event} onChange={(e) => { setEvent(e.target.value); setStatus('') }}>
+            <Hinted tip="What the system posts through this link"><TextField select required fullWidth label="Posting" value={event} onChange={(e) => { setEvent(e.target.value); setStatus('') }}>
               {events.map((e) => <MenuItem key={e.id} value={String(e.id)}>{e.name}</MenuItem>)}
             </TextField></Hinted>
             {byStatus && (
-              <TextField select required label="For accounts that are" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <TextField select required fullWidth label="For accounts that are" value={status} onChange={(e) => setStatus(e.target.value)}>
                 {statuses.map((s) => <MenuItem key={s.id} value={String(s.id)}>{s.name}</MenuItem>)}
               </TextField>
             )}
-            <Hinted tip="An account that takes postings and is in use"><Autocomplete options={options} value={account} onChange={(_, v) => setAccount(v)} loading={chart.isLoading} getOptionLabel={label} isOptionEqualToValue={(a, b) => a.code === b.code}
+            <Hinted tip="An account that takes postings and is in use"><Autocomplete fullWidth options={options} value={account} onChange={(_, v) => setAccount(v)} loading={chart.isLoading} getOptionLabel={label} isOptionEqualToValue={(a, b) => a.code === b.code}
               renderInput={(p) => <TextField {...p} required label="Post to" />} /></Hinted>
             <Suggested cls={cls.id} event={event === '' || (byStatus && status === '') ? null : Number(event)} number={byStatus ? Number(status || 0) : 99} type={type.code}
               options={options} chosen={account?.code ?? null} onPick={setAccount} />
-            <Hinted tip="Kept in the audit log"><TextField required label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} /></Hinted>
+            <Hinted tip="Kept in the audit log."><TextField required fullWidth multiline minRows={2} label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} /></Hinted>
             {(chart.error || choices.error) && <Alert severity="error">{((chart.error ?? choices.error) as Error).message}</Alert>}
           </Stack>
         </DialogContent>
