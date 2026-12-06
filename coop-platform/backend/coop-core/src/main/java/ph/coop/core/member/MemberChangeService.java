@@ -33,6 +33,8 @@ import org.springframework.web.server.ResponseStatusException;
  */
 @Service
 class MemberChangeService {
+    /** Injected, not the static lookup: each server (or test setup) reads its own settings. */
+    @org.springframework.beans.factory.annotation.Autowired private ph.coop.core.config.Policies policies;
 
     record ChangeItem(String column, String label, String from, String to, String fromText, String toText) {}
 
@@ -68,11 +70,11 @@ class MemberChangeService {
 
     /** Does a Membership Officer's own edit go straight through on this server? */
     boolean officerDirect() {
-        return ph.coop.core.config.Policies.onNow(ph.coop.core.config.Policies.OFFICER_DIRECT_EDIT);
+        return policies.on(ph.coop.core.config.Policies.OFFICER_DIRECT_EDIT);
     }
 
     boolean editAvailable() {
-        if (!ph.coop.core.config.Policies.onNow(ph.coop.core.config.Policies.PROFILE_EDITS)) return false;
+        if (!policies.on(ph.coop.core.config.Policies.PROFILE_EDITS)) return false;
         return db.allTablesExist("ecis_audit_log", "ecis_member_change");
     }
 

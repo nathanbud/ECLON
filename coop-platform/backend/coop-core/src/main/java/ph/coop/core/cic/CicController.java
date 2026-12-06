@@ -39,6 +39,8 @@ import ph.coop.core.db.Db;
 @RequestMapping("/api/cic")
 @PreAuthorize("hasAnyRole('ADMIN', 'ACCOUNTANT')")
 public class CicController {
+    /** Injected, not the static lookup: each server (or test setup) reads its own settings. */
+    @org.springframework.beans.factory.annotation.Autowired private ph.coop.core.config.Policies policies;
 
     /** Index = the code written in the header's Submission Type column (0 Standard, 1 Correction, 2 Full resubmission). To confirm against the CIC layout. */
     static final List<String> SUBMISSION_TYPES = List.of("Standard", "Correction", "Full resubmission");
@@ -79,7 +81,7 @@ public class CicController {
         }
         out.put("logs", logs);
         out.put("mappingVersion", Csdf1.VERSION);
-        out.put("mappingConfirmed", ph.coop.core.config.Policies.onNow(ph.coop.core.config.Policies.CIC_MAPPING_CONFIRMED));
+        out.put("mappingConfirmed", policies.on(ph.coop.core.config.Policies.CIC_MAPPING_CONFIRMED));
         out.put("unverified", Csdf1.UNVERIFIED);
         return out;
     }
@@ -252,7 +254,7 @@ public class CicController {
     public Map<String, Object> approve(@PathVariable long id, @RequestBody Approval in, Authentication auth) {
         Map<String, Object> b = one(id);
         require(b, "Approval", "VALIDATED");
-        if (!ph.coop.core.config.Policies.onNow(ph.coop.core.config.Policies.CIC_MAPPING_CONFIRMED)) throw conflict("The column mapping " + Csdf1.VERSION + " is not confirmed yet: it has not been checked against a file the CIC accepted, so the file can be previewed but not approved.");
+        if (!policies.on(ph.coop.core.config.Policies.CIC_MAPPING_CONFIRMED)) throw conflict("The column mapping " + Csdf1.VERSION + " is not confirmed yet: it has not been checked against a file the CIC accepted, so the file can be previewed but not approved.");
         if (auth.getName().equals(b.get("created_by"))) throw forbidden("The person who made the batch cannot approve it.");
         int errors = ((Number) b.get("errors")).intValue();
         int excluded = 0;

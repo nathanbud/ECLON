@@ -27,6 +27,8 @@ import ph.coop.core.db.Db;
  */
 @Component
 public class BusinessDay implements OnConnectionSwitch {
+    /** Injected, not the static lookup: each server (or test setup) reads its own settings. */
+    @org.springframework.beans.factory.annotation.Autowired private ph.coop.core.config.Policies policies;
 
     private static final Logger LOG = LoggerFactory.getLogger(BusinessDay.class);
 
@@ -64,7 +66,7 @@ public class BusinessDay implements OnConnectionSwitch {
 
     /** Whether postings follow the business day here (required and set up). */
     public boolean inUse() {
-        return required && ph.coop.core.config.Policies.onNow(ph.coop.core.config.Policies.BUSINESS_DAY_REQUIRED) && available();
+        return required && policies.on(ph.coop.core.config.Policies.BUSINESS_DAY_REQUIRED) && available();
     }
 
     /** The calendar date on the server. */

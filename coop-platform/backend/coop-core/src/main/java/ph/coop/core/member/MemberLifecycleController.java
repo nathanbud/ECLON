@@ -36,6 +36,8 @@ import ph.coop.core.db.Db;
 @RestController
 @RequestMapping("/api/member-requests")
 public class MemberLifecycleController {
+    /** Injected, not the static lookup: each server (or test setup) reads its own settings. */
+    @org.springframework.beans.factory.annotation.Autowired private ph.coop.core.config.Policies policies;
 
     public record Request(long id, int branchCode, String kind, Integer clientId, String summary, String status, String requestedBy,
                           String requestedAt, String decidedBy, String decidedAt, String decisionNote, Map<String, String> payload) {}
@@ -508,7 +510,7 @@ public class MemberLifecycleController {
     // ---- helpers ------------------------------------------------------------------------------------------------
 
     private void requireAvailable() {
-        if (!ph.coop.core.config.Policies.onNow(ph.coop.core.config.Policies.PROFILE_EDITS) || !db.allTablesExist("ecis_audit_log", "ecis_member_request")) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Changes are switched off on this server, so nothing can be saved. Ask your administrator to switch editing on (the server setting COOP_EDIT_ENABLED).");
+        if (!policies.on(ph.coop.core.config.Policies.PROFILE_EDITS) || !db.allTablesExist("ecis_audit_log", "ecis_member_request")) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Changes are switched off on this server, so nothing can be saved. Ask your administrator to switch editing on (the server setting COOP_EDIT_ENABLED).");
     }
 
     private Map<String, String> cleanFields(Map<String, String> raw) {

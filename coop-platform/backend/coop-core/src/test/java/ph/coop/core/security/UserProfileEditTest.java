@@ -76,12 +76,15 @@ class UserProfileEditTest {
 
     /** A user made without copied permissions has no transaction rights at all: every type is still listed, and ticking New creates the row. */
     @Test void givesATransactionRightThePersonNeverHad() {
-        jdbc.update("DELETE FROM access_trans WHERE USERID = (SELECT AccessID FROM access WHERE AccessUserName = ?) AND TR_CODE = 10", person);
-        var listed = profiles.transactionTypes(person, tester).rows().stream().filter((r) -> r.code() == 10).findFirst().orElseThrow();
+        // a person made without copied permissions has no rights at all (rolled back with the rest)
+        int branch = jdbc.queryForObject("SELECT AccessBR_CODE FROM access WHERE AccessUserName = ?", Integer.class, this.person);
+        String person = accounts.create(new UserAccountController.NewUser("zz.norights", "Nora", null, "Zztest", branch, "USER", null, null), tester).username();
+        int code = jdbc.queryForObject("SELECT MIN(TransTypeID) FROM transtype", Integer.class);
+        var listed = profiles.transactionTypes(person, tester).rows().stream().filter((r) -> r.code() == code).findFirst().orElseThrow();
         assertFalse(listed.allowed().get(1), "New starts off");
-        profiles.editTransactionTypes(person, new UserProfileController.TransEditRequest(List.of(new UserProfileController.TransChange(10, "CAN_NEW", true))), tester);
-        assertEquals(1, jdbc.queryForObject("SELECT CAN_NEW FROM access_trans x JOIN access a ON x.BR_CODE = a.AccessBR_CODE AND x.USERID = a.AccessID WHERE a.AccessUserName = ? AND x.TR_CODE = 10", Integer.class, person));
-        assertEquals(0, jdbc.queryForObject("SELECT CAN_POST FROM access_trans x JOIN access a ON x.BR_CODE = a.AccessBR_CODE AND x.USERID = a.AccessID WHERE a.AccessUserName = ? AND x.TR_CODE = 10", Integer.class, person));
+        profiles.editTransactionTypes(person, new UserProfileController.TransEditRequest(List.of(new UserProfileController.TransChange(code, "CAN_NEW", true))), tester);
+        assertEquals(1, jdbc.queryForObject("SELECT CAN_NEW FROM access_trans x JOIN access a ON x.BR_CODE = a.AccessBR_CODE AND x.USERID = a.AccessID WHERE a.AccessUserName = ? AND x.TR_CODE = ?", Integer.class, person, code));
+        assertEquals(0, jdbc.queryForObject("SELECT CAN_POST FROM access_trans x JOIN access a ON x.BR_CODE = a.AccessBR_CODE AND x.USERID = a.AccessID WHERE a.AccessUserName = ? AND x.TR_CODE = ?", Integer.class, person, code));
     }
 
     @Autowired UserAccountController accounts;

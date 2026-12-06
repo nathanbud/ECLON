@@ -37,6 +37,8 @@ import ph.coop.core.loan.LoanSteps;
 @RequestMapping("/api/admin/users/{username}")
 @PreAuthorize("hasRole('ADMIN')")
 class UserProfileController {
+    /** Injected, not the static lookup: each server (or test setup) reads its own settings. */
+    @org.springframework.beans.factory.annotation.Autowired private ph.coop.core.config.Policies policies;
 
     /** kind: text, date, money, number, bool (1/0) or list (comma separated codes, resolved through `how` when given). */
     /**
@@ -355,7 +357,7 @@ class UserProfileController {
     record EditResult(int changed) {}
 
     private boolean editAvailable() {
-        if (!ph.coop.core.config.Policies.onNow(ph.coop.core.config.Policies.PROFILE_EDITS)) return false;
+        if (!policies.on(ph.coop.core.config.Policies.PROFILE_EDITS)) return false;
         return db.tableExists("ecis_audit_log");
     }
 
