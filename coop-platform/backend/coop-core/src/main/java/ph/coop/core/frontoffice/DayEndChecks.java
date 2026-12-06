@@ -54,6 +54,7 @@ public class DayEndChecks {
         out.add(handoffs(branch));
         out.add(balanced(branch, day));
         out.add(reconciled(branch, day));
+        out.add(suspense(branch, day));
         out.add(waitingVouchers(branch, day));
         out.add(approvals(branch));
         out.add(drafts(branch));
@@ -150,6 +151,32 @@ public class DayEndChecks {
         if (off.isEmpty()) return new Check("reconciled", label, true, "The day's movements on members' accounts equal those on their control accounts.", true);
         List<String> items = off.stream().map((g) -> g.title() + " (members " + peso(g.members()) + ", ledger " + peso(g.ledger()) + ")").toList();
         return new Check("reconciled", label, false, "Moved differently today: " + join(items) + ". Tell the accountant; Reports > SL reconciliation shows the accounts.", true);
+    }
+
+    /**
+     * The suspense account (policy {@code gl.suspense}): what is still in it and how much of that has waited longer than the policy's days, oldest first
+     * (each clearing is taken against the oldest amount, {@link ph.coop.core.accounting.SuspenseAging}). For review; nothing chosen means nothing to list.
+     */
+    private Check suspense(int branch, LocalDate day) {
+        String label = "Suspense account cleared on time";
+        String account = ph.coop.core.config.Policies.chosenAccountNow(ph.coop.core.config.Policies.SUSPENSE);
+        if (account == null) return new Check("suspense", label, true, "No suspense account is chosen (Settings > System > Policies).", false);
+        int days = ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.SUSPENSE_DAYS);
+        java.sql.Date upTo = java.sql.Date.valueOf(day), since = java.sql.Date.valueOf(day.minusDays(days));
+        Map<String, Object> t = jdbc.queryForMap("""
+                SELECT COALESCE(SUM(GLTransDR_AMT), 0) + COALESCE(SUM(GLTransCR_AMT), 0) AS bal,
+                  COALESCE(SUM(CASE WHEN GLTransTR_DATE > ? THEN GLTransDR_AMT ELSE 0 END), 0) AS dr,
+                  COALESCE(SUM(CASE WHEN GLTransTR_DATE > ? THEN -GLTransCR_AMT ELSE 0 END), 0) AS cr
+                FROM gltrans WHERE GLTransBR_CODE = ? AND GLTransACCT_CODE = ? AND GLTransTR_DATE <= ? AND GLTransTR_CODE <> ?
+                """, since, since, branch, account, upTo, ph.coop.core.accounting.close.ClosedBooks.PROFIT_LOSS_SUMMARY);
+        BigDecimal balance = (BigDecimal) t.get("bal");
+        if (balance.abs().compareTo(new BigDecimal("0.005")) < 0) return new Check("suspense", label, true, "Nothing is waiting in the suspense account " + account + ".", false);
+        BigDecimal recent = balance.signum() > 0 ? (BigDecimal) t.get("dr") : (BigDecimal) t.get("cr");
+        BigDecimal aged = ph.coop.core.accounting.SuspenseAging.aged(balance, recent);
+        if (aged.signum() == 0)
+            return new Check("suspense", label, true, peso(balance.abs()) + " is in the suspense account " + account + ", all of it from the last " + days + " days.", false);
+        return new Check("suspense", label, false, peso(aged) + " of the " + peso(balance.abs()) + " in the suspense account " + account + " has waited longer than " + days
+            + " days. Tell the accountant to move it to the right accounts (Back Office > General Journal).", false);
     }
 
     /** Vouchers dated that day that are encoded but not yet approved or posted, by kind. */

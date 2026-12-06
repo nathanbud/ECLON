@@ -40,6 +40,8 @@ public class Policies {
     public static final String SAVINGS_INTEREST_EXPENSE = "gl.savings_interest_expense";
     public static final String ASSET_DISPOSAL_LOSS = "gl.asset_disposal_loss";
     public static final String LOAN_LOSS_ALLOWANCE = "gl.loan_loss_allowance";
+    public static final String SUSPENSE = "gl.suspense";
+    public static final String SUSPENSE_DAYS = "accounting.suspense_days";
     public static final String YEAR_END_SURPLUS = "gl.year_end_surplus";
     public static final String PERIOD_SURPLUS = "gl.period_surplus";
     public static final String PAID_UP_SHARE_TYPE = "product.paid_up_share_type";
@@ -108,6 +110,10 @@ public class Policies {
             "A fixed asset sold or scrapped for less than its book value is charged here."),
         def(LOAN_LOSS_ALLOWANCE, ACCOUNTS, "Allowance for credit losses (loan write-offs)", Kind.ACCOUNT, null, null, null, true,
             "A loan written off (Back Office > Loan Adjustment) is charged here: the allowance set aside for loans that may not be collected."),
+        def(SUSPENSE, ACCOUNTS, "Suspense account (amounts not yet identified)", Kind.ACCOUNT, null, null, null, true,
+            "Money received or paid that cannot be placed yet (an unidentified deposit, a payment with no member named) is posted here with a General Journal and moved to the right account once known. End Day lists what has waited too long."),
+        def(SUSPENSE_DAYS, FRONT, "Suspense items cleared within (days)", Kind.NUMBER, "30", "1", "365", false,
+            "End Day lists what has stayed in the suspense account longer than this, for the accountant to clear."),
         def(YEAR_END_SURPLUS, ACCOUNTS, "Net surplus the year-end close moves income and expenses to", Kind.ACCOUNT, null, null, null, true,
             "The closing entry brings every income and expense account to zero against this account; the net surplus appropriation starts from it."),
         def(PERIOD_SURPLUS, ACCOUNTS, "Net surplus for the period (running profit and loss)", Kind.ACCOUNT, null, null, null, true,
@@ -304,6 +310,12 @@ public class Policies {
         Policies p = current;
         if (p == null) throw notChosen(key, what);
         return p.account(key, what);
+    }
+
+    /** The account chosen for {@code key}, or null when none is chosen (or the server is not running). */
+    public static String chosenAccountNow(String key) {
+        Policies p = current;
+        return p == null ? null : p.chosenAccount(key);
     }
 
     /** Whether a switch policy is on; its starting value where the server is not running. */
