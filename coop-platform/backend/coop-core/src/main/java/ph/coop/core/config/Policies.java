@@ -64,6 +64,11 @@ public class Policies {
     public static final String VOUCHER_LOOKBACK_DAYS = "vouchers.payout_lookback_days";
     public static final String LOAN_RELEASE_WAIT_DAYS = "loans.release_wait_days";
     public static final String LOAN_RELEASED_SHOWN_DAYS = "loans.released_shown_days";
+    /** Allowance for probable losses on loans (CDA MC 2024-07 Art. V sec. 4): the share of each PAR age's outstanding balance to set aside, keyed by bucket. */
+    public static final Map<String, String> APLL_RATES = new LinkedHashMap<>();
+    static {
+        for (String b : List.of("1-30", "31-60", "61-90", "91-180", "181-365", "OVER-365")) APLL_RATES.put(b, "loans.apll_rate_" + b.toLowerCase().replace('-', '_'));
+    }
     public static final String MEMBER_MIN_AGE = "membership.min_age";
     public static final String MAX_FAILED_SIGN_INS = "security.max_failed_sign_ins";
     public static final String LOCK_MINUTES = "security.lock_minutes";
@@ -89,6 +94,12 @@ public class Policies {
 
     private static Def system(String key, String label, Kind kind, String start, String property, String help) {
         return new Def(key, "System switches", label, kind, start, property, null, null, false, true, help);
+    }
+
+    private static Def apll(String bucket, String days) {
+        return def(APLL_RATES.get(bucket), LOANS, "Allowance for probable losses: loans " + days + " late (percent)", Kind.PERCENT, "0", "0", "100", true,
+            "The share of the outstanding balance of loans this late that the Portfolio at Risk report counts as the allowance needed (CDA MC 2024-07, "
+                + "Article V section 4: not lower than the Authority's allocation percentages). 0 until the cooperative chooses its rates.");
     }
 
     static final String ACCOUNTS = "Ledger accounts", TYPES = "Account types", FEES = "Fees and rates", FRONT = "Front office", LOANS = "Loans",
@@ -158,6 +169,8 @@ public class Policies {
             "An approved application stays on the Loan Module's list this long while its release is not posted."),
         def(LOAN_RELEASED_SHOWN_DAYS, LOANS, "Released loans stay listed (days)", Kind.NUMBER, "30", "0", "3650", false,
             "A released application stays on the Loan Module's list this long after its release."),
+        apll("1-30", "1 to 30 days"), apll("31-60", "31 to 60 days"), apll("61-90", "61 to 90 days"), apll("91-180", "91 to 180 days"),
+        apll("181-365", "181 to 365 days"), apll("OVER-365", "over 365 days"),
         def(MEMBER_MIN_AGE, MEMBERS, "Youngest age to register a member", Kind.NUMBER, "18", "0", "120", false,
             "A person younger than this cannot be registered."),
         def(MAX_FAILED_SIGN_INS, SIGN_IN, "Wrong passwords before an account is locked", Kind.NUMBER, "10", "3", "100", false,

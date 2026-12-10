@@ -125,6 +125,7 @@ export const SCREENS: Screen[] = [
   // reports
   { id: 'reports', label: 'Reports', note: 'Membership, loans, accounting, inventory and sales reports', domain: 'reports', icon: <FiBarChart2 />, view: 'reports', who: 'anyone', tile: true, keywords: 'report export csv print portfolio par delinquent' },
   { id: 'aging', label: 'Aging of receivables', note: 'Loans and receivables owed, aged by PAR or maturity, grouped and filtered', domain: 'reports', icon: <FiClock />, view: 'reports', tab: 'aging', who: 'books', keywords: 'aging receivable par past due delinquent maturity collector arrears' },
+  { id: 'par', label: 'Portfolio at Risk', note: 'PAR of the loans, aged, by type and DOSRI, with the allowance for probable losses (CDA MC 2024-07)', domain: 'reports', icon: <FiAlertTriangle />, view: 'reports', tab: 'par', who: 'books', keywords: 'par portfolio at risk past due delinquent delinquency allowance apll probable losses dosri cda board' },
   { id: 'slrec', label: 'SL reconciliation', note: 'Each control account in the chart against the members’ accounts that post to it', domain: 'reports', icon: <FiCheckSquare />, view: 'reports', tab: 'sl-reconciliation', who: 'books', keywords: 'reconcile reconciliation control account subsidiary ledger sl gl difference balance savings share loans' },
 
   // compliance and records

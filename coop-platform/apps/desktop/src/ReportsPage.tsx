@@ -7,6 +7,7 @@ import { appBackground, glass } from './glass'
 import { useMe } from './session'
 import ReceivablesAging from './reports/ReceivablesAging'
 import SlReconciliation from './reports/SlReconciliation'
+import PortfolioAtRisk from './reports/PortfolioAtRisk'
 import { notifyError } from './ui/notices'
 import { Loading } from './ui/Loading'
 import { ScreenTitle } from './appleUi'
@@ -14,7 +15,8 @@ import { ScreenTitle } from './appleUi'
 /** Reports with a screen of their own, listed above the others (the tab name is how the menu opens one). */
 const AGING = 'aging'
 const RECONCILIATION = 'sl-reconciliation'
-const OWN = [AGING, RECONCILIATION]
+const PAR = 'par'
+const OWN = [AGING, PAR, RECONCILIATION]
 
 const fmt = (c: ReportColumn, v: string | number | null): string => {
   if (v === null || v === undefined || v === '') return ''
@@ -103,6 +105,9 @@ export default function ReportsPage({ onOpen, initialTab }: { onOpen: (v: View) 
                 <ListItemButton selected={own === AGING} onClick={() => { setOwn(AGING); setPicked(null) }}>
                   <ListItemText primary="Aging of receivables" secondary="PAR or maturity, grouped and filtered" slotProps={{ secondary: { sx: { fontSize: 12 } } }} />
                 </ListItemButton>
+                <ListItemButton selected={own === PAR} onClick={() => { setOwn(PAR); setPicked(null) }}>
+                  <ListItemText primary="Portfolio at Risk" secondary="PAR, aging and allowance (CDA MC 2024-07)" slotProps={{ secondary: { sx: { fontSize: 12 } } }} />
+                </ListItemButton>
                 <ListSubheader disableSticky sx={{ background: 'transparent', lineHeight: '30px', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', fontSize: 12 }}>Accounting</ListSubheader>
                 <ListItemButton selected={own === RECONCILIATION} onClick={() => { setOwn(RECONCILIATION); setPicked(null) }}>
                   <ListItemText primary="SL reconciliation" secondary="Control accounts against the members' accounts" slotProps={{ secondary: { sx: { fontSize: 12 } } }} />
@@ -121,6 +126,7 @@ export default function ReportsPage({ onOpen, initialTab }: { onOpen: (v: View) 
         </Box>
         <Box sx={(t) => ({ p: 2, minHeight: 300, ...glass(t) })}>
           {own === AGING && <ReceivablesAging />}
+          {own === PAR && <PortfolioAtRisk />}
           {own === RECONCILIATION && <SlReconciliation />}
           {!picked && !own && <Typography color="text.secondary">Choose a report on the left.</Typography>}
           {picked && (

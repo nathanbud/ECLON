@@ -229,7 +229,7 @@ To confirm: deadlines, retention periods and wording against the Data Privacy Ac
 
 ## Reporting
 
-Built: report framework with print and CSV; membership, loan (portfolio, PAR, delinquency, maturity, releases, payments, collection), general ledger, inventory and POS reports; aging of receivables (loans and accounts receivable, PAR or maturity basis, filters, up to three nested groupings with subtotals, accrued interest, Excel and PDF); financial statements; amortization schedule and loan worksheet PDFs. See [reporting….md](state/reporting-ecis-pdf-phase-20-core-built.md).
+Built: report framework with print and CSV; membership, loan (portfolio, PAR, delinquency, maturity, releases, payments, collection), general ledger, inventory and POS reports; Portfolio at Risk after CDA MC 2024-07 (PAR and PAR 30, ages with the allowance for probable losses at the cooperative's rates, loan types, DOSRI over 60 days, past-due loans); aging of receivables (loans and accounts receivable, PAR or maturity basis, filters, up to three nested groupings with subtotals, accrued interest, Excel and PDF); financial statements; amortization schedule and loan worksheet PDFs. See [reporting….md](state/reporting-ecis-pdf-phase-20-core-built.md).
 
 Not built: CIC reports, scheduled report output, management dashboard.
 

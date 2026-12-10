@@ -280,7 +280,7 @@ function summaryOf(r: AgingRequest, o: AgingOptions): string {
   return `${classes}${r.types.length ? ` (${r.types.length} type${r.types.length > 1 ? 's' : ''})` : ''} · ${r.basis === 'PAR' ? 'PAR' : 'Maturity'} @ ${r.parDays} · as of ${r.cutOff}${groups ? ` · by ${groups}` : ''}${r.accruedInterest ? ` · with accrued interest${r.penalty ? ' and penalty' : ''}` : ''}`
 }
 
-function Tile({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: 'error' | 'warning' }) {
+export function Tile({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: 'error' | 'warning' }) {
   return (
     <Box sx={(t) => ({ p: 1.5, borderRadius: 2, border: 1, borderColor: tone ? alpha(t.palette[tone].main, 0.4) : 'divider', bgcolor: tone ? alpha(t.palette[tone].main, 0.06) : 'transparent', minWidth: 0 })}>
       <Typography variant="body2" sx={{ fontWeight: 600 }} color="text.secondary">{label}</Typography>
