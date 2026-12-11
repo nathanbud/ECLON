@@ -56,8 +56,31 @@ describe('Users', () => {
     }
     await userEvent.click(within(menu).getByRole('menuitem', { name: /^Disabled/ }))
     expect(listed()).toEqual(['cora'])
-    await userEvent.click(screen.getByRole('button', { name: /Showing: Disabled · show all/ }))
+    expect(screen.getByText('Showing 1 of 4 users')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Show everyone' }))
     expect(listed()).toEqual(['ana', 'ben', 'cora', 'dan'])
+  })
+
+  it('narrows the list with the Show choice and the search, and counts what is shown', async () => {
+    show()
+    await screen.findByText('Ana Dela Cruz')
+    expect(screen.getByText('4 users, 3 enabled, 1 needing a password, 1 locked out')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('combobox', { name: 'Show' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Membership Officers (1)' }))
+    expect(listed()).toEqual(['ben'])
+    await userEvent.click(screen.getByRole('button', { name: 'Show everyone' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search by username or name' }), 'dela')
+    expect(listed()).toEqual(['ana'])
+    expect(screen.getByText('Showing 1 of 4 users')).toBeInTheDocument()
+  })
+
+  it('shows each person with their initials and an Active or Disabled status', async () => {
+    show()
+    await screen.findByText('Ana Dela Cruz')
+    const row = (name: string) => screen.getByRole('row', { name: new RegExp(`^Open ${name}'s account setup`) })
+    expect(within(row('ana')).getByText('AC')).toBeInTheDocument()
+    expect(within(row('ana')).getByText('Active')).toBeInTheDocument()
+    expect(within(row('cora')).queryByText('Active')).toBeNull()
   })
 
   it('shows who is locked out, and opens the Audit Log from the menu', async () => {

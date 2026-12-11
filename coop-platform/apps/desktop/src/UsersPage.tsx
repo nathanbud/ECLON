@@ -1,8 +1,8 @@
-import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, InputAdornment, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography } from '@mui/material'
+import { Avatar, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, InputAdornment, MenuItem, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography, alpha } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
-import { FiLock, FiSearch, FiUserPlus } from 'react-icons/fi'
+import { FiFilter, FiLock, FiSearch, FiShield, FiUser, FiUserPlus, FiUsers } from 'react-icons/fi'
 import { grantRole, grantSingleHand, listLockedUsers, listSingleHand, listUsers, revokeRole, revokeSingleHand, setUserEnabled, unlockUser, type AdminUser } from './api'
 import { appBackground, glass } from './glass'
 import { useMe } from './session'
@@ -19,10 +19,23 @@ import { LoadingRow } from './ui/Loading'
 import { Explained } from './ui/Explained'
 import { labelOf, USER_LEVEL_WORDS } from './ui/labels'
 import UserRolesDialog from './UserRolesDialog'
+import { AreaTile } from './ui/SideMenu'
+import { tint, type Tint } from './theme'
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
 
 const OFFICER = 'MEMBERSHIP_OFFICER'
+
+/** Up to two letters for a person's avatar: the first letters of the first and last words of their name, or of their username. */
+const initials = (u: AdminUser) => {
+  const words = (u.name ?? '').trim().split(/\s+/).filter(Boolean)
+  if (words.length >= 2) return (words[0][0] + words[words.length - 1][0]).toUpperCase()
+  return (words[0] ?? u.username).slice(0, 2).toUpperCase()
+}
+/** A steady avatar colour per person (decoration only), from their username. */
+const AVATAR_TINTS: Tint[] = ['blue', 'purple', 'teal', 'indigo', 'green', 'orange']
+const avatarTint = (name: string) => AVATAR_TINTS[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % AVATAR_TINTS.length]
+const isAdminLevel = (level: string | null) => ['ADMIN', 'SUPERADMIN'].includes((level ?? '').toUpperCase())
 
 /** Lets one person take every step of a loan alone. Needs a reason; it is recorded and can be taken back any time. */
 function AloneDialog({ user, onClose, onDone }: { user: AdminUser | null; onClose: () => void; onDone: (message: string) => void }) {
@@ -170,34 +183,47 @@ export default function UsersPage({ onAuditLog }: { onAuditLog?: () => void } = 
           <UsersMenu onNew={() => setAdding(true)} mayNew={mayNew} filter={show} onFilter={setShow} counts={counts} onAuditLog={onAuditLog} />
         </ToolbarPortal>
       )}
-      <Box sx={{ maxWidth: 1100, mx: 'auto' }}>
-        <ScreenTitle title="Users" sx={{ mb: 2 }}>
-          Add a person with New user. Select a person to see their account setup, issue them a temporary password, and choose who is a Membership Officer.
-        </ScreenTitle>
+      <Box sx={{ maxWidth: 1200, mx: 'auto', display: 'grid', gap: 2 }}>
+        <Box sx={(t) => ({ ...glass(t), p: 2.5, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' })}>
+          <AreaTile color="blue"><FiUsers /></AreaTile>
+          <Box sx={{ flex: 1, minWidth: 220 }}>
+            <ScreenTitle title="Users">
+              Add a person with New user. Select a person to see their account setup, issue them a temporary password, and choose who is a Membership Officer.
+              Membership Officer gives every permission on their Member tab; Loans alone lets one person take every step of a loan, with a reason on record.
+            </ScreenTitle>
+            {data && (
+              <Typography variant="body2" color="text.secondary">
+                {data.length} {data.length === 1 ? 'user' : 'users'}, {counts?.enabled ?? 0} enabled
+                {(counts?.password ?? 0) > 0 ? `, ${counts?.password} needing a password` : ''}{(counts?.locked ?? 0) > 0 ? `, ${counts?.locked} locked out` : ''}
+              </Typography>
+            )}
+          </Box>
+          {me.admin && (
+            <Tooltip title={`New user (${isMac ? '⌘N' : 'Ctrl+N'})`}>
+              <span><Button variant="contained" startIcon={<FiUserPlus />} onClick={() => setAdding(true)} disabled={!data} aria-keyshortcuts={isMac ? 'Meta+N' : 'Control+N'}>New user</Button></span>
+            </Tooltip>
+          )}
+        </Box>
 
         {!me.admin && <Alert severity="info">Only administrators can manage users.</Alert>}
         {me.admin && (
-          <>
+          <Box sx={(t) => ({ ...glass(t), p: 1.5 })}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5, flexWrap: 'wrap' }}>
               <TextField
-                label="Filter by username or name" value={filter} onChange={(e) => setFilter(e.target.value)} sx={{ width: 320, maxWidth: '100%' }}
-                slotProps={{ input: { startAdornment: <InputAdornment position="start"><FiSearch /></InputAdornment> } }}
+                placeholder="Search by username or name" value={filter} onChange={(e) => setFilter(e.target.value)} sx={{ flex: '1 1 280px', maxWidth: 520 }}
+                slotProps={{ input: { startAdornment: <InputAdornment position="start"><FiSearch /></InputAdornment> }, htmlInput: { 'aria-label': 'Search by username or name' } }}
               />
-              <Box sx={{ flex: 1 }} />
-              {show !== 'all' && (
-                <Button size="small" onClick={() => setShow('all')}>
-                  Showing: {USER_FILTERS.find((x) => x.key === show)!.label} · show all
-                </Button>
-              )}
-              <Tooltip title={`New user (${isMac ? '⌘N' : 'Ctrl+N'})`}>
-                <span><Button variant="contained" startIcon={<FiUserPlus />} onClick={() => setAdding(true)} disabled={!data} aria-keyshortcuts={isMac ? 'Meta+N' : 'Control+N'}>New user</Button></span>
-              </Tooltip>
+              <TextField select label="Show" value={show} onChange={(e) => setShow(e.target.value as UserFilter)} sx={{ width: 240 }}
+                slotProps={{ input: { startAdornment: <InputAdornment position="start"><FiFilter /></InputAdornment> } }}>
+                {USER_FILTERS.map((x) => <MenuItem key={x.key} value={x.key}>{x.label}{counts ? ` (${counts[x.key]})` : ''}</MenuItem>)}
+              </TextField>
+              {(show !== 'all' || typed) && <Button size="small" onClick={() => { setShow('all'); setFilter('') }}>Show everyone</Button>}
             </Box>
-            <Box sx={(t) => ({ overflow: 'auto', ...glass(t) })}>
+            <Box sx={{ overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 1 }}>
               <Table size="small" aria-label="Users">
                 <TableHead>
-                  <TableRow>
-                    <TableCell>User</TableCell><TableCell align="center">Enabled</TableCell><TableCell>Level</TableCell>
+                  <TableRow sx={(t) => ({ '& th': { bgcolor: alpha(t.palette.text.primary, 0.035) } })}>
+                    <TableCell>User</TableCell><TableCell>Status</TableCell><TableCell>Level and roles</TableCell>
                     <TableCell>Password</TableCell><TableCell align="center">Membership Officer</TableCell><TableCell align="center">Loans alone</TableCell>
                   </TableRow>
                 </TableHead>
@@ -215,13 +241,19 @@ export default function UsersPage({ onAuditLog }: { onAuditLog?: () => void } = 
                       >
                         <TableCell>
                           {/* A switched-off account says so in a chip; its text stays at full strength (fading the row made it unreadable). */}
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                            <Typography variant="subtitle2" component="p">{u.username}</Typography>
-                            {!u.enabled && <Chip size="small" variant="outlined" label="Disabled" />}
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
+                            <Avatar aria-hidden sx={(t) => {
+                              const c = tint[avatarTint(u.username)][t.palette.mode === 'dark' ? 1 : 0]
+                              return { width: 34, height: 34, typography: 'subtitle2', bgcolor: alpha(c, 0.16), color: t.palette.text.primary }
+                            }}>{initials(u)}</Avatar>
+                            <Box sx={{ minWidth: 0 }}>
+                              <Typography variant="subtitle2" component="p">{u.username}</Typography>
+                              <Typography variant="body2" color="text.secondary">{u.name ? nameCase(u.name) : '—'}</Typography>
+                            </Box>
                           </Box>
-                          <Typography variant="body2" color="text.secondary">{u.name ? nameCase(u.name) : '—'}</Typography>
                         </TableCell>
-                        <TableCell align="center" onClick={keepToControl}>
+                        <TableCell onClick={keepToControl}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, whiteSpace: 'nowrap' }}>
                           <Explained id={id('enabled')} why={self ? 'You cannot switch off your own account' : u.enabled ? 'Switch off: they can no longer sign in' : 'Switch on: they can sign in again'}>
                             <Switch
                               checked={u.enabled}
@@ -230,9 +262,14 @@ export default function UsersPage({ onAuditLog }: { onAuditLog?: () => void } = 
                               slotProps={{ input: { 'aria-label': `Enabled, ${u.username}`, 'aria-describedby': id('enabled') } }}
                             />
                           </Explained>
+                          {u.enabled
+                            ? <Chip size="small" variant="outlined" color="success" label="Active" />
+                            : <Chip size="small" variant="outlined" label="Disabled" />}
+                          </Box>
                         </TableCell>
                         <TableCell onClick={keepToControl}>
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, whiteSpace: 'nowrap' }}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, whiteSpace: 'nowrap' }}>
+                            <Box component="span" aria-hidden sx={{ display: 'grid', color: isAdminLevel(u.level) ? 'primary.main' : 'text.secondary' }}>{isAdminLevel(u.level) ? <FiShield /> : <FiUser />}</Box>
                             {labelOf(u.level, USER_LEVEL_WORDS)}
                             <Button size="small" onClick={() => setRolesOf(u)} aria-label={`Roles of ${u.username}`}>
                               Roles{u.roles.filter((r) => r !== OFFICER).length > 0 ? ` (${u.roles.filter((r) => r !== OFFICER).length})` : ''}
@@ -276,7 +313,12 @@ export default function UsersPage({ onAuditLog }: { onAuditLog?: () => void } = 
                 </TableBody>
               </Table>
             </Box>
-          </>
+            {data && (
+              <Typography variant="body2" color="text.secondary" role="status" sx={{ px: 0.5, pt: 1.25 }}>
+                Showing {rows.length} of {data.length} {data.length === 1 ? 'user' : 'users'}
+              </Typography>
+            )}
+          </Box>
         )}
       </Box>
 
