@@ -1,4 +1,5 @@
 import { getJson, http, send, errorFrom } from './http'
+import { saveDownload } from '../ui/download'
 
 export interface Member {
   id: { branchCode: number; clientId: number }
@@ -295,12 +296,5 @@ export const approveMemberImport = (id: number) => send<ImportBatch>('POST', `/a
 export const rejectMemberImport = (id: number, note: string) => send<ImportBatch>('POST', `/api/member-imports/${id}/reject`, { note })
 export const withdrawMemberImport = (id: number) => send<ImportBatch>('POST', `/api/member-imports/${id}/withdraw`, {})
 export async function downloadMemberImportTemplate(kind: 'xlsx' | 'csv' = 'xlsx'): Promise<void> {
-  const res = await http(kind === 'xlsx' ? '/api/member-imports/template' : '/api/member-imports/template.csv')
-  if (!res.ok) throw new Error(await errorFrom(res))
-  const url = URL.createObjectURL(await res.blob())
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `members-template.${kind}`
-  a.click()
-  URL.revokeObjectURL(url)
+  await saveDownload(`members-template.${kind}`, () => http(kind === 'xlsx' ? '/api/member-imports/template' : '/api/member-imports/template.csv'))
 }

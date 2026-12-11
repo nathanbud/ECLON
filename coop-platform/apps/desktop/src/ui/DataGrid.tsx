@@ -7,6 +7,8 @@ import {
   type GridColumn, type GridSort, type GridValue,
 } from './gridRules'
 import { XLSX_TYPE, xlsxBytes } from './xlsx'
+import { saveDownload } from './download'
+import { notifyError } from './notices'
 
 /** From this many rows on, only the rows in view are drawn (printing still draws them all). */
 const WINDOW_FROM = 150
@@ -15,17 +17,9 @@ const ROW_GUESS = 31
 
 const nowrap = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } as const
 
+/** Saves through the app's one save routine: the progress pop-up, and the Coop_System folder on the Desktop in the desktop app. */
 function save(name: string, content: string | Uint8Array, type: string) {
-  try {
-    const url = URL.createObjectURL(new Blob([content as BlobPart], { type }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = name
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(url), 10_000)
-  } catch {
-    // the download was refused; the grid is still on screen
-  }
+  void saveDownload(name, content, { type }).catch(notifyError)
 }
 
 /** True while the page is being printed, so a windowed grid draws every row on paper. */

@@ -1,3 +1,4 @@
+mod files;
 mod print;
 
 use tauri::Manager;
@@ -37,7 +38,7 @@ pub fn run() {
         .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(5))
         .build(),
     )
-    .invoke_handler(tauri::generate_handler![print_silent])
+    .invoke_handler(tauri::generate_handler![print_silent, files::save_to_coop_folder, files::open_saved_file])
     .run(tauri::generate_context!())
     .expect("error while building tauri application");
 }

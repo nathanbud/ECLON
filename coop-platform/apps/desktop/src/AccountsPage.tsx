@@ -17,6 +17,7 @@ import { BusyArea } from './ui/Loading'
 import { tint, RADIUS, SURFACE_RADIUS } from './theme'
 import { suggestHeadings, nextCode, type HeadingSuggestion } from './ui/chartSuggest'
 import { notifyError } from './ui/notices'
+import { saveDownload } from './ui/download'
 import {
   codeProblem, counts, matches, nameProblem, normalOf, passes, POSTING_WORDS, postingOf, toCsv, TYPE_NAMES, TYPE_ONE, type ChartFilter, type Posting, type Status,
 } from './ui/chartTree'
@@ -172,12 +173,7 @@ export default function AccountsPage() {
     }
   }, [])
   const exportCsv = () => {
-    const url = URL.createObjectURL(new Blob([toCsv(matching)], { type: 'text/csv;charset=utf-8' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `chart-of-accounts-${new Date().toLocaleDateString('en-CA')}.csv`
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    void saveDownload(`chart-of-accounts-${new Date().toLocaleDateString('en-CA')}.csv`, toCsv(matching), { type: 'text/csv;charset=utf-8' }).catch(notifyError)
   }
 
   if (!canEdit) return <ReadOnlyChart />

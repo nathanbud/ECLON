@@ -1,48 +1,44 @@
-import { Box, Button, Chip, Stack, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Typography } from '@mui/material'
+import { Box, Button, Chip, Stack, Tab, Tabs, TextField, Typography } from '@mui/material'
 import { useMutation } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
-import { FiAlertTriangle, FiCheckCircle, FiDownload, FiGrid, FiPrinter } from 'react-icons/fi'
-import { getPortfolioAtRisk, type ParLoan, type ParRatio, type ParResult, type PortfolioAtRisk as Result } from '../api/par'
-import { DataGrid } from '../ui/DataGrid'
-import type { GridColumn } from '../ui/gridRules'
+import { FiDownload, FiExternalLink, FiGrid, FiPrinter } from 'react-icons/fi'
+import { getPortfolioAtRisk, type PortfolioAtRisk as Result } from '../api/par'
 import { logExport } from '../api/privacy'
-import { AboutNote, ScreenTitle } from '../appleUi'
+import { ScreenTitle } from '../appleUi'
 import { useMe } from '../session'
 import { Alert } from '../ui/Alert'
 import { BranchSelect } from '../ui/BranchSelect'
 import { Loading } from '../ui/Loading'
-import { money, nameCase, tabular } from '../ui/format'
+import { money } from '../ui/format'
 import { notifyError } from '../ui/notices'
-import { RADIUS } from '../theme'
 import { parCsv, parWorkbook } from './par'
+import { AgeView, DosriView, PastDueView, TypesView } from './parViews'
+import { openParWindow, type ParPart } from '../detachedWindow'
 import { XLSX_TYPE, xlsxBytes } from '../ui/xlsx'
 import { bucketColor, Tile } from './ReceivablesAging'
+import { saveDownload } from '../ui/download'
 
 
 const today = () => new Date().toLocaleDateString('en-CA')
 const pct = (n: number) => `${n.toFixed(2)}%`
-const head = { fontWeight: 700 } as const
-const num = { ...tabular, whiteSpace: 'nowrap' } as const
 
+/** Saves through the app's one save routine: the progress pop-up, and the Coop_System folder on the Desktop in the desktop app. */
 function save(name: string, content: string | Uint8Array, type: string) {
-  try {
-    const url = URL.createObjectURL(new Blob([content as BlobPart], { type }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = name
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(url), 10_000)
-  } catch {
-    // the download was refused; the report is still on screen
-  }
+  void saveDownload(name, content, { type }).catch(notifyError)
 }
 
 /** The breakdowns shown one at a time; printing shows them all, one after the other, each under its name. */
 const TABS = ['By age', 'By loan type', 'DOSRI loans']
 
-function Panel({ i, tab, children }: { i: number; tab: number; children: ReactNode }) {
+/** Opens a part of the report in a window of its own. */
+function OpenButton({ what, onOpen }: { what: string; onOpen: () => void }) {
+  return <Button size="small" className="no-print" startIcon={<FiExternalLink />} onClick={onOpen} aria-label={`Open ${what} in a new window`}>Open in a new window</Button>
+}
+
+function Panel({ i, tab, onOpen, children }: { i: number; tab: number; onOpen: () => void; children: ReactNode }) {
   return (
     <Box role="tabpanel" id={`par-panel-${i}`} aria-labelledby={`par-tab-${i}`} sx={{ display: tab === i ? 'block' : 'none', '@media print': { display: 'block', mb: 3 } }}>
+      <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: -1, mb: 0.5 }}><OpenButton what={TABS[i]} onOpen={onOpen} /></Box>
       <Typography variant="subtitle2" component="h2" sx={{ display: 'none', mb: 1, '@media print': { display: 'block' } }}>
         {i === 2 ? 'Loans of directors, officers, staff and related interests (DOSRI)' : `Portfolio at risk ${TABS[i].toLowerCase()}`}
       </Typography>
@@ -51,59 +47,21 @@ function Panel({ i, tab, children }: { i: number; tab: number; children: ReactNo
   )
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, onOpen, children }: { title: string; onOpen?: () => void; children: ReactNode }) {
   return (
     <Box component="section" sx={{ mt: 3 }}>
-      <Typography variant="subtitle2" component="h2" sx={{ mb: 1 }}>{title}</Typography>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+        <Typography variant="subtitle2" component="h2" sx={{ flex: 1 }}>{title}</Typography>
+        {onOpen && <OpenButton what="the past-due loans" onOpen={onOpen} />}
+      </Box>
       {children}
     </Box>
   )
 }
 
-/** The loan lists (past-due, DOSRI over 60 days) in the app's data grid. */
-const LOAN_COLUMNS: GridColumn<ParLoan>[] = [
-  { key: 'name', label: 'Member', width: 250, value: (l) => nameCase(l.name),
-    render: (l) => <>{nameCase(l.name)}{l.dosri && <Chip size="small" variant="outlined" color="warning" label={`DOSRI: ${l.dosri}`} sx={{ ml: 1 }} />}</> },
-  { key: 'clientId', label: 'Member ID', type: 'text', width: 100, value: (l) => String(l.clientId) },
-  { key: 'type', label: 'Loan type', width: 180, value: (l) => l.typeName },
-  { key: 'ref', label: 'Reference', width: 100, value: (l) => String(l.refNo) },
-  { key: 'outstanding', label: 'Outstanding', type: 'money', sum: true, value: (l) => l.outstanding },
-  { key: 'pastDue', label: 'Past-due principal', type: 'money', sum: true, value: (l) => l.pastDuePrincipal },
-  { key: 'days', label: 'Days late', type: 'number', value: (l) => l.daysPastDue },
-  { key: 'since', label: 'Late since', type: 'date', value: (l) => l.pastDueSince },
-  { key: 'bucket', label: 'Age', width: 100, value: (l) => (l.bucket === 'OVER-365' ? 'Over 365' : l.bucket) },
-  { key: 'dosri', label: 'DOSRI', width: 140, hidden: true, value: (l) => l.dosri },
-]
-
-const TYPE_COLUMNS: GridColumn<ParResult['types'][number]>[] = [
-  { key: 'name', label: 'Loan type', width: 220, value: (t) => t.name },
-  { key: 'loans', label: 'Loans', type: 'number', sum: true, value: (t) => t.ratio.loans },
-  { key: 'outstanding', label: 'Outstanding', type: 'money', sum: true, value: (t) => t.ratio.outstanding },
-  { key: 'pastDueLoans', label: 'Past-due loans', type: 'number', sum: true, value: (t) => t.ratio.pastDueLoans },
-  { key: 'par1', label: 'PAR', type: 'money', sum: true, value: (t) => t.ratio.par1 },
-  { key: 'par1Ratio', label: 'PAR %', type: 'percent', value: (t) => t.ratio.par1Ratio },
-  { key: 'par30', label: 'PAR 30', type: 'money', sum: true, value: (t) => t.ratio.par30 },
-  { key: 'par30Ratio', label: 'PAR 30 %', type: 'percent', value: (t) => t.ratio.par30Ratio },
-]
-
-const loanKey = (l: ParLoan) => `${l.clientId}/${l.typeCode}/${l.refNo}`
-
-function RatioCells({ r }: { r: ParRatio }) {
-  return (
-    <>
-      <TableCell align="right" sx={num}>{r.loans.toLocaleString()}</TableCell>
-      <TableCell align="right" sx={num}>{money(r.outstanding)}</TableCell>
-      <TableCell align="right" sx={num}>{r.pastDueLoans.toLocaleString()}</TableCell>
-      <TableCell align="right" sx={num}>{money(r.par1)}</TableCell>
-      <TableCell align="right" sx={{ ...num, fontWeight: 600 }}>{pct(r.par1Ratio)}</TableCell>
-      <TableCell align="right" sx={num}>{money(r.par30)}</TableCell>
-      <TableCell align="right" sx={{ ...num, fontWeight: 600 }}>{pct(r.par30Ratio)}</TableCell>
-    </>
-  )
-}
-
 function Report({ r }: { r: Result }) {
   const [tab, setTab] = useState(0)
+  const open = (part: ParPart) => () => { if (!openParWindow(part, r.branchCode, r.asOf)) notifyError(new Error('The window could not be opened. Allow pop-ups for this app and try again; the report is still here.')) }
   const x = r.result
   const short = r.booked.difference != null && r.booked.difference < 0
   return (
@@ -146,86 +104,13 @@ function Report({ r }: { r: Result }) {
                 : t} />
           ))}
         </Tabs>
-        <Panel i={0} tab={tab}>
-        <TableContainer>
-          <Table size="small" aria-label="Portfolio by age">
-            <TableHead>
-              <TableRow>
-                <TableCell sx={head}>Age</TableCell>
-                <TableCell sx={head} align="right">Loans</TableCell>
-                <TableCell sx={head} align="right">Outstanding</TableCell>
-                <TableCell sx={head} align="right">Share</TableCell>
-                <TableCell sx={head} align="right">Allowance rate</TableCell>
-                <TableCell sx={head} align="right">Allowance needed</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {x.buckets.map((b, i) => (
-                <TableRow key={b.bucket} hover>
-                  <TableCell>
-                    <Stack direction="row" sx={{ gap: 1, alignItems: 'center' }}>
-                      <Box aria-hidden sx={(t) => ({ width: 10, height: 10, borderRadius: `${RADIUS}px`, bgcolor: bucketColor(t, i), flexShrink: 0, printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' })} />
-                      {b.label}
-                    </Stack>
-                  </TableCell>
-                  <TableCell align="right" sx={num}>{b.loans.toLocaleString()}</TableCell>
-                  <TableCell align="right" sx={num}>{money(b.outstanding)}</TableCell>
-                  <TableCell align="right" sx={num}>{pct(b.share)}</TableCell>
-                  <TableCell align="right" sx={num}>{b.rate == null ? '' : `${b.rate}%`}</TableCell>
-                  <TableCell align="right" sx={num}>{b.allowance == null ? '' : money(b.allowance)}</TableCell>
-                </TableRow>
-              ))}
-              <TableRow>
-                <TableCell sx={{ fontWeight: 700 }}>Total</TableCell>
-                <TableCell align="right" sx={{ ...num, fontWeight: 700 }}>{x.total.loans.toLocaleString()}</TableCell>
-                <TableCell align="right" sx={{ ...num, fontWeight: 700 }}>{money(x.total.outstanding)}</TableCell>
-                <TableCell align="right" sx={{ ...num, fontWeight: 700 }}>{x.total.loans ? '100.00%' : ''}</TableCell>
-                <TableCell />
-                <TableCell align="right" sx={{ ...num, fontWeight: 700 }}>{money(x.allowanceRequired)}</TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-        </TableContainer>
-        </Panel>
-        <Panel i={1} tab={tab}>
-        <DataGrid rows={x.types} columns={TYPE_COLUMNS} rowKey={(t) => String(t.typeCode)} label="Portfolio at risk by loan type" maxHeight={360} search={x.types.length > 8}
-          storageKey="par:types" emptyText="No open loans on this date."
-          exportName={`par-by-loan-type-${r.asOf}`} exportTitle={['Portfolio at risk by loan type', `As of ${r.asOf} · branch ${r.branchCode}`]} onExport={(_, n) => { void logExport('REPORT', 'portfolio-at-risk', n) }} />
-        </Panel>
-        <Panel i={2} tab={tab}>
-        <Table size="small" aria-label="DOSRI portfolio at risk">
-          <TableHead>
-            <TableRow>
-              <TableCell sx={head}>DOSRI</TableCell>
-              <TableCell sx={head} align="right">Loans</TableCell>
-              <TableCell sx={head} align="right">Outstanding</TableCell>
-              <TableCell sx={head} align="right">Past-due loans</TableCell>
-              <TableCell sx={head} align="right">PAR</TableCell>
-              <TableCell sx={head} align="right">PAR %</TableCell>
-              <TableCell sx={head} align="right">PAR 30</TableCell>
-              <TableCell sx={head} align="right">PAR 30 %</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody><TableRow><TableCell>All DOSRI loans</TableCell><RatioCells r={x.dosri.ratio} /></TableRow></TableBody>
-        </Table>
-        <Box sx={{ mt: 1.25, display: 'flex', alignItems: 'center', gap: 1 }}>
-          {x.dosri.over60.length === 0
-            ? <Chip color="success" icon={<FiCheckCircle />} label="No DOSRI loan is more than 60 days late" />
-            : <Chip color="error" icon={<FiAlertTriangle />} label={`${x.dosri.over60.length} DOSRI loan${x.dosri.over60.length === 1 ? ' is' : 's are'} more than 60 days late`} />}
-          <AboutNote label="About the 60 days">
-            CDA MC 2024-07, Article IV section 1.4: when an officer&apos;s delinquency is greater than 60 days, the Board of Directors must suspend the officer&apos;s duties until it is remedied.
-          </AboutNote>
-        </Box>
-        {x.dosri.over60.length > 0 && <Box sx={{ mt: 1 }}><DataGrid rows={x.dosri.over60} columns={LOAN_COLUMNS} rowKey={loanKey} label="DOSRI loans more than 60 days late" maxHeight={300} search={false} storageKey="par:loans"
-          exportName={`dosri-over-60-days-${r.asOf}`} exportTitle={['DOSRI loans more than 60 days late', `As of ${r.asOf} · branch ${r.branchCode}`]} onExport={(_, n) => { void logExport('REPORT', 'portfolio-at-risk', n) }} /></Box>}
-        </Panel>
+        <Panel i={0} tab={tab} onOpen={open('age')}><AgeView r={r} /></Panel>
+        <Panel i={1} tab={tab} onOpen={open('types')}><TypesView r={r} /></Panel>
+        <Panel i={2} tab={tab} onOpen={open('dosri')}><DosriView r={r} /></Panel>
       </Box>
 
-      <Section title={`Past-due loans (${x.pastDue.length.toLocaleString()})`}>
-        {x.pastDue.length === 0
-          ? <Typography color="text.secondary">No loan has a missed payment on this date.</Typography>
-          : <DataGrid rows={x.pastDue} columns={LOAN_COLUMNS} rowKey={loanKey} label="Past-due loans" maxHeight={480} storageKey="par:loans"
-              exportName={`past-due-loans-${r.asOf}`} exportTitle={['Past-due loans', `As of ${r.asOf} · branch ${r.branchCode}`]} onExport={(_, n) => { void logExport('REPORT', 'portfolio-at-risk', n) }} />}
+      <Section title={`Past-due loans (${x.pastDue.length.toLocaleString()})`} onOpen={x.pastDue.length ? open('pastdue') : undefined}>
+        <PastDueView r={r} />
       </Section>
       <Typography variant="body2" sx={{ mt: 2 }} color="text.secondary">Run by {r.ranBy} on {r.ranAt.replace('T', ' ').slice(0, 19)}</Typography>
     </Box>

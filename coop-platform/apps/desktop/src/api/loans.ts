@@ -1,5 +1,6 @@
 import { type ChequeIn } from './deposits'
 import { getJson, http, send, errorFrom } from './http'
+import { saveDownload } from '../ui/download'
 
 // ---- loans (read-only) ---------------------------------------------------------------------------------------------
 
@@ -226,15 +227,8 @@ export const decidePenaltyWaiver = (id: number, approve: boolean, note: string) 
  * The server writes each download to the audit log and the export log. Resolves to the file name.
  */
 export async function downloadLoanWorksheet(branchCode: number, clientId: number, typeCode: number, refNo: number, asOf: string, kind: 'pdf' | 'xlsx'): Promise<string> {
-  const res = await http(`/api/members/${branchCode}/${clientId}/loans/${typeCode}/${refNo}/worksheet/${kind}?asOf=${encodeURIComponent(asOf)}`)
-  if (!res.ok) throw new Error(await errorFrom(res))
   const name = `loan-worksheet-12${String(typeCode).padStart(2, '0')}-${String(refNo).padStart(8, '0')}-${asOf}.${kind}`
-  const url = URL.createObjectURL(await res.blob())
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  a.click()
-  URL.revokeObjectURL(url)
+  await saveDownload(name, () => http(`/api/members/${branchCode}/${clientId}/loans/${typeCode}/${refNo}/worksheet/${kind}?asOf=${encodeURIComponent(asOf)}`))
   return name
 }
 

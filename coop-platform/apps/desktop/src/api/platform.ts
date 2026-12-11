@@ -1,5 +1,6 @@
 import { getJson, http, send, errorFrom } from './http'
 import { apiUrl } from './server'
+import { saveDownload } from '../ui/download'
 
 // ---- reports (guide phase 20) ---------------------------------------------------------------------------------------------
 export interface ReportParam { name: string; label: string; type: 'date' | 'number' | 'text'; defaultValue: string }
@@ -41,14 +42,7 @@ export async function uploadDocument(file: File, fields: Record<string, string>,
 }
 /** Fetches the file with the sign-in and hands it to the browser as a download. */
 export async function downloadDocument(id: number, fileName: string): Promise<void> {
-  const res = await http(`/api/documents/${id}/content`)
-  if (!res.ok) return failure(res)
-  const url = URL.createObjectURL(await res.blob())
-  const a = document.createElement('a')
-  a.href = url
-  a.download = fileName
-  a.click()
-  URL.revokeObjectURL(url)
+  await saveDownload(fileName, () => http(`/api/documents/${id}/content`))
 }
 export const removeDocument = (id: number, reason: string) => send<DocInfo>('POST', `/api/documents/${id}/remove`, { reason })
 export const grantDocument = (id: number, username: string) => send<string[]>('POST', `/api/documents/${id}/grants`, { username })

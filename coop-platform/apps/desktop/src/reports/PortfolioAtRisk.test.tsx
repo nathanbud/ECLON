@@ -10,6 +10,8 @@ import { parCsv } from './par'
 
 const fetchIt = vi.fn<(b: number, d: string) => Promise<Result>>()
 vi.mock('../api/par', () => ({ getPortfolioAtRisk: (b: number, d: string) => fetchIt(b, d) }))
+const openWindow = vi.fn((..._a: unknown[]) => true)
+vi.mock('../detachedWindow', () => ({ openParWindow: (...a: unknown[]) => openWindow(...a) }))
 vi.mock('../api/privacy', () => ({ logExport: vi.fn(async () => undefined) }))
 vi.mock('../api', async (orig) => ({ ...(await orig<typeof import('../api')>()), listBranches: async () => [{ code: 1, name: 'Main Office' }] }))
 vi.mock('../session', () => ({ useMe: () => ({ username: 'acct', name: 'Accountant', roles: ['ACCOUNTANT'], canEdit: false, canApprove: false, admin: false, mustChangePassword: false, branchCode: 1 }) }))
@@ -65,6 +67,19 @@ describe('Portfolio at Risk', () => {
     expect(within(pastDue).getByText(/Santos, Ben/)).toBeInTheDocument()
     // the list scrolls in its own box, reachable by keyboard, with the header kept in view
     expect(screen.getByRole('region', { name: 'Past-due loans, scrollable' })).toHaveAttribute('tabindex', '0')
+  })
+
+  it('opens each part in a window of its own, for the branch and date of the run', async () => {
+    fetchIt.mockResolvedValue(result)
+    show()
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Open By age in a new window' }))
+    expect(openWindow).toHaveBeenLastCalledWith('age', 1, '2026-12-10')
+    await userEvent.click(screen.getByRole('tab', { name: 'By loan type' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Open By loan type in a new window' }))
+    expect(openWindow).toHaveBeenLastCalledWith('types', 1, '2026-12-10')
+    await userEvent.click(screen.getByRole('button', { name: 'Open the past-due loans in a new window' }))
+    expect(openWindow).toHaveBeenLastCalledWith('pastdue', 1, '2026-12-10')
   })
 
   it('says the allowance rates and account are not chosen yet, and where to choose them', async () => {

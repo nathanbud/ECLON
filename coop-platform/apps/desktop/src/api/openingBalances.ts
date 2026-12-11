@@ -1,4 +1,5 @@
 import { errorFrom, getJson, http, send } from './http'
+import { saveDownload } from '../ui/download'
 
 /** Opening balances: a new cooperative's balances on the day it starts on this system (Accounting > Opening balances, OpeningBalanceController). */
 export type OpeningStatus = 'DRAFT' | 'FOR_REVIEW' | 'APPROVED' | 'POSTED' | 'CANCELLED'
@@ -62,11 +63,6 @@ export const OPENING_TEMPLATE = [
   'Time deposit,1,2,,,,100000.00,,,5,360,,,,2026-10-01,1250.00,0457',
 ].join('\r\n') + '\r\n'
 
-export function downloadOpeningTemplate() {
-  const url = URL.createObjectURL(new Blob([OPENING_TEMPLATE], { type: 'text/csv' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = 'opening-balances.csv'
-  a.click()
-  URL.revokeObjectURL(url)
+export async function downloadOpeningTemplate(): Promise<void> {
+  await saveDownload('opening-balances.csv', OPENING_TEMPLATE, { type: 'text/csv' })
 }

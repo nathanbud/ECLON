@@ -16,6 +16,9 @@ export const LOAN_VIEW_SIZE = { w: 1180, h: 820 }
 export const KYC_ROUTE = '#/kyc'
 export const KYC_SIZE = { w: 860, h: 760 }
 
+export const PAR_ROUTE = '#/par'
+export const PAR_SIZE = { w: 1180, h: 780 }
+
 export const SEARCH_SIZE = { w: 560, h: 640 }
 export const FORM_SIZE = { w: 1120, h: 780 }
 
@@ -77,6 +80,27 @@ export function openKycWindow(member: { branchCode: number; clientId: number }):
       url: `index.html${hash}`, title: 'KYC', visible: false, width: KYC_SIZE.w, height: KYC_SIZE.h, minWidth: 560, minHeight: 480, decorations: true, center: true,
     })
     w.once('tauri://error', (e) => console.error('Could not open the KYC window', e))
+  })
+  return true
+}
+
+/** One part of the Portfolio at Risk report, for a window of its own. */
+export type ParPart = 'age' | 'types' | 'dosri' | 'pastdue'
+export const PAR_PART_TITLES: Record<ParPart, string> = { age: 'By age', types: 'By loan type', dosri: 'DOSRI loans', pastdue: 'Past-due loans' }
+
+/**
+ * Opens one part of the Portfolio at Risk report (by age, by loan type, DOSRI loans or past-due loans) in a window of its own, for the branch and date
+ * on screen, so it can sit beside the rest or on another monitor. Several can be open at once. Returns false when the window could not be opened.
+ */
+export function openParWindow(part: ParPart, branchCode: number, asOf: string): boolean {
+  const hash = `${PAR_ROUTE}?${new URLSearchParams({ v: part, b: String(branchCode), d: asOf })}`
+  const title = `Portfolio at Risk: ${PAR_PART_TITLES[part]} (${asOf})`
+  if (!inTauri) return window.open(`${window.location.pathname}${hash}`, '_blank', `popup,width=${PAR_SIZE.w},height=${PAR_SIZE.h}`) != null
+  import('@tauri-apps/api/webviewWindow').then(({ WebviewWindow }) => {
+    const w = new WebviewWindow(`par-${part}-${Date.now()}`, {
+      url: `index.html${hash}`, title, visible: false, width: PAR_SIZE.w, height: PAR_SIZE.h, minWidth: 640, minHeight: 420, decorations: true, center: true,
+    })
+    w.once('tauri://error', (e) => console.error('Could not open the portfolio at risk window', e))
   })
   return true
 }

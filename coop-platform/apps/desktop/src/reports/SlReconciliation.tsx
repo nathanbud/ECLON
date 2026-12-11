@@ -8,6 +8,8 @@ import { useMe } from '../session'
 import { BranchSelect } from '../ui/BranchSelect'
 import { money, tabular } from '../ui/format'
 import { ScreenTitle } from '../appleUi'
+import { saveDownload } from '../ui/download'
+import { notifyError } from '../ui/notices'
 
 const today = () => new Date().toLocaleDateString('en-CA')
 
@@ -24,17 +26,9 @@ function toCsv(r: Result): string {
   return lines.join('\r\n')
 }
 
+/** Saves through the app's one save routine: the progress pop-up, and the Coop_System folder on the Desktop in the desktop app. */
 function download(name: string, text: string) {
-  try {
-    const url = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv;charset=utf-8' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = name
-    a.click()
-    URL.revokeObjectURL(url)
-  } catch {
-    // the browser refused the download; the table is still on screen
-  }
+  void saveDownload(name, '\uFEFF' + text, { type: 'text/csv;charset=utf-8' }).catch(notifyError)
 }
 
 function GroupRows({ g }: { g: ReconGroup }) {

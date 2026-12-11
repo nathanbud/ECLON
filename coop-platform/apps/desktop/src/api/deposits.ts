@@ -1,5 +1,6 @@
 import { type FoOverride } from './frontOffice'
-import { getJson, http, send, errorFrom } from './http'
+import { getJson, http, send } from './http'
+import { saveDownload } from '../ui/download'
 
 // ---- share capital (read-only) -------------------------------------------------------------------------------------
 
@@ -219,14 +220,6 @@ export const getDividendStatement = (b: DividendReq, clientId: number) => send<D
 
 /** The distribution register as a CSV file, handed to the browser as a download. Resolves to the file name. */
 export async function downloadDividendRegister(b: DividendReq): Promise<string> {
-  const res = await http('/api/front-office/dividends/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })
-  if (!res.ok) throw new Error(await errorFrom(res))
-  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'distribution-register.csv'
-  const url = URL.createObjectURL(await res.blob())
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  a.click()
-  URL.revokeObjectURL(url)
-  return name
+  return (await saveDownload('distribution-register.csv',
+    () => http('/api/front-office/dividends/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }), { serverName: true })).name
 }

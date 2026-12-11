@@ -1,4 +1,5 @@
 import { getJson, http, send, errorFrom } from './http'
+import { saveDownload } from '../ui/download'
 
 export interface Account {
   id: { branchCode: number; code: string }
@@ -297,14 +298,7 @@ export const previewChartImport = (file: File) => sendChartFile<ChartImportPrevi
 export const uploadChartImport = (file: File, reason: string, skipErrors: boolean) =>
   sendChartFile<ChartImportDone>(`${CHART}/import`, file, { reason, skipErrors: String(skipErrors) })
 export async function downloadChartImportTemplate(kind: 'xlsx' | 'csv' = 'xlsx'): Promise<void> {
-  const res = await http(kind === 'xlsx' ? `${CHART}/import/template` : `${CHART}/import/template.csv`)
-  if (!res.ok) throw new Error(await errorFrom(res))
-  const url = URL.createObjectURL(await res.blob())
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `chart-of-accounts-template.${kind}`
-  a.click()
-  URL.revokeObjectURL(url)
+  await saveDownload(`chart-of-accounts-template.${kind}`, () => http(kind === 'xlsx' ? `${CHART}/import/template` : `${CHART}/import/template.csv`))
 }
 
 // ---- account types outside loans: savings, time deposit, share capital, receivable and payable types (administrators) ----

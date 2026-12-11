@@ -10,6 +10,7 @@ import { money } from '../ui/format'
 import { agingCsv, DEFAULT_REQUEST, forgetRequest, groupIndexes, rememberedRequest, rememberRequest, shares, visible } from './aging'
 import { notifyError } from '../ui/notices'
 import { AboutNote, ScreenTitle } from '../appleUi'
+import { saveDownload } from '../ui/download'
 
 /** Rows drawn at once; the rest wait for Show all, so a run of ten thousand accounts does not freeze the window. */
 const ROW_LIMIT = 1500
@@ -25,17 +26,9 @@ const dash = (n: number) => (n === 0 ? '–' : money(n))
 const blankToNull = (s: string) => (s.trim() === '' ? null : s)
 const numOrNull = (s: string) => (s.trim() === '' || Number.isNaN(Number(s.replace(/,/g, ''))) ? null : Number(s.replace(/,/g, '')))
 
+/** Saves through the app's one save routine: the progress pop-up, and the Coop_System folder on the Desktop in the desktop app. */
 function download(name: string, text: string) {
-  try {
-    const url = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv;charset=utf-8' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = name
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(url), 10_000)
-  } catch {
-    // the download was refused; the table is still on screen
-  }
+  void saveDownload(name, '\uFEFF' + text, { type: 'text/csv;charset=utf-8' }).catch(notifyError)
 }
 
 /**
