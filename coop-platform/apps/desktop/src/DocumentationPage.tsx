@@ -1,7 +1,11 @@
-import { Box, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
-import type { ReactNode } from 'react'
+import { Box, Button, Divider, List, Typography } from '@mui/material'
+import { useState, type ReactNode } from 'react'
+import { FiBookOpen, FiChevronRight, FiCommand, FiFileText, FiMapPin, FiShield } from 'react-icons/fi'
 import { RADIUS } from './theme'
 import { appBackground, glass } from './glass'
+import { EASE, ScreenTitle, SearchField } from './appleUi'
+import { AreaTile, FoldButton, MenuRow } from './ui/SideMenu'
+import { useFoldedMenu } from './ui/foldedMenu'
 import { LOAN_TOOLS } from './loanTools/tools'
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
@@ -191,60 +195,154 @@ const DOCS: [string, string][] = [
   ['postgres-legacy-load.md', 'Copying the old data into PostgreSQL.'],
 ]
 
-function Card({ title, children }: { title: string; children: ReactNode }) {
+type SectionId = 'shortcuts' | 'rules' | 'where' | 'docs'
+const SECTIONS: { id: SectionId; label: string; note: string; icon: ReactNode; count: number }[] = [
+  { id: 'shortcuts', label: 'Keyboard shortcuts', note: 'Keys that move you around and act without the mouse, by screen', icon: <FiCommand />, count: SHORTCUTS.reduce((n, g) => n + g.rows.length, 0) },
+  { id: 'rules', label: 'Rules the system follows', note: 'What the system allows, refuses and checks, and why', icon: <FiShield />, count: RULES.length },
+  { id: 'where', label: 'Where to do things', note: 'The screen for each task', icon: <FiMapPin />, count: WHERE.length },
+  { id: 'docs', label: 'Design notes', note: 'Files in the project’s documentation folder: how the old system was read and how the new code does it', icon: <FiFileText />, count: DOCS.length },
+]
+
+/** Whether an entry matches every word typed. */
+const hit = (words: string[], ...text: string[]) => { const all = text.join(' ').toLowerCase(); return words.every((w) => all.includes(w)) }
+
+/** A key, drawn as a key cap. */
+function Key({ children }: { children: ReactNode }) {
   return (
-    <Box sx={(t) => ({ p: 2, mb: 2, ...glass(t) })}>
-      <Typography variant="overline" component="h2" sx={{ display: 'block', mb: 1 }} color="text.secondary">{title}</Typography>
+    <Box component="kbd" sx={{ font: 'inherit', typography: 'body2', fontWeight: 600, px: 0.75, py: 0.125, border: 1, borderColor: 'divider', borderBottomWidth: 2,
+      borderRadius: `${RADIUS}px`, bgcolor: 'background.paper', whiteSpace: 'nowrap', display: 'inline-block' }}>{children}</Box>
+  )
+}
+
+/** A card of the page: its icon, heading, how many entries, then the entries. */
+function Section({ id, title, icon, count, children }: { id: string; title: string; icon: ReactNode; count: number; children: ReactNode }) {
+  return (
+    <Box component="section" aria-labelledby={`doc-${id}`} sx={(t) => ({ ...glass(t), p: 2 })}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5 }}>
+        <AreaTile color="indigo" size={36}>{icon}</AreaTile>
+        <Box>
+          <Typography id={`doc-${id}`} variant="subtitle2" component="h2">{title}</Typography>
+          <Typography variant="caption" color="text.secondary">{count} {count === 1 ? 'entry' : 'entries'}</Typography>
+        </Box>
+      </Box>
       {children}
     </Box>
   )
 }
 
-function Pairs({ rows, head }: { rows: [string, string][]; head: [string, string] }) {
+/** Entries as a list of titled paragraphs, a line between them. */
+function Entries({ rows, mono = false }: { rows: [string, string][]; mono?: boolean }) {
   return (
-    <Table size="small" aria-label={head[0]}>
-      <TableHead><TableRow><TableCell sx={{ width: '32%' }}>{head[0]}</TableCell><TableCell>{head[1]}</TableCell></TableRow></TableHead>
-      <TableBody>
-        {rows.map(([a, b]) => (
-          <TableRow key={a}><TableCell sx={{ fontWeight: 600, verticalAlign: 'top' }}>{a}</TableCell><TableCell>{b}</TableCell></TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <Box component="dl" sx={{ m: 0 }}>
+      {rows.map(([a, b]) => (
+        <Box key={a} sx={{ py: 1.25, px: 0.5, borderTop: 1, borderColor: 'divider', '&:first-of-type': { borderTop: 0, pt: 0 } }}>
+          <Typography component="dt" variant="subtitle2" sx={mono ? { fontFamily: 'Consolas, "Courier New", monospace', overflowWrap: 'anywhere' } : undefined}>{a}</Typography>
+          <Typography component="dd" variant="body2" color="text.secondary" sx={{ m: 0, mt: 0.25, lineHeight: 1.6, maxWidth: '80ch' }}>{b}</Typography>
+        </Box>
+      ))}
+    </Box>
   )
 }
 
-/** Settings > Documentation: the keyboard shortcuts and a short guide to how the system works and where things are. */
+/**
+ * Settings > Documentation: the keyboard shortcuts and a short guide to how the system works and where things are. Laid out as Reports and Settings: a
+ * side menu of the sections (folds to icons with \), a header with a search across every entry, and the chosen section's entries.
+ */
 export default function DocumentationPage() {
+  const [sel, setSel] = useState<SectionId>('shortcuts')
+  const [q, setQ] = useState('')
+  const [folded, toggleFold] = useFoldedMenu('documentation.menu.folded')
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const searching = words.length > 0
+  const show = (id: SectionId) => searching || sel === id
+
+  const shortcuts = SHORTCUTS.map((g) => ({ ...g, rows: g.rows.filter(([k, w]) => !searching || hit(words, g.area, k, w)) })).filter((g) => g.rows.length > 0)
+  const rules = RULES.filter(([a, b]) => !searching || hit(words, a, b))
+  const where = WHERE.filter(([a, b]) => !searching || hit(words, a, b))
+  const docs = DOCS.filter(([a, b]) => !searching || hit(words, a, b))
+  const found = shortcuts.reduce((n, g) => n + g.rows.length, 0) + rules.length + where.length + docs.length
+  const current = SECTIONS.find((s) => s.id === sel)!
+  const choose = (id: SectionId) => { setSel(id); setQ('') }
+
   return (
     <Box component="main" sx={(t) => ({ minHeight: 'calc(100dvh - 44px)', p: 2, background: appBackground(t) })}>
-      <Box sx={{ maxWidth: 960, mx: 'auto' }}>
-        <Typography component="h1" sx={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em', mb: 2 }}>Documentation</Typography>
+      <Box sx={{ maxWidth: 1280, mx: 'auto', display: 'grid', gridTemplateColumns: { xs: '1fr', md: `${folded ? 56 : 264}px minmax(0, 1fr)` }, gap: 2, alignItems: 'start',
+        transition: `grid-template-columns 220ms ${EASE}`, '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}>
+        <Box component="nav" aria-label="Documentation sections"
+          sx={(t) => ({ ...glass(t), p: 1, position: { md: 'sticky' }, top: { md: 16 }, maxHeight: { md: 'calc(100dvh - 44px - 32px)' }, overflowY: 'auto', overflowX: 'hidden' })}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5, flexDirection: folded ? 'column' : 'row' }}>
+            {!folded && <Typography variant="overline" color="text.secondary" sx={{ flex: 1, px: 1 }}>Sections</Typography>}
+            <FoldButton folded={folded} onToggle={toggleFold} what="documentation sections" />
+          </Box>
+          {folded && <Divider sx={{ my: 0.75 }} />}
+          <List dense disablePadding aria-label="Sections">
+            {SECTIONS.map((s) => (
+              <MenuRow key={s.id} folded={folded} label={s.label} icon={s.icon} selected={!searching && sel === s.id} onClick={() => choose(s.id)}
+                end={<Typography variant="caption" color="text.secondary" aria-hidden sx={{ ml: 0.5 }}>{s.count}</Typography>} />
+            ))}
+          </List>
+        </Box>
 
-        <Card title="Keyboard shortcuts">
-          {SHORTCUTS.map((g) => (
-            <Box key={g.area} sx={{ mb: 1.5 }}>
-              <Typography sx={{ fontWeight: 700, mb: 0.5 }}>{g.area}</Typography>
-              <Table size="small" aria-label={`${g.area} shortcuts`}>
-                <TableBody>
-                  {g.rows.map(([key, what]) => (
-                    <TableRow key={key}>
-                      <TableCell sx={{ width: '26%', whiteSpace: 'nowrap' }}><Box component="kbd" sx={{ fontFamily: 'inherit', fontSize: 12, px: 0.75, py: 0.25, border: 1, borderColor: 'divider', borderRadius: `${RADIUS}px` }}>{key}</Box></TableCell>
-                      <TableCell>{what}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+        <Box sx={{ minWidth: 0, display: 'grid', gap: 2 }}>
+          <Box component="nav" aria-label="Where you are" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, color: 'text.secondary', px: 0.5 }}>
+            <Typography variant="body2" component="span">Settings</Typography>
+            <FiChevronRight aria-hidden />
+            <Typography variant="body2" component="span">Documentation</Typography>
+            <FiChevronRight aria-hidden />
+            <Typography variant="body2" component="span" color="text.primary" sx={{ fontWeight: 600 }} aria-current="page">{searching ? 'Search' : current.label}</Typography>
+          </Box>
+          <Box sx={(t) => ({ ...glass(t), p: 2.5, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' })}>
+            <AreaTile color="indigo"><FiBookOpen /></AreaTile>
+            <Box sx={{ flex: 1, minWidth: 220 }}>
+              <ScreenTitle title="Documentation">
+                The keyboard shortcuts, the rules the system follows, where each task is done, and the design notes kept with the project. Pick a section on the left,
+                or search across all of them (every word must match). Press \ to fold the list. On a Mac, Ctrl is the Command key (⌘).
+              </ScreenTitle>
+              <Typography variant="body2" color="text.secondary">
+                {searching ? `${found} ${found === 1 ? 'entry matches' : 'entries match'} “${q.trim()}”` : current.note}
+              </Typography>
             </Box>
-          ))}
-          <Typography variant="body2" color="text.secondary">On a Mac, Ctrl is the Command key (⌘).</Typography>
-        </Card>
+            <Box sx={{ flex: '1 1 260px', maxWidth: 360, '& .MuiTextField-root': { width: '100%' } }}>
+              <SearchField value={q} onChange={setQ} placeholder="Search the documentation" />
+            </Box>
+          </Box>
 
-        <Card title="Rules the system follows"><Pairs rows={RULES} head={['Rule', 'What it means']} /></Card>
-        <Card title="Where to do things"><Pairs rows={WHERE} head={['Task', 'Where']} /></Card>
-        <Card title="Design notes in the project">
-          <Typography sx={{ mb: 1 }} color="text.secondary">These files are in the project's documentation folder. They record how each part of the old system was read and how the new code reproduces it.</Typography>
-          <Pairs rows={DOCS} head={['File', 'About']} />
-        </Card>
+          {searching && found === 0 && (
+            <Box role="status" sx={(t) => ({ ...glass(t), py: 4, textAlign: 'center' })}>
+              <Typography variant="subtitle2" component="p">Nothing matches</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Try fewer or other words.</Typography>
+              <Button onClick={() => setQ('')}>Clear the search</Button>
+            </Box>
+          )}
+
+          {show('shortcuts') && shortcuts.length > 0 && (
+            <Section id="shortcuts" title="Keyboard shortcuts" icon={<FiCommand />} count={shortcuts.reduce((n, g) => n + g.rows.length, 0)}>
+              <Box sx={{ display: 'grid', gap: 1.5 }}>
+                {shortcuts.map((g) => (
+                  <Box key={g.area} component="section" aria-label={`${g.area} shortcuts`} sx={{ border: 1, borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
+                    <Typography variant="overline" component="h3" color="text.secondary" sx={{ display: 'block', px: 1.5, pt: 0.75, pb: 0.25, bgcolor: 'action.hover' }}>{g.area}</Typography>
+                    <Box component="dl" sx={{ m: 0 }}>
+                      {g.rows.map(([key, what], i) => (
+                        <Box key={`${key}-${i}`} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '180px 1fr' }, gap: { xs: 0.5, sm: 1.5 }, px: 1.5, py: 1, borderTop: 1, borderColor: 'divider' }}>
+                          <Box component="dt"><Key>{key}</Key></Box>
+                          <Typography component="dd" variant="body2" sx={{ m: 0, lineHeight: 1.6 }}>{what}</Typography>
+                        </Box>
+                      ))}
+                    </Box>
+                  </Box>
+                ))}
+              </Box>
+            </Section>
+          )}
+          {show('rules') && rules.length > 0 && <Section id="rules" title="Rules the system follows" icon={<FiShield />} count={rules.length}><Entries rows={rules} /></Section>}
+          {show('where') && where.length > 0 && <Section id="where" title="Where to do things" icon={<FiMapPin />} count={where.length}><Entries rows={where} /></Section>}
+          {show('docs') && docs.length > 0 && (
+            <Section id="docs" title="Design notes in the project" icon={<FiFileText />} count={docs.length}>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>In the project&apos;s documentation folder.</Typography>
+              <Entries rows={docs} mono />
+            </Section>
+          )}
+        </Box>
       </Box>
     </Box>
   )
