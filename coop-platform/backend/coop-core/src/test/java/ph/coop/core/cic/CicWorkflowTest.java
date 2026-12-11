@@ -20,7 +20,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** The whole CIC workflow with the mapping treated as confirmed: generate, approve by a second person, file, submit, result, reconcile, correction. Rolled back. */
+/** The whole CIC workflow with the mapping treated as confirmed: generate, made final by the same person, file, submit, result, reconcile, correction. Rolled back. */
 @SpringBootTest(properties = {"DEV_API_USER=itest", "DEV_API_PASSWORD=itest-unused", "coop.drawer-snapshot.on-start=false", "coop.audit.seal.enabled=false", "coop.cic.mapping-confirmed=true"})
 @EnabledIfEnvironmentVariable(named = "DB_PASSWORD", matches = ".+")
 @Transactional
@@ -48,22 +48,22 @@ class CicWorkflowTest {
     }
 
     @Test
-    void theBatchGoesThroughEveryStepWithTheRightPeopleAndIsAudited() {
+    void onePersonTakesTheBatchThroughEveryStepAndEachIsAudited() {
         long id = batch();
         assertEquals("VALIDATED", status(cic.generate(id, 40, maker)));
-        assertThrows(ResponseStatusException.class, () -> cic.submit(id, new CicController.Submission("R"), maker), "not approved");
-        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class, () -> cic.approve(id, new CicController.Approval(true, null), maker)).getStatusCode(), "the maker cannot approve");
-        Map<String, Object> approved = cic.approve(id, new CicController.Approval(true, "ok"), checker);
-        assertEquals("APPROVED", status(approved));
-        assertEquals("boss", approved.get("approved_by"));
-        assertThrows(ResponseStatusException.class, () -> cic.generate(id, 40, maker), "an approved batch is not rebuilt");
-        var file = cic.file(id, checker);
+        assertThrows(ResponseStatusException.class, () -> cic.submit(id, new CicController.Submission("R"), maker), "not final yet");
+        // the person who made the batch makes it final themselves (owner's choice 2026-12-11)
+        Map<String, Object> made = cic.approve(id, new CicController.Approval(true, "ok"), maker);
+        assertEquals("APPROVED", status(made));
+        assertEquals(maker.getName(), made.get("approved_by"));
+        assertThrows(ResponseStatusException.class, () -> cic.generate(id, 40, maker), "a final batch is not rebuilt");
+        var file = cic.file(id, maker);
         assertTrue(!file.getHeaders().getFirst("Content-Disposition").contains("PREVIEW_"));
         int sent = CicControllerTest.unzip(file.getBody()).split("\r\n", -1).length - 2;
-        assertEquals("SUBMITTED", status(cic.submit(id, new CicController.Submission("CIC-REC-1"), checker)));
-        assertThrows(ResponseStatusException.class, () -> cic.reconcile(id, checker), "no result yet");
-        assertEquals("RESULT", status(cic.response(id, new CicController.Result(sent - 1, 1, "one rejected"), checker)));
-        assertEquals("RECONCILED", status(cic.reconcile(id, checker)));
+        assertEquals("SUBMITTED", status(cic.submit(id, new CicController.Submission("CIC-REC-1"), maker)));
+        assertThrows(ResponseStatusException.class, () -> cic.reconcile(id, maker), "no result yet");
+        assertEquals("RESULT", status(cic.response(id, new CicController.Result(sent - 1, 1, "one rejected"), maker)));
+        assertEquals("RECONCILED", status(cic.reconcile(id, maker)));
         Map<String, Object> fix = cic.correction(id, maker);
         assertEquals("DRAFT", status(fix));
         assertEquals(1, ((Number) fix.get("submission_type")).intValue());

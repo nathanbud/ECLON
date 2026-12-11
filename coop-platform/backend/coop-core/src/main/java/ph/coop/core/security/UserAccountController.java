@@ -35,7 +35,7 @@ class UserAccountController {
     /** Held by a person who signed in with a temporary password: they can do nothing but replace it. */
     static final String PASSWORD_CHANGE_REQUIRED = "PWD_CHANGE_REQUIRED";
 
-    static final Set<String> GRANTABLE_ROLES = Set.of("MEMBERSHIP_OFFICER", "DATA_PROTECTION_OFFICER", "ACCOUNTANT", "PURCHASER", "PURCHASE_APPROVER", "RECEIVER", "STOREKEEPER", "STOCK_APPROVER", "POS_CASHIER", "POS_SUPERVISOR", "ASSET_CUSTODIAN", "DOCUMENT_CLERK", "MANAGER", "CREDIT_COMMITTEE", "AUDITOR");
+    static final Set<String> GRANTABLE_ROLES = Set.of("MEMBERSHIP_OFFICER", "DATA_PROTECTION_OFFICER", "ACCOUNTANT", "PURCHASER", "PURCHASE_APPROVER", "RECEIVER", "STOREKEEPER", "STOCK_APPROVER", "POS_CASHIER", "POS_SUPERVISOR", "ASSET_CUSTODIAN", "DOCUMENT_CLERK", "MANAGER", "CREDIT_COMMITTEE", "AUDITOR", "CIC_OFFICER");
 
     private final JdbcTemplate jdbc;
     private final Db db;

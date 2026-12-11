@@ -196,7 +196,7 @@ public class Policies {
         system(AUDIT_SEAL, "Seal the audit log every night", Kind.SWITCH, "true", "coop.audit.seal.enabled",
             "Off: the audit log is sealed only when someone asks for it."),
         system(CIC_MAPPING_CONFIRMED, "The CIC file layout is confirmed", Kind.SWITCH, "false", "coop.cic.mapping-confirmed",
-            "On only once the Credit Information Corporation has accepted a test file; until then batches cannot be approved."),
+            "On only once the Credit Information Corporation has accepted a test file; until then a batch's file can be previewed but not made final."),
         system(REPORT_NAME, "Application name on printed reports", Kind.TEXT, "Coop Platform", "coop.report.app-name",
             "Printed in the foot of reports and schedules."));
 

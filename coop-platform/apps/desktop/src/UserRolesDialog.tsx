@@ -20,6 +20,7 @@ export const ROLE_WORDS: { role: string; label: string; note: string }[] = [
   { role: 'DOCUMENT_CLERK', label: 'Document clerk', note: 'Looks after the documents kept for any record' },
   { role: 'MANAGER', label: 'Manager', note: 'Can be named as an extra approver in a workflow' },
   { role: 'CREDIT_COMMITTEE', label: 'Credit committee', note: 'Can be named as an extra approver in a workflow' },
+  { role: 'CIC_OFFICER', label: 'CIC officer', note: 'Makes and sends the CIC credit information file, every step' },
 ]
 
 /**

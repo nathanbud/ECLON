@@ -91,7 +91,7 @@ const categories: Category[] = [
     items: [
       { label: 'Audit Log', note: 'Every change made in the system, who made it and why', icon: <FiClipboard />, color: tint.gray[1], view: 'audit', who: 'admin' },
       { label: 'Data privacy', note: 'Requests about people’s data, incidents, sharing, assessments, notices, retention and the export log', icon: <FiShield />, color: tint.purple[0], view: 'privacy', who: 'privacy' },
-      { label: 'CIC submission', note: 'Header record, members’ and loans’ data files, encryption and sending to the Credit Information Corporation', icon: <FiSend />, color: tint.purple[0], view: 'cic', who: 'accountant' },
+      { label: 'CIC submission', note: 'Header record, members’ and loans’ data files, encryption and sending to the Credit Information Corporation', icon: <FiSend />, color: tint.purple[0], view: 'cic', who: 'cic' },
       { label: 'Documents', note: 'Scanned IDs, contracts and deeds kept for members, assets and other records, and who may read them', icon: <FiFileText />, color: tint.indigo[0], view: 'documents', who: 'documents' },
     ],
   },

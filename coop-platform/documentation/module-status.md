@@ -177,7 +177,7 @@ Not built: cash flow forecasting, investments, fund transfers between banks.
 
 Built: batches from draft to reconciled, validation, correction batches, the CSDF file in the shape the cooperative submits. See [cic-submission-phase-11.md](state/cic-submission-phase-11.md).
 
-Not built or not confirmed: approval stays blocked until the mapping is confirmed; several columns are left empty; encryption, the Excel copy and the transmittal letter.
+Not built or not confirmed: making the file final stays blocked until the mapping is confirmed; several columns are left empty; encryption, the Excel copy and the transmittal letter.
 
 ## Procurement
 

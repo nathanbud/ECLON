@@ -51,7 +51,7 @@ export const CIC_WORDS: Record<string, string> = {
   DRAFT: 'Draft',
   GENERATED: 'Records made',
   VALIDATED: 'Checked',
-  APPROVED: 'Approved for sending',
+  APPROVED: 'Final',
   SUBMITTED: 'Sent to the CIC',
   RESULT: 'CIC reply received',
   RECONCILED: 'Reply matched',

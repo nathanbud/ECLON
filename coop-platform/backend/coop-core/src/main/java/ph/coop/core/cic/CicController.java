@@ -2,7 +2,6 @@ package ph.coop.core.cic;
 
 import static ph.coop.core.web.ApiErrors.bad;
 import static ph.coop.core.web.ApiErrors.conflict;
-import static ph.coop.core.web.ApiErrors.forbidden;
 import static ph.coop.core.web.ApiErrors.notFound;
 
 import java.sql.Timestamp;
@@ -31,13 +30,13 @@ import ph.coop.core.db.Db;
 
 /**
  * CIC submission (guide phase 11). A batch is made with its header, GENERATED from the books as at its cut-off date (borrowers as ID records, loans as CI or CN records, mapping
- * {@link Csdf1}), VALIDATED (VALID, WARNING or ERROR per record), APPROVED by someone other than its maker, SUBMITTED (the file handed over, with the CIC's reference), given the CIC's
- * RESULT and RECONCILED; a correction batch can follow. The file is only released as final once approved, and approval needs the mapping confirmed against a file the CIC accepted.
+ * {@link Csdf1}), VALIDATED (VALID, WARNING or ERROR per record), made final (status APPROVED) by anyone with CIC access, the maker included (owner's choice 2026-12-11: one person may do every step), SUBMITTED (the file handed over, with the CIC's reference), given the CIC's
+ * RESULT and RECONCILED; a correction batch can follow. Every step is audited. The file is only released as final once made final, which needs the mapping confirmed against a file the CIC accepted.
  * Encryption, the Excel copy and the transmittal letter answer 501: their layouts are not known. Administrators and accountants only; every step is audited.
  */
 @RestController
 @RequestMapping("/api/cic")
-@PreAuthorize("hasAnyRole('ADMIN', 'ACCOUNTANT')")
+@PreAuthorize("hasAnyRole('ADMIN', 'ACCOUNTANT', 'CIC_OFFICER')")
 public class CicController {
     /** Injected, not the static lookup: each server (or test setup) reads its own settings. */
     @org.springframework.beans.factory.annotation.Autowired private ph.coop.core.config.Policies policies;
@@ -119,6 +118,9 @@ public class CicController {
     private static final String TYPE_ORDER = "CASE r.record_type WHEN 'ID' THEN 1 WHEN 'CI' THEN 2 ELSE 3 END";
 
     private static final List<String> ORDER = List.of("DRAFT", "GENERATED", "VALIDATED", "APPROVED", "SUBMITTED", "RESULT", "RECONCILED");
+    /** The steps as the screen names them (CIC_WORDS in the desktop app). */
+    private static final Map<String, String> WORDS = Map.of("DRAFT", "a draft", "GENERATED", "at Records made", "VALIDATED", "at Checked", "APPROVED", "final",
+        "SUBMITTED", "sent to the CIC", "RESULT", "at CIC reply received", "RECONCILED", "matched with the CIC's reply");
 
     public record Approval(boolean excludeErrors, String note) {}
 
@@ -131,7 +133,7 @@ public class CicController {
     }
 
     private void require(Map<String, Object> b, String what, String... allowed) {
-        if (!List.of(allowed).contains(status(b))) throw conflict(what + " is not possible while the batch is " + status(b) + ".");
+        if (!List.of(allowed).contains(status(b))) throw conflict(what + " is not possible while batch " + b.get("ref") + " is " + WORDS.getOrDefault(status(b), status(b)) + ". Nothing was changed.");
     }
 
     private void log(long id, String kind, String line) {
@@ -144,7 +146,7 @@ public class CicController {
 
     /**
      * Builds the batch's records from the books as at its cut-off date (the borrowers as ID records, their loans as CI or CN records) and checks them. A batch can be generated
-     * again until it is approved; the earlier records and findings are replaced. {@code sample} (0 for all) builds only that many loans, for a trial run.
+     * again until it is made final; the earlier records and findings are replaced. {@code sample} (0 for all) builds only that many loans, for a trial run.
      */
     @PostMapping("/batches/{id}/generate")
     @Transactional
@@ -245,33 +247,32 @@ public class CicController {
     }
 
     /**
-     * The reviewer's decision. Someone other than the person who made the batch approves it, it must have been validated, and the mapping must be confirmed against a file the CIC
-     * has accepted (property {@code coop.cic.mapping-confirmed}). A batch with errors is approved only with {@code excludeErrors}: records with errors, and the loans of a borrower who
+     * Makes the file final (status APPROVED, kept for the batches already stored). Anyone with CIC access may do it, the person who made the batch included; it must have been
+     * validated, and the mapping must be confirmed against a file the CIC has accepted (policy {@code coop.cic.mapping-confirmed}). A batch with errors is made final only with {@code excludeErrors}: records with errors, and the loans of a borrower who
      * is left out, then stay out of the file.
      */
     @PostMapping("/batches/{id}/approve")
     @Transactional
     public Map<String, Object> approve(@PathVariable long id, @RequestBody Approval in, Authentication auth) {
         Map<String, Object> b = one(id);
-        require(b, "Approval", "VALIDATED");
-        if (!policies.on(ph.coop.core.config.Policies.CIC_MAPPING_CONFIRMED)) throw conflict("The column mapping " + Csdf1.VERSION + " is not confirmed yet: it has not been checked against a file the CIC accepted, so the file can be previewed but not approved.");
-        if (auth.getName().equals(b.get("created_by"))) throw forbidden("The person who made the batch cannot approve it.");
+        require(b, "Making the file final", "VALIDATED");
+        if (!policies.on(ph.coop.core.config.Policies.CIC_MAPPING_CONFIRMED)) throw conflict("The column mapping " + Csdf1.VERSION + " is not confirmed yet: it has not been checked against a file the CIC accepted, so the file can be previewed but not made final. Nothing was changed. An administrator turns it on in Settings > System > Policies once the CIC has accepted a file.");
         int errors = ((Number) b.get("errors")).intValue();
         int excluded = 0;
         if (errors > 0) {
-            if (!in.excludeErrors()) throw conflict(errors + " records have errors. Correct them, or approve with the records that have errors left out of the file.");
+            if (!in.excludeErrors()) throw conflict(errors + " records have errors, so the file was not made final. Correct them, or tick Leave out records with errors and make it final again.");
             excluded = jdbc.update("UPDATE ecis_cic_record SET excluded = 1 WHERE batch_id = ? AND status = 'ERROR'", id);
             List<Object[]> left = jdbc.queryForList("SELECT subject_key FROM ecis_cic_record WHERE batch_id = ? AND record_type = 'ID' AND excluded = 1", String.class, id).stream().map((k) -> new Object[] {id, k}).toList();
             for (int n : jdbc.batchUpdate("UPDATE ecis_cic_record SET excluded = 1 WHERE batch_id = ? AND subject_key = ? AND record_type <> 'ID' AND excluded = 0", left)) excluded += Math.max(n, 0);
         }
         String note = in.note() == null || in.note().isBlank() ? null : in.note().trim();
         jdbc.update("UPDATE ecis_cic_batch SET status = 'APPROVED', approved_by = ?, approved_at = ?, approval_note = ?, excluded = ? WHERE id = ?", auth.getName(), Timestamp.valueOf(LocalDateTime.now()), note, excluded, id);
-        log(id, "FILES", "Approved by " + auth.getName() + (excluded > 0 ? "; " + excluded + " records left out." : "."));
+        log(id, "FILES", "Made final by " + auth.getName() + (excluded > 0 ? "; " + excluded + " records left out." : "."));
         AuditLog.write(jdbc, auth.getName(), "cic.batch.approved", "cic_batch", String.valueOf(b.get("ref")), "VALIDATED", "APPROVED, " + excluded + " records left out", note);
         return get(id);
     }
 
-    /** The file as the CIC reads it: HD, every ID, every CI, every CN, FT, lines ended by CR LF. Before approval it is a preview, named so. */
+    /** The file as the CIC reads it: HD, every ID, every CI, every CN, FT, lines ended by CR LF. Before it is made final it is a preview, named so. */
     @GetMapping("/batches/{id}/file")
     @Transactional
     public org.springframework.http.ResponseEntity<byte[]> file(@PathVariable long id, Authentication auth) {

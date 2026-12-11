@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import CicPage from './CicPage'
+import { AppThemeProvider } from './theme'
+import { Notices } from './ui/notices'
 import type { CicBatch } from './api/cic'
 
 const batch = (status: CicBatch['status'], over: Partial<CicBatch> = {}): CicBatch => ({
@@ -23,49 +25,66 @@ function show(b: CicBatch | null) {
   api.getCicBatch.mockResolvedValue(b)
   api.listCicRecords.mockResolvedValue({ total: 0, items: [] })
   api.listCicFindings.mockResolvedValue([{ severity: 'WARNING', field: 'Mobile number', message: 'There is no mobile number.', record_id: 1, record_type: 'ID', subject_key: '01000100523', contract_no: null }])
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><CicPage /></QueryClientProvider>)
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AppThemeProvider><CicPage /><Notices /></AppThemeProvider></QueryClientProvider>)
 }
 
 describe('CicPage', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('shows an empty list and creates a batch only with a provider code', async () => {
+  it('shows an empty list and makes a batch in a dialog, only with a provider code', async () => {
     show(null)
     expect(await screen.findByText(/No batches yet/)).toBeInTheDocument()
-    const create = screen.getByRole('button', { name: 'Create batch' })
+    await userEvent.click(screen.getByRole('button', { name: 'New batch' }))
+    const dialog = screen.getByRole('dialog', { name: 'New CIC batch' })
+    const create = within(dialog).getByRole('button', { name: 'Create batch' })
     expect(create).toBeDisabled()
-    await userEvent.type(screen.getByLabelText(/Provider code/), 'CO008840')
+    await userEvent.type(within(dialog).getByLabelText(/Provider code/), 'CO008840')
     expect(create).toBeEnabled()
     api.createCicBatch.mockResolvedValue(batch('DRAFT'))
     await userEvent.click(create)
     expect(api.createCicBatch).toHaveBeenCalledWith(expect.objectContaining({ providerCode: 'CO008840', submissionType: 'Standard' }))
+    expect(await screen.findByText(/Batch CIC-2026-0007 made/)).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('shows a validated batch with its counts, findings and the warning that the mapping is unconfirmed', async () => {
+  it('shows a checked batch with its figures, findings, steps and the warning that the mapping is unconfirmed, and holds Make final back', async () => {
     show(batch('VALIDATED'))
-    expect(await screen.findByText(/3 borrowers · 4 installment loans · 1 lump-sum loans/)).toBeInTheDocument()
     expect(await screen.findByText('There is no mobile number.')).toBeInTheDocument()
+    expect(screen.getByText('Borrowers').nextSibling).toHaveTextContent('3')
+    expect(screen.getByText('Installment loans').nextSibling).toHaveTextContent('4')
     expect(screen.getByText(/has not been checked against a file the CIC accepted/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Make the file final' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Download preview' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Make final' })).toBeDisabled()
+    expect(screen.queryByText(/Someone other than/)).toBeNull()
   })
 
-  it('needs the box ticked before a batch with errors can be approved', async () => {
-    show(batch('VALIDATED', { errors: 5 }))
-    const approve = await screen.findByRole('button', { name: 'Approve' })
-    expect(approve).toBeDisabled()
-    await userEvent.click(screen.getByLabelText('Leave out records with errors'))
-    expect(approve).toBeEnabled()
-    api.approveCic.mockResolvedValue(batch('APPROVED'))
-    await userEvent.click(approve)
+  it('lets the person who made the batch make it final; with errors, only once the box is ticked', async () => {
+    show(batch('VALIDATED', { errors: 5, mappingConfirmed: true, created_by: 'acct' }))
+    const make = await screen.findByRole('button', { name: 'Make final' })
+    expect(make).toBeDisabled()
+    await userEvent.click(screen.getByLabelText('Leave out the 5 records with errors'))
+    expect(make).toBeEnabled()
+    api.approveCic.mockResolvedValue(batch('APPROVED', { approved_by: 'acct', mappingConfirmed: true }))
+    await userEvent.click(make)
     expect(api.approveCic).toHaveBeenCalledWith(7, true, '')
+    expect(await screen.findByRole('heading', { name: 'Send the file to the CIC, then record its reference' })).toBeInTheDocument()
+    expect(screen.getByText(/made final by acct/)).toBeInTheDocument()
   })
 
-  it('asks for the CIC’s reference before recording the submission and for both counts before the result', async () => {
-    show(batch('APPROVED'))
+  it('asks for the CIC’s reference before recording the submission', async () => {
+    show(batch('APPROVED', { mappingConfirmed: true }))
     const record = await screen.findByRole('button', { name: 'Record as submitted' })
     expect(record).toBeDisabled()
     await userEvent.type(screen.getByLabelText('CIC reference or receipt'), 'R-1')
     expect(record).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Download file' })).toBeEnabled()
+  })
+
+  it('shows a refusal from the server as a pop-up, not in the page', async () => {
+    show(batch('DRAFT'))
+    api.generateCic.mockRejectedValue(new Error('Generating is not possible while batch CIC-2026-0007 is final. Nothing was changed.'))
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate records' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nothing was changed.')
   })
 })
