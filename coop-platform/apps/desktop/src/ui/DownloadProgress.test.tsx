@@ -5,6 +5,8 @@ import { AppThemeProvider } from '../theme'
 import { dismissDownload, downloadsNow, saveDownload } from './download'
 import { DownloadProgress } from './DownloadProgress'
 
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(async () => 'C:\\Users\\x\\Desktop\\Coop_System\\Excel\\par.xlsx') }))
+
 const show = () => render(<AppThemeProvider><DownloadProgress /></AppThemeProvider>)
 
 describe('the download pop-up', () => {
@@ -34,5 +36,17 @@ describe('the download pop-up', () => {
     await act(async () => { await saveDownload('a.csv', 'x') })
     await userEvent.click(screen.getByRole('button', { name: 'Close the note about a.csv' }))
     expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('in the desktop app says which kind folder the file went to, with Open and Show in folder', async () => {
+    Object.assign(window, { __TAURI_INTERNALS__: {} })
+    try {
+      show()
+      await act(async () => { await saveDownload('par.xlsx', 'x') })
+      expect(screen.getByRole('status', { name: 'par.xlsx: Saved in Desktop › Coop_System › Excel' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Show in folder' })).toBeInTheDocument()
+    } finally {
+      delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__
+    }
   })
 })

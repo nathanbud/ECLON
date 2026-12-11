@@ -8,6 +8,13 @@ import { notifyError } from './notices'
 /** How long a saved file's card stays (not while the pointer or focus is on it). */
 const DONE_MS = 8000
 
+/** " › Excel" from a path like ...\Coop_System\Excel\file.xlsx: the kind folder the file went to. */
+function subfolder(path: string): string {
+  const parts = path.split(/[\\/]/)
+  const i = parts.lastIndexOf(FOLDER)
+  return i >= 0 && i < parts.length - 2 ? ` › ${parts[i + 1]}` : ''
+}
+
 function Card({ d }: { d: DownloadItem }) {
   const t = useTheme()
   const [held, setHeld] = useState(false)
@@ -19,7 +26,7 @@ function Card({ d }: { d: DownloadItem }) {
   }, [done, held, d.id])
 
   const pct = d.total ? Math.min(100, Math.round((d.loaded / d.total) * 100)) : null
-  const status = done ? (d.path ? `Saved in Desktop › ${FOLDER}` : 'Saved to your downloads')
+  const status = done ? (d.path ? `Saved in Desktop › ${FOLDER}${subfolder(d.path)}` : 'Saved to your downloads')
     : d.phase === 'preparing' ? 'The server is preparing the file…'
     : d.phase === 'receiving' ? (pct != null ? `Downloading… ${pct}% · ${sizeText(d.loaded)} of ${sizeText(d.total ?? 0)}` : `Downloading… ${sizeText(d.loaded)}`)
     : 'Saving…'

@@ -1,4 +1,5 @@
 //! Saving the files the app makes (reports, worksheets, templates) into one folder on the person's Desktop, `Coop_System`, made when first needed,
+//! sorted into a folder per kind of file (PDF, Excel, CSV, Text, Images, Data, Other),
 //! and opening a saved file or showing it in Explorer. Only the folder's own files can be opened from the app, so a page cannot open anything else.
 
 use std::path::{Path, PathBuf};
@@ -61,6 +62,20 @@ pub fn safe_name(raw: &str) -> String {
   s
 }
 
+/// The folder inside Coop_System a file goes to, by its kind: PDF, Excel, CSV, Text, Images, Data, or Other.
+pub fn kind_folder(name: &str) -> &'static str {
+  let ext = Path::new(name).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+  match ext.as_str() {
+    "pdf" => "PDF",
+    "xlsx" | "xls" | "xlsm" => "Excel",
+    "csv" => "CSV",
+    "txt" | "dat" => "Text",
+    "png" | "jpg" | "jpeg" | "gif" | "bmp" | "webp" => "Images",
+    "json" | "xml" => "Data",
+    _ => "Other",
+  }
+}
+
 /// The path to write to: the name itself, or "name (2).ext", "name (3).ext"... so an earlier file is never overwritten.
 fn unique(dir: &Path, name: &str) -> PathBuf {
   let first = dir.join(name);
@@ -85,9 +100,10 @@ pub fn save_to_coop_folder(app: tauri::AppHandle, request: Request<'_>) -> Resul
     .and_then(|v| v.to_str().ok())
     .map(percent_decode)
     .ok_or("The file reached the app without a name, so nothing was saved.")?;
-  let dir = coop_folder(&app)?;
+  let name = safe_name(&name);
+  let dir = coop_folder(&app)?.join(kind_folder(&name));
   std::fs::create_dir_all(&dir).map_err(|e| format!("The folder {} could not be made ({e}), so nothing was saved.", dir.display()))?;
-  let path = unique(&dir, &safe_name(&name));
+  let path = unique(&dir, &name);
   std::fs::write(&path, data).map_err(|e| format!("{} could not be written ({e}). Close it if it is open in another program and try again.", path.display()))?;
   Ok(path.to_string_lossy().into_owned())
 }
@@ -139,6 +155,17 @@ mod tests {
     assert_eq!(safe_name("con.txt"), "_con.txt");
     assert_eq!(safe_name("report. "), "report");
     assert_eq!(safe_name(""), "file");
+  }
+
+  #[test]
+  fn sorts_by_kind() {
+    assert_eq!(kind_folder("portfolio-at-risk-2026-12-10.xlsx"), "Excel");
+    assert_eq!(kind_folder("Worksheet.PDF"), "PDF");
+    assert_eq!(kind_folder("register.csv"), "CSV");
+    assert_eq!(kind_folder("CIC_20261210.txt"), "Text");
+    assert_eq!(kind_folder("R-1-member-data.json"), "Data");
+    assert_eq!(kind_folder("photo.jpg"), "Images");
+    assert_eq!(kind_folder("noextension"), "Other");
   }
 
   #[test]
