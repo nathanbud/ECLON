@@ -6,7 +6,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { FiDownload, FiKey, FiLock, FiPlus } from 'react-icons/fi'
 import {
   approveCic, correctionCic, createCicBatch, downloadCicFile, generateCic, getCicBatch, listCicBatches, listCicFindings, listCicRecords, reconcileCic, resultCic, submitCic,
-  getCicKey, listCicSubmissionTypes, setCicKey, validateCic, type CicBatch, type CicFinding, type CicKey, type CicRecord, type CicStatus,
+  getCicKey, getCicProvider, listCicSubmissionTypes, validateCic, type CicBatch, type CicFinding, type CicKey, type CicRecord, type CicStatus,
 } from './api/cic'
 import { appBackground, glass } from './glass'
 import { labelOf, CIC_WORDS } from './ui/labels'
@@ -20,6 +20,7 @@ import { RADIUS, SURFACE_RADIUS } from './theme'
 import { Hinted, ScreenTitle } from './appleUi'
 import { Explained } from './ui/Explained'
 import { useMe } from './session'
+import type { View } from './Dashboard'
 
 const STEPS: CicStatus[] = ['DRAFT', 'GENERATED', 'VALIDATED', 'APPROVED', 'SUBMITTED', 'RESULT', 'RECONCILED']
 const today = () => new Date().toISOString().slice(0, 10)
@@ -50,9 +51,9 @@ const RECORD_COLUMNS: GridColumn<CicRecord>[] = [
 ]
 
 /** The header of a new batch, in a dialog. */
-function NewBatchDialog({ onClose, onMade }: { onClose: () => void; onMade: (b: CicBatch) => void }) {
+function NewBatchDialog({ provider, onClose, onMade }: { provider: string | null | undefined; onClose: () => void; onMade: (b: CicBatch) => void }) {
   const kinds = useQuery({ queryKey: ['cic-submission-types'], queryFn: listCicSubmissionTypes, staleTime: Infinity })
-  const [form, setForm] = useState({ submissionType: 'Standard', cutOffDate: today(), providerCode: '', version: '1.0', remarks: '' })
+  const [form, setForm] = useState({ submissionType: 'Standard', cutOffDate: today(), version: '1.0', remarks: '' })
   const make = useMutation({ mutationFn: () => createCicBatch(form), onSuccess: (b) => { notify(`Batch ${b.ref} made. Generate its records next.`); onMade(b) }, onError: notifyError })
   return (
     <Dialog open onClose={make.isPending ? undefined : onClose} fullWidth maxWidth="sm" aria-labelledby="cic-new-title">
@@ -63,75 +64,18 @@ function NewBatchDialog({ onClose, onMade }: { onClose: () => void; onMade: (b: 
             {(kinds.data ?? [form.submissionType]).map((s) => <MenuItem key={s} value={s}>{s}</MenuItem>)}
           </TextField>
           <TextField label="Cut-off date" type="date" value={form.cutOffDate} onChange={(e) => setForm({ ...form, cutOffDate: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
-          <Hinted tip="Assigned to the cooperative by the CIC"><TextField required label="Provider code" value={form.providerCode} onChange={(e) => setForm({ ...form, providerCode: e.target.value })} fullWidth /></Hinted>
+          <Hinted tip="Assigned by the CIC; an administrator sets it in Settings > Compliance and Audit > CIC settings">
+            <TextField label="Provider code" value={provider ?? 'Not set'} fullWidth error={provider === null} slotProps={{ input: { readOnly: true } }} />
+          </Hinted>
           <TextField label="Version" value={form.version} onChange={(e) => setForm({ ...form, version: e.target.value })} />
           <TextField label="Remarks" value={form.remarks} onChange={(e) => setForm({ ...form, remarks: e.target.value })} sx={{ gridColumn: { sm: 'span 2' } }} />
         </Box>
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={make.isPending}>Cancel</Button>
-        <Button variant="contained" disabled={make.isPending || !form.providerCode.trim()} onClick={() => make.mutate()}>Create batch</Button>
-      </DialogActions>
-    </Dialog>
-  )
-}
-
-/** One line of the key's details. */
-function KeyLine({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: 1 }}>
-      <Typography variant="body2" color="text.secondary">{label}</Typography>
-      <Typography variant="body2" component="div">{children}</Typography>
-    </Box>
-  )
-}
-
-/**
- * The CIC's public key, which the file sent is encrypted to (what Kleopatra did by hand). Everyone with CIC access sees which key is in use and its
- * fingerprint, to read against the one the CIC gives; an administrator adds or replaces it by pasting the key or opening the CIC's .asc file.
- */
-function CicKeyDialog({ keyInfo, onClose }: { keyInfo: CicKey | undefined; onClose: () => void }) {
-  const me = useMe()
-  const qc = useQueryClient()
-  const [text, setText] = useState('')
-  const save = useMutation({
-    mutationFn: () => setCicKey(text),
-    onSuccess: (k) => { qc.setQueryData(['cic-key'], k); setText(''); notify(`CIC key saved (${k.fingerprint}). Check this fingerprint with the CIC.`) },
-    onError: notifyError,
-  })
-  const load = async (f: File | undefined) => { if (f) setText(await f.text()) }
-  return (
-    <Dialog open onClose={save.isPending ? undefined : onClose} fullWidth maxWidth="sm" aria-labelledby="cic-key-title">
-      <DialogTitle id="cic-key-title">CIC public key</DialogTitle>
-      <DialogContent>
-        {keyInfo && !keyInfo.setUp && <Alert severity="warning" sx={{ mb: 1.5 }}>This database is not set up to keep the CIC key yet. A super administrator applies the database changes in Settings &gt; System.</Alert>}
-        {keyInfo?.ready ? (
-          <Stack spacing={0.75} sx={{ mb: 2 }}>
-            <KeyLine label="Fingerprint"><Box component="span" sx={{ fontFamily: 'Consolas, "Courier New", monospace' }}>{keyInfo.fingerprint}</Box></KeyLine>
-            <KeyLine label="Belongs to">{keyInfo.userIds || '(no name on the key)'}</KeyLine>
-            <KeyLine label="Valid">{keyInfo.created ?? '?'} to {keyInfo.expires ?? 'no end date'}{keyInfo.expired && <Chip size="small" color="error" label="Expired" sx={{ ml: 1 }} />}</KeyLine>
-            <KeyLine label="Added by">{keyInfo.addedBy}, {keyInfo.addedAt?.slice(0, 16).replace('T', ' ')}</KeyLine>
-          </Stack>
-        ) : keyInfo?.setUp && <Alert severity="info" sx={{ mb: 2 }}>No CIC key is set, so the file cannot be encrypted for sending yet.</Alert>}
-        {me.admin ? (
-          <Stack spacing={1}>
-            <Typography variant="subtitle2" component="p">{keyInfo?.ready ? 'Replace the key' : 'Add the key'}</Typography>
-            <Hinted tip="In Kleopatra: right-click the CIC's certificate, Export, and copy the text; or open the .asc file the CIC sent. Only the public key is needed, never a private key.">
-              <TextField label="CIC public key" multiline minRows={4} maxRows={10} value={text} onChange={(e) => setText(e.target.value)} fullWidth
-                placeholder="-----BEGIN PGP PUBLIC KEY BLOCK-----" slotProps={{ htmlInput: { spellCheck: false, style: { fontFamily: 'Consolas, "Courier New", monospace' } } }} />
-            </Hinted>
-            <Box>
-              <Button component="label" disabled={save.isPending}>
-                Open a key file…
-                <input hidden type="file" accept=".asc,.gpg,.pgp,.pub,.txt,.key" aria-label="Open a key file" onChange={(e) => void load(e.target.files?.[0])} />
-              </Button>
-            </Box>
-          </Stack>
-        ) : <Typography variant="body2" color="text.secondary">An administrator adds or replaces the CIC key.</Typography>}
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose} disabled={save.isPending}>Close</Button>
-        {me.admin && <Button variant="contained" disabled={save.isPending || !text.trim() || keyInfo?.setUp === false} onClick={() => save.mutate()}>Save key</Button>}
+        <Explained id="cic-new-why" why={provider === null ? 'The provider code is not set. An administrator sets it in Settings > Compliance and Audit > CIC settings.' : ''}>
+          <Button variant="contained" disabled={make.isPending || !provider} onClick={() => make.mutate()} aria-describedby={provider === null ? 'cic-new-why' : undefined}>Create batch</Button>
+        </Explained>
       </DialogActions>
     </Dialog>
   )
@@ -244,13 +188,14 @@ function NextStep({ b, busy, act, keyInfo }: { b: CicBatch; busy: boolean; act: 
  * at the cut-off date, read what the check found, make the file final, download it and send it, record the CIC's reference and reply, and reconcile. Every step is in the
  * audit log. The file sent is encrypted to the CIC's public key (CIC key); the Excel copy and the transmittal letter are not built.
  */
-export default function CicPage() {
+export default function CicPage({ onOpen }: { onOpen?: (v: View) => void } = {}) {
+  const me = useMe()
   const qc = useQueryClient()
   const batches = useQuery({ queryKey: ['cic-batches'], queryFn: listCicBatches })
   const [selected, setSelected] = useState<number | null>(null)
   const [making, setMaking] = useState(false)
-  const [keyOpen, setKeyOpen] = useState(false)
   const cicKey = useQuery({ queryKey: ['cic-key'], queryFn: getCicKey })
+  const provider = useQuery({ queryKey: ['cic-provider'], queryFn: getCicProvider })
   const [tab, setTab] = useState<'findings' | 'records' | 'log'>('findings')
   const [type, setType] = useState('')
   const [rstatus, setRstatus] = useState('')
@@ -285,13 +230,29 @@ export default function CicPage() {
           <ScreenTitle title="CIC submission" sx={{ flex: 1 }}>
             The credit information file for the Credit Information Corporation. Make a batch, generate its records from the books as at the cut-off date, read what the
             check found, make the file final, send it, and record the CIC’s reference and reply. One person with CIC access may do every step; each is kept in the audit log.
-            The file sent is the zip encrypted to the CIC’s public key (.gpg), as Kleopatra made it; an administrator sets the key with CIC key. The Excel copy and the
+            The file sent is the zip encrypted to the CIC’s public key (.gpg), as Kleopatra made it. The provider code and the key come from the CIC; an administrator sets
+            them in Settings &gt; Compliance and Audit &gt; CIC settings. The Excel copy and the
             transmittal letter are not built: the CIC has not given their layouts.
           </ScreenTitle>
-          <Button variant="outlined" startIcon={<FiKey />} onClick={() => setKeyOpen(true)} color={cicKey.data && (!cicKey.data.ready || cicKey.data.expired) ? 'warning' : 'primary'}>
-            CIC key{cicKey.data && !cicKey.data.ready ? ' (not set)' : cicKey.data?.expired ? ' (expired)' : ''}
-          </Button>
           <Button variant="contained" startIcon={<FiPlus />} onClick={() => setMaking(true)}>New batch</Button>
+        </Box>
+        <Box component="section" aria-label="From the CIC" sx={(t) => ({ ...glass(t), px: 2, py: 1.25, mb: 2, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' })}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+            <Typography variant="body2" color="text.secondary">Provider code</Typography>
+            {provider.data && (provider.data.providerCode
+              ? <Typography variant="body2" sx={{ fontWeight: 600, fontFamily: 'Consolas, "Courier New", monospace' }}>{provider.data.providerCode}</Typography>
+              : <Chip size="small" color="warning" variant="outlined" label="Not set" />)}
+          </Box>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+            <Box component="span" aria-hidden sx={{ display: 'grid', color: 'text.secondary' }}><FiKey /></Box>
+            <Typography variant="body2" color="text.secondary">CIC key</Typography>
+            {cicKey.data && (cicKey.data.ready
+              ? <Typography variant="body2" sx={{ fontFamily: 'Consolas, "Courier New", monospace', overflowWrap: 'anywhere' }}>{cicKey.data.fingerprint}</Typography>
+              : <Chip size="small" color="warning" variant="outlined" label="Not set" />)}
+            {cicKey.data?.expired && <Chip size="small" color="error" variant="outlined" label="Expired" />}
+          </Box>
+          <Box sx={{ flex: 1 }} />
+          {me.admin && onOpen && <Button size="small" onClick={() => onOpen('cicsettings')}>CIC settings</Button>}
         </Box>
 
         <Box component="section" aria-label="Batches" sx={(t) => ({ p: 2, mb: 2, ...glass(t) })}>
@@ -370,8 +331,7 @@ export default function CicPage() {
           </Box>
         )}
       </Box>
-      {keyOpen && <CicKeyDialog keyInfo={cicKey.data} onClose={() => setKeyOpen(false)} />}
-      {making && <NewBatchDialog onClose={() => setMaking(false)} onMade={(nb) => { setMaking(false); open(nb); void qc.invalidateQueries({ queryKey: ['cic-batches'] }) }} />}
+      {making && <NewBatchDialog provider={provider.data ? provider.data.providerCode : undefined} onClose={() => setMaking(false)} onMade={(nb) => { setMaking(false); open(nb); void qc.invalidateQueries({ queryKey: ['cic-batches'] }) }} />}
     </Box>
   )
 }

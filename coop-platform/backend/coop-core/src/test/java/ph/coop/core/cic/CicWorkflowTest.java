@@ -37,10 +37,13 @@ class CicWorkflowTest {
     void ready() {
         assumeTrue(db.tableExists("ecis_cic_record"), "V052 has not been applied");
         SecurityContextHolder.getContext().setAuthentication(maker);
+        jdbc.update("DELETE FROM ecis_setting WHERE setting_key = ?", ph.coop.core.config.Policies.CIC_PROVIDER_CODE);
+        jdbc.update("INSERT INTO ecis_setting (setting_key, setting_value, updated_by, updated_at) VALUES (?, ?, 'test', CURRENT_TIMESTAMP)",
+            ph.coop.core.config.Policies.CIC_PROVIDER_CODE, "CO008840");
     }
 
     private long batch() {
-        return ((Number) cic.create(new CicController.NewBatch("Standard", LocalDate.of(2024, 12, 31).toString(), "CO008840", "1.0", "test"), maker).get("id")).longValue();
+        return ((Number) cic.create(new CicController.NewBatch("Standard", LocalDate.of(2024, 12, 31).toString(), "1.0", "test"), maker).get("id")).longValue();
     }
 
     private static String status(Map<String, Object> b) {

@@ -83,7 +83,7 @@ describe('Policies', () => {
     show()
     expect(await screen.findByRole('heading', { name: 'Ledger accounts' })).toBeInTheDocument()
     expect(screen.getByText('Not chosen')).toBeInTheDocument()
-    expect(screen.getByText(/1 account or type is not chosen yet/)).toBeInTheDocument()
+    expect(screen.getByText(/1 policy is not set yet/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Change Profile edits' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Change Time deposit certificate fee' })).toBeDisabled()
   })

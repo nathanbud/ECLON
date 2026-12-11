@@ -13,7 +13,7 @@ import { roleTitles } from './ui/roleTitles'
 import { FiChevronDown } from 'react-icons/fi'
 import { REDUCED_MOTION } from './motion'
 
-export type View = 'home' | 'accessrequests' | 'productroles' | 'members' | 'accounts' | 'accounting' | 'backoffice' | 'approvals' | 'users' | 'audit' | 'loansetup' | 'amortization' | 'settings' | 'frontoffice' | 'loanapp' | 'loans' | 'procurement' | 'inventory' | 'pos' | 'assets' | 'reports' | 'documents' | 'workflows' | 'membershippolicy' | 'tellerlimits' | 'policies' | 'documentation' | 'branding' | 'connections' | 'backup' | 'privacy' | 'cic' | 'dividends' | 'kycreview' | 'accounttypes' | 'dormancy' | 'businessday' | 'slcontrols' | 'errors' | 'startersetup'  | 'departments' | 'memberdefaults' | 'features'
+export type View = 'home' | 'accessrequests' | 'productroles' | 'members' | 'accounts' | 'accounting' | 'backoffice' | 'approvals' | 'users' | 'audit' | 'loansetup' | 'amortization' | 'settings' | 'frontoffice' | 'loanapp' | 'loans' | 'procurement' | 'inventory' | 'pos' | 'assets' | 'reports' | 'documents' | 'workflows' | 'membershippolicy' | 'tellerlimits' | 'policies' | 'documentation' | 'branding' | 'connections' | 'backup' | 'privacy' | 'cic' | 'dividends' | 'kycreview' | 'accounttypes' | 'dormancy' | 'businessday' | 'slcontrols' | 'errors' | 'startersetup'  | 'departments' | 'memberdefaults' | 'features' | 'cicsettings'
 
 const EASE = 'cubic-bezier(.2,.8,.2,1)'
 

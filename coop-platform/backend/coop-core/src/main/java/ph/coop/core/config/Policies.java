@@ -83,6 +83,9 @@ public class Policies {
     public static final String AUDIT_SEAL = "system.audit_seal";
     public static final String CIC_MAPPING_CONFIRMED = "system.cic_mapping_confirmed";
     public static final String REPORT_NAME = "system.report_name";
+    public static final String CIC_PROVIDER_CODE = "cic.provider_code";
+    /** Values an outside body assigns to the cooperative (the CIC's provider code): no starting value, never assumed; what needs one is refused until it is set. */
+    public static final java.util.Set<String> ASSIGNED = java.util.Set.of(CIC_PROVIDER_CODE);
 
     private static BigDecimal n(String v) {
         return v == null ? null : new BigDecimal(v);
@@ -103,7 +106,7 @@ public class Policies {
     }
 
     static final String ACCOUNTS = "Ledger accounts", TYPES = "Account types", FEES = "Fees and rates", FRONT = "Front office", LOANS = "Loans",
-            MEMBERS = "Membership", SIGN_IN = "Sign-in", PRIVACY = "Data privacy", FINGERS = "Fingerprints";
+            MEMBERS = "Membership", SIGN_IN = "Sign-in", PRIVACY = "Data privacy", FINGERS = "Fingerprints", CIC = "CIC";
 
     /** Every policy, in the order the screen lists them. */
     public static final List<Def> ALL = List.of(
@@ -183,6 +186,9 @@ public class Policies {
             "A recorded breach must be notified within this many hours of being found. Confirm against the Data Privacy Act."),
         def(PRIVACY_REQUEST_DAYS, PRIVACY, "Data subject request due within (days)", Kind.NUMBER, "30", "1", "365", false,
             "A data subject's request is due this many days after it is received. Confirm against the Data Privacy Act."),
+        def(CIC_PROVIDER_CODE, CIC, "Provider code the CIC assigned", Kind.TEXT, null, null, null, false,
+            "The code the Credit Information Corporation gave the cooperative as a submitting entity (for example CO008840). It heads every CIC file and names it; "
+                + "a CIC batch cannot be made until it is set. Set it in Settings > Compliance and Audit > CIC settings."),
         def(FINGERPRINT_MIN_QUALITY, FINGERS, "Lowest scan quality", Kind.NUMBER, "50", "1", "100", false,
             "A fingerprint scan below this quality is refused."),
         def(FINGERPRINT_MATCH, FINGERS, "Match score", Kind.DECIMAL, "0.80", "0.50", "0.99", false,

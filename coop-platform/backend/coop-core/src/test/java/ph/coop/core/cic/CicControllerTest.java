@@ -38,10 +38,18 @@ class CicControllerTest {
     void ready() {
         assumeTrue(db.tableExists("ecis_cic_batch"), "V047 has not been applied");
         SecurityContextHolder.getContext().setAuthentication(who);
+        setProvider("CO008840");
+    }
+
+    /** The cooperative's CIC provider code, as CIC settings keeps it (rolled back with the test); null clears it. */
+    private void setProvider(String code) {
+        jdbc.update("DELETE FROM ecis_setting WHERE setting_key = ?", ph.coop.core.config.Policies.CIC_PROVIDER_CODE);
+        if (code != null) jdbc.update("INSERT INTO ecis_setting (setting_key, setting_value, updated_by, updated_at) VALUES (?, ?, 'test', CURRENT_TIMESTAMP)",
+            ph.coop.core.config.Policies.CIC_PROVIDER_CODE, code);
     }
 
     private CicController.NewBatch valid() {
-        return new CicController.NewBatch("Standard", LocalDate.now().toString(), "co008840", "1.0", "January data");
+        return new CicController.NewBatch("Standard", LocalDate.now().toString(), "1.0", "January data");
     }
 
     /** The zip holds one text file named like the zip, {provider}_CSDF_{yyyyMMddHHmmss}.txt, at its root; returns the text. */
@@ -73,11 +81,13 @@ class CicControllerTest {
 
     @Test
     void aHeaderThatIsMissingOrWrongIsRefused() {
-        assertThrows(ResponseStatusException.class, () -> cic.create(new CicController.NewBatch("Weekly", null, "CO008840", "1.0", null), who), "unknown submission type");
-        assertThrows(ResponseStatusException.class, () -> cic.create(new CicController.NewBatch("Standard", null, "", "1.0", null), who), "provider code");
-        assertThrows(ResponseStatusException.class, () -> cic.create(new CicController.NewBatch("Standard", null, "CO008840", "one", null), who), "version");
-        assertThrows(ResponseStatusException.class, () -> cic.create(new CicController.NewBatch("Standard", LocalDate.now().plusDays(1).toString(), "CO008840", "1.0", null), who), "future cut-off");
-        assertThrows(ResponseStatusException.class, () -> cic.create(new CicController.NewBatch("Standard", "31/10/2026", "CO008840", "1.0", null), who), "date format");
+        assertThrows(ResponseStatusException.class, () -> cic.create(new CicController.NewBatch("Weekly", null, "1.0", null), who), "unknown submission type");
+        assertThrows(ResponseStatusException.class, () -> cic.create(new CicController.NewBatch("Standard", null, "one", null), who), "version");
+        assertThrows(ResponseStatusException.class, () -> cic.create(new CicController.NewBatch("Standard", LocalDate.now().plusDays(1).toString(), "1.0", null), who), "future cut-off");
+        assertThrows(ResponseStatusException.class, () -> cic.create(new CicController.NewBatch("Standard", "31/10/2026", "1.0", null), who), "date format");
+        setProvider(null);
+        ResponseStatusException none = assertThrows(ResponseStatusException.class, () -> cic.create(new CicController.NewBatch("Standard", null, "1.0", null), who), "no provider code");
+        assertTrue(none.getReason().contains("CIC settings"), none.getReason());
     }
 
     @Test

@@ -44,7 +44,8 @@ public class CicController {
     /** Index = the code written in the header's Submission Type column (0 Standard, 1 Correction, 2 Full resubmission). To confirm against the CIC layout. */
     static final List<String> SUBMISSION_TYPES = List.of("Standard", "Correction", "Full resubmission");
 
-    public record NewBatch(String submissionType, String cutOffDate, String providerCode, String version, String remarks) {}
+    /** A new batch's header; the provider code is not typed: it is the cooperative's own (CIC settings). */
+    public record NewBatch(String submissionType, String cutOffDate, String version, String remarks) {}
 
     private final JdbcTemplate jdbc;
     private final Db db;
@@ -91,8 +92,9 @@ public class CicController {
     public Map<String, Object> create(@RequestBody NewBatch in, Authentication auth) {
         int type = SUBMISSION_TYPES.indexOf(in.submissionType() == null ? "" : in.submissionType().trim());
         if (type < 0) throw bad("Choose the submission type: " + String.join(", ", SUBMISSION_TYPES) + ".");
-        String provider = in.providerCode() == null ? "" : in.providerCode().trim().toUpperCase();
-        if (!provider.matches("[A-Z0-9]{3,20}")) throw bad("Give the provider code the CIC assigned to the cooperative (letters and digits).");
+        String provider = providerCode();
+        if (provider == null) throw conflict("The cooperative's CIC provider code is not set, so a batch cannot be made and nothing was saved. An administrator sets it in "
+            + "Settings > Compliance and Audit > CIC settings, as the CIC gave it.");
         String version = in.version() == null ? "" : in.version().trim();
         if (!version.matches("\\d+(\\.\\d+)*")) throw bad("The version must look like 1.0.");
         LocalDate cutOff;
@@ -293,6 +295,20 @@ public class CicController {
     }
 
     /** The CIC key in use: its fingerprint (in groups of four, to read against what the CIC publishes), names and dates, and who added it. {@code ready} false when none is set. */
+    /** The provider code the CIC assigned (Settings > Compliance and Audit > CIC settings, policy {@code cic.provider_code}), or null while it is not set. */
+    private String providerCode() {
+        String v = policies.value(ph.coop.core.config.Policies.CIC_PROVIDER_CODE);
+        return v == null || v.isBlank() ? null : v;
+    }
+
+    /** The provider code new batches carry, for everyone with CIC access (the setting itself is changed by an administrator). */
+    @GetMapping("/provider")
+    public Map<String, Object> provider() {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("providerCode", providerCode());
+        return out;
+    }
+
     @GetMapping("/key")
     public Map<String, Object> key() {
         Map<String, Object> out = new LinkedHashMap<>();

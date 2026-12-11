@@ -2,7 +2,7 @@ import { Box, Button, Checkbox, Chip, Divider, FormControlLabel, FormGroup, List
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from 'react'
 import {
-  FiBookOpen, FiCalendar, FiCreditCard, FiGrid, FiHash, FiLayers, FiLock, FiMonitor, FiPercent, FiShield, FiSliders, FiToggleRight, FiType, FiUserCheck, FiUsers,
+  FiBookOpen, FiCalendar, FiCreditCard, FiGrid, FiHash, FiLayers, FiLock, FiMonitor, FiPercent, FiSend, FiShield, FiSliders, FiToggleRight, FiType, FiUserCheck, FiUsers,
 } from 'react-icons/fi'
 import { getChart } from './api'
 import {
@@ -100,6 +100,7 @@ const GROUPS: Record<string, { icon: ReactNode; color: Tint }> = {
   'Data privacy': { icon: <FiShield />, color: 'blue' },
   Fingerprints: { icon: <FiUserCheck />, color: 'teal' },
   'System switches': { icon: <FiToggleRight />, color: 'gray' },
+  CIC: { icon: <FiSend />, color: 'purple' },
 }
 const groupLook = (g: string) => GROUPS[g] ?? { icon: <FiSliders />, color: 'gray' as Tint }
 
@@ -229,7 +230,7 @@ export default function PoliciesPage() {
                       {onlyMissing ? 'Show all policies' : 'Show only these'}
                     </Button>
                   )}>
-                    {missing === 1 ? '1 account or type is' : `${missing} accounts or types are`} not chosen yet; what needs {missing === 1 ? 'it' : 'them'} is refused until {missing === 1 ? 'it is' : 'they are'}.
+                    {missing === 1 ? '1 policy is' : `${missing} policies are`} not set yet; what needs {missing === 1 ? 'it' : 'them'} is refused until {missing === 1 ? 'it is' : 'they are'}.
                   </Alert>
                 )}
                 <Box sx={{ '& .MuiTextField-root': { width: '100%' }, maxWidth: 420 }}>

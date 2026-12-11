@@ -17,6 +17,7 @@ final class PolicyRules {
         return switch (d.kind()) {
             case MONEY -> !v.matches("-?[0-9]+(\\.[0-9]{0,2})?") ? v : new BigDecimal(v).setScale(2).toPlainString();
             case TD_TYPES -> String.join(",", codes(v).stream().map(String::valueOf).toList());
+            case TEXT -> Policies.CIC_PROVIDER_CODE.equals(d.key()) ? v.toUpperCase() : v;
             case SWITCH -> v.equalsIgnoreCase("true") || v.equalsIgnoreCase("on") ? "true" : v.equalsIgnoreCase("false") || v.equalsIgnoreCase("off") ? "false" : v;
             default -> v;
         };
@@ -43,6 +44,7 @@ final class PolicyRules {
             case SWITCH:
                 return v.equals("true") || v.equals("false") ? null : "Choose on or off.";
             case TEXT:
+                if (Policies.CIC_PROVIDER_CODE.equals(d.key())) return v.matches("[A-Z0-9]{3,20}") ? null : "Use the code exactly as the CIC gave it: 3 to 20 capital letters and digits.";
                 return v.length() <= 80 ? null : "Use at most 80 characters.";
             default:
                 break;

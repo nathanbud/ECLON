@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import {
   FiBarChart2, FiBook, FiBookOpen, FiBriefcase, FiClipboard, FiEdit, FiCreditCard, FiDatabase, FiDownloadCloud, FiFilePlus, FiFileText, FiGitMerge, FiImage, FiInbox, FiLayers, FiList, FiMoon, FiPercent, FiRepeat,
   FiSend, FiSettings, FiShield, FiShoppingCart, FiSliders, FiPieChart, FiTrendingUp, FiUserCheck, FiUserPlus, FiUsers, FiLock, FiCalendar, FiHome,
-  FiClock, FiToggleRight, FiCheckSquare, FiAlertTriangle, FiPackage, FiTarget,
+  FiClock, FiToggleRight, FiCheckSquare, FiAlertTriangle, FiPackage, FiTarget, FiKey,
 } from 'react-icons/fi'
 import { CoinIcon } from '../ui/moneyIcons'
 import type { Me } from '../api'
@@ -132,6 +132,7 @@ export const SCREENS: Screen[] = [
 
   // compliance and records
   { id: 'cic', label: 'CIC submission', note: 'Credit information file for the Credit Information Corporation', domain: 'compliance', icon: <FiSend />, view: 'cic', who: 'cic', tile: true, keywords: 'credit information corporation bureau submit file' },
+  { id: 'cicsettings', label: 'CIC settings', note: 'The provider code and public key the Credit Information Corporation gave the cooperative', domain: 'compliance', icon: <FiKey />, view: 'cicsettings', who: 'admin', keywords: 'cic credit information corporation provider code public key gpg kleopatra encryption fingerprint' },
   { id: 'privacy', label: 'Data privacy', note: 'Requests, incidents, sharing, notices and retention', domain: 'compliance', icon: <FiShield />, view: 'privacy', who: 'privacy', tile: true, keywords: 'privacy dpo data protection incident consent' },
   { id: 'audit', label: 'Audit Log', note: 'Every change made, who made it and why', domain: 'compliance', icon: <FiClipboard />, view: 'audit', who: 'auditlog', tile: true, keywords: 'audit trail log history integrity seal' },
   { id: 'documents', label: 'Documents', note: 'Scanned IDs, contracts and deeds, and who may read them', domain: 'compliance', icon: <FiFileText />, view: 'documents', who: 'documents', tile: true, keywords: 'documents files scans records' },
@@ -166,7 +167,7 @@ export const HOME = { label: 'Home', icon: <FiHome />, note: 'Your start page' }
 /** The area a screen belongs to, by its view: hidden while this cooperative has it switched off (Settings > System > Features). */
 const VIEW_FEATURE: Partial<Record<View, Feature>> = {
   loans: 'loans', loanapp: 'loans', loansetup: 'loans', amortization: 'loans', dormancy: 'savings', dividends: 'dividends',
-  pos: 'pos', inventory: 'inventory', procurement: 'procurement', assets: 'assets', cic: 'cic',
+  pos: 'pos', inventory: 'inventory', procurement: 'procurement', assets: 'assets', cic: 'cic', cicsettings: 'cic',
 }
 
 export function featureOf(s: Pick<Screen, 'view' | 'tab'> | undefined): Feature | undefined {

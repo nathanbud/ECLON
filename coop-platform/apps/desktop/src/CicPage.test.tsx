@@ -18,37 +18,42 @@ const batch = (status: CicBatch['status'], over: Partial<CicBatch> = {}): CicBat
 
 const api = vi.hoisted(() => ({
   listCicBatches: vi.fn(), listCicSubmissionTypes: vi.fn(() => Promise.resolve(['Standard', 'Correction', 'Full resubmission'])), getCicBatch: vi.fn(), createCicBatch: vi.fn(), generateCic: vi.fn(), validateCic: vi.fn(), approveCic: vi.fn(), submitCic: vi.fn(), resultCic: vi.fn(),
-  reconcileCic: vi.fn(), correctionCic: vi.fn(), listCicRecords: vi.fn(), listCicFindings: vi.fn(), downloadCicFile: vi.fn(), getCicKey: vi.fn(), setCicKey: vi.fn(),
+  reconcileCic: vi.fn(), correctionCic: vi.fn(), listCicRecords: vi.fn(), listCicFindings: vi.fn(), downloadCicFile: vi.fn(), getCicKey: vi.fn(), getCicProvider: vi.fn(),
 }))
 vi.mock('./api/cic', async (orig) => ({ ...(await orig<typeof import('./api/cic')>()), ...api }))
 
 const KEY: CicKey = { setUp: true, ready: true, fingerprint: '1239 76DD DBCB 1CA4 7755 049C 0029 B497 9C4F F906', userIds: 'CIC <cic@example.invalid>', created: '2026-01-01', expires: null, expired: false, addedBy: 'boss', addedAt: '2026-12-11T10:00:00' }
 
-function show(b: CicBatch | null, key: CicKey = { setUp: true, ready: false }, admin = false) {
+function show(b: CicBatch | null, key: CicKey = { setUp: true, ready: false }, admin = false, provider: string | null = 'CO008840') {
   api.getCicKey.mockResolvedValue(key)
+  api.getCicProvider.mockResolvedValue({ providerCode: provider })
   api.listCicBatches.mockResolvedValue(b ? [b] : [])
   api.getCicBatch.mockResolvedValue(b)
   api.listCicRecords.mockResolvedValue({ total: 0, items: [] })
   api.listCicFindings.mockResolvedValue([{ severity: 'WARNING', field: 'Mobile number', message: 'There is no mobile number.', record_id: 1, record_type: 'ID', subject_key: '01000100523', contract_no: null }])
   const me = { username: admin ? 'boss' : 'acct', admin, roles: [] } as unknown as Me
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SessionCtx.Provider value={me}><AppThemeProvider><CicPage /><Notices /></AppThemeProvider></SessionCtx.Provider></QueryClientProvider>)
+  const onOpen = vi.fn()
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SessionCtx.Provider value={me}><AppThemeProvider><CicPage onOpen={onOpen} /><Notices /></AppThemeProvider></SessionCtx.Provider></QueryClientProvider>)
+  return onOpen
 }
 
 describe('CicPage', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('shows an empty list and makes a batch in a dialog, only with a provider code', async () => {
+  it('shows an empty list and makes a batch in a dialog with the provider code from CIC settings', async () => {
     show(null)
     expect(await screen.findByText(/No batches yet/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'New batch' }))
     const dialog = screen.getByRole('dialog', { name: 'New CIC batch' })
+    const code = within(dialog).getByLabelText(/Provider code/)
+    expect(code).toHaveValue('CO008840')
+    expect(code).toHaveAttribute('readonly')
     const create = within(dialog).getByRole('button', { name: 'Create batch' })
-    expect(create).toBeDisabled()
-    await userEvent.type(within(dialog).getByLabelText(/Provider code/), 'CO008840')
     expect(create).toBeEnabled()
     api.createCicBatch.mockResolvedValue(batch('DRAFT'))
     await userEvent.click(create)
-    expect(api.createCicBatch).toHaveBeenCalledWith(expect.objectContaining({ providerCode: 'CO008840', submissionType: 'Standard' }))
+    expect(api.createCicBatch).toHaveBeenCalledWith(expect.objectContaining({ submissionType: 'Standard' }))
+    expect(api.createCicBatch.mock.calls[0][0]).not.toHaveProperty('providerCode')
     expect(await screen.findByText(/Batch CIC-2026-0007 made/)).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).toBeNull()
   })
@@ -92,7 +97,6 @@ describe('CicPage', () => {
     const gpg = await screen.findByRole('button', { name: 'Download for the CIC (.gpg)' })
     expect(gpg).toBeDisabled()
     expect(gpg).toHaveAccessibleDescription(/No CIC key is set yet/)
-    expect(screen.getByRole('button', { name: 'CIC key (not set)' })).toBeInTheDocument()
   })
 
   it('downloads the file encrypted to the CIC key once one is set', async () => {
@@ -105,26 +109,28 @@ describe('CicPage', () => {
     expect(await screen.findByText(/CO008840_CSDF_20241231120000.zip.gpg, encrypted to the CIC's key/)).toBeInTheDocument()
   })
 
-  it('shows the key in use to everyone and lets only an administrator replace it', async () => {
-    show(null, KEY)
-    await userEvent.click(await screen.findByRole('button', { name: 'CIC key' }))
-    const dialog = screen.getByRole('dialog', { name: 'CIC public key' })
-    expect(within(dialog).getByText(KEY.fingerprint as string)).toBeInTheDocument()
-    expect(within(dialog).queryByRole('button', { name: 'Save key' })).toBeNull()
-    expect(within(dialog).getByText('An administrator adds or replaces the CIC key.')).toBeInTheDocument()
+  it('holds a new batch back, saying where, while the provider code is not set', async () => {
+    show(null, undefined, false, null)
+    await userEvent.click(await screen.findByRole('button', { name: 'New batch' }))
+    const dialog = screen.getByRole('dialog', { name: 'New CIC batch' })
+    const create = within(dialog).getByRole('button', { name: 'Create batch' })
+    await vi.waitFor(() => expect(within(dialog).getByLabelText(/Provider code/)).toHaveValue('Not set'))
+    expect(create).toBeDisabled()
+    expect(create).toHaveAccessibleDescription(/Settings > Compliance and Audit > CIC settings/)
   })
 
-  it('lets an administrator paste the key and save it', async () => {
-    show(null, { setUp: true, ready: false }, true)
-    await userEvent.click(await screen.findByRole('button', { name: 'CIC key (not set)' }))
-    const dialog = screen.getByRole('dialog', { name: 'CIC public key' })
-    const save = within(dialog).getByRole('button', { name: 'Save key' })
-    expect(save).toBeDisabled()
-    await userEvent.type(within(dialog).getByLabelText('CIC public key'), 'KEY TEXT')
-    api.setCicKey.mockResolvedValue(KEY)
-    await userEvent.click(save)
-    expect(api.setCicKey).toHaveBeenCalledWith('KEY TEXT')
-    expect(await screen.findByText(/CIC key saved/)).toBeInTheDocument()
+  it('shows the provider code and key in use, with no way to change them here; an administrator gets a link to CIC settings', async () => {
+    show(null, KEY)
+    expect(await screen.findByText('CO008840')).toBeInTheDocument()
+    expect(await screen.findByText(KEY.fingerprint as string)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /CIC key/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'CIC settings' })).toBeNull()
+  })
+
+  it('takes an administrator to CIC settings', async () => {
+    const onOpen = show(null, { setUp: true, ready: false }, true)
+    await userEvent.click(await screen.findByRole('button', { name: 'CIC settings' }))
+    expect(onOpen).toHaveBeenCalledWith('cicsettings')
   })
 
   it('shows a refusal from the server as a pop-up, not in the page', async () => {

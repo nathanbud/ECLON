@@ -19,7 +19,12 @@ export const listCicSubmissionTypes = () => getJson<string[]>('/api/cic/submissi
 
 export const listCicBatches = () => getJson<CicBatch[]>('/api/cic/batches')
 export const getCicBatch = (id: number) => getJson<CicBatch>(`/api/cic/batches/${id}`)
-export const createCicBatch = (b: { submissionType: string; cutOffDate: string; providerCode: string; version: string; remarks: string }) => send<CicBatch>('POST', '/api/cic/batches', b)
+/** A new batch; it carries the cooperative's provider code from CIC settings, not a typed one. */
+export const createCicBatch = (b: { submissionType: string; cutOffDate: string; version: string; remarks: string }) => send<CicBatch>('POST', '/api/cic/batches', b)
+/** The provider code the CIC assigned (Settings > Compliance and Audit > CIC settings); null while it is not set. */
+export const getCicProvider = () => getJson<{ providerCode: string | null }>('/api/cic/provider')
+/** The policy that keeps the provider code (changed through the Policies API, with a reason). */
+export const CIC_PROVIDER_POLICY = 'cic.provider_code'
 export const generateCic = (id: number, sample: number) => send<CicBatch>('POST', `/api/cic/batches/${id}/generate?sample=${sample}`, {})
 export const validateCic = (id: number) => send<CicBatch>('POST', `/api/cic/batches/${id}/validate`, {})
 export const approveCic = (id: number, excludeErrors: boolean, note: string) => send<CicBatch>('POST', `/api/cic/batches/${id}/approve`, { excludeErrors, note })

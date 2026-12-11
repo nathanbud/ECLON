@@ -45,10 +45,20 @@ class PolicyRulesTest {
             assertFalse(d.help() == null || d.help().isBlank(), "explained: " + d.key());
             // an account or a type is never assumed: each cooperative chooses its own
             if (Policies.isChoice(d)) assertNull(d.start(), "no starting account or type: " + d.key());
+            else if (Policies.ASSIGNED.contains(d.key())) assertNull(d.start(), "a value an outside body assigns is never assumed: " + d.key());
             else assertNull(PolicyRules.problem(d, d.start()), "the starting value fits: " + d.key());
             // what moves money waits for a second administrator
             if (Policies.isChoice(d)) assertTrue(d.approval(), "approval: " + d.key());
         }
+    }
+
+    @Test
+    void theCicProviderCodeIsKeptAsTheCicGaveIt() {
+        Policies.Def d = def(Policies.CIC_PROVIDER_CODE);
+        assertEquals("CO008840", PolicyRules.clean(d, " co008840 "));
+        assertNull(PolicyRules.problem(d, "CO008840"));
+        assertTrue(PolicyRules.problem(d, "CO-0088").contains("capital letters and digits"));
+        assertTrue(PolicyRules.problem(d, "").contains("Enter"));
     }
 
     @Test
