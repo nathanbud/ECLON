@@ -1,8 +1,10 @@
 import { Box, Button, Chip, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@mui/material'
 import { useMutation } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
-import { FiAlertTriangle, FiCheckCircle, FiDownload, FiPrinter } from 'react-icons/fi'
-import { getPortfolioAtRisk, type ParLoan, type ParRatio, type PortfolioAtRisk as Result } from '../api/par'
+import { FiAlertTriangle, FiCheckCircle, FiDownload, FiGrid, FiPrinter } from 'react-icons/fi'
+import { getPortfolioAtRisk, type ParLoan, type ParRatio, type ParResult, type PortfolioAtRisk as Result } from '../api/par'
+import { DataGrid } from '../ui/DataGrid'
+import type { GridColumn } from '../ui/gridRules'
 import { logExport } from '../api/privacy'
 import { AboutNote, ScreenTitle } from '../appleUi'
 import { useMe } from '../session'
@@ -12,20 +14,19 @@ import { Loading } from '../ui/Loading'
 import { money, nameCase, tabular } from '../ui/format'
 import { notifyError } from '../ui/notices'
 import { RADIUS } from '../theme'
-import { parCsv } from './par'
+import { parCsv, parWorkbook } from './par'
+import { XLSX_TYPE, xlsxBytes } from '../ui/xlsx'
 import { bucketColor, Tile } from './ReceivablesAging'
 
-/** Past-due loans drawn at once; the rest wait for Show all, so a large book does not freeze the window. */
-const ROW_LIMIT = 1000
 
 const today = () => new Date().toLocaleDateString('en-CA')
 const pct = (n: number) => `${n.toFixed(2)}%`
 const head = { fontWeight: 700 } as const
 const num = { ...tabular, whiteSpace: 'nowrap' } as const
 
-function download(name: string, text: string) {
+function save(name: string, content: string | Uint8Array, type: string) {
   try {
-    const url = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv;charset=utf-8' }))
+    const url = URL.createObjectURL(new Blob([content as BlobPart], { type }))
     const a = document.createElement('a')
     a.href = url
     a.download = name
@@ -45,47 +46,33 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-/** Height of the scrolling past-due list; its header stays in view. Printing shows every row drawn. */
-const SCROLL_HEIGHT = 480
+/** The loan lists (past-due, DOSRI over 60 days) in the app's data grid. */
+const LOAN_COLUMNS: GridColumn<ParLoan>[] = [
+  { key: 'name', label: 'Member', width: 250, value: (l) => nameCase(l.name),
+    render: (l) => <>{nameCase(l.name)}{l.dosri && <Chip size="small" variant="outlined" color="warning" label={`DOSRI: ${l.dosri}`} sx={{ ml: 1 }} />}</> },
+  { key: 'clientId', label: 'Member ID', type: 'text', width: 100, value: (l) => String(l.clientId) },
+  { key: 'type', label: 'Loan type', width: 180, value: (l) => l.typeName },
+  { key: 'ref', label: 'Reference', width: 100, value: (l) => String(l.refNo) },
+  { key: 'outstanding', label: 'Outstanding', type: 'money', sum: true, value: (l) => l.outstanding },
+  { key: 'pastDue', label: 'Past-due principal', type: 'money', sum: true, value: (l) => l.pastDuePrincipal },
+  { key: 'days', label: 'Days late', type: 'number', value: (l) => l.daysPastDue },
+  { key: 'since', label: 'Late since', type: 'date', value: (l) => l.pastDueSince },
+  { key: 'bucket', label: 'Age', width: 100, value: (l) => (l.bucket === 'OVER-365' ? 'Over 365' : l.bucket) },
+  { key: 'dosri', label: 'DOSRI', width: 140, hidden: true, value: (l) => l.dosri },
+]
 
-function LoanRows({ loans, label, scroll = false }: { loans: ParLoan[]; label: string; scroll?: boolean }) {
-  return (
-    <TableContainer {...(scroll ? { tabIndex: 0, role: 'region', 'aria-label': `${label}, scrollable` } : {})}
-      sx={scroll ? { maxHeight: SCROLL_HEIGHT, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: `${RADIUS}px`, '@media print': { maxHeight: 'none', overflow: 'visible', border: 0 } } : undefined}>
-      <Table size="small" stickyHeader={scroll} aria-label={label} sx={scroll ? (t) => ({ '& .MuiTableCell-stickyHeader': { bgcolor: t.palette.background.paper } }) : undefined}>
-        <TableHead>
-          <TableRow>
-            <TableCell sx={head}>Member</TableCell>
-            <TableCell sx={head}>Loan type</TableCell>
-            <TableCell sx={head} align="right">Reference</TableCell>
-            <TableCell sx={head} align="right">Outstanding</TableCell>
-            <TableCell sx={head} align="right">Past-due principal</TableCell>
-            <TableCell sx={head} align="right">Days late</TableCell>
-            <TableCell sx={head}>Late since</TableCell>
-            <TableCell sx={head}>Age</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {loans.map((l) => (
-            <TableRow key={`${l.clientId}/${l.typeCode}/${l.refNo}`} hover>
-              <TableCell>
-                {nameCase(l.name)} <Typography component="span" variant="body2" color="text.secondary">· {l.clientId}</Typography>
-                {l.dosri && <Chip size="small" variant="outlined" color="warning" label={`DOSRI: ${l.dosri}`} sx={{ ml: 1 }} />}
-              </TableCell>
-              <TableCell>{l.typeName}</TableCell>
-              <TableCell align="right" sx={num}>{l.refNo}</TableCell>
-              <TableCell align="right" sx={num}>{money(l.outstanding)}</TableCell>
-              <TableCell align="right" sx={num}>{money(l.pastDuePrincipal)}</TableCell>
-              <TableCell align="right" sx={{ ...num, fontWeight: 600 }}>{l.daysPastDue.toLocaleString()}</TableCell>
-              <TableCell sx={num}>{l.pastDueSince ?? ''}</TableCell>
-              <TableCell sx={num}>{l.bucket === 'OVER-365' ? 'Over 365' : l.bucket}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
-  )
-}
+const TYPE_COLUMNS: GridColumn<ParResult['types'][number]>[] = [
+  { key: 'name', label: 'Loan type', width: 220, value: (t) => t.name },
+  { key: 'loans', label: 'Loans', type: 'number', sum: true, value: (t) => t.ratio.loans },
+  { key: 'outstanding', label: 'Outstanding', type: 'money', sum: true, value: (t) => t.ratio.outstanding },
+  { key: 'pastDueLoans', label: 'Past-due loans', type: 'number', sum: true, value: (t) => t.ratio.pastDueLoans },
+  { key: 'par1', label: 'PAR', type: 'money', sum: true, value: (t) => t.ratio.par1 },
+  { key: 'par1Ratio', label: 'PAR %', type: 'percent', value: (t) => t.ratio.par1Ratio },
+  { key: 'par30', label: 'PAR 30', type: 'money', sum: true, value: (t) => t.ratio.par30 },
+  { key: 'par30Ratio', label: 'PAR 30 %', type: 'percent', value: (t) => t.ratio.par30Ratio },
+]
+
+const loanKey = (l: ParLoan) => `${l.clientId}/${l.typeCode}/${l.refNo}`
 
 function RatioCells({ r }: { r: ParRatio }) {
   return (
@@ -103,8 +90,6 @@ function RatioCells({ r }: { r: ParRatio }) {
 
 function Report({ r }: { r: Result }) {
   const x = r.result
-  const [showAll, setShowAll] = useState(false)
-  const drawn = showAll ? x.pastDue : x.pastDue.slice(0, ROW_LIMIT)
   const short = r.booked.difference != null && r.booked.difference < 0
   return (
     <Box id="report-result">
@@ -180,26 +165,9 @@ function Report({ r }: { r: Result }) {
       </Section>
 
       <Section title="By loan type">
-        <TableContainer>
-          <Table size="small" aria-label="Portfolio at risk by loan type">
-            <TableHead>
-              <TableRow>
-                <TableCell sx={head}>Loan type</TableCell>
-                <TableCell sx={head} align="right">Loans</TableCell>
-                <TableCell sx={head} align="right">Outstanding</TableCell>
-                <TableCell sx={head} align="right">Past-due loans</TableCell>
-                <TableCell sx={head} align="right">PAR</TableCell>
-                <TableCell sx={head} align="right">PAR %</TableCell>
-                <TableCell sx={head} align="right">PAR 30</TableCell>
-                <TableCell sx={head} align="right">PAR 30 %</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {x.types.map((t) => <TableRow key={t.typeCode} hover><TableCell>{t.name}</TableCell><RatioCells r={t.ratio} /></TableRow>)}
-              {x.types.length === 0 && <TableRow><TableCell colSpan={8}><Typography color="text.secondary">No open loans on this date.</Typography></TableCell></TableRow>}
-            </TableBody>
-          </Table>
-        </TableContainer>
+        <DataGrid rows={x.types} columns={TYPE_COLUMNS} rowKey={(t) => String(t.typeCode)} label="Portfolio at risk by loan type" maxHeight={360} search={x.types.length > 8}
+          storageKey="par:types" emptyText="No open loans on this date."
+          exportName={`par-by-loan-type-${r.asOf}`} exportTitle={['Portfolio at risk by loan type', `As of ${r.asOf} · branch ${r.branchCode}`]} onExport={(_, n) => { void logExport('REPORT', 'portfolio-at-risk', n) }} />
       </Section>
 
       <Section title="Loans of directors, officers, staff and related interests (DOSRI)">
@@ -226,16 +194,15 @@ function Report({ r }: { r: Result }) {
             CDA MC 2024-07, Article IV section 1.4: when an officer&apos;s delinquency is greater than 60 days, the Board of Directors must suspend the officer&apos;s duties until it is remedied.
           </AboutNote>
         </Box>
-        {x.dosri.over60.length > 0 && <Box sx={{ mt: 1 }}><LoanRows loans={x.dosri.over60} label="DOSRI loans more than 60 days late" /></Box>}
+        {x.dosri.over60.length > 0 && <Box sx={{ mt: 1 }}><DataGrid rows={x.dosri.over60} columns={LOAN_COLUMNS} rowKey={loanKey} label="DOSRI loans more than 60 days late" maxHeight={300} search={false} storageKey="par:loans"
+          exportName={`dosri-over-60-days-${r.asOf}`} exportTitle={['DOSRI loans more than 60 days late', `As of ${r.asOf} · branch ${r.branchCode}`]} onExport={(_, n) => { void logExport('REPORT', 'portfolio-at-risk', n) }} /></Box>}
       </Section>
 
       <Section title={`Past-due loans (${x.pastDue.length.toLocaleString()})`}>
         {x.pastDue.length === 0
           ? <Typography color="text.secondary">No loan has a missed payment on this date.</Typography>
-          : <LoanRows loans={drawn} label="Past-due loans" scroll />}
-        {!showAll && x.pastDue.length > ROW_LIMIT && (
-          <Button sx={{ mt: 1 }} className="no-print" onClick={() => setShowAll(true)}>Show all {x.pastDue.length.toLocaleString()} (first {ROW_LIMIT.toLocaleString()} shown)</Button>
-        )}
+          : <DataGrid rows={x.pastDue} columns={LOAN_COLUMNS} rowKey={loanKey} label="Past-due loans" maxHeight={480} storageKey="par:loans"
+              exportName={`past-due-loans-${r.asOf}`} exportTitle={['Past-due loans', `As of ${r.asOf} · branch ${r.branchCode}`]} onExport={(_, n) => { void logExport('REPORT', 'portfolio-at-risk', n) }} />}
       </Section>
       <Typography variant="body2" sx={{ mt: 2 }} color="text.secondary">Run by {r.ranBy} on {r.ranAt.replace('T', ' ').slice(0, 19)}</Typography>
     </Box>
@@ -263,7 +230,8 @@ export default function PortfolioAtRisk() {
         <BranchSelect value={branch} onChange={setBranch} />
         <TextField size="small" type="date" label="As of" value={asOf} onChange={(e) => setAsOf(e.target.value)} slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today() } }} />
         <Button variant="contained" onClick={() => run.mutate()} disabled={run.isPending || !asOf}>{run.isPending ? 'Working it out…' : 'Run'}</Button>
-        {r && <Button startIcon={<FiDownload />} onClick={() => { download(`portfolio-at-risk-${r.asOf}.csv`, parCsv(r)); void logExport('REPORT', 'portfolio-at-risk', r.result.pastDue.length) }}>CSV</Button>}
+        {r && <Button startIcon={<FiGrid />} onClick={() => { save(`portfolio-at-risk-${r.asOf}.xlsx`, xlsxBytes(parWorkbook(r)), XLSX_TYPE); void logExport('REPORT', 'portfolio-at-risk', r.result.pastDue.length) }}>Excel</Button>}
+        {r && <Button startIcon={<FiDownload />} onClick={() => { save(`portfolio-at-risk-${r.asOf}.csv`, '\uFEFF' + parCsv(r), 'text/csv;charset=utf-8'); void logExport('REPORT', 'portfolio-at-risk', r.result.pastDue.length) }}>CSV</Button>}
         {r && <Button startIcon={<FiPrinter />} onClick={() => window.print()}>Print</Button>}
       </Box>
       {run.isPending && <Loading what="the portfolio at risk" />}

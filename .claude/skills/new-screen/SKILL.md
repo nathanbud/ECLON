@@ -34,6 +34,7 @@ sizes). Paths below are under `coop-platform/apps/desktop/src` unless they say o
 | Explaining a field | `Hinted tip=...` around it; `helperText` only for its error, a limit or a live figure | long helper text |
 | Explaining how part of a screen works | `AboutNote` | a blue box |
 | An error or warning box | `Alert` from `ui/Alert` (adds Copy on errors and warnings, keeps close and actions; `ui/Alert.test.tsx` fails on an import from `@mui/material`) | MUI's `Alert` directly |
+| A report table or long list (sort, search, columns, CSV, scrolls with its header in view) | `DataGrid` (`ui/DataGrid.tsx`), columns in a `useMemo` or a module constant | a hand-built `Table` with its own sorting, scroll box or CSV |
 | A list loading or failing | `LoadingRow` as the first row of the table body (`LoadingBlock` outside a table) | a Skeleton, a blank area, a separate error box |
 | A list reloading with old figures on screen | `BusyArea busy=...`, `placeholderData: keepPreviousData` | nothing (people act on figures about to change) |
 | An action that worked | `meta: { done: '...' }` on the mutation, or `notify(text)` (`ui/notices.tsx`) | a Snackbar of the screen's own |

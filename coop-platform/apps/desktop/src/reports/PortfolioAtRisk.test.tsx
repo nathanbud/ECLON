@@ -55,7 +55,7 @@ describe('Portfolio at Risk', () => {
     expect(screen.getByText('1 DOSRI loan is more than 60 days late')).toBeInTheDocument()
     expect(within(screen.getByRole('table', { name: 'DOSRI loans more than 60 days late' })).getByText(/Cruz, Ana/)).toBeInTheDocument()
     const pastDue = screen.getByRole('table', { name: 'Past-due loans' })
-    expect(within(pastDue).getAllByRole('row')).toHaveLength(3)
+    expect(within(pastDue).getAllByRole('row')).toHaveLength(4) // header, two loans, totals
     expect(within(pastDue).getByText(/Santos, Ben/)).toBeInTheDocument()
     // the list scrolls in its own box, reachable by keyboard, with the header kept in view
     expect(screen.getByRole('region', { name: 'Past-due loans, scrollable' })).toHaveAttribute('tabindex', '0')

@@ -1,6 +1,6 @@
-import { Box, Button, List, ListItemButton, ListItemText, ListSubheader, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { Box, Button, List, ListItemButton, ListItemText, ListSubheader, Stack, TextField, Typography } from '@mui/material'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { listReports, logExport, runReport, type ReportColumn, type ReportInfo, type ReportResult } from './api'
 import type { View } from './Dashboard'
 import { appBackground, glass } from './glass'
@@ -9,6 +9,8 @@ import ReceivablesAging from './reports/ReceivablesAging'
 import SlReconciliation from './reports/SlReconciliation'
 import PortfolioAtRisk from './reports/PortfolioAtRisk'
 import { notifyError } from './ui/notices'
+import { DataGrid } from './ui/DataGrid'
+import type { GridColumn } from './ui/gridRules'
 import { Loading } from './ui/Loading'
 import { ScreenTitle } from './appleUi'
 
@@ -18,52 +20,17 @@ const RECONCILIATION = 'sl-reconciliation'
 const PAR = 'par'
 const OWN = [AGING, PAR, RECONCILIATION]
 
-const fmt = (c: ReportColumn, v: string | number | null): string => {
-  if (v === null || v === undefined || v === '') return ''
-  if (typeof v === 'string') return v
-  if (c.type === 'money') return v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  if (c.type === 'percent') return `${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`
-  return v.toLocaleString(undefined, { maximumFractionDigits: 3 })
-}
+type Row = (string | number | null)[]
 
-const csvCell = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s)
-
-/** The rows as a CSV file (plain numbers, so a spreadsheet can add them up). */
-function toCsv(r: ReportResult): string {
-  const cols = r.table.columns
-  const plain = (v: string | number | null) => (v === null || v === undefined ? '' : String(v))
-  const lines = [cols.map((c) => csvCell(c.label)).join(',')]
-  for (const row of r.table.rows) lines.push(row.map((v) => csvCell(plain(v))).join(','))
-  if (r.table.totals) lines.push(r.table.totals.map((v) => csvCell(plain(v))).join(','))
-  return lines.join('\r\n')
-}
-
-function download(name: string, text: string) {
-  try {
-    const url = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv;charset=utf-8' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = name
-    a.click()
-    URL.revokeObjectURL(url)
-  } catch {
-    // the browser refused the download; the table is still on screen
-  }
-}
-
+/** A report's table in the app's data grid: sort, search, choose and resize columns, CSV of what is on screen, header and totals in view while it scrolls. */
 function ResultTable({ r }: { r: ReportResult }) {
-  const { columns, rows, totals } = r.table
-  const align = (c: ReportColumn) => (c.type === 'text' || c.type === 'date' ? 'left' : 'right')
+  const { columns: cols, rows, totals } = r.table
+  const columns = useMemo<GridColumn<Row>[]>(() => cols.map((c: ReportColumn, j) => ({ key: c.key, label: c.label, type: c.type, value: (row: Row) => row[j] })), [cols])
+  const footer = useMemo(() => (totals ? Object.fromEntries(cols.map((c, j) => [c.key, totals[j]])) : null), [cols, totals])
   return (
     <Box id="report-result">
-      <Table size="small">
-        <TableHead><TableRow>{columns.map((c) => <TableCell key={c.key} align={align(c)} sx={{ fontWeight: 700 }}>{c.label}</TableCell>)}</TableRow></TableHead>
-        <TableBody>
-          {rows.map((row, i) => <TableRow key={i} hover>{row.map((v, j) => <TableCell key={j} align={align(columns[j])} sx={{ fontVariantNumeric: 'tabular-nums' }}>{fmt(columns[j], v)}</TableCell>)}</TableRow>)}
-          {rows.length === 0 && <TableRow><TableCell colSpan={columns.length}><Typography color="text.secondary">Nothing to show for these choices.</Typography></TableCell></TableRow>}
-          {totals && <TableRow>{totals.map((v, j) => <TableCell key={j} align={align(columns[j])} sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', borderTop: '2px solid', borderColor: 'divider' }}>{fmt(columns[j], v)}</TableCell>)}</TableRow>}
-        </TableBody>
-      </Table>
+      <DataGrid rows={rows} columns={columns} rowKey={(_, i) => String(i)} label={r.info.title} maxHeight={560} totals={footer} storageKey={`report:${r.info.id}`}
+        exportName={r.info.id} exportTitle={[r.info.title, `Run by ${r.ranBy} on ${r.ranAt.replace('T', ' ').slice(0, 19)}`]} onExport={(_, n) => { void logExport('REPORT', r.info.id, n) }} emptyText="Nothing to show for these choices." />
       {r.table.note && <Typography sx={{ mt: 1.5 }} color="text.secondary">{r.table.note}</Typography>}
       <Typography variant="body2" sx={{ mt: 1 }} color="text.secondary">Run by {r.ranBy} on {r.ranAt.replace('T', ' ')}</Typography>
     </Box>
@@ -138,7 +105,6 @@ export default function ReportsPage({ onOpen, initialTab }: { onOpen: (v: View) 
                     slotProps={p.type === 'date' ? { inputLabel: { shrink: true } } : undefined} sx={{ width: p.type === 'date' ? 170 : 220 }} />
                 ))}
                 <Button variant="contained" sx={{ mt: 0.25 }} disabled={run.isPending} onClick={() => { run.mutate() }}>Run</Button>
-                {run.data && <Button sx={{ mt: 0.25 }} onClick={() => { download(`${picked.id}.csv`, toCsv(run.data)); void logExport('REPORT', picked.id, run.data.table.rows.length) }}>Save as CSV</Button>}
                 {run.data && <Button sx={{ mt: 0.25 }} onClick={() => window.print()}>Print</Button>}
               </Stack>
               {run.isPending && <><Loading what="the report" /><Typography variant="body2" sx={{ mt: 1 }} color="text.secondary">Loan reports read the whole loan ledger and can take 10 to 30 seconds.</Typography></>}
