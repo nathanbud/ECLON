@@ -29,10 +29,11 @@ final class Csdf1 {
      */
     static final List<String> UNVERIFIED = List.of(
         "Individual: the text of the addresses (AG, AR) is built as street, barangay, city, province, which is close to but not exactly what the old utility wrote; monthly income, its period and currency (CH, CI, CJ), employer phone (CF), employment status and date (CK, CL) are empty",
-        "Installment contract: payment method (Y) is empty (the books do not say how each member pays). The schedule columns (U, Z, AA, AC, AD, AE, AG), the overdue amount (AH), the overdue days bucket (AI) and the contract status (J) come from the loan's own schedule as the Portfolio at Risk report reads it; the overdue amount is principal only, and the old utility's rule for them could not be reproduced, so compare a month with the CIC's reply before relying on them",
+        "Installment contract: payment method (Y) is empty (the books do not say how each member pays). The schedule columns, overdue amount (AH, principal), overdue days bucket (AI) and status (J) follow the November 2025 file's rules (96 to 99% the same when aged to the same day); the instalment amount (Z) and first payment date (AA) agree less often (about 41% and 7%)",
         "Non-installment contract: amount, dates, last payment, outstanding balance (W), overdue amount (X) and status (J) are filled; the rest of the record is empty",
         "Paid-off loans are sent once, in the first batch after they were paid, with phase CL and the date paid off (P); whether the CIC wants status DS for one that had been past due is not confirmed",
-        "Outstanding balance (CI column AF, CN column W) is the principal still owed at the cut-off; in the November 2025 file it was more than the loan amount for about half the loans, so the old utility seems to have added interest; confirm which the CIC expects",
+        "Outstanding balance (CI column AF, CN column W) is the principal still owed at the cut-off; the November 2025 file's was about 27% higher and no rule (scheduled or accrued interest) reproduces it; confirm which the CIC expects",
+        "The November 2025 file took balances at 31 December 2024 but counted lateness up to the day it was made (30 November 2025); this build counts both at the cut-off date",
         "Loan type 49 (Co-maker loan) is mapped to CIC type 23 here but was reported as 29 in the November 2025 file; confirm which is right");
 
     /** The loans reported as non-installment contracts are the lump-sum ones: payment mode 9. The old file gave every one of them CIC contract type 46. */
@@ -85,9 +86,9 @@ final class Csdf1 {
         return String.format("%02d%09d", branch, clientId);
     }
 
-    /** How a contract is numbered: the branch in four digits, the loan type in two and the reference number in ten. */
+    /** How a contract is numbered, as in the November 2025 file: the branch in two digits, the loan class 12, the loan type in two and the reference number in ten. */
     static String contractNo(int branch, int typeCode, int refNo) {
-        return String.format("%04d%02d%010d", branch, typeCode, refNo);
+        return String.format("%02d12%02d%010d", branch, typeCode, refNo);
     }
 
     // ---- an individual ------------------------------------------------------------------------------------------

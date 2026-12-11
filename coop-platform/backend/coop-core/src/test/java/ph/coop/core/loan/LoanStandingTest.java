@@ -13,8 +13,9 @@ import ph.coop.core.loan.LoanRules.Due;
 /** {@link LoanAging#standing}: what a loan's schedule says on a date, as the CIC file reports it. */
 class LoanStandingTest {
 
-    /** Four monthly instalments of 1,000 principal and 100 interest, from 31 January. */
+    /** The release row (nothing due), then four monthly instalments of 1,000 principal and falling interest, from 31 January. */
     private static final List<Due> FOUR = List.of(
+        new Due(LocalDate.of(2023, 12, 31), BigDecimal.ZERO, BigDecimal.ZERO),
         new Due(LocalDate.of(2024, 1, 31), new BigDecimal("1000"), new BigDecimal("100")),
         new Due(LocalDate.of(2024, 2, 29), new BigDecimal("1000"), new BigDecimal("100")),
         new Due(LocalDate.of(2024, 3, 31), new BigDecimal("1000"), new BigDecimal("80")),
@@ -24,11 +25,11 @@ class LoanStandingTest {
     void aLoanBehindCountsWhatIsDueAndUnpaid() {
         // 1,500 paid by 15 April: the second instalment is half paid (since 29 February), the third unpaid, the fourth not yet due
         Standing s = LoanAging.standing(FOUR, new BigDecimal("1500"), LocalDate.of(2024, 4, 15));
-        assertEquals(4, s.instalments());
-        assertEquals(0, new BigDecimal("1100").compareTo(s.instalment()));
-        assertEquals(LocalDate.of(2024, 1, 31), s.firstDue());
+        assertEquals(5, s.instalments(), "schedule rows, the release row too, as the old file counted them");
+        assertEquals(0, new BigDecimal("1085").compareTo(s.instalment()), "the average of the four instalments");
+        assertEquals(LocalDate.of(2024, 1, 31), s.firstDue(), "the release row is skipped");
         assertEquals(LocalDate.of(2024, 4, 30), s.nextDue());
-        assertEquals(0, new BigDecimal("1060").compareTo(s.nextAmount()));
+        assertEquals(0, new BigDecimal("1000").compareTo(s.nextAmount()), "principal only, as the old file");
         assertEquals(3, s.unpaid(), "the half-paid one, the late one and the one to come");
         assertEquals(2, s.overdue());
         assertEquals(0, new BigDecimal("1500").compareTo(s.pastDuePrincipal()));

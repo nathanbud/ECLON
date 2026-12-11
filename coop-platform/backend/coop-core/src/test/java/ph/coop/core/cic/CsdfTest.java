@@ -49,7 +49,7 @@ class CsdfTest {
     void subjectsAndContractsAreNumberedAsInTheOldFile() {
         assertEquals("01000100523", Csdf1.subjectKey(1, 100523));
         assertEquals(11, Csdf1.subjectKey(1, 100523).length());
-        assertEquals("0001210000004321", Csdf1.contractNo(1, 21, 4321));
+        assertEquals("0112210000004321", Csdf1.contractNo(1, 21, 4321));
         assertEquals(16, Csdf1.contractNo(1, 21, 4321).length());
     }
 
@@ -136,7 +136,7 @@ class CsdfTest {
         assertEquals(Csdf1.CI_WIDTH, r.fields.length);
         assertEquals("01000100523", r.get("E"));
         assertEquals("B", r.get("F"));
-        assertEquals("0001210000004321", r.get("G"));
+        assertEquals("0112210000004321", r.get("G"));
         assertEquals("15", r.get("H"), "the CIC contract type of the loan type");
         assertEquals("AC", r.get("I"));
         assertEquals("PHP", r.get("K"));

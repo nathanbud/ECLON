@@ -36,9 +36,10 @@ public class LoanAging {
     }
 
     /**
-     * What a loan's schedule says on a date, as the credit bureau asks for it: the number of instalments and the first one's amount (principal and
-     * interest), the first due date, the next unpaid instalment after the date, how many instalments are not fully paid and how many of those are
-     * already due, and the principal past due with its days (as {@link #age}). Counted from the principal paid, as the payment window does.
+     * What a loan's schedule says on a date, as the credit bureau asks for it: the number of schedule rows, the average instalment (principal and
+     * interest), the first due date (the release row, which owes nothing, is skipped), the next unpaid instalment after the date and its principal,
+     * how many instalments are not fully paid and how many of those are already due, and the principal past due with its days (as {@link #age}).
+     * Counted from the principal paid, as the payment window does. Checked against the cooperative's November 2025 CIC file (cic-submission note).
      */
     public record Standing(int instalments, BigDecimal instalment, LocalDate firstDue, LocalDate nextDue, BigDecimal nextAmount, int unpaid, int overdue,
                            BigDecimal pastDuePrincipal, long daysPastDue) {}
@@ -79,10 +80,13 @@ public class LoanAging {
                 if (!d.date().isAfter(asOf)) overdue++;
             }
         }
-        LoanRules.Due first = dues.isEmpty() ? null : dues.get(0), next = LoanRules.nextDue(dues, principalPaid, asOf);
+        List<LoanRules.Due> owing = dues.stream().filter((d) -> d.principal().add(d.interest()).signum() > 0).toList();
+        BigDecimal average = owing.isEmpty() ? null
+            : owing.stream().map((d) -> d.principal().add(d.interest())).reduce(BigDecimal.ZERO, BigDecimal::add).divide(BigDecimal.valueOf(owing.size()), 2, java.math.RoundingMode.HALF_UP);
+        LoanRules.Due next = LoanRules.nextDue(dues, principalPaid, asOf);
         LoanRules.Arrears a = LoanRules.arrears(dues, principalPaid, asOf);
-        return new Standing(dues.size(), first == null ? null : first.principal().add(first.interest()), first == null ? null : first.date(), next == null ? null : next.date(),
-            next == null ? null : next.principal().add(next.interest()), unpaid, overdue, a.pastDuePrincipal(), a.pastDuePrincipal().signum() > 0 ? a.daysPastDue() : 0);
+        return new Standing(dues.size(), average, owing.isEmpty() ? null : owing.get(0).date(), next == null ? null : next.date(), next == null ? null : next.principal(),
+            unpaid, overdue, a.pastDuePrincipal(), a.pastDuePrincipal().signum() > 0 ? a.daysPastDue() : 0);
     }
 
     /** The aging bucket of a number of days past due, as the portfolio-at-risk reports group them. */
