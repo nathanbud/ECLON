@@ -45,10 +45,14 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function LoanRows({ loans, label }: { loans: ParLoan[]; label: string }) {
+/** Height of the scrolling past-due list; its header stays in view. Printing shows every row drawn. */
+const SCROLL_HEIGHT = 480
+
+function LoanRows({ loans, label, scroll = false }: { loans: ParLoan[]; label: string; scroll?: boolean }) {
   return (
-    <TableContainer>
-      <Table size="small" aria-label={label}>
+    <TableContainer {...(scroll ? { tabIndex: 0, role: 'region', 'aria-label': `${label}, scrollable` } : {})}
+      sx={scroll ? { maxHeight: SCROLL_HEIGHT, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: `${RADIUS}px`, '@media print': { maxHeight: 'none', overflow: 'visible', border: 0 } } : undefined}>
+      <Table size="small" stickyHeader={scroll} aria-label={label} sx={scroll ? (t) => ({ '& .MuiTableCell-stickyHeader': { bgcolor: t.palette.background.paper } }) : undefined}>
         <TableHead>
           <TableRow>
             <TableCell sx={head}>Member</TableCell>
@@ -228,7 +232,7 @@ function Report({ r }: { r: Result }) {
       <Section title={`Past-due loans (${x.pastDue.length.toLocaleString()})`}>
         {x.pastDue.length === 0
           ? <Typography color="text.secondary">No loan has a missed payment on this date.</Typography>
-          : <LoanRows loans={drawn} label="Past-due loans" />}
+          : <LoanRows loans={drawn} label="Past-due loans" scroll />}
         {!showAll && x.pastDue.length > ROW_LIMIT && (
           <Button sx={{ mt: 1 }} className="no-print" onClick={() => setShowAll(true)}>Show all {x.pastDue.length.toLocaleString()} (first {ROW_LIMIT.toLocaleString()} shown)</Button>
         )}

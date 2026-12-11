@@ -57,6 +57,8 @@ describe('Portfolio at Risk', () => {
     const pastDue = screen.getByRole('table', { name: 'Past-due loans' })
     expect(within(pastDue).getAllByRole('row')).toHaveLength(3)
     expect(within(pastDue).getByText(/Santos, Ben/)).toBeInTheDocument()
+    // the list scrolls in its own box, reachable by keyboard, with the header kept in view
+    expect(screen.getByRole('region', { name: 'Past-due loans, scrollable' })).toHaveAttribute('tabindex', '0')
   })
 
   it('says the allowance rates and account are not chosen yet, and where to choose them', async () => {
