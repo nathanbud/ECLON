@@ -1,4 +1,4 @@
-import { Box, Button, Chip, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { Box, Button, Chip, Stack, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Typography } from '@mui/material'
 import { useMutation } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { FiAlertTriangle, FiCheckCircle, FiDownload, FiGrid, FiPrinter } from 'react-icons/fi'
@@ -35,6 +35,20 @@ function save(name: string, content: string | Uint8Array, type: string) {
   } catch {
     // the download was refused; the report is still on screen
   }
+}
+
+/** The breakdowns shown one at a time; printing shows them all, one after the other, each under its name. */
+const TABS = ['By age', 'By loan type', 'DOSRI loans']
+
+function Panel({ i, tab, children }: { i: number; tab: number; children: ReactNode }) {
+  return (
+    <Box role="tabpanel" id={`par-panel-${i}`} aria-labelledby={`par-tab-${i}`} sx={{ display: tab === i ? 'block' : 'none', '@media print': { display: 'block', mb: 3 } }}>
+      <Typography variant="subtitle2" component="h2" sx={{ display: 'none', mb: 1, '@media print': { display: 'block' } }}>
+        {i === 2 ? 'Loans of directors, officers, staff and related interests (DOSRI)' : `Portfolio at risk ${TABS[i].toLowerCase()}`}
+      </Typography>
+      {children}
+    </Box>
+  )
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -89,6 +103,7 @@ function RatioCells({ r }: { r: ParRatio }) {
 }
 
 function Report({ r }: { r: Result }) {
+  const [tab, setTab] = useState(0)
   const x = r.result
   const short = r.booked.difference != null && r.booked.difference < 0
   return (
@@ -122,7 +137,16 @@ function Report({ r }: { r: Result }) {
         {x.buckets.map((b, i) => b.share > 0 && <Box key={b.bucket} sx={(t) => ({ width: `${b.share}%`, bgcolor: bucketColor(t, i), minWidth: 2 })} />)}
       </Box>
 
-      <Section title="By age">
+      <Box component="section" sx={{ mt: 3 }}>
+        <Tabs value={tab} onChange={(_, v: number) => setTab(v)} aria-label="Portfolio at risk breakdown" className="no-print" sx={{ mb: 1.5, borderBottom: 1, borderColor: 'divider' }}>
+          {TABS.map((t, i) => (
+            <Tab key={t} id={`par-tab-${i}`} aria-controls={`par-panel-${i}`}
+              label={i === 2 && x.dosri.over60.length > 0
+                ? <Stack direction="row" sx={{ gap: 0.75, alignItems: 'center' }}>{t}<Chip size="small" color="error" label={`${x.dosri.over60.length} over 60 days`} /></Stack>
+                : t} />
+          ))}
+        </Tabs>
+        <Panel i={0} tab={tab}>
         <TableContainer>
           <Table size="small" aria-label="Portfolio by age">
             <TableHead>
@@ -162,15 +186,13 @@ function Report({ r }: { r: Result }) {
             </TableBody>
           </Table>
         </TableContainer>
-      </Section>
-
-      <Section title="By loan type">
+        </Panel>
+        <Panel i={1} tab={tab}>
         <DataGrid rows={x.types} columns={TYPE_COLUMNS} rowKey={(t) => String(t.typeCode)} label="Portfolio at risk by loan type" maxHeight={360} search={x.types.length > 8}
           storageKey="par:types" emptyText="No open loans on this date."
           exportName={`par-by-loan-type-${r.asOf}`} exportTitle={['Portfolio at risk by loan type', `As of ${r.asOf} · branch ${r.branchCode}`]} onExport={(_, n) => { void logExport('REPORT', 'portfolio-at-risk', n) }} />
-      </Section>
-
-      <Section title="Loans of directors, officers, staff and related interests (DOSRI)">
+        </Panel>
+        <Panel i={2} tab={tab}>
         <Table size="small" aria-label="DOSRI portfolio at risk">
           <TableHead>
             <TableRow>
@@ -196,7 +218,8 @@ function Report({ r }: { r: Result }) {
         </Box>
         {x.dosri.over60.length > 0 && <Box sx={{ mt: 1 }}><DataGrid rows={x.dosri.over60} columns={LOAN_COLUMNS} rowKey={loanKey} label="DOSRI loans more than 60 days late" maxHeight={300} search={false} storageKey="par:loans"
           exportName={`dosri-over-60-days-${r.asOf}`} exportTitle={['DOSRI loans more than 60 days late', `As of ${r.asOf} · branch ${r.branchCode}`]} onExport={(_, n) => { void logExport('REPORT', 'portfolio-at-risk', n) }} /></Box>}
-      </Section>
+        </Panel>
+      </Box>
 
       <Section title={`Past-due loans (${x.pastDue.length.toLocaleString()})`}>
         {x.pastDue.length === 0
