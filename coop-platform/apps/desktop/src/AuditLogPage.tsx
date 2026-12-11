@@ -1,9 +1,11 @@
-import { Box, Button, Chip, Collapse, IconButton, InputAdornment, MenuItem, Table, TableBody, TableCell, TableHead, TablePagination, TableRow, TextField, Typography } from '@mui/material'
+import { alpha, Avatar, Box, Button, Chip, Collapse, IconButton, InputAdornment, MenuItem, Table, TableBody, TableCell, TableHead, TablePagination, TableRow, TextField, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { DatabaseChangeNotice } from './DatabaseChangeNotice'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Fragment, useEffect, useState } from 'react'
-import { FiChevronDown, FiChevronRight, FiSearch } from 'react-icons/fi'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import { FiChevronDown, FiChevronRight, FiClipboard, FiFilter, FiLock, FiSearch, FiShield } from 'react-icons/fi'
+import { AreaTile } from './ui/SideMenu'
+import { when } from './auditTime'
 import { getAuditFacets, getAuditIntegrity, getAuditLog, sealAuditLog, verifyAuditLog, type AuditChange, type AuditEntry, type AuditFilter, type AuditVerification } from './api'
 import { appBackground, glass } from './glass'
 import { useMe } from './session'
@@ -12,15 +14,6 @@ import { notifyError } from './ui/notices'
 import { BusyArea, Loading } from './ui/Loading'
 
 const SIZE = 50
-/** The date, and the time to the millisecond: 13 Nov 2026 · 05:16:17.874. Read from the text itself, so no time zone shifts it. */
-export function when(s: string) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?/.exec(s)
-  if (!m) return s
-  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m[2]) - 1]
-  const ms = (m[7] ?? '').padEnd(3, '0').slice(0, 3)
-  return `${Number(m[3])} ${month} ${m[1]} · ${m[4]}:${m[5]}:${m[6]}.${ms}`
-}
-
 /** The changed fields of an entry in a few words, for the list. */
 function changedFields(e: AuditEntry) {
   const names = e.changes.map((c) => c.label)
@@ -55,6 +48,16 @@ function pretty(v: string | null) {
 }
 
 
+/** One figure of the tamper protection card: its label above, the value below. */
+function Figure({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Box sx={{ minWidth: 150 }}>
+      <Typography variant="caption" color="text.secondary" component="p">{label}</Typography>
+      <Typography variant="subtitle2" component="p" sx={{ fontVariantNumeric: 'tabular-nums' }}>{children}</Typography>
+    </Box>
+  )
+}
+
 /** Whether the audit trail is intact: when it was last sealed and a check of every seal. Nothing here can change an audit row. */
 function Integrity() {
   const qc = useQueryClient()
@@ -64,32 +67,56 @@ function Integrity() {
   const seal = useMutation({ mutationFn: sealAuditLog, onSuccess: (s) => { qc.setQueryData(['audit-integrity'], s); setResult(null) }, onError: (e) => notifyError((e as Error).message) })
   const s = status.data
   if (!s) return null
-  const when = s.lastSealedAt ? new Date(s.lastSealedAt.replace(' ', 'T')).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }) : null
+  const sealedAt = s.lastSealedAt ? new Date(s.lastSealedAt.replace(' ', 'T')).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }) : null
   return (
-    <Box sx={(t) => ({ p: 1.5, mb: 1.5, display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', ...glass(t) })}>
-      <Box sx={{ flex: 1, minWidth: 260 }}>
-        <Typography variant="subtitle2" component="p">
-          {!s.installed ? 'Tamper protection is not set up on this database yet.' : s.seals === 0 ? 'The audit log has not been sealed yet.' : `Sealed through entry #${s.lastSealedId}${when ? `, ${when}` : ''}.`}
-        </Typography>
-        {!s.installed && <DatabaseChangeNotice>Entries are kept, but cannot be sealed against changes until it is.</DatabaseChangeNotice>}
-        {s.installed && (
-          <Typography variant="body2" color="text.secondary">
-            {s.unsealedRows} newer entr{s.unsealedRows === 1 ? 'y is' : 'ies are'} not sealed yet. {s.nightly ? 'The log is sealed every night.' : 'The nightly seal is switched off.'} Each seal is chained to the one before, so a changed or removed entry can be found.
+    <Box component="section" aria-labelledby="audit-integrity-title" sx={(t) => ({ ...glass(t), p: 2 })}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+        <AreaTile color={s.installed && s.seals > 0 ? 'green' : 'orange'} size={36}><FiShield /></AreaTile>
+        <Box sx={{ flex: 1, minWidth: 240 }}>
+          <Typography id="audit-integrity-title" variant="subtitle2" component="h2">
+            {!s.installed ? 'Tamper protection is not set up on this database yet.' : s.seals === 0 ? 'The audit log has not been sealed yet.' : `Sealed through entry #${s.lastSealedId}${sealedAt ? `, ${sealedAt}` : ''}.`}
           </Typography>
+          {s.installed && (
+            <Typography variant="body2" color="text.secondary">
+              {s.unsealedRows} newer entr{s.unsealedRows === 1 ? 'y is' : 'ies are'} not sealed yet. Each seal is chained to the one before, so a changed or removed entry can be found.
+            </Typography>
+          )}
+        </Box>
+        {s.installed && (
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            <Button variant="outlined" disabled={verify.isPending} onClick={() => verify.mutate()}>{verify.isPending ? 'Checking…' : 'Check the seals'}</Button>
+            <Button variant="outlined" startIcon={<FiLock />} disabled={seal.isPending || s.unsealedRows === 0} onClick={() => seal.mutate()}>Seal now</Button>
+          </Box>
         )}
       </Box>
+      {!s.installed && <Box sx={{ mt: 1 }}><DatabaseChangeNotice>Entries are kept, but cannot be sealed against changes until it is.</DatabaseChangeNotice></Box>}
       {s.installed && (
-        <>
-          <Button size="small" disabled={verify.isPending} onClick={() => verify.mutate()}>{verify.isPending ? 'Checking…' : 'Check the seals'}</Button>
-          <Button size="small" disabled={seal.isPending || s.unsealedRows === 0} onClick={() => seal.mutate()}>Seal now</Button>
-        </>
+        <Box sx={{ display: 'flex', gap: 3, flexWrap: 'wrap', mt: 1.5, pt: 1.5, borderTop: 1, borderColor: 'divider' }}>
+          <Figure label="Seals">{s.seals.toLocaleString()}</Figure>
+          <Figure label="Last sealed entry">{s.lastSealedId != null ? `#${s.lastSealedId}` : '—'}</Figure>
+          <Figure label="Not sealed yet">{s.unsealedRows.toLocaleString()}</Figure>
+          <Figure label="Nightly seal">{s.nightly ? 'On' : 'Off'}</Figure>
+        </Box>
       )}
       {result && (result.ok
-        ? <Alert severity="success" sx={{ width: '100%' }}>All {result.sealsChecked} seal{result.sealsChecked === 1 ? '' : 's'} match: {result.rowsChecked.toLocaleString()} sealed entries are exactly as they were when sealed.</Alert>
-        : <Alert severity="error" sx={{ width: '100%' }}>
+        ? <Alert severity="success" sx={{ mt: 1.5 }}>All {result.sealsChecked} seal{result.sealsChecked === 1 ? '' : 's'} match: {result.rowsChecked.toLocaleString()} sealed entries are exactly as they were when sealed.</Alert>
+        : <Alert severity="error" sx={{ mt: 1.5 }}>
             The audit log does not match its seals.
             <Box component="ul" sx={{ m: 0, pl: 2.5 }}>{result.problems.map((p) => <li key={p}>{p}</li>)}</Box>
           </Alert>)}
+    </Box>
+  )
+}
+
+/** Up to two letters for a person's avatar. */
+const initialsOf = (name: string) => name.replace(/[^A-Za-z0-9]+/g, ' ').trim().split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?'
+
+/** One fact of an entry's details: its label above, the value below. */
+function Fact({ label, children, wide = false }: { label: string; children: ReactNode; wide?: boolean }) {
+  return (
+    <Box sx={{ gridColumn: wide ? '1 / -1' : undefined, minWidth: 0 }}>
+      <Typography variant="caption" color="text.secondary" component="p">{label}</Typography>
+      <Typography variant="body2" component="div" sx={{ overflowWrap: 'anywhere' }}>{children}</Typography>
     </Box>
   )
 }
@@ -123,12 +150,24 @@ export default function AuditLogPage() {
 
   return (
     <Box component="main" sx={(t) => ({ minHeight: 'calc(100dvh - 44px)', p: 2, background: appBackground(t) })}>
-      <Box sx={{ maxWidth: 1200, mx: 'auto' }}>
-        <ScreenTitle title="Audit log" sx={{ mb: 2 }}>Every change the app records, newest first. It can be read here but never changed.</ScreenTitle>
+      <Box sx={{ maxWidth: 1280, mx: 'auto', display: 'grid', gap: 2 }}>
+        <Box sx={(t) => ({ ...glass(t), p: 2.5, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' })}>
+          <AreaTile color="gray"><FiClipboard /></AreaTile>
+          <Box sx={{ flex: 1, minWidth: 220 }}>
+            <ScreenTitle title="Audit log">
+              Every change the app records, newest first: who did it, when (to the millisecond), from where, to which record, what changed field by field and why.
+              It can be read here but never changed. Select an entry to see its details. Administrators also seal the log, so a changed or removed entry can be found.
+            </ScreenTitle>
+            <Typography variant="body2" color="text.secondary">
+              {data ? `${data.totalElements.toLocaleString()} ${data.totalElements === 1 ? 'entry' : 'entries'}${filtered ? ' match the filters' : ''}` : 'Read only'}
+            </Typography>
+          </Box>
+        </Box>
         {!reader ? <Alert severity="info">Only administrators and auditors can read the audit log.</Alert> : (
           <>
             {me.admin && <Integrity />}
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.25, mb: 1.5 }}>
+            <Box component="section" aria-label="Filters" sx={(t) => ({ ...glass(t), p: 1.5, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.25 })}>
+              <Box aria-hidden sx={{ display: 'grid', color: 'text.secondary', px: 0.5 }}><FiFilter /></Box>
               <TextField label="Search" value={text} onChange={(e) => setText(e.target.value)} sx={{ flex: '1 1 240px' }} placeholder="Record number, reason or value"
                 slotProps={{ input: { startAdornment: <InputAdornment position="start"><FiSearch /></InputAdornment> } }} />
               {pick('Person', 'user', facets.data?.users)}
@@ -136,13 +175,13 @@ export default function AuditLogPage() {
               {pick('Action', 'action', facets.data?.actions)}
               <TextField type="date" label="From" value={filter.from ?? ''} onChange={(e) => set('from', e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
               <TextField type="date" label="To" value={filter.to ?? ''} onChange={(e) => set('to', e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
-              {filtered && <Button color="inherit" onClick={() => { setFilter({}); setText(''); setPage(0) }}>Clear</Button>}
+              {filtered && <Button onClick={() => { setFilter({}); setText(''); setPage(0) }}>Clear</Button>}
             </Box>
-            {error && <Alert severity="error" sx={{ mb: 1 }}>{(error as Error).message}</Alert>}
+            {error && <Alert severity="error">{(error as Error).message}</Alert>}
             <BusyArea busy={isFetching && !isLoading} label="Loading the audit log"><Box sx={(t) => ({ overflow: 'auto', ...glass(t) })}>
               <Table size="small" aria-label="Audit log">
                 <TableHead>
-                  <TableRow><TableCell width={36} /><TableCell>When</TableCell><TableCell>Person</TableCell><TableCell>Action</TableCell><TableCell>Record</TableCell><TableCell>What changed</TableCell><TableCell>Where</TableCell><TableCell>Reason</TableCell></TableRow>
+                  <TableRow sx={(t) => ({ '& th': { bgcolor: alpha(t.palette.text.primary, 0.035), fontWeight: 600 } })}><TableCell width={36} /><TableCell>When</TableCell><TableCell>Person</TableCell><TableCell>Action</TableCell><TableCell>Record</TableCell><TableCell>What changed</TableCell><TableCell>Where</TableCell><TableCell>Reason</TableCell></TableRow>
                 </TableHead>
                 <TableBody>
                   {isLoading && <TableRow><TableCell colSpan={8} sx={{ borderBottom: 0 }}><Loading what="the audit log" /></TableCell></TableRow>}
@@ -153,9 +192,14 @@ export default function AuditLogPage() {
                           <IconButton size="small" aria-label={open === e.id ? 'Hide details' : 'Show details'} aria-expanded={open === e.id}>{open === e.id ? <FiChevronDown /> : <FiChevronRight />}</IconButton>
                         </TableCell>
                         <TableCell sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{when(e.at)}</TableCell>
-                        <TableCell>{e.username}</TableCell>
+                        <TableCell>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Avatar aria-hidden sx={(t) => ({ width: 26, height: 26, typography: 'caption', fontWeight: 600, color: 'primary.main', bgcolor: alpha(t.palette.primary.main, 0.12) })}>{initialsOf(e.username)}</Avatar>
+                            {e.username}
+                          </Box>
+                        </TableCell>
                         <TableCell><Chip size="small" variant="outlined" label={e.action} /></TableCell>
-                        <TableCell>{e.entity} · {e.entityId}</TableCell>
+                        <TableCell><Typography variant="body2" component="span" color="text.secondary">{e.entity}</Typography> · {e.entityId}</TableCell>
                         <TableCell sx={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{changedFields(e)}</TableCell>
                         <TableCell sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }} title={e.clientInfo ?? undefined}>{e.clientIp ?? 'System'}</TableCell>
                         <TableCell sx={{ maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.reason ?? '—'}</TableCell>
@@ -163,29 +207,30 @@ export default function AuditLogPage() {
                       <TableRow>
                         <TableCell colSpan={8} sx={{ py: 0, border: 0 }}>
                           <Collapse in={open === e.id} unmountOnExit>
-                            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2, py: 1.25 }}>
+                            <Box sx={(t) => ({ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 1.5, p: 1.5, my: 1, borderRadius: 1,
+                              border: 1, borderColor: 'divider', bgcolor: alpha(t.palette.background.paper, 0.7) })}>
+                              <Fact label="When, to the millisecond"><Box component="span" sx={{ fontVariantNumeric: 'tabular-nums' }}>{when(e.at)}</Box></Fact>
+                              <Fact label="Person">{e.username}</Fact>
+                              <Fact label="Record">{e.entity} · {e.entityId}</Fact>
+                              <Fact label="Where">{e.clientIp ?? 'System'}</Fact>
+                              {e.clientInfo && <Fact label="Device" wide>{e.clientInfo}</Fact>}
+                              {e.reason && <Fact label="Reason" wide>{e.reason}</Fact>}
                               <Box sx={{ gridColumn: '1 / -1' }}>
-                                <Typography variant="body2" color="text.secondary">When, to the millisecond</Typography>
-                                <Typography sx={{ fontVariantNumeric: 'tabular-nums' }}>{when(e.at)}</Typography>
-                              </Box>
-                              <Box sx={{ gridColumn: '1 / -1' }}>
-                                {e.changes.length > 0 ? <Changes changes={e.changes} /> : <Typography color="text.secondary">No values were recorded for this entry.</Typography>}
+                                {e.changes.length > 0 ? <Changes changes={e.changes} /> : <Typography variant="body2" color="text.secondary">No values were recorded for this entry.</Typography>}
                               </Box>
                               {(e.previous || e.current) && (
-                                <Box component="details" sx={{ gridColumn: '1 / -1', '& summary': { cursor: 'pointer', fontSize: 12, color: 'text.secondary' } }}>
+                                <Box component="details" sx={{ gridColumn: '1 / -1', '& summary': { cursor: 'pointer', typography: 'body2', color: 'text.secondary' } }}>
                                   <summary>The values exactly as stored</summary>
                                   <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2, mt: 1 }}>
                                     {([['Before', e.previous], ['After', e.current]] as const).map(([label, v]) => (
                                       <Box key={label}>
                                         <Typography variant="body2" color="text.secondary">{label}</Typography>
-                                        <Box component="pre" sx={{ m: 0, fontSize: 12, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'ui-monospace, Consolas, monospace' }}>{pretty(v)}</Box>
+                                        <Box component="pre" sx={{ m: 0, typography: 'caption', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'ui-monospace, Consolas, monospace' }}>{pretty(v)}</Box>
                                       </Box>
                                     ))}
                                   </Box>
                                 </Box>
                               )}
-                              {e.clientInfo && <Box sx={{ gridColumn: '1 / -1' }}><Typography variant="body2" color="text.secondary">Device</Typography><Typography>{e.clientInfo}</Typography></Box>}
-                              {e.reason && <Box sx={{ gridColumn: '1 / -1' }}><Typography variant="body2" color="text.secondary">Reason</Typography><Typography>{e.reason}</Typography></Box>}
                             </Box>
                           </Collapse>
                         </TableCell>
