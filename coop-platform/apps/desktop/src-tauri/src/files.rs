@@ -1,5 +1,5 @@
 //! Saving the files the app makes (reports, worksheets, templates) into one folder on the person's Desktop, `Coop_System`, made when first needed,
-//! sorted into a folder per kind of file (PDF, Excel, CSV, Text, Images, Data, Other),
+//! sorted into a folder per kind of file (PDF, Excel, CSV, Text, Images, Data, Zip, Other; CIC files in CIC),
 //! and opening a saved file or showing it in Explorer. Only the folder's own files can be opened from the app, so a page cannot open anything else.
 
 use std::path::{Path, PathBuf};
@@ -62,8 +62,12 @@ pub fn safe_name(raw: &str) -> String {
   s
 }
 
-/// The folder inside Coop_System a file goes to, by its kind: PDF, Excel, CSV, Text, Images, Data, or Other.
+/// The folder inside Coop_System a file goes to, by its kind: PDF, Excel, CSV, Text, Images, Data, Zip, or Other; the CIC submission files (named _CSDF_) go to CIC.
 pub fn kind_folder(name: &str) -> &'static str {
+  // the CIC submission files ({provider}_CSDF_{time}.zip, .zip.gpg, PREVIEW_ ones) keep together, whatever their kind
+  if name.to_ascii_uppercase().contains("_CSDF_") {
+    return "CIC";
+  }
   let ext = Path::new(name).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
   match ext.as_str() {
     "pdf" => "PDF",
@@ -72,6 +76,7 @@ pub fn kind_folder(name: &str) -> &'static str {
     "txt" | "dat" => "Text",
     "png" | "jpg" | "jpeg" | "gif" | "bmp" | "webp" => "Images",
     "json" | "xml" => "Data",
+    "zip" => "Zip",
     _ => "Other",
   }
 }
@@ -165,6 +170,10 @@ mod tests {
     assert_eq!(kind_folder("CIC_20261210.txt"), "Text");
     assert_eq!(kind_folder("R-1-member-data.json"), "Data");
     assert_eq!(kind_folder("photo.jpg"), "Images");
+    assert_eq!(kind_folder("CO008840_CSDF_20241231120000.zip.gpg"), "CIC", "the file sent to the CIC");
+    assert_eq!(kind_folder("CO008840_CSDF_20241231120000.zip"), "CIC");
+    assert_eq!(kind_folder("PREVIEW_CO008840_CSDF_20241231120000.zip"), "CIC");
+    assert_eq!(kind_folder("backup.zip"), "Zip");
     assert_eq!(kind_folder("noextension"), "Other");
   }
 

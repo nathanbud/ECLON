@@ -280,13 +280,78 @@ public class CicController {
         return get(id);
     }
 
-    /** The file as the CIC reads it: HD, every ID, every CI, every CN, FT, lines ended by CR LF. Before it is made final it is a preview, named so. */
+    // ---- the CIC's public key: the file sent is encrypted to it (what Kleopatra did by hand) ---------------------------------
+
+    public record KeyIn(String armored) {}
+
+    private static final String KEY_NOT_SET_UP = ph.coop.core.connection.DatabaseChanges.notSetUp("Encrypting the CIC file");
+
+    private Map<String, Object> keyRow() {
+        if (!db.tableExists("ecis_cic_key")) return null;
+        List<Map<String, Object>> rows = jdbc.queryForList("SELECT id, armored, fingerprint, user_ids, created_on, expires_on, added_by, added_at FROM ecis_cic_key WHERE active ORDER BY id DESC LIMIT 1");
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    /** The CIC key in use: its fingerprint (in groups of four, to read against what the CIC publishes), names and dates, and who added it. {@code ready} false when none is set. */
+    @GetMapping("/key")
+    public Map<String, Object> key() {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("setUp", db.tableExists("ecis_cic_key"));
+        Map<String, Object> k = keyRow();
+        out.put("ready", k != null);
+        if (k == null) return out;
+        String fp = String.valueOf(k.get("fingerprint"));
+        out.put("fingerprint", new CicPgp.KeyInfo(fp, List.of(), null, null).grouped());
+        out.put("userIds", k.get("user_ids"));
+        out.put("created", k.get("created_on") == null ? null : String.valueOf(k.get("created_on")));
+        out.put("expires", k.get("expires_on") == null ? null : String.valueOf(k.get("expires_on")));
+        out.put("expired", k.get("expires_on") != null && LocalDate.parse(String.valueOf(k.get("expires_on"))).isBefore(LocalDate.now()));
+        out.put("addedBy", k.get("added_by"));
+        out.put("addedAt", String.valueOf(k.get("added_at")));
+        return out;
+    }
+
+    /** An administrator sets the CIC's public key (the text Kleopatra exports, or the CIC's .asc file); the one before is switched off, kept on record. */
+    @org.springframework.web.bind.annotation.PutMapping("/key")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    public Map<String, Object> setKey(@RequestBody KeyIn in, Authentication auth) {
+        if (!db.tableExists("ecis_cic_key")) throw new ResponseStatusException(HttpStatus.CONFLICT, KEY_NOT_SET_UP);
+        CicPgp.KeyInfo info;
+        try {
+            info = CicPgp.read(in == null ? null : in.armored(), LocalDate.now());
+        } catch (CicPgp.BadKey e) {
+            throw bad(e.getMessage());
+        }
+        Map<String, Object> old = keyRow();
+        if (old != null && info.fingerprint().equals(old.get("fingerprint"))) throw conflict("This key (" + info.grouped() + ") is already the one in use. Nothing was changed.");
+        String ids = String.join("; ", info.userIds());
+        if (ids.length() > 500) ids = ids.substring(0, 500);
+        jdbc.update("UPDATE ecis_cic_key SET active = false WHERE active");
+        jdbc.update("INSERT INTO ecis_cic_key (armored, fingerprint, user_ids, created_on, expires_on, active, added_by, added_at) VALUES (?, ?, ?, ?, ?, true, ?, ?)",
+            in.armored().trim(), info.fingerprint(), ids, info.created() == null ? null : java.sql.Date.valueOf(info.created()),
+            info.expires() == null ? null : java.sql.Date.valueOf(info.expires()), auth.getName(), Timestamp.valueOf(LocalDateTime.now()));
+        AuditLog.write(jdbc, auth.getName(), "cic.key.set", "cic_key", info.fingerprint(), old == null ? null : String.valueOf(old.get("fingerprint")), info.fingerprint() + " " + ids, null);
+        return key();
+    }
+
+    /**
+     * The file as the CIC reads it: HD, every ID, every CI, every CN, FT, lines ended by CR LF, in a zip. Before it is made final it is a preview, named so.
+     * {@code encrypted}: the final zip encrypted to the CIC's public key, {name}.zip.gpg, the file that is sent (as Kleopatra made it by hand).
+     */
     @GetMapping("/batches/{id}/file")
     @Transactional
-    public org.springframework.http.ResponseEntity<byte[]> file(@PathVariable long id, Authentication auth) {
+    public org.springframework.http.ResponseEntity<byte[]> file(@PathVariable long id, @RequestParam(defaultValue = "false") boolean encrypted, Authentication auth) {
         Map<String, Object> b = one(id);
         require(b, "The file", "GENERATED", "VALIDATED", "APPROVED", "SUBMITTED", "RESULT", "RECONCILED");
         boolean final_ = ORDER.indexOf(status(b)) >= ORDER.indexOf("APPROVED");
+        Map<String, Object> key = null;
+        if (encrypted) {
+            if (!final_) throw conflict("Batch " + b.get("ref") + " is not final yet, so only a preview can be downloaded, and a preview is never encrypted for sending. Make the batch final first. Nothing was downloaded.");
+            if (!db.tableExists("ecis_cic_key")) throw new ResponseStatusException(HttpStatus.CONFLICT, KEY_NOT_SET_UP);
+            key = keyRow();
+            if (key == null) throw conflict("No CIC public key is set, so the file cannot be encrypted. An administrator adds it under CIC submission, CIC key. Nothing was downloaded.");
+        }
         String provider = String.valueOf(b.get("provider_code"));
         LocalDate fileDate = LocalDate.parse(String.valueOf(b.get("cut_off_date")));
         List<String> lines = new ArrayList<>();
@@ -294,14 +359,26 @@ public class CicController {
         lines.addAll(jdbc.queryForList("SELECT line FROM ecis_cic_record WHERE batch_id = ? AND excluded = 0 ORDER BY " + TYPE_ORDER.replace("r.", "") + ", seq", String.class, id));
         lines.add(Csdf1.footer(provider, fileDate, lines.size() - 1).line());
         String base = provider + "_CSDF_" + ((Timestamp) jdbc.queryForObject("SELECT COALESCE(generated_at, created_at) FROM ecis_cic_batch WHERE id = ?", Timestamp.class, id)).toLocalDateTime().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
-        String name = (final_ ? "" : "PREVIEW_") + base + ".zip";
-        log(id, "FILES", (final_ ? "File" : "Preview") + " " + name + " downloaded by " + auth.getName() + " (" + (lines.size() - 2) + " records).");
-        AuditLog.write(jdbc, auth.getName(), "cic.file.downloaded", "cic_batch", String.valueOf(b.get("ref")), null, name + ", " + (lines.size() - 2) + " records", final_ ? null : "preview");
+        String zipName = (final_ ? "" : "PREVIEW_") + base + ".zip";
+        byte[] body = zip(base, String.join("\r\n", lines));
+        String name = zipName, kind = "application/zip", note = final_ ? null : "preview";
+        if (key != null) {
+            try {
+                body = CicPgp.encrypt(body, zipName, String.valueOf(key.get("armored")), LocalDate.now());
+            } catch (CicPgp.BadKey e) {
+                throw conflict("The CIC key in use cannot encrypt any more: " + e.getMessage().replace(" Nothing was saved.", "") + " An administrator adds the current one. Nothing was downloaded.");
+            }
+            name = zipName + ".gpg";
+            kind = "application/pgp-encrypted";
+            note = "encrypted to " + key.get("fingerprint");
+        }
+        log(id, "FILES", (final_ ? "File" : "Preview") + " " + name + " downloaded by " + auth.getName() + " (" + (lines.size() - 2) + " records" + (key != null ? ", encrypted to the CIC's key" : "") + ").");
+        AuditLog.write(jdbc, auth.getName(), "cic.file.downloaded", "cic_batch", String.valueOf(b.get("ref")), null, name + ", " + (lines.size() - 2) + " records", note);
         return org.springframework.http.ResponseEntity.ok()
             .header("Content-Disposition", "attachment; filename=\"" + name + "\"")
             .header("X-Content-Type-Options", "nosniff")
-            .contentType(org.springframework.http.MediaType.parseMediaType("application/zip"))
-            .body(zip(base, String.join("\r\n", lines)));
+            .contentType(org.springframework.http.MediaType.parseMediaType(kind))
+            .body(body);
     }
 
     /** The CIC's naming, as in every file the cooperative submitted: {provider}_CSDF_{yyyyMMddHHmmss}.zip holding {provider}_CSDF_{yyyyMMddHHmmss}.txt at its root. */

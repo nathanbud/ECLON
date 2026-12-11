@@ -103,7 +103,7 @@ class CicControllerTest {
         assertTrue(f.stream().anyMatch((x) -> "WARNING".equals(x.get("severity")) && String.valueOf(x.get("field")).startsWith("Mapping")), "the unverified columns are listed");
         Map<String, Object> page = cic.records(id, "CI", null, 0, 10);
         assertTrue(((Number) page.get("total")).longValue() + ((Number) cic.records(id, "CN", null, 0, 10).get("total")).longValue() == 25);
-        var file = cic.file(id, who);
+        var file = cic.file(id, false, who);
         assertTrue(file.getHeaders().getFirst("Content-Disposition").contains("PREVIEW_CO008840_CSDF_"));
         String text = unzip(file.getBody());
         String[] lines = text.split("\r\n", -1);

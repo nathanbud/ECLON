@@ -5,7 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import CicPage from './CicPage'
 import { AppThemeProvider } from './theme'
 import { Notices } from './ui/notices'
-import type { CicBatch } from './api/cic'
+import type { CicBatch, CicKey } from './api/cic'
+import type { Me } from './api'
+import { SessionCtx } from './sessionContext'
 
 const batch = (status: CicBatch['status'], over: Partial<CicBatch> = {}): CicBatch => ({
   id: 7, ref: 'CIC-2026-0007', submission_type: 0, cut_off_date: '2024-12-31', provider_code: 'CO008840', version: '1.0', remarks: null, status, created_by: 'acct', created_at: '2026-11-01T10:00:00',
@@ -16,16 +18,20 @@ const batch = (status: CicBatch['status'], over: Partial<CicBatch> = {}): CicBat
 
 const api = vi.hoisted(() => ({
   listCicBatches: vi.fn(), listCicSubmissionTypes: vi.fn(() => Promise.resolve(['Standard', 'Correction', 'Full resubmission'])), getCicBatch: vi.fn(), createCicBatch: vi.fn(), generateCic: vi.fn(), validateCic: vi.fn(), approveCic: vi.fn(), submitCic: vi.fn(), resultCic: vi.fn(),
-  reconcileCic: vi.fn(), correctionCic: vi.fn(), listCicRecords: vi.fn(), listCicFindings: vi.fn(), downloadCicFile: vi.fn(),
+  reconcileCic: vi.fn(), correctionCic: vi.fn(), listCicRecords: vi.fn(), listCicFindings: vi.fn(), downloadCicFile: vi.fn(), getCicKey: vi.fn(), setCicKey: vi.fn(),
 }))
 vi.mock('./api/cic', async (orig) => ({ ...(await orig<typeof import('./api/cic')>()), ...api }))
 
-function show(b: CicBatch | null) {
+const KEY: CicKey = { setUp: true, ready: true, fingerprint: '1239 76DD DBCB 1CA4 7755 049C 0029 B497 9C4F F906', userIds: 'CIC <cic@example.invalid>', created: '2026-01-01', expires: null, expired: false, addedBy: 'boss', addedAt: '2026-12-11T10:00:00' }
+
+function show(b: CicBatch | null, key: CicKey = { setUp: true, ready: false }, admin = false) {
+  api.getCicKey.mockResolvedValue(key)
   api.listCicBatches.mockResolvedValue(b ? [b] : [])
   api.getCicBatch.mockResolvedValue(b)
   api.listCicRecords.mockResolvedValue({ total: 0, items: [] })
   api.listCicFindings.mockResolvedValue([{ severity: 'WARNING', field: 'Mobile number', message: 'There is no mobile number.', record_id: 1, record_type: 'ID', subject_key: '01000100523', contract_no: null }])
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AppThemeProvider><CicPage /><Notices /></AppThemeProvider></QueryClientProvider>)
+  const me = { username: admin ? 'boss' : 'acct', admin, roles: [] } as unknown as Me
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SessionCtx.Provider value={me}><AppThemeProvider><CicPage /><Notices /></AppThemeProvider></SessionCtx.Provider></QueryClientProvider>)
 }
 
 describe('CicPage', () => {
@@ -68,7 +74,7 @@ describe('CicPage', () => {
     api.approveCic.mockResolvedValue(batch('APPROVED', { approved_by: 'acct', mappingConfirmed: true }))
     await userEvent.click(make)
     expect(api.approveCic).toHaveBeenCalledWith(7, true, '')
-    expect(await screen.findByRole('heading', { name: 'Send the file to the CIC, then record its reference' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Download the encrypted file, send it to the CIC, then record its reference' })).toBeInTheDocument()
     expect(screen.getByText(/made final by acct/)).toBeInTheDocument()
   })
 
@@ -78,7 +84,47 @@ describe('CicPage', () => {
     expect(record).toBeDisabled()
     await userEvent.type(screen.getByLabelText('CIC reference or receipt'), 'R-1')
     expect(record).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Download file' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Download .zip (not encrypted)' })).toBeEnabled()
+  })
+
+  it('holds the encrypted file back, saying why, until a CIC key is set', async () => {
+    show(batch('APPROVED', { mappingConfirmed: true }))
+    const gpg = await screen.findByRole('button', { name: 'Download for the CIC (.gpg)' })
+    expect(gpg).toBeDisabled()
+    expect(gpg).toHaveAccessibleDescription(/No CIC key is set yet/)
+    expect(screen.getByRole('button', { name: 'CIC key (not set)' })).toBeInTheDocument()
+  })
+
+  it('downloads the file encrypted to the CIC key once one is set', async () => {
+    show(batch('APPROVED', { mappingConfirmed: true }), KEY)
+    api.downloadCicFile.mockResolvedValue('CO008840_CSDF_20241231120000.zip.gpg')
+    const gpg = await screen.findByRole('button', { name: 'Download for the CIC (.gpg)' })
+    await vi.waitFor(() => expect(gpg).toBeEnabled())
+    await userEvent.click(gpg)
+    expect(api.downloadCicFile).toHaveBeenCalledWith(7, true)
+    expect(await screen.findByText(/CO008840_CSDF_20241231120000.zip.gpg, encrypted to the CIC's key/)).toBeInTheDocument()
+  })
+
+  it('shows the key in use to everyone and lets only an administrator replace it', async () => {
+    show(null, KEY)
+    await userEvent.click(await screen.findByRole('button', { name: 'CIC key' }))
+    const dialog = screen.getByRole('dialog', { name: 'CIC public key' })
+    expect(within(dialog).getByText(KEY.fingerprint as string)).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Save key' })).toBeNull()
+    expect(within(dialog).getByText('An administrator adds or replaces the CIC key.')).toBeInTheDocument()
+  })
+
+  it('lets an administrator paste the key and save it', async () => {
+    show(null, { setUp: true, ready: false }, true)
+    await userEvent.click(await screen.findByRole('button', { name: 'CIC key (not set)' }))
+    const dialog = screen.getByRole('dialog', { name: 'CIC public key' })
+    const save = within(dialog).getByRole('button', { name: 'Save key' })
+    expect(save).toBeDisabled()
+    await userEvent.type(within(dialog).getByLabelText('CIC public key'), 'KEY TEXT')
+    api.setCicKey.mockResolvedValue(KEY)
+    await userEvent.click(save)
+    expect(api.setCicKey).toHaveBeenCalledWith('KEY TEXT')
+    expect(await screen.findByText(/CIC key saved/)).toBeInTheDocument()
   })
 
   it('shows a refusal from the server as a pop-up, not in the page', async () => {

@@ -31,7 +31,18 @@ export const listCicRecords = (id: number, type: string, status: string, page: n
   getJson<{ total: number; items: CicRecord[] }>(`/api/cic/batches/${id}/records?type=${type}&status=${status}&page=${page}&size=25`)
 export const listCicFindings = (id: number, record?: number) => getJson<CicFinding[]>(`/api/cic/batches/${id}/findings${record ? `?record=${record}` : ''}`)
 
-/** Fetches the batch's file with the sign-in and hands it to the browser as a download. Resolves to the file name the server chose (PREVIEW_ before approval). */
-export async function downloadCicFile(id: number): Promise<string> {
-  return (await saveDownload(`cic-${id}.txt`, () => http(`/api/cic/batches/${id}/file`), { serverName: true })).name
+/**
+ * Saves the batch's file, a zip named by the server (PREVIEW_ before it is final). {@code encrypted}: the final zip encrypted to the CIC's public key,
+ * {name}.zip.gpg, the file that is sent (what Kleopatra did by hand). Resolves to the file name.
+ */
+export async function downloadCicFile(id: number, encrypted = false): Promise<string> {
+  return (await saveDownload(encrypted ? `cic-${id}.zip.gpg` : `cic-${id}.zip`, () => http(`/api/cic/batches/${id}/file${encrypted ? '?encrypted=true' : ''}`), { serverName: true })).name
 }
+
+/** The CIC's public key in use: its fingerprint in groups of four (to read against the CIC's), names and dates. {@code ready} false when none is set. */
+export interface CicKey {
+  setUp: boolean; ready: boolean; fingerprint?: string; userIds?: string; created?: string | null; expires?: string | null; expired?: boolean; addedBy?: string; addedAt?: string
+}
+export const getCicKey = () => getJson<CicKey>('/api/cic/key')
+/** An administrator sets the CIC's public key: the text Kleopatra exports, or the .asc file the CIC sent. */
+export const setCicKey = (armored: string) => send<CicKey>('PUT', '/api/cic/key', { armored })

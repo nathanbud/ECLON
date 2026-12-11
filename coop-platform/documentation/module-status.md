@@ -175,9 +175,9 @@ Not built: cash flow forecasting, investments, fund transfers between banks.
 
 ## CIC submission
 
-Built: batches from draft to reconciled, validation, correction batches, the CSDF file in the shape the cooperative submits. See [cic-submission-phase-11.md](state/cic-submission-phase-11.md).
+Built: batches from draft to reconciled, validation, correction batches, the CSDF file in the shape the cooperative submits, encrypted to the CIC's public key (.zip.gpg) for sending. See [cic-submission-phase-11.md](state/cic-submission-phase-11.md).
 
-Not built or not confirmed: making the file final stays blocked until the mapping is confirmed; several columns are left empty; encryption, the Excel copy and the transmittal letter.
+Not built or not confirmed: making the file final stays blocked until the mapping is confirmed; several columns are left empty; signing the file (if the CIC asks for it), the Excel copy and the transmittal letter.
 
 ## Procurement
 

@@ -3,10 +3,10 @@ import {
 } from '@mui/material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from 'react'
-import { FiDownload, FiPlus } from 'react-icons/fi'
+import { FiDownload, FiKey, FiLock, FiPlus } from 'react-icons/fi'
 import {
   approveCic, correctionCic, createCicBatch, downloadCicFile, generateCic, getCicBatch, listCicBatches, listCicFindings, listCicRecords, reconcileCic, resultCic, submitCic,
-  listCicSubmissionTypes, validateCic, type CicBatch, type CicFinding, type CicRecord, type CicStatus,
+  getCicKey, listCicSubmissionTypes, setCicKey, validateCic, type CicBatch, type CicFinding, type CicKey, type CicRecord, type CicStatus,
 } from './api/cic'
 import { appBackground, glass } from './glass'
 import { labelOf, CIC_WORDS } from './ui/labels'
@@ -18,6 +18,8 @@ import type { GridColumn } from './ui/gridRules'
 import { Figure, FigureRow } from './ui/AccountCard'
 import { RADIUS, SURFACE_RADIUS } from './theme'
 import { Hinted, ScreenTitle } from './appleUi'
+import { Explained } from './ui/Explained'
+import { useMe } from './session'
 
 const STEPS: CicStatus[] = ['DRAFT', 'GENERATED', 'VALIDATED', 'APPROVED', 'SUBMITTED', 'RESULT', 'RECONCILED']
 const today = () => new Date().toISOString().slice(0, 10)
@@ -74,8 +76,69 @@ function NewBatchDialog({ onClose, onMade }: { onClose: () => void; onMade: (b: 
   )
 }
 
+/** One line of the key's details. */
+function KeyLine({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Box sx={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: 1 }}>
+      <Typography variant="body2" color="text.secondary">{label}</Typography>
+      <Typography variant="body2" component="div">{children}</Typography>
+    </Box>
+  )
+}
+
+/**
+ * The CIC's public key, which the file sent is encrypted to (what Kleopatra did by hand). Everyone with CIC access sees which key is in use and its
+ * fingerprint, to read against the one the CIC gives; an administrator adds or replaces it by pasting the key or opening the CIC's .asc file.
+ */
+function CicKeyDialog({ keyInfo, onClose }: { keyInfo: CicKey | undefined; onClose: () => void }) {
+  const me = useMe()
+  const qc = useQueryClient()
+  const [text, setText] = useState('')
+  const save = useMutation({
+    mutationFn: () => setCicKey(text),
+    onSuccess: (k) => { qc.setQueryData(['cic-key'], k); setText(''); notify(`CIC key saved (${k.fingerprint}). Check this fingerprint with the CIC.`) },
+    onError: notifyError,
+  })
+  const load = async (f: File | undefined) => { if (f) setText(await f.text()) }
+  return (
+    <Dialog open onClose={save.isPending ? undefined : onClose} fullWidth maxWidth="sm" aria-labelledby="cic-key-title">
+      <DialogTitle id="cic-key-title">CIC public key</DialogTitle>
+      <DialogContent>
+        {keyInfo && !keyInfo.setUp && <Alert severity="warning" sx={{ mb: 1.5 }}>This database is not set up to keep the CIC key yet. A super administrator applies the database changes in Settings &gt; System.</Alert>}
+        {keyInfo?.ready ? (
+          <Stack spacing={0.75} sx={{ mb: 2 }}>
+            <KeyLine label="Fingerprint"><Box component="span" sx={{ fontFamily: 'Consolas, "Courier New", monospace' }}>{keyInfo.fingerprint}</Box></KeyLine>
+            <KeyLine label="Belongs to">{keyInfo.userIds || '(no name on the key)'}</KeyLine>
+            <KeyLine label="Valid">{keyInfo.created ?? '?'} to {keyInfo.expires ?? 'no end date'}{keyInfo.expired && <Chip size="small" color="error" label="Expired" sx={{ ml: 1 }} />}</KeyLine>
+            <KeyLine label="Added by">{keyInfo.addedBy}, {keyInfo.addedAt?.slice(0, 16).replace('T', ' ')}</KeyLine>
+          </Stack>
+        ) : keyInfo?.setUp && <Alert severity="info" sx={{ mb: 2 }}>No CIC key is set, so the file cannot be encrypted for sending yet.</Alert>}
+        {me.admin ? (
+          <Stack spacing={1}>
+            <Typography variant="subtitle2" component="p">{keyInfo?.ready ? 'Replace the key' : 'Add the key'}</Typography>
+            <Hinted tip="In Kleopatra: right-click the CIC's certificate, Export, and copy the text; or open the .asc file the CIC sent. Only the public key is needed, never a private key.">
+              <TextField label="CIC public key" multiline minRows={4} maxRows={10} value={text} onChange={(e) => setText(e.target.value)} fullWidth
+                placeholder="-----BEGIN PGP PUBLIC KEY BLOCK-----" slotProps={{ htmlInput: { spellCheck: false, style: { fontFamily: 'Consolas, "Courier New", monospace' } } }} />
+            </Hinted>
+            <Box>
+              <Button component="label" disabled={save.isPending}>
+                Open a key file…
+                <input hidden type="file" accept=".asc,.gpg,.pgp,.pub,.txt,.key" aria-label="Open a key file" onChange={(e) => void load(e.target.files?.[0])} />
+              </Button>
+            </Box>
+          </Stack>
+        ) : <Typography variant="body2" color="text.secondary">An administrator adds or replaces the CIC key.</Typography>}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} disabled={save.isPending}>Close</Button>
+        {me.admin && <Button variant="contained" disabled={save.isPending || !text.trim() || keyInfo?.setUp === false} onClick={() => save.mutate()}>Save key</Button>}
+      </DialogActions>
+    </Dialog>
+  )
+}
+
 /** What to do next with the batch: one step at a time, the step's own fields and its one main action. */
-function NextStep({ b, busy, act }: { b: CicBatch; busy: boolean; act: (f: () => Promise<CicBatch | string>, done?: string) => void }) {
+function NextStep({ b, busy, act, keyInfo }: { b: CicBatch; busy: boolean; act: (f: () => Promise<CicBatch | string>, done?: string) => void; keyInfo: CicKey | undefined }) {
   const [sample, setSample] = useState('')
   const [excludeErrors, setExcludeErrors] = useState(false)
   const [note, setNote] = useState('')
@@ -83,6 +146,16 @@ function NextStep({ b, busy, act }: { b: CicBatch; busy: boolean; act: (f: () =>
   const [counts, setCounts] = useState({ accepted: '', rejected: '' })
   const sent = b.subjects + b.installment_contracts + b.other_contracts - b.excluded
   const download = () => act(async () => `Saved ${await downloadCicFile(b.id)}.`)
+  const noKey = !keyInfo?.ready ? 'No CIC key is set yet. An administrator adds it with CIC key, at the top of this screen.'
+    : keyInfo.expired ? `The CIC key expired on ${keyInfo.expires}. An administrator adds the CIC's current key with CIC key.` : ''
+  // the file that is sent: the final zip encrypted to the CIC's key; the plain zip stays available for checking
+  const sendFile = (main: boolean) => (<>
+    <Explained id={`cic-gpg-${b.id}`} why={noKey}>
+      <Button variant={main ? 'outlined' : 'text'} disabled={busy || !!noKey} onClick={() => act(async () => `Saved ${await downloadCicFile(b.id, true)}, encrypted to the CIC's key.`)}
+        startIcon={<FiLock />} aria-describedby={noKey ? `cic-gpg-${b.id}` : undefined}>Download for the CIC (.gpg)</Button>
+    </Explained>
+    <Button disabled={busy} onClick={download} startIcon={<FiDownload />}>Download .zip (not encrypted)</Button>
+  </>)
   const row = { direction: 'row', spacing: 1, useFlexGap: true, sx: { flexWrap: 'wrap', alignItems: 'center' } } as const
 
   let title = ''
@@ -117,10 +190,10 @@ function NextStep({ b, busy, act }: { b: CicBatch; busy: boolean; act: (f: () =>
       }
       break
     case 'APPROVED':
-      title = 'Send the file to the CIC, then record its reference'
+      title = 'Download the encrypted file, send it to the CIC, then record its reference'
       body = (
         <Stack {...row}>
-          <Button variant="outlined" disabled={busy} onClick={download} startIcon={<FiDownload />}>Download file</Button>
+          {sendFile(true)}
           <TextField size="small" label="CIC reference or receipt" value={reference} onChange={(e) => setReference(e.target.value)} sx={{ width: 240 }} />
           <Button variant="contained" disabled={busy || !reference.trim()} onClick={() => act(() => submitCic(b.id, reference), 'Recorded as sent to the CIC.')}>Record as submitted</Button>
         </Stack>
@@ -134,7 +207,7 @@ function NextStep({ b, busy, act }: { b: CicBatch; busy: boolean; act: (f: () =>
           <TextField size="small" label="Rejected" value={counts.rejected} onChange={(e) => setCounts({ ...counts, rejected: e.target.value.replace(/\D/g, '') })} sx={{ width: 120 }} />
           <Typography variant="body2" color="text.secondary">of {n(sent)} sent</Typography>
           <Button variant="contained" disabled={busy || !counts.accepted || !counts.rejected} onClick={() => act(() => resultCic(b.id, Number(counts.accepted), Number(counts.rejected), note), 'The CIC’s reply is recorded.')}>Record the reply</Button>
-          <Button disabled={busy} onClick={download} startIcon={<FiDownload />}>Download file</Button>
+          {sendFile(false)}
         </Stack>
       )
       break
@@ -144,7 +217,7 @@ function NextStep({ b, busy, act }: { b: CicBatch; busy: boolean; act: (f: () =>
         <Stack {...row}>
           <Button variant="contained" disabled={busy} onClick={() => act(() => reconcileCic(b.id), 'The reply matches what was sent.')}>Reconcile</Button>
           <Button disabled={busy} onClick={() => act(() => correctionCic(b.id), 'Correction batch made.')}>Start a correction batch</Button>
-          <Button disabled={busy} onClick={download} startIcon={<FiDownload />}>Download file</Button>
+          {sendFile(false)}
         </Stack>
       )
       break
@@ -152,7 +225,7 @@ function NextStep({ b, busy, act }: { b: CicBatch; busy: boolean; act: (f: () =>
       title = 'Done: the CIC’s reply matches what was sent'
       body = (
         <Stack {...row}>
-          <Button variant="outlined" disabled={busy} onClick={download} startIcon={<FiDownload />}>Download file</Button>
+          {sendFile(true)}
           <Button disabled={busy} onClick={() => act(() => correctionCic(b.id), 'Correction batch made.')}>Start a correction batch</Button>
         </Stack>
       )
@@ -169,13 +242,15 @@ function NextStep({ b, busy, act }: { b: CicBatch; busy: boolean; act: (f: () =>
 /**
  * Credit Information Corporation submission (guide phase 11). One person with CIC access takes a batch through every step: make it, generate its records from the books as
  * at the cut-off date, read what the check found, make the file final, download it and send it, record the CIC's reference and reply, and reconcile. Every step is in the
- * audit log. Encryption, the Excel copy and the transmittal letter are not built.
+ * audit log. The file sent is encrypted to the CIC's public key (CIC key); the Excel copy and the transmittal letter are not built.
  */
 export default function CicPage() {
   const qc = useQueryClient()
   const batches = useQuery({ queryKey: ['cic-batches'], queryFn: listCicBatches })
   const [selected, setSelected] = useState<number | null>(null)
   const [making, setMaking] = useState(false)
+  const [keyOpen, setKeyOpen] = useState(false)
+  const cicKey = useQuery({ queryKey: ['cic-key'], queryFn: getCicKey })
   const [tab, setTab] = useState<'findings' | 'records' | 'log'>('findings')
   const [type, setType] = useState('')
   const [rstatus, setRstatus] = useState('')
@@ -210,8 +285,12 @@ export default function CicPage() {
           <ScreenTitle title="CIC submission" sx={{ flex: 1 }}>
             The credit information file for the Credit Information Corporation. Make a batch, generate its records from the books as at the cut-off date, read what the
             check found, make the file final, send it, and record the CIC’s reference and reply. One person with CIC access may do every step; each is kept in the audit log.
-            Encryption, the Excel copy and the transmittal letter are not built: the CIC has not given their layouts.
+            The file sent is the zip encrypted to the CIC’s public key (.gpg), as Kleopatra made it; an administrator sets the key with CIC key. The Excel copy and the
+            transmittal letter are not built: the CIC has not given their layouts.
           </ScreenTitle>
+          <Button variant="outlined" startIcon={<FiKey />} onClick={() => setKeyOpen(true)} color={cicKey.data && (!cicKey.data.ready || cicKey.data.expired) ? 'warning' : 'primary'}>
+            CIC key{cicKey.data && !cicKey.data.ready ? ' (not set)' : cicKey.data?.expired ? ' (expired)' : ''}
+          </Button>
           <Button variant="contained" startIcon={<FiPlus />} onClick={() => setMaking(true)}>New batch</Button>
         </Box>
 
@@ -252,7 +331,7 @@ export default function CicPage() {
                 not yet mapped; see Findings). An administrator turns it on in Settings &gt; System &gt; Policies once the CIC has accepted a file.
               </Alert>
             )}
-            <NextStep key={`${b.id}-${b.status}`} b={b} busy={run.isPending} act={act} />
+            <NextStep key={`${b.id}-${b.status}`} b={b} busy={run.isPending} act={act} keyInfo={cicKey.data} />
 
             <Tabs value={tab} onChange={(_, v: typeof tab) => setTab(v)} sx={{ mb: 1 }}>
               <Tab value="findings" label="Findings" /><Tab value="records" label="Records" /><Tab value="log" label="Status log" />
@@ -291,6 +370,7 @@ export default function CicPage() {
           </Box>
         )}
       </Box>
+      {keyOpen && <CicKeyDialog keyInfo={cicKey.data} onClose={() => setKeyOpen(false)} />}
       {making && <NewBatchDialog onClose={() => setMaking(false)} onMade={(nb) => { setMaking(false); open(nb); void qc.invalidateQueries({ queryKey: ['cic-batches'] }) }} />}
     </Box>
   )
