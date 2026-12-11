@@ -44,6 +44,10 @@ file) are now chosen per database and stored in `ecis_setting`. The list of poli
 - The department a new member is given is Member defaults' choice (was department 2).
 - CIC submission types are served by `GET /api/cic/submission-types`.
 
+## Screen (2026-12-11)
+
+`PoliciesPage.tsx`, laid out as Reports (after `pics/design/policies.png`): a side menu of the groups with icons and the number not chosen (folds to icons with its button or \, `policies.menu.folded`), a header with the area tile and the last change, the warning with Show only these, search (name, help, group, value), and a card per group (tile, count, approval chip) with columns Policy, Value (set by, when), Status (`standing`: Set, Starting value, Needed, Waiting for approval) and Change. Values are still changed only through the reason dialog (no inline Apply: every change needs a reason). The rules live in `policyRules.ts`; the side menu pieces (`MenuRow`, `FoldButton`, `AreaTile`) in `ui/SideMenu.tsx` and `useFoldedMenu` in `ui/foldedMenu.ts`, shared with Reports.
+
 ## Database
 
 `V068__policies.sql`: `ecis_setting_change`, the DELETE grant on `ecis_setting` (missing everywhere), and the starting choices recorded only where

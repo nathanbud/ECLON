@@ -1,7 +1,7 @@
-import { Box, Button, ButtonBase, Divider, IconButton, Link, List, ListItemButton, ListItemIcon, ListItemText, ListSubheader, Stack, TextField, Tooltip, Typography, alpha, type Theme } from '@mui/material'
+import { Box, Button, ButtonBase, Divider, Link, List, ListSubheader, Stack, TextField, Typography, alpha, type Theme } from '@mui/material'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { FiBarChart2, FiChevronRight, FiChevronsLeft, FiChevronsRight, FiPieChart } from 'react-icons/fi'
+import { useMemo, useState } from 'react'
+import { FiBarChart2, FiChevronRight, FiPieChart } from 'react-icons/fi'
 import { listReports, logExport, runReport, type ReportColumn, type ReportResult } from './api'
 import type { View } from './Dashboard'
 import { appBackground, glass } from './glass'
@@ -16,7 +16,9 @@ import type { GridColumn } from './ui/gridRules'
 import { Loading, LoadingBlock } from './ui/Loading'
 import { EASE, ScreenTitle, SearchField, Segmented } from './appleUi'
 import { REDUCED_MOTION } from './motion'
-import { RADIUS, SURFACE_RADIUS, tileFill } from './theme'
+import { RADIUS, SURFACE_RADIUS } from './theme'
+import { AreaTile, FoldButton, MenuRow } from './ui/SideMenu'
+import { useFoldedMenu } from './ui/foldedMenu'
 
 type Row = (string | number | null)[]
 
@@ -57,16 +59,6 @@ function ServerReport({ entry }: { entry: Entry }) {
   )
 }
 
-/** The Reports area's square, as on the home screen: the area's colour with its icon in white. */
-function AreaTile() {
-  return (
-    <Box aria-hidden sx={{ flex: '0 0 auto', width: 44, height: 44, borderRadius: `${SURFACE_RADIUS}px`, display: 'grid', placeItems: 'center', color: 'common.white', fontSize: 22,
-      bgcolor: tileFill.indigo, boxShadow: (t) => `0 6px 14px -6px ${alpha(tileFill.indigo, t.palette.mode === 'dark' ? 0.8 : 0.55)}` }}>
-      <FiBarChart2 />
-    </Box>
-  )
-}
-
 /** A quiet drawing for the top of the list: a page of bars with a pie beside it, in the accent, drawn with the theme (no picture to load). */
 function Drawing() {
   return (
@@ -98,22 +90,6 @@ function Drawing() {
       <Box className="pie"><FiPieChart /></Box>
     </Box>
   )
-}
-
-const FOLD_KEY = 'reports.menu.folded'
-function readFolded(): boolean { try { return localStorage.getItem(FOLD_KEY) === '1' } catch { return false } }
-function writeFolded(v: boolean) { try { localStorage.setItem(FOLD_KEY, v ? '1' : '0') } catch { /* storage unavailable */ } }
-
-/** A row of the side menu: icon and name, or (folded) the icon alone with the name in a tooltip and as its accessible name. */
-function MenuRow({ folded, label, icon, selected, onClick, strong = false }: { folded: boolean; label: string; icon: ReactNode; selected: boolean; onClick: () => void; strong?: boolean }) {
-  const row = (
-    <ListItemButton selected={selected} aria-current={selected ? 'page' : undefined} aria-label={folded ? label : undefined} onClick={onClick}
-      sx={{ py: 0.5, flex: folded ? '0 0 auto' : 1, width: folded ? 40 : undefined, justifyContent: folded ? 'center' : undefined, px: folded ? 0 : undefined }}>
-      <ListItemIcon sx={{ minWidth: folded ? 0 : 30, color: selected || strong ? 'primary.main' : 'text.secondary', fontSize: 15 }}>{icon}</ListItemIcon>
-      {!folded && <ListItemText primary={label} slotProps={strong ? { primary: { sx: { fontWeight: 600 } } } : undefined} />}
-    </ListItemButton>
-  )
-  return folded ? <Tooltip title={label} placement="right">{row}</Tooltip> : row
 }
 
 /** One report in the list: its icon, title and what it shows; opens it. */
@@ -155,20 +131,7 @@ export default function ReportsPage({ onOpen, initialTab }: { onOpen: (v: View) 
   const shown = useMemo(() => filterCatalog(entries, query, category), [entries, query, category])
   const picked = entries.find((e) => e.id === sel) ?? null
   const pick = (id: string) => { setSel(id); setQuery(''); setCategory('all') }
-  const [folded, setFolded] = useState(readFolded)
-  const toggleFold = () => setFolded((f) => { writeFolded(!f); return !f })
-  // \ folds or opens the list, unless the person is typing
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => {
-      if (e.key !== '\\' || e.ctrlKey || e.metaKey || e.altKey) return
-      const el = e.target as HTMLElement | null
-      if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return
-      e.preventDefault()
-      toggleFold()
-    }
-    window.addEventListener('keydown', on)
-    return () => window.removeEventListener('keydown', on)
-  }, [])
+  const [folded, toggleFold] = useFoldedMenu('reports.menu.folded')
 
   return (
     <Box component="main" sx={(t) => ({ minHeight: 'calc(100dvh - 44px)', p: 2, background: appBackground(t) })}>
@@ -178,12 +141,7 @@ export default function ReportsPage({ onOpen, initialTab }: { onOpen: (v: View) 
           sx={(t) => ({ ...glass(t), p: 1, position: { md: 'sticky' }, top: { md: 16 }, maxHeight: { md: 'calc(100dvh - 44px - 32px)' }, overflowY: 'auto', overflowX: 'hidden' })}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5, flexDirection: folded ? 'column' : 'row' }}>
             <MenuRow folded={folded} label="All reports" icon={<FiBarChart2 />} selected={!picked} onClick={() => setSel(null)} strong />
-            <Tooltip title={folded ? 'Show the report list (\\)' : 'Fold the report list to icons (\\)'} placement="right">
-              <IconButton size="small" aria-label={folded ? 'Show the report list' : 'Fold the report list'} aria-expanded={!folded} onClick={toggleFold}
-                sx={{ display: { xs: 'none', md: 'inline-flex' }, flex: '0 0 auto' }}>
-                {folded ? <FiChevronsRight /> : <FiChevronsLeft />}
-              </IconButton>
-            </Tooltip>
+            <FoldButton folded={folded} onToggle={toggleFold} what="report list" />
           </Box>
           {list.isLoading && !folded && <Loading what="the reports" />}
           <List dense disablePadding>
@@ -221,7 +179,7 @@ export default function ReportsPage({ onOpen, initialTab }: { onOpen: (v: View) 
           ) : (
             <>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2.5, flexWrap: 'wrap' }}>
-                <AreaTile />
+                <AreaTile color="indigo"><FiBarChart2 /></AreaTile>
                 <Box sx={{ flex: 1, minWidth: 200 }}>
                   <ScreenTitle title="Reports">
                     The reports your roles allow, by group. Search or pick a category to narrow the list, then open a report: it asks for its dates or

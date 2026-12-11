@@ -3,7 +3,8 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Policies, Policy } from './api/policies'
-import PoliciesPage, { cannotChange, shown, valueProblem } from './PoliciesPage'
+import PoliciesPage from './PoliciesPage'
+import { cannotChange, shown, standing, valueProblem } from './policyRules'
 import { AppThemeProvider } from './theme'
 import { Notices } from './ui/notices'
 
@@ -115,6 +116,29 @@ describe('Policies', () => {
     show()
     expect(await screen.findByRole('button', { name: 'Withdraw' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Approve/ })).not.toBeInTheDocument()
+  })
+
+  it('says where each policy stands', () => {
+    expect(standing({ value: null, chosen: false, pending: null }).label).toBe('Needed')
+    expect(standing({ value: '10', chosen: false, pending: null }).label).toBe('Starting value')
+    expect(standing({ value: '10', chosen: true, pending: null }).label).toBe('Set')
+    expect(standing(data().policies[2]).label).toBe('Waiting for approval')
+  })
+
+  it('narrows the list to a group from the side menu, and by search', async () => {
+    show()
+    await userEvent.click(await screen.findByRole('button', { name: 'Ledger accounts, 1 not chosen' }))
+    expect(screen.getByText('Dividend fund')).toBeInTheDocument()
+    expect(screen.queryByText('Wrong passwords before an account is locked')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'All policies' }))
+    await userEvent.type(screen.getByPlaceholderText('Search policies'), 'certificate')
+    expect(screen.getByText('Time deposit certificate fee')).toBeInTheDocument()
+    expect(screen.queryByText('Dividend fund')).not.toBeInTheDocument()
+    await userEvent.clear(screen.getByPlaceholderText('Search policies'))
+    await userEvent.type(screen.getByPlaceholderText('Search policies'), 'zzz')
+    expect(screen.getByText('No policy matches')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Show all policies' }))
+    expect(screen.getByText('Dividend fund')).toBeInTheDocument()
   })
 
   it('shows a refusal as a pop-up', async () => {
