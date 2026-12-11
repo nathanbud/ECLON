@@ -27,3 +27,7 @@ Tests: `CsdfTest`, `CicValidatorTest`, `CicControllerTest`, `CicWorkflowTest`, `
 ## As summarised in CLAUDE.md until 2026-12-02
 
 - **CIC submission (ECIS.pdf phase 11, built with an unconfirmed mapping)**: batches go DRAFT, GENERATED, VALIDATED, APPROVED (a different person; blocked until `coop.cic.mapping-confirmed=true`), SUBMITTED, RESULT, RECONCILED, plus correction batches (`CicController`, `/api/cic`, `ph.coop.core.cic`, V047, V052, V053). The CSDF file layout was reverse-engineered from the cooperative's own November 2025 file; unverified columns stay empty. The real file is personal data and git-ignored. Full detail: `coop-platform/documentation/state/cic-submission-phase-11.md`.
+
+## Checked against the CIC template (2026-12-11)
+
+`pics/CIC/cic_template.xlsx` (the CIC's manual workbook) was compared with `Csdf1` column by column. Record widths (HD 6, ID 123, CI 143, CN 127, FT 4), the record order, dates as ddmmyyyy and the code lists match. One fault was fixed: the principal balance was written in CI column AH (Overdue Payments Amount); it now goes in AF (Outstanding Balance), and a CN record carries it in W (Utilisation / Outstanding Balance), which was empty. The validator checks those columns. Still open (listed in `Csdf1.UNVERIFIED`): the old file's balance seems to include interest; installment counts and amounts, contract status, payment method and overdue bucket are empty; income (ID CH-CJ) is empty; no guarantor or co-maker (linked subject) columns, and no BD, NE or SL records.

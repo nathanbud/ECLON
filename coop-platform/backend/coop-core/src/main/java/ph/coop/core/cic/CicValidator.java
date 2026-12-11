@@ -135,10 +135,11 @@ final class CicValidator {
         if (Double.isNaN(amount) || amount <= 0) err(out, "Contract amount", "The contract amount must be more than zero.");
         if ("CI".equals(type)) {
             if (!codes.has("CI/PaymentPeriodicityDomain", get(f, "X"))) err(out, "Payment period", "'" + get(f, "X") + "' is not a CIC payment period.");
-            double balance = number(get(f, "AH"));
-            if (Double.isNaN(balance) || balance < 0) err(out, "Outstanding balance", "The outstanding balance is missing or negative.");
-            else if (!Double.isNaN(amount) && balance > amount + 1) warn(out, "Outstanding balance", "The outstanding balance is more than the contract amount.");
         }
+        // the CIC's Outstanding Balance column: AF in an installment contract, W (Utilisation / Outstanding Balance) in a non-installment one
+        double balance = number(get(f, "CI".equals(type) ? "AF" : "W"));
+        if (Double.isNaN(balance) || balance < 0) err(out, "Outstanding balance", "The outstanding balance is missing or negative.");
+        else if (!Double.isNaN(amount) && balance > amount + 1) warn(out, "Outstanding balance", "The outstanding balance is more than the contract amount.");
     }
 
     private static double number(String v) {

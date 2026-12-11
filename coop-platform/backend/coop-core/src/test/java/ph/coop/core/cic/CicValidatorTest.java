@@ -123,8 +123,8 @@ class CicValidatorTest {
         assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("N", "02022025")), "ERROR", "Start date"), "after the cut-off");
         assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("Q", "05052025")), "ERROR", "Last payment date"));
         assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("T", "0")), "ERROR", "Contract amount"));
-        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("AH", "-5")), "ERROR", "Outstanding balance"));
-        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("AH", "90000")), "WARNING", "Outstanding balance"));
+        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("AF", "-5")), "ERROR", "Outstanding balance"));
+        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("AF", "90000")), "WARNING", "Outstanding balance"));
         assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("G", "123")), "ERROR", "Contract number"));
         assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("X", "Z")), "ERROR", "Payment period"));
     }

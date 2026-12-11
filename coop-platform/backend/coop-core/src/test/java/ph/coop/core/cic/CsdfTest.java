@@ -145,7 +145,8 @@ class CsdfTest {
         assertEquals("15122024", r.get("Q"), "last payment");
         assertEquals("50000", r.get("T"), "whole pesos");
         assertEquals("M", r.get("X"));
-        assertEquals("30124", r.get("AH"), "outstanding balance");
+        assertEquals("30124", r.get("AF"), "outstanding balance, the template's column AF");
+        assertEquals("", r.get("AH"), "AH is the overdue amount, not the balance");
         assertEquals("", r.get("J"), "left empty: not verified");
         assertEquals("", r.get("AI"), "left empty: not verified");
     }
@@ -159,6 +160,7 @@ class CsdfTest {
         assertEquals("50000", r.get("T"));
         assertEquals("50000", r.get("Y"), "the amount is repeated, as in the old file");
         assertEquals("NA", r.get("U"));
+        assertEquals("30124", r.get("W"), "utilisation / outstanding balance");
         assertEquals("", r.get("X"));
     }
 

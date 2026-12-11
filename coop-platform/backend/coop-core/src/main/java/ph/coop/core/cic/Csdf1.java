@@ -28,8 +28,9 @@ final class Csdf1 {
      */
     static final List<String> UNVERIFIED = List.of(
         "Individual: the text of the addresses (AG, AR) is built as street, barangay, city, province, which is close to but not exactly what the old utility wrote; monthly income, its period and currency (CH, CI, CJ), employer phone (CF), employment status and date (CK, CL) are empty",
-        "Installment contract: number of installments (U), the installment amounts (Z, AD, AF), the dates AA and AC, the counts AE and AG, payment method (Y), contract status (J) and the overdue days bucket (AI) are empty, because the rule the old utility used for them could not be reproduced",
-        "Non-installment contract: only the columns that could be checked are filled (amount, dates, last payment); the rest of the record is empty",
+        "Installment contract: number of installments (U), the installment amounts (Z, AD), the dates AA and AC, the counts AE and AG, payment method (Y), contract status (J) and the overdue days bucket (AI) are empty, because the rule the old utility used for them could not be reproduced",
+        "Non-installment contract: only the columns that could be checked are filled (amount, dates, last payment, outstanding balance); the rest of the record is empty",
+        "Outstanding balance (CI column AF, CN column W) is the principal still owed at the cut-off; in the November 2025 file it was more than the loan amount for about half the loans, so the old utility seems to have added interest; confirm which the CIC expects",
         "Loan type 49 (Co-maker loan) is mapped to CIC type 23 here but was reported as 29 in the November 2025 file; confirm which is right");
 
     /** The loans reported as non-installment contracts are the lump-sum ones: payment mode 9. The old file gave every one of them CIC contract type 46. */
@@ -171,9 +172,9 @@ final class Csdf1 {
             .set("M", Csdf.date(l.released())).set("N", Csdf.date(l.released())).set("O", Csdf.date(l.matures())).set("Q", Csdf.date(l.lastPayment()))
             .set("T", whole(l.amount()));
         if (cn) {
-            r.set("U", "NA").set("V", "32").set("Y", whole(l.amount()));
+            r.set("U", "NA").set("V", "32").set("W", whole(l.balance())).set("Y", whole(l.amount()));
         } else {
-            r.set("V", "NA").set("W", "32").set("X", periodicity(l.paymentMode())).set("AB", "0").set("AH", whole(l.balance()));
+            r.set("V", "NA").set("W", "32").set("X", periodicity(l.paymentMode())).set("AB", "0").set("AF", whole(l.balance()));
         }
         return r;
     }
