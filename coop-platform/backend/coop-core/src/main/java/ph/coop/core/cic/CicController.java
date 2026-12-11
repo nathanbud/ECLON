@@ -157,7 +157,14 @@ public class CicController {
         LocalDate cutOff = LocalDate.parse(String.valueOf(b.get("cut_off_date")));
         String provider = String.valueOf(b.get("provider_code"));
         LocalDate fileDate = cutOff; // the submitted files carry the month-end cut-off as their file date
-        List<Csdf1.Loan> loans = source.loans(cutOff, sample);
+        // loans paid off since the last batch sent to the CIC (or, before the first, since the cut-off's month began) go once more, closed
+        List<java.sql.Date> sent = jdbc.queryForList("SELECT MAX(cut_off_date) FROM ecis_cic_batch WHERE id <> ? AND cut_off_date < ? AND status IN ('SUBMITTED', 'RESULT', 'RECONCILED')",
+            java.sql.Date.class, id, java.sql.Date.valueOf(cutOff));
+        LocalDate paidAfter = sent.isEmpty() || sent.get(0) == null ? cutOff.withDayOfMonth(1).minusDays(1) : sent.get(0).toLocalDate();
+        List<Csdf1.Loan> open = source.loans(cutOff, sample), paidOff = source.paidOff(paidAfter, cutOff, sample);
+        List<Csdf1.Loan> loans = new ArrayList<>(open);
+        loans.addAll(paidOff);
+        loans = source.withSchedules(loans, cutOff);
         List<Csdf1.Subject> subjects = source.subjects(loans);
         jdbc.update("DELETE FROM ecis_cic_validation WHERE batch_id = ?", id);
         jdbc.update("DELETE FROM ecis_cic_record WHERE batch_id = ?", id);
@@ -182,7 +189,8 @@ public class CicController {
             ids, ci, cn, Timestamp.valueOf(LocalDateTime.now()), id);
         String ref = String.valueOf(b.get("ref"));
         log(id, "MEMBERS", ids + " borrowers read from the member records.");
-        log(id, "LOANS", ci + " installment and " + cn + " lump-sum loans with a balance on " + cutOff + (sample > 0 ? " (sample of " + sample + ")" : "") + ".");
+        log(id, "LOANS", ci + " installment and " + cn + " lump-sum loans on " + cutOff + (sample > 0 ? " (sample of " + sample + ")" : "") + ".");
+        if (!paidOff.isEmpty()) log(id, "LOANS", paidOff.size() + " of them paid off after " + paidAfter + ", sent as closed.");
         AuditLog.write(jdbc, auth.getName(), "cic.batch.generated", "cic_batch", ref, null, ids + " ID, " + ci + " CI, " + cn + " CN records, cut-off " + cutOff, sample > 0 ? "sample " + sample : null);
         if (orphans > 0) log(id, "LOANS", orphans + " loans have no member record.");
         validateBatch(id, auth.getName(), cutOff, provider, orphans);

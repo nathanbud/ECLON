@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import ph.coop.core.cic.Csdf.Rec;
+import ph.coop.core.loan.LoanAging;
 
 /**
  * Mapping CSDF-1: how this cooperative's members and loans become the CIC's records. It was worked out from the cooperative's own November 2025 submission file and checked
@@ -28,8 +29,9 @@ final class Csdf1 {
      */
     static final List<String> UNVERIFIED = List.of(
         "Individual: the text of the addresses (AG, AR) is built as street, barangay, city, province, which is close to but not exactly what the old utility wrote; monthly income, its period and currency (CH, CI, CJ), employer phone (CF), employment status and date (CK, CL) are empty",
-        "Installment contract: number of installments (U), the installment amounts (Z, AD), the dates AA and AC, the counts AE and AG, payment method (Y), contract status (J) and the overdue days bucket (AI) are empty, because the rule the old utility used for them could not be reproduced",
-        "Non-installment contract: only the columns that could be checked are filled (amount, dates, last payment, outstanding balance); the rest of the record is empty",
+        "Installment contract: payment method (Y) is empty (the books do not say how each member pays). The schedule columns (U, Z, AA, AC, AD, AE, AG), the overdue amount (AH), the overdue days bucket (AI) and the contract status (J) come from the loan's own schedule as the Portfolio at Risk report reads it; the overdue amount is principal only, and the old utility's rule for them could not be reproduced, so compare a month with the CIC's reply before relying on them",
+        "Non-installment contract: amount, dates, last payment, outstanding balance (W), overdue amount (X) and status (J) are filled; the rest of the record is empty",
+        "Paid-off loans are sent once, in the first batch after they were paid, with phase CL and the date paid off (P); whether the CIC wants status DS for one that had been past due is not confirmed",
         "Outstanding balance (CI column AF, CN column W) is the principal still owed at the cut-off; in the November 2025 file it was more than the loan amount for about half the loans, so the old utility seems to have added interest; confirm which the CIC expects",
         "Loan type 49 (Co-maker loan) is mapped to CIC type 23 here but was reported as 29 in the November 2025 file; confirm which is right");
 
@@ -46,9 +48,24 @@ final class Csdf1 {
 
     /** A loan outstanding at the cut-off date. {@code cicType} is what the loan type is mapped to in the old database (null when it is not mapped). */
     record Loan(int branch, int clientId, int typeCode, int refNo, Integer cicType, BigDecimal amount, LocalDate released, LocalDate matures, LocalDate lastPayment, int paymentMode,
-                BigDecimal balance) {
+                BigDecimal balance, Integer status, BigDecimal lastPaymentAmount, LocalDate closedOn, LoanAging.Standing standing) {
+        /** A loan with no status, last payment amount, pay-off date or schedule read. */
+        Loan(int branch, int clientId, int typeCode, int refNo, Integer cicType, BigDecimal amount, LocalDate released, LocalDate matures, LocalDate lastPayment, int paymentMode,
+             BigDecimal balance) {
+            this(branch, clientId, typeCode, refNo, cicType, amount, released, matures, lastPayment, paymentMode, balance, null, null, null, null);
+        }
+
         boolean lumpSum() { return paymentMode == LUMP_SUM_MODE; }
+
+        boolean closed() { return closedOn != null; }
+
+        Loan with(LoanAging.Standing s) {
+            return new Loan(branch, clientId, typeCode, refNo, cicType, amount, released, matures, lastPayment, paymentMode, balance, status, lastPaymentAmount, closedOn, s);
+        }
     }
+
+    /** Loan statuses of the books: 13 written off, 14 in litigation. */
+    static final int WRITTEN_OFF = 13, LITIGATION = 14;
 
     // ---- header and footer ------------------------------------------------------------------------------------------
 
@@ -157,6 +174,26 @@ final class Csdf1 {
         };
     }
 
+    /** The CIC's overdue days bucket (OverdueDaysDomain): 0 current, 1 up to 30 days, 2 up to 60, 3 up to 90, 4 up to 180, 5 up to 365, 6 more. */
+    static String overdueBucket(long days) {
+        if (days <= 0) return "0";
+        if (days <= 30) return "1";
+        if (days <= 60) return "2";
+        if (days <= 90) return "3";
+        if (days <= 180) return "4";
+        if (days <= 365) return "5";
+        return "6";
+    }
+
+    /** The CIC's contract status (ContractStatusDomain): written off WO, in litigation LT, past due PD (installment contracts only), otherwise empty (no information, paying as agreed). */
+    static String contractStatus(Loan l) {
+        if (l.closed()) return "";
+        if (l.status() != null && l.status() == WRITTEN_OFF) return "WO";
+        if (l.status() != null && l.status() == LITIGATION) return "LT";
+        // a non-installment contract has no past-due status in the CIC's list: its overdue amount (X) says it
+        return !l.lumpSum() && l.standing() != null && l.standing().daysPastDue() > 0 ? "PD" : "";
+    }
+
     private static String whole(BigDecimal v) {
         return v == null ? "" : v.setScale(0, RoundingMode.HALF_UP).toPlainString();
     }
@@ -168,14 +205,23 @@ final class Csdf1 {
             .set("B", provider).set("C", String.format("%02d", l.branch())).set("D", Csdf.date(fileDate)).set("E", subjectKey(l.branch(), l.clientId())).set("F", "B")
             .set("G", contractNo(l.branch(), l.typeCode(), l.refNo()))
             .set("H", cn ? LUMP_SUM_CONTRACT_TYPE : l.cicType() == null ? "" : String.format("%02d", l.cicType()))
-            .set("I", "AC").set("K", "PHP").set("L", "PHP")
-            .set("M", Csdf.date(l.released())).set("N", Csdf.date(l.released())).set("O", Csdf.date(l.matures())).set("Q", Csdf.date(l.lastPayment()))
+            .set("I", l.closed() ? "CL" : "AC").set("J", contractStatus(l)).set("K", "PHP").set("L", "PHP")
+            .set("M", Csdf.date(l.released())).set("N", Csdf.date(l.released())).set("O", Csdf.date(l.matures())).set("P", Csdf.date(l.closedOn())).set("Q", Csdf.date(l.lastPayment()))
             .set("T", whole(l.amount()));
+        LoanAging.Standing s = l.standing();
+        BigDecimal pastDue = l.closed() ? BigDecimal.ZERO : s == null ? null : s.pastDuePrincipal();
         if (cn) {
-            r.set("U", "NA").set("V", "32").set("W", whole(l.balance())).set("Y", whole(l.amount()));
-        } else {
-            r.set("V", "NA").set("W", "32").set("X", periodicity(l.paymentMode())).set("AB", "0").set("AF", whole(l.balance()));
+            r.set("U", "NA").set("V", "32").set("W", whole(l.balance())).set("X", whole(pastDue)).set("Y", whole(l.amount()));
+            return r;
         }
+        r.set("V", "NA").set("W", "32").set("X", periodicity(l.paymentMode()))
+            .set("AB", l.lastPaymentAmount() == null ? "0" : whole(l.lastPaymentAmount())).set("AF", whole(l.balance())).set("AH", whole(pastDue));
+        if (s != null) {
+            r.set("U", Integer.toString(s.instalments())).set("Z", whole(s.instalment())).set("AA", Csdf.date(s.firstDue()));
+            if (!l.closed()) r.set("AC", Csdf.date(s.nextDue())).set("AD", whole(s.nextAmount()));
+        }
+        if (l.closed()) r.set("AE", "0").set("AG", "0").set("AI", "0");
+        else if (s != null) r.set("AE", Integer.toString(s.unpaid())).set("AG", Integer.toString(s.overdue())).set("AI", overdueBucket(s.daysPastDue()));
         return r;
     }
 }

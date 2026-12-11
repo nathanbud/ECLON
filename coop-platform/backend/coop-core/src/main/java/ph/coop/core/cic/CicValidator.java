@@ -140,6 +140,17 @@ final class CicValidator {
         double balance = number(get(f, "CI".equals(type) ? "AF" : "W"));
         if (Double.isNaN(balance) || balance < 0) err(out, "Outstanding balance", "The outstanding balance is missing or negative.");
         else if (!Double.isNaN(amount) && balance > amount + 1) warn(out, "Outstanding balance", "The outstanding balance is more than the contract amount.");
+        String phase = get(f, "I");
+        if ("CL".equals(phase)) {
+            LocalDate closed = parseDate(get(f, "P"));
+            if (closed == null) err(out, "End date", "A closed contract needs the date it was paid off (ddmmyyyy).");
+            else if (closed.isAfter(cutOff)) err(out, "End date", "The contract was paid off after the cut-off date.");
+            if (!Double.isNaN(balance) && balance > 0) err(out, "Outstanding balance", "A closed contract still shows a balance.");
+        } else if (!"AC".equals(phase)) err(out, "Contract phase", "'" + phase + "' is not a phase this cooperative reports (AC active, CL closed).");
+        double overdue = number(get(f, "CI".equals(type) ? "AH" : "X"));
+        if (!Double.isNaN(overdue) && !Double.isNaN(balance) && overdue > balance + 1) err(out, "Overdue amount", "The overdue amount is more than the outstanding balance.");
+        String status = get(f, "J");
+        if (!status.isEmpty() && !codes.has(type + "/ContractStatusDomain", status)) err(out, "Contract status", "'" + status + "' is not a CIC contract status.");
     }
 
     private static double number(String v) {
