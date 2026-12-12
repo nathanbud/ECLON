@@ -41,7 +41,7 @@ public class FrontOfficeAccess {
         new TabDef("dividend", "Dividends", List.of()));
 
     /** Every type the window handles. */
-    static final Set<Integer> ALL_TYPES = TABS.stream().flatMap((t) -> t.types().stream()).collect(Collectors.toUnmodifiableSet());
+    public static final Set<Integer> ALL_TYPES = TABS.stream().flatMap((t) -> t.types().stream()).collect(Collectors.toUnmodifiableSet());
 
     /** What one person may do. `all` is true for the bootstrap administrator, who is not in the legacy user list. */
     record Perms(boolean access, boolean all, int branch, int userId, Map<Integer, boolean[]> byType) {

@@ -188,7 +188,31 @@ class UserProfileController {
 
     record TransactionPermissions(List<String> columns, List<String> keys, boolean canEdit, String editNote, List<Row> rows) {}
 
-    record Row(int code, String name, List<Boolean> allowed) {}
+    /** One type: its short code (CV), its group (from the old module number) and where this application uses its rights (null: nowhere yet). */
+    record Row(int code, String name, List<Boolean> allowed, String shortCode, String group, String usedIn) {}
+
+    /** The old module numbers of transaction types, in words. */
+    static final Map<String, String> TYPE_GROUPS = Map.ofEntries(Map.entry("1", "Journals"), Map.entry("2", "Vouchers"), Map.entry("3", "Receipts"),
+        Map.entry("4", "Cash transfers"), Map.entry("5", "Bank"), Map.entry("6", "Dividends"), Map.entry("7", "Refunds and rebates"),
+        Map.entry("8", "Interest and tax"), Map.entry("9", "ATM"), Map.entry("10", "Online"));
+
+    /**
+     * Where this application reads each type's Find and New (FrontOfficeAccess and the screens that call it); a type not here has no effect yet.
+     * Keep it in step with FrontOfficeAccess.TABS and the controllers that check a type's rights.
+     */
+    static final Map<Integer, String> USED_IN = Map.ofEntries(
+        Map.entry(10, "Front Office > Cash > Receipt; Teller payments of shares, savings and loans"),
+        Map.entry(11, "Front Office > Cash > Receipt"), Map.entry(12, "Front Office > Cash > Receipt"), Map.entry(13, "Front Office > Cash > Receipt"),
+        Map.entry(14, "Front Office > Cash > Receipt"), Map.entry(15, "Front Office > Cash > Receipt"), Map.entry(87, "Front Office > Cash > Receipt"),
+        Map.entry(20, "Front Office > Disbursements"),
+        Map.entry(21, "Front Office > Disbursements (loan releases, vouchers); Teller share withdrawals; Back Office disbursement vouchers"),
+        Map.entry(22, "Front Office > Disbursements; Back Office disbursement vouchers"),
+        Map.entry(23, "Front Office > Teller (savings withdrawals)"), Map.entry(24, "Front Office > Disbursements"),
+        Map.entry(25, "Front Office > Cash > Encashment"), Map.entry(30, "Front Office > Cash > OTC Voucher"),
+        Map.entry(31, "Front Office > Cash > Cash Handover"), Map.entry(32, "Front Office > Cash > Cash Handover"),
+        Map.entry(33, "Front Office > Cash > Bank Trans"), Map.entry(35, "Front Office > Cash > Bank Trans"),
+        Map.entry(41, "Front Office > Sales"), Map.entry(42, "Front Office > Sales > Sales Return"),
+        Map.entry(52, "Front Office > Time Deposits > TD Accruals"), Map.entry(54, "Accounting > Dividends"));
 
     /** The rights on a transaction type this application reads (FrontOfficeAccess): Find to see them, New to make them. */
     static final List<String> TRANSACTION_COLUMNS = List.of("CAN_FIND", "CAN_NEW");
@@ -200,13 +224,16 @@ class UserProfileController {
         // every transaction type, so a right can be given that the person never had (a user made without copied permissions has none)
         String cols = String.join(", ", TRANSACTION_COLUMNS.stream().map((c) -> "COALESCE(x." + c + ", 0)").toList());
         List<Row> rows = jdbc.query("SELECT t.TransTypeID, COALESCE(t.TransTypeDesc, CONCAT('Type ', t.TransTypeID)), " + cols
+                + ", COALESCE(t.TransTypeDesc2, ''), COALESCE(t.TransTypeModule, '')"
                 + " FROM access a CROSS JOIN transtype t"
                 + " LEFT JOIN access_trans x ON x.BR_CODE = a.AccessBR_CODE AND x.USERID = a.AccessID AND x.TR_CODE = t.TransTypeID"
                 + " WHERE a.AccessUserName = ? ORDER BY t.TransTypeDesc, t.TransTypeID",
             (rs, i) -> {
                 List<Boolean> flags = new ArrayList<>();
                 for (int k = 0; k < TRANSACTION_COLUMNS.size(); k++) flags.add(rs.getInt(3 + k) == 1);
-                return new Row(rs.getInt(1), rs.getString(2), flags);
+                int k = 3 + TRANSACTION_COLUMNS.size();
+                String module = rs.getString(k + 1).trim();
+                return new Row(rs.getInt(1), rs.getString(2), flags, rs.getString(k).trim(), TYPE_GROUPS.getOrDefault(module, "Other"), USED_IN.get(rs.getInt(1)));
             }, username);
         String note = editNote(auth, username, levelOf(username, "USER"));
         return new TransactionPermissions(TRANSACTION_LABELS, TRANSACTION_COLUMNS, note == null, note, rows);

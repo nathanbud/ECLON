@@ -1,11 +1,10 @@
-import { Autocomplete, Avatar, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel, IconButton, MenuItem, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Tooltip, Typography, type Theme } from '@mui/material'
-import { Alert } from './ui/Alert'
+import { Autocomplete, Avatar, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel, IconButton, MenuItem, Tab, Tabs, TextField, Tooltip, Typography, type Theme } from '@mui/material'
 import { visuallyHidden } from '@mui/utils'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { FiCheck, FiEdit2, FiLock, FiMinus, FiSave, FiX } from 'react-icons/fi'
 import {
-  getUserProfile, getUserTransactionTypes, saveUserProfile, saveUserTransactionTypes,
+  getUserProfile, saveUserProfile, saveUserTransactionTypes,
   type AdminUser, type UserField, type UserSection,
 } from './api'
 import { glass } from './glass'
@@ -16,6 +15,7 @@ import { LoadingBlock } from './ui/Loading'
 import { tileFill } from './theme'
 import { useMe } from './session'
 import UserRolesPanel from './UserRolesPanel'
+import TransactionTypesPanel from './TransactionTypesPanel'
 import LoansAloneCard from './LoansAloneCard'
 import { roleLabel } from './userRoles'
 
@@ -198,55 +198,6 @@ function Sections({ sections }: { sections: UserSection[] }) {
   )
 }
 
-function TransactionTypesTab({ username }: { username: string }) {
-  const { editing, trans, setTrans } = useEdit()
-  const q = useQuery({ queryKey: ['user-transaction-types', username], queryFn: () => getUserTransactionTypes(username), staleTime: 60_000 })
-  const { data } = q
-  if (q.isLoading || q.isError) return <LoadingBlock q={q} what="the transaction type permissions" />
-  if (!data || data.rows.length === 0) return <Alert severity="info">No transaction type permissions are set for this person.</Alert>
-  const live = editing && data.canEdit
-  return (
-    <Box sx={(t) => ({ overflow: 'auto', maxHeight: '64vh', ...glass(t) })}>
-      <Table size="small" stickyHeader aria-label="Transaction type permissions">
-        <TableHead>
-          <TableRow>
-            <TableCell sx={{ minWidth: 200 }}>Transaction type</TableCell>
-            {data.columns.map((c) => (
-              <TableCell key={c} align="center" sx={{ p: 0.5, height: 120, verticalAlign: 'bottom' }}>
-                <Box component="span" sx={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', whiteSpace: 'nowrap', typography: 'caption', display: 'inline-block' }}>{c}</Box>
-              </TableCell>
-            ))}
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {data.rows.map((r) => (
-            <TableRow key={r.code} hover>
-              <TableCell sx={{ whiteSpace: 'nowrap' }}>{r.name}</TableCell>
-              {r.allowed.map((was, i) => {
-                const column = data.keys[i]
-                const change = trans[`${r.code}|${column}`]
-                const on = change ? change.allowed : was
-                return (
-                  <TableCell key={column} align="center" sx={{ p: 0.5, bgcolor: change ? 'action.selected' : undefined }}>
-                    {live
-                      ? <Checkbox size="small" checked={on} onChange={(e) => setTrans(r.code, column, was, e.target.checked)} sx={{ p: 0.25 }} slotProps={{ input: { 'aria-label': `${r.name}: ${data.columns[i]}` } }} />
-                      : (
-                        <>
-                          <Box aria-hidden sx={{ display: 'flex', justifyContent: 'center', color: on ? 'success.main' : 'text.disabled', fontSize: 13, opacity: on ? 1 : 0.4 }}>{on ? <FiCheck /> : <FiMinus />}</Box>
-                          <span style={visuallyHidden}>{`${data.columns[i]}: ${on ? 'allowed' : 'not allowed'}`}</span>
-                        </>
-                      )}
-                  </TableCell>
-                )
-              })}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </Box>
-  )
-}
-
 /**
  * Everything a person may do, in one window: Profile (who they are, sign-in, department), Roles, then Teller and cash, Loans, Members and
  * Transaction types. The settings are edited with Edit, then Save, when editing is on and the account is not their own; roles and the Loans alone
@@ -387,11 +338,16 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
               )}
               {key === 'roles'
                 ? <UserRolesPanel key={username} username={username} roles={profile.roles} enabled={profile.enabled} self={self} />
-                : key === 'transaction-types' ? <TransactionTypesTab username={username} /> : <Sections sections={profile.tabs[key] ?? []} />}
+                : key === 'transaction-types' ? (
+                  <TransactionTypesPanel username={username} changes={trans} saving={saving} onSave={save} pending={changes}
+                    change={(code, column, from, allowed) => { setEditing(true); setTrans(code, column, from, allowed) }} />
+                ) : <Sections sections={profile.tabs[key] ?? []} />}
               {key === 'receivables' && <LoansAloneCard username={username} enabled={profile.enabled} self={self} />}
-              <Typography variant="body2" sx={{ mt: 2 }} color="text.secondary">
-                Changes saved here are recorded in the audit log.
-              </Typography>
+              {key !== 'transaction-types' && (
+                <Typography variant="body2" sx={{ mt: 2 }} color="text.secondary">
+                  Changes saved here are recorded in the audit log.
+                </Typography>
+              )}
             </>
           )}
         </DialogContent>
