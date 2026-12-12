@@ -76,16 +76,16 @@ class AssetRulesTest {
         for (String proceedsText : new String[] {"50000.00", "75000.00", "90000.00", "0.00"}) {
             BigDecimal proceeds = d(proceedsText);
             BigDecimal gl = AssetRules.gainLoss(proceeds, book);
-            List<JournalLine> lines = AssetRules.disposalLines("1160111", "1160112", cost, accumulated, proceeds, "10001", gl, "6004106", AssetRules.LOSS_ACCOUNT);
+            List<JournalLine> lines = AssetRules.disposalLines("1160111", "1160112", cost, accumulated, proceeds, "10001", gl, "6004106", "6004108");
             Journal j = new Journal("AD-TEST", "u", lines);
             assertTrue(j.isBalanced(), "proceeds " + proceedsText + " gave " + lines);
         }
-        var loss = AssetRules.disposalLines("1160111", "1160112", cost, accumulated, d("50000.00"), "10001", d("-25000.00"), null, AssetRules.LOSS_ACCOUNT);
+        var loss = AssetRules.disposalLines("1160111", "1160112", cost, accumulated, d("50000.00"), "10001", d("-25000.00"), null, "6004108");
         assertTrue(loss.stream().anyMatch((l) -> l.accountCode().equals("6004108") && l.debit().compareTo(d("25000.00")) == 0));
-        var gain = AssetRules.disposalLines("1160111", "1160112", cost, accumulated, d("90000.00"), "10001", d("15000.00"), "6004106", AssetRules.LOSS_ACCOUNT);
+        var gain = AssetRules.disposalLines("1160111", "1160112", cost, accumulated, d("90000.00"), "10001", d("15000.00"), "6004106", "6004108");
         assertTrue(gain.stream().anyMatch((l) -> l.accountCode().equals("6004106") && l.credit().compareTo(d("15000.00")) == 0));
         // an asset that was never depreciated has no accumulated line
-        assertEquals(2, AssetRules.disposalLines("1160111", "1160112", cost, BigDecimal.ZERO, BigDecimal.ZERO, null, cost.negate(), null, AssetRules.LOSS_ACCOUNT).size());
+        assertEquals(2, AssetRules.disposalLines("1160111", "1160112", cost, BigDecimal.ZERO, BigDecimal.ZERO, null, cost.negate(), null, "6004108").size());
     }
 
     @Test

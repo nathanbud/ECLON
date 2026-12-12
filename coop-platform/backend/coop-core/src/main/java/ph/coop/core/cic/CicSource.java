@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import ph.coop.core.cic.Csdf1.Loan;
 import ph.coop.core.cic.Csdf1.Subject;
+import ph.coop.core.loan.LoanAging;
 
 /**
  * What the ledger says at a cut-off date, as the CIC wants it: the loans with principal still outstanding on that day, and the members who owe them. Read only. The balance of a loan
@@ -26,9 +27,11 @@ class CicSource {
     private static final int CHUNK = 400;
 
     private final JdbcTemplate jdbc;
+    private final LoanAging aging;
 
-    CicSource(JdbcTemplate jdbc) {
+    CicSource(JdbcTemplate jdbc, LoanAging aging) {
         this.jdbc = jdbc;
+        this.aging = aging;
     }
 
     private static LocalDate localDate(Date d) {
@@ -37,23 +40,61 @@ class CicSource {
 
     /** Loans with a principal balance above zero at the cut-off, oldest members first. {@code limit} (0 for all) keeps a sample for a preview. */
     List<Loan> loans(LocalDate cutOff, int limit) {
+        return read("HAVING SUM(AMT) > 0.004", null, cutOff, limit);
+    }
+
+    /**
+     * Loans paid off after {@code after} and by the cut-off: the principal is back to zero and its last entry falls in that time. The CIC is sent each once,
+     * closed, so a loan that was past due does not stay so in its records (CISA rules 4.5A: corrected within 15 days of payment).
+     */
+    List<Loan> paidOff(LocalDate after, LocalDate cutOff, int limit) {
+        return read("HAVING SUM(AMT) BETWEEN -0.004 AND 0.004 AND SUM(CASE WHEN AMT > 0 THEN AMT ELSE 0 END) > 0 AND MAX(TR_DATE) > ?", after, cutOff, limit);
+    }
+
+    private List<Loan> read(String having, LocalDate after, LocalDate cutOff, int limit) {
         String sql = """
-                SELECT l.LoanBR_CODE, l.ClientIDLoan, l.LoanSLT_CODE, l.LoanREF_NO, t.SLTypeCIC_CONTYPID, l.LoanPAMT, l.LoanTR_DATE, l.LoanMAT_DATE, pay.last_payment, l.LoanPPMT_MODE, b.balance
+                SELECT l.LoanBR_CODE, l.ClientIDLoan, l.LoanSLT_CODE, l.LoanREF_NO, t.SLTypeCIC_CONTYPID, l.LoanPAMT, l.LoanTR_DATE, l.LoanMAT_DATE, pay.last_payment, l.LoanPPMT_MODE,
+                       b.balance, l.LoanSTATUS, lp.amount, b.last_entry
                 FROM loan l
-                JOIN (SELECT SL_BRCODE AS br, SL_CLIENTID AS cl, SLT_CODE AS t, REF_NO AS r, SUM(AMT) AS balance
+                JOIN (SELECT SL_BRCODE AS br, SL_CLIENTID AS cl, SLT_CODE AS t, REF_NO AS r, SUM(AMT) AS balance, MAX(TR_DATE) AS last_entry
                       FROM sldtl WHERE SLC_CODE = 12 AND SLE_CODE = 11 AND TR_DATE <= ?
-                      GROUP BY SL_BRCODE, SL_CLIENTID, SLT_CODE, REF_NO HAVING SUM(AMT) > 0.004) b
+                      GROUP BY SL_BRCODE, SL_CLIENTID, SLT_CODE, REF_NO
+                      """ + " " + having + """
+                ) b
                   ON b.br = l.LoanBR_CODE AND b.cl = l.ClientIDLoan AND b.t = l.LoanSLT_CODE AND b.r = l.LoanREF_NO
                 LEFT JOIN sltype t ON t.SLTypeBR_CODE = l.LoanBR_CODE AND t.SLTypeSLC_CODE = 12 AND t.SLTypeSLT_CODE = l.LoanSLT_CODE
                 LEFT JOIN (SELECT SL_BRCODE AS br, SL_CLIENTID AS cl, SLT_CODE AS t, REF_NO AS r, MAX(TR_DATE) AS last_payment
                            FROM sldtl WHERE SLC_CODE = 12 AND SLE_CODE IN (11, 23) AND AMT < 0 AND TR_DATE <= ?
                            GROUP BY SL_BRCODE, SL_CLIENTID, SLT_CODE, REF_NO) pay
                   ON pay.br = l.LoanBR_CODE AND pay.cl = l.ClientIDLoan AND pay.t = l.LoanSLT_CODE AND pay.r = l.LoanREF_NO
+                LEFT JOIN (SELECT SL_BRCODE AS br, SL_CLIENTID AS cl, SLT_CODE AS t, REF_NO AS r, TR_DATE AS d, -SUM(AMT) AS amount
+                           FROM sldtl WHERE SLC_CODE = 12 AND SLE_CODE IN (11, 23) AND AMT < 0 AND TR_DATE <= ?
+                           GROUP BY SL_BRCODE, SL_CLIENTID, SLT_CODE, REF_NO, TR_DATE) lp
+                  ON lp.br = l.LoanBR_CODE AND lp.cl = l.ClientIDLoan AND lp.t = l.LoanSLT_CODE AND lp.r = l.LoanREF_NO AND lp.d = pay.last_payment
                 WHERE l.LoanSLC_CODE = 12 AND l.LoanTR_DATE <= ?
                 ORDER BY l.LoanBR_CODE, l.ClientIDLoan, l.LoanSLT_CODE, l.LoanREF_NO
                 """ + (limit > 0 ? " LIMIT " + limit : "");
+        boolean closed = after != null;
+        List<Object> args = new ArrayList<>();
+        args.add(Date.valueOf(cutOff));
+        if (closed) args.add(Date.valueOf(after));
+        args.add(Date.valueOf(cutOff));
+        args.add(Date.valueOf(cutOff));
+        args.add(Date.valueOf(cutOff));
         return jdbc.query(sql, (rs, i) -> new Loan(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getObject(5) == null ? null : rs.getInt(5), rs.getBigDecimal(6),
-            localDate(rs.getDate(7)), localDate(rs.getDate(8)), localDate(rs.getDate(9)), rs.getInt(10), rs.getBigDecimal(11)), Date.valueOf(cutOff), Date.valueOf(cutOff), Date.valueOf(cutOff));
+            localDate(rs.getDate(7)), localDate(rs.getDate(8)), localDate(rs.getDate(9)), rs.getInt(10), closed ? BigDecimal.ZERO : rs.getBigDecimal(11),
+            rs.getObject(12) == null ? null : rs.getInt(12), rs.getBigDecimal(13), closed ? localDate(rs.getDate(14)) : null, null), args.toArray());
+    }
+
+    /** The loans with what their schedules say on the cut-off ({@link LoanAging#standing}), read once per branch. */
+    List<Loan> withSchedules(List<Loan> loans, LocalDate cutOff) {
+        Map<Integer, Map<List<Integer>, LoanAging.Standing>> byBranch = new HashMap<>();
+        List<Loan> out = new ArrayList<>(loans.size());
+        for (Loan l : loans) {
+            var s = byBranch.computeIfAbsent(l.branch(), (b) -> aging.standing(b, cutOff)).get(List.of(l.clientId(), l.typeCode(), l.refNo()));
+            out.add(l.with(s));
+        }
+        return out;
     }
 
     /** The members behind these loans, in client order. */

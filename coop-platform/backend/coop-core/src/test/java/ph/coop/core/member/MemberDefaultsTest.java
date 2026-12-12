@@ -50,7 +50,6 @@ class MemberDefaultsTest {
     void coopKeepsWhatWasBuiltIn() {
         var a = controller.applies();
         assertEquals(2, a.department());
-        assertEquals(1, a.office());
         assertEquals(List.of(1, 2), a.types().stream().map(MemberDefaultsController.Choice::code).toList());
         assertFalse(controller.setup(as("admin", "ROLE_ADMIN")).editable(), "an administrator only sees them");
         assertTrue(controller.setup(as("boss", "ROLE_ADMIN", "ROLE_SUPERADMIN")).editable());
@@ -61,25 +60,31 @@ class MemberDefaultsTest {
         assumeTrue(db.canInsertInto("client", "sc", "sd", "ecis_member_request"), "the grants of V037 are missing");
         Authentication boss = as("boss", "ROLE_ADMIN", "ROLE_SUPERADMIN");
         int audits = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'membership.defaults.changed'", Integer.class);
-        controller.save(new MemberDefaultsController.Change(null, 1, List.of(1), "The registration must choose the department"), boss);
+        // the database's own name for member type 1 (coop: Regular Individual; the bgempc databases: Regular)
+        String first = jdbc.queryForObject("SELECT ClientTypeDesc FROM clienttype WHERE ClientTypeID = 1", String.class).trim();
+        // the maker and the approver are two of this database's own users (the new member is credited to the maker)
+        List<String> users = jdbc.queryForList("SELECT AccessUserName FROM access WHERE COALESCE(AccessIsDisabled, 0) = 0 ORDER BY AccessID", String.class);
+        assumeTrue(users.size() >= 2, "two users are needed");
+        String maker = users.get(0), officer = users.get(1);
+        controller.save(new MemberDefaultsController.Change(null, List.of(1), "The registration must choose the department"), boss);
         assertNull(defaults.department());
-        assertEquals(Map.of(1, "Regular Individual"), defaults.types());
+        assertEquals(Map.of(1, first), defaults.types());
         assertEquals(audits + 2, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'membership.defaults.changed'", Integer.class), "department and types changed");
 
         var e = assertThrows(ResponseStatusException.class, () -> lifecycle.register(new MemberLifecycleController.Register(1, 2,
-            Map.of("LName", "Zzdefaults", "FName", "Ana", "DateOfBirth", "1990-02-03", "Gender", "2", "CivilStatus", "1")), as("admin", "PERM_MEMBER_EDIT")));
-        assertTrue(e.getReason().contains("Choose Regular Individual"), "Associate is no longer registered here: " + e.getReason());
+            Map.of("LName", "Zzdefaults", "FName", "Ana", "DateOfBirth", "1990-02-03", "Gender", "2", "CivilStatus", "1")), as(maker, "PERM_MEMBER_EDIT")));
+        assertTrue(e.getReason().contains("Choose " + first), "Associate is no longer registered here: " + e.getReason());
 
         var req = lifecycle.register(new MemberLifecycleController.Register(1, 1,
-            Map.of("LName", "Zzdefaults", "FName", "Ana", "DateOfBirth", "1990-02-03", "Gender", "2", "CivilStatus", "1")), as("admin", "PERM_MEMBER_EDIT"));
-        var refused = assertThrows(ResponseStatusException.class, () -> lifecycle.approve(req.id(), null, as("officer", "ROLE_MEMBERSHIP_OFFICER", "PERM_MEMBER_EDIT")));
+            Map.of("LName", "Zzdefaults", "FName", "Ana", "DateOfBirth", "1990-02-03", "Gender", "2", "CivilStatus", "1")), as(maker, "PERM_MEMBER_EDIT"));
+        var refused = assertThrows(ResponseStatusException.class, () -> lifecycle.approve(req.id(), null, as(officer, "ROLE_MEMBERSHIP_OFFICER", "PERM_MEMBER_EDIT")));
         assertTrue(refused.getReason().contains("has not chosen the department"), refused.getReason());
     }
 
     @Test
     void choicesMustExistAndAtLeastOneMemberType() {
         Authentication boss = as("boss", "ROLE_ADMIN", "ROLE_SUPERADMIN");
-        var e = assertThrows(ResponseStatusException.class, () -> controller.save(new MemberDefaultsController.Change(9999, 1, List.of(), "Test"), boss));
+        var e = assertThrows(ResponseStatusException.class, () -> controller.save(new MemberDefaultsController.Change(9999, List.of(), "Test"), boss));
         assertTrue(e.getReason().contains("Department 9999 is not on this database") && e.getReason().contains("at least one member type"), e.getReason());
     }
 }

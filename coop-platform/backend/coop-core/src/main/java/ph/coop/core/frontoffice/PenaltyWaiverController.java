@@ -1,8 +1,8 @@
 package ph.coop.core.frontoffice;
 
 
-import ph.coop.core.accounting.close.PostingPeriods;
-import ph.coop.core.audit.AuditLog;import java.math.BigDecimal;
+import ph.coop.core.audit.AuditLog;
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -29,7 +29,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import ph.coop.core.db.Db;
-import ph.coop.core.frontoffice.MemberLedgerPoster.MemberLine;
 import ph.coop.core.frontoffice.MemberLedgerPoster.Person;
 
 /**
@@ -76,7 +75,11 @@ class PenaltyWaiverController {
     private final ph.coop.core.loan.LoanBook book;
     private final TransactionTemplate tx;
 
-    PenaltyWaiverController(JdbcTemplate jdbc, Db db, Clock clock, MemberLedgerPoster poster, ph.coop.core.loan.LoanBook book, PlatformTransactionManager txm, ph.coop.core.businessday.BusinessDay businessDay) {
+    private final ph.coop.core.accounting.ledger.Ledger ledger;
+
+    PenaltyWaiverController(JdbcTemplate jdbc, Db db, Clock clock, MemberLedgerPoster poster, ph.coop.core.loan.LoanBook book, PlatformTransactionManager txm, ph.coop.core.businessday.BusinessDay businessDay,
+                            ph.coop.core.accounting.ledger.Ledger ledger) {
+        this.ledger = ledger;
 
         this.businessDay = businessDay;
         this.jdbc = jdbc;
@@ -89,6 +92,7 @@ class PenaltyWaiverController {
 
     // ---- the report ---------------------------------------------------------------------------------------------------------
 
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','BOOKKEEPER')")
     @GetMapping("/report")
     Report report(@RequestParam(required = false) String from, @RequestParam(required = false) String to) {
         LocalDate today = LocalDate.now(clock);
@@ -134,6 +138,7 @@ class PenaltyWaiverController {
     // ---- the waiver journal -------------------------------------------------------------------------------------------------
 
     /** The accounts an accountant may debit: the enabled "penalty waived" detail accounts (4149911 and so on). */
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','BOOKKEEPER')")
     @GetMapping("/expense-accounts")
     List<Expense> expenseAccounts() {
         return jdbc.query("SELECT COAID, COADesc FROM coa WHERE COABR_CODE = 1 AND COAID LIKE '41499%' AND COAacct_tag = 'D' AND COALESCE(COAisdisabled, 0) = 0 AND COAID <> '4149901' ORDER BY COAID",
@@ -142,7 +147,7 @@ class PenaltyWaiverController {
 
     private Person who(Authentication auth) {
         Person p = poster.person(auth.getName());
-        if (p.dept() <= 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Your account has no department set, so this cannot be posted (every entry carries the department of the person who makes it). Ask an administrator to set your department in Settings > Users, then try again.");
+        if (p.dept() <= 0) throw ph.coop.core.web.AccessNeeded.department("Your account has no department set, so this cannot be posted (every entry carries the department of the person who makes it). Request it here, or ask an administrator to set your department in Settings > Users, then try again.");
         return p;
     }
 
@@ -170,7 +175,7 @@ class PenaltyWaiverController {
     private String approvalStatus(Person p, BigDecimal amount, String description) {
         if (!db.tableExists("ecis_fo_override") || !db.columnExists("ecis_fo_override", "used_ref")) return "NONE";
         List<String> latest = jdbc.queryForList("""
-                SELECT status FROM ecis_fo_override WHERE branch_code = ? AND kind = ? AND requested_by = ? AND amount = ? AND description = ? AND used_ref IS NULL ORDER BY id DESC LIMIT 1
+                SELECT status FROM ecis_fo_override WHERE branch_code = ? AND kind = ? AND requested_by = ? AND amount = ? AND description = ? AND used_ref IS NULL AND status <> 'LAPSED' ORDER BY id DESC LIMIT 1
                 """, String.class, p.branch(), KIND, p.id(), amount, description);
         return latest.isEmpty() ? "NONE" : latest.get(0);
     }
@@ -184,6 +189,7 @@ class PenaltyWaiverController {
         }
     }
 
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','BOOKKEEPER')")
     @PostMapping("/check")
     Check check(@RequestBody Request req, Authentication auth) {
         Person p = who(auth);
@@ -194,6 +200,7 @@ class PenaltyWaiverController {
         return new Check(d, suggested, approval, problems, problems.isEmpty() && "APPROVED".equals(approval));
     }
 
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','BOOKKEEPER')") // a bookkeeper encodes; approving and posting stay with accountants
     @PostMapping("/ask")
     Map<String, Object> ask(@RequestBody Request req, Authentication auth) {
         Person p = who(auth);
@@ -209,6 +216,7 @@ class PenaltyWaiverController {
     }
 
     /** Waiver requests waiting for a decision, for accountants and administrators other than the one who asked. */
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','BOOKKEEPER')")
     @GetMapping("/pending")
     List<Map<String, Object>> pending(Authentication auth) {
         Person p = who(auth);
@@ -252,31 +260,18 @@ class PenaltyWaiverController {
             if (found.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Another accountant or administrator has to approve this waiver first.");
             long approver = found.get(0)[1];
             BigDecimal amount = req.amount().setScale(2, java.math.RoundingMode.HALF_UP);
-            LocalDateTime now = LocalDateTime.now(clock).withNano(0);
             LocalDate day = businessDay.postingDate(p.branch());
-            int year = day.getYear();
-            PostingPeriods.requireOpen(jdbc, p.branch(), day);
-            long ctl = db.nextControlNumber(p.branch(), 1, 1, year);
-            String docNo = SharePaymentRules.documentNo(null, ctl);
             String explanation = "PENALTY WAIVED " + req.reason().trim();
-            Timestamp stamp = Timestamp.valueOf(now);
-            jdbc.update("""
-                    INSERT INTO transsum (TR_BRCODE, TR_YEAR, TR_MODULE, TR_CODE, TR_CTLNO, TR_DOCNO, TR_CLIENTID, TR_DATE, TR_TIME, BATCH_NO, EXPLANATION, IS_FO, DATETIMEADDED)
-                    VALUES (?, ?, 1, 1, ?, ?, ?, ?, ?, ?, ?, 0, ?)
-                    """, p.branch(), year, ctl, docNo, req.clientId(), day.toString(), now.format(DateTimeFormatter.ofPattern("HH:mm:ss")), day.format(DateTimeFormatter.BASIC_ISO_DATE),
-                explanation.substring(0, Math.min(explanation.length(), 200)), stamp);
             String loanAccount = poster.glAccount(p.branch(), CLASS_LOANS, req.typeCode(), WAIVED, 99);
-            String sql = """
-                    INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, DTSLC_CODE, DTSLT_CODE, DTREF_NO, DTSLE_CODE, DTCTS_NUM,
-                      DTSL_DATE, DTAMT, DTAMTDUE, DTENCDBY, DTAPPRVBY, DTPOSTBY, DTUPD_TAG, DTREFERENCE, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
-                    VALUES (?, ?, 1, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 1, '', 0, 0, 0)
-                    """;
-            // the expense account is debited with no sub-ledger; the loan is credited as event 42
-            jdbc.update(sql, p.branch(), year, ctl, 0, p.dept(), req.expenseAccount(), null, null, null, null, null, day.toString(), amount, p.id(), approver, p.id());
-            jdbc.update(sql, p.branch(), year, ctl, 1, p.dept(), loanAccount, CLASS_LOANS, req.typeCode(), req.refNo(), WAIVED, 99, day.toString(), amount.negate(), p.id(), approver, p.id());
-            poster.writeGlLine(p.branch(), req.expenseAccount(), day, 1, p.dept(), amount, stamp);
-            poster.writeGlLine(p.branch(), loanAccount, day, 1, p.dept(), amount.negate(), stamp);
-            poster.writeLedgerRow(p.branch(), req.clientId(), new MemberLine(CLASS_LOANS, req.typeCode(), req.refNo(), WAIVED, 99, loanAccount, amount.negate()), day, 1, ctl, docNo, null, null);
+            // the expense account is debited with no sub-ledger; the loan is credited as event 42; the posting engine writes it as a posted journal
+            var written = ledger.write(new ph.coop.core.accounting.ledger.Voucher("penalty-waiver-" + found.get(0)[0], auth.getName(), p.branch(), 1, 1, day, explanation,
+                ph.coop.core.accounting.ledger.Voucher.Style.MARKED_POSTED, new ph.coop.core.accounting.ledger.Voucher.People(p.id(), (int) approver, p.id()),
+                List.of(new ph.coop.core.accounting.ledger.Voucher.Line(req.expenseAccount(), p.dept(), ph.coop.core.accounting.ledger.Money.of(amount)),
+                    new ph.coop.core.accounting.ledger.Voucher.Line(loanAccount, p.dept(), ph.coop.core.accounting.ledger.Money.of(amount.negate()),
+                        new ph.coop.core.accounting.ledger.Voucher.Member(req.clientId(), CLASS_LOANS, req.typeCode(), req.refNo(), WAIVED, 99))), null));
+            int year = written.year();
+            long ctl = written.controlNo();
+            String docNo = written.documentNo();
             String ref = p.branch() + "/" + year + "/1/1/" + ctl;
             jdbc.update("UPDATE ecis_fo_override SET used_ref = ? WHERE id = ?", ref, found.get(0)[0]);
             AuditLog.write(jdbc, auth.getName(), "loan.penalty.waive", "transsum", ref, null, "loan " + req.typeCode() + "/" + req.refNo() + " client " + req.clientId() + " waived " + amount.toPlainString() + " to " + req.expenseAccount()

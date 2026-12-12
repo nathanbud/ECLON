@@ -1,11 +1,12 @@
-import { Box, ButtonBase, Drawer, Tooltip, Typography } from '@mui/material'
+import { alpha, Box, ButtonBase, Drawer, Tooltip, Typography } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { FiChevronDown, FiChevronRight, FiMonitor, FiMoon, FiSun } from 'react-icons/fi'
 import { getInboxCount } from '../api'
+import { ColourChoice } from '../ui/ColourChoice'
 import type { View } from '../Dashboard'
 import { useMe } from '../session'
-import { tileFill, useThemeMode, type ThemeMode } from '../theme'
+import { tileFill, useThemeMode, type AppLook, type ThemeMode, RADIUS } from '../theme'
 import { nameCase } from '../ui/format'
 import { byDomain, HOME, screenFor, type Screen } from './screens'
 
@@ -20,20 +21,47 @@ const THEMES: { mode: ThemeMode; label: string; icon: React.ReactNode }[] = [
   { mode: 'system', label: 'System', icon: <FiMonitor /> },
 ]
 
-/** The theme choice at the foot of the menu: Light, Dark, or follow the computer's setting. Stays at the bottom while the menu scrolls. */
+const LOOKS: { look: AppLook; label: string }[] = [{ look: 'classic', label: 'Classic' }, { look: 'minimal', label: 'Minimal' }, { look: 'modern', label: 'Modern' }]
+
+/** The look: Classic (coloured tiles and icon squares), Minimal (flat and quiet) or Modern (Apple's grouped style). Kept on this computer. */
+function LookChoice() {
+  const { look, setLook } = useThemeMode()
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, px: 1.5, pt: 1 }}>
+      <Typography variant="caption" color="text.secondary" sx={{ mr: 'auto' }} id="look-label">Look</Typography>
+      <Box role="radiogroup" aria-labelledby="look-label" sx={{ display: 'flex', gap: 0.5 }}>
+        {LOOKS.map((o) => {
+          const on = look === o.look
+          return (
+            <ButtonBase key={o.look} role="radio" aria-checked={on} onClick={() => setLook(o.look)}
+              sx={(t) => ({
+                height: 24, px: 1, borderRadius: `${RADIUS}px`, fontSize: 12, fontWeight: on ? 500 : 400,
+                color: on ? 'text.primary' : 'text.secondary', bgcolor: on ? t.palette.action.selected : 'transparent',
+                '&:hover': { bgcolor: on ? undefined : t.palette.action.hover },
+                '&.Mui-focusVisible': { outline: `2px solid ${t.palette.primary.main}`, outlineOffset: -1 },
+              })}
+            >{o.label}</ButtonBase>
+          )
+        })}
+      </Box>
+    </Box>
+  )
+}
+
+/** The theme choice at the foot of the menu: Light, Dark, or follow the computer's setting, with the look and the colour above it. Stays at the bottom while the menu scrolls. */
 function ThemeChoice() {
   const { mode, setMode } = useThemeMode()
   return (
-    <Box role="radiogroup" aria-label="Theme" sx={(t) => ({
-      position: 'sticky', bottom: 0, mt: 'auto', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 0.5, p: 1,
-      borderTop: `1px solid ${t.palette.divider}`, backgroundColor: t.palette.background.paper,
-    })}>
+    <Box sx={(t) => ({ position: 'sticky', bottom: 0, mt: 'auto', borderTop: `1px solid ${t.palette.divider}`, backgroundColor: t.palette.background.paper })}>
+    <LookChoice />
+    <ColourChoice />
+    <Box role="radiogroup" aria-label="Theme" sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 0.5, p: 1 }}>
       {THEMES.map((o) => {
         const on = mode === o.mode
         return (
           <ButtonBase key={o.mode} role="radio" aria-checked={on} onClick={() => setMode(o.mode)}
             sx={(t) => ({
-              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5, height: 28, borderRadius: '5px', fontSize: 12, fontWeight: on ? 500 : 400,
+              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5, height: 28, borderRadius: `${RADIUS}px`, fontSize: 12, fontWeight: on ? 500 : 400,
               color: on ? 'text.primary' : 'text.secondary', bgcolor: on ? t.palette.action.selected : 'transparent',
               '&:hover': { bgcolor: on ? undefined : t.palette.action.hover },
               '&.Mui-focusVisible': { outline: `2px solid ${t.palette.primary.main}`, outlineOffset: -1 },
@@ -43,6 +71,7 @@ function ThemeChoice() {
           </ButtonBase>
         )
       })}
+    </Box>
     </Box>
   )
 }
@@ -78,7 +107,7 @@ export default function SideNav({ view, tab, onNavigate, open, onClose }: { view
             width: '100%', display: 'flex', alignItems: 'center', gap: 1.25, justifyContent: 'flex-start', textAlign: 'left', borderRadius: 0,
             px: 1, pl: sub ? 3.5 : undefined, py: sub ? 0.4 : 0.65, minHeight: sub ? 28 : 34,
             fontSize: sub ? 13 : 14, fontWeight: active ? 500 : 400, color: 'text.primary',
-            bgcolor: active ? (t.palette.mode === 'dark' ? 'rgba(10,132,255,0.28)' : 'rgba(0,122,255,0.14)') : 'transparent',
+            bgcolor: active ? (alpha(t.palette.primary.main, t.palette.mode === 'dark' ? 0.28 : 0.14)) : 'transparent',
             boxShadow: active ? `inset 2px 0 0 ${t.palette.primary.main}` : 'none',
             transition: `background-color 140ms ${EASE}`,
             '&:hover': { bgcolor: active ? undefined : t.palette.action.hover },
@@ -88,7 +117,7 @@ export default function SideNav({ view, tab, onNavigate, open, onClose }: { view
           <Box aria-hidden sx={{ display: 'flex', fontSize: sub ? 14 : 17, color: sub ? 'text.secondary' : color, flexShrink: 0, width: sub ? 14 : 20, justifyContent: 'center' }}>{icon}</Box>
           <Box component="span" sx={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</Box>
           {count > 0 && (
-            <Box component="span" aria-hidden sx={{ minWidth: 20, height: 20, px: 0.75, borderRadius: '5px', bgcolor: 'error.main', color: '#fff', fontSize: 12, fontWeight: 700, display: 'grid', placeItems: 'center' }}>{count > 99 ? '99+' : count}</Box>
+            <Box component="span" aria-hidden sx={{ minWidth: 20, height: 20, px: 0.75, borderRadius: `${RADIUS}px`, bgcolor: 'error.main', color: '#fff', fontSize: 12, fontWeight: 700, display: 'grid', placeItems: 'center' }}>{count > 99 ? '99+' : count}</Box>
           )}
         </ButtonBase>
       </Tooltip>
@@ -99,7 +128,8 @@ export default function SideNav({ view, tab, onNavigate, open, onClose }: { view
     <Drawer
       open={open} onClose={onClose} anchor="left"
       // The title bar stays usable (the logo closes the menu again, and the window can still be dragged and closed), so the panel and the dimmed screen start below it.
-      sx={{ top: BAR }}
+      // above a window inside the app (the person's window in Settings > Users), which M can open the menu over
+      sx={(t) => ({ top: BAR, zIndex: t.zIndex.modal + 1 })}
       // The menu is not a trap: the logo that opened it must still work while it is open.
       ModalProps={{ disableEnforceFocus: true, disableScrollLock: true }}
       slotProps={{
@@ -123,9 +153,9 @@ export default function SideNav({ view, tab, onNavigate, open, onClose }: { view
       transitionDuration={{ enter: 180, exit: 140 }}
     >
       <Box aria-label="Signed in as" role="group" sx={(t) => ({ px: 1.25, pt: 0.75, pb: 1, mb: 0.5, borderBottom: `1px solid ${t.palette.divider}` })}>
-        <Typography sx={{ fontSize: 11 }} color="text.secondary">Signed in as</Typography>
-        <Typography noWrap sx={{ fontSize: 13, fontWeight: 500 }}>{nameCase(me.name)}</Typography>
-        <Typography noWrap sx={{ fontSize: 11 }} color="text.secondary">{me.username}</Typography>
+        <Typography variant="caption" color="text.secondary">Signed in as</Typography>
+        <Typography noWrap sx={{ fontWeight: 500 }}>{nameCase(me.name)}</Typography>
+        <Typography variant="caption" noWrap color="text.secondary">{me.username}</Typography>
       </Box>
       <Box component="nav" aria-label="Main">
         <Box component="ul" sx={{ m: 0, p: 0, display: 'grid', gap: 0 }}>
@@ -140,7 +170,7 @@ export default function SideNav({ view, tab, onNavigate, open, onClose }: { view
                 sx={(t) => ({ width: '100%', justifyContent: 'flex-start', gap: 0.5, px: 0.75, py: 0.5, '&:hover': { bgcolor: t.palette.action.hover } })}
               >
                 <Box aria-hidden sx={{ display: 'flex', fontSize: 13, color: 'text.secondary' }}>{expanded ? <FiChevronDown /> : <FiChevronRight />}</Box>
-                <Typography component="h2" sx={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase' }} color="text.secondary">{g.label}</Typography>
+                <Typography variant="caption" component="h2" sx={{ fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase' }} color="text.secondary">{g.label}</Typography>
               </ButtonBase>
               {expanded && (
                 <Box component="ul" sx={{ m: 0, p: 0, display: 'grid', gap: 0 }}>

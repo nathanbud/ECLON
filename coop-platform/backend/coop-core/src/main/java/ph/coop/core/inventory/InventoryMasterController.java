@@ -89,7 +89,7 @@ class InventoryMasterController {
 
     @GetMapping("/categories")
     List<Category> categories() {
-        return jdbc.query("SELECT id, name FROM ecis_product_category WHERE branch_code = ? ORDER BY name", (rs, i) -> new Category(rs.getLong(1), rs.getString(2)), InventorySupport.BRANCH);
+        return jdbc.query("SELECT id, name FROM ecis_product_category WHERE branch_code = ? ORDER BY name", (rs, i) -> new Category(rs.getLong(1), rs.getString(2)), ph.coop.core.db.HomeBranch.code());
     }
 
     @PostMapping("/categories")
@@ -97,9 +97,9 @@ class InventoryMasterController {
     Category addCategory(@RequestBody Category in, Authentication auth) {
         support.requireKeeper(auth);
         if (in.name() == null || in.name().isBlank() || in.name().length() > 60) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Give the category's name (60 characters at most).");
-        Integer dup = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_product_category WHERE branch_code = ? AND name = ?", Integer.class, InventorySupport.BRANCH, in.name().trim());
+        Integer dup = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_product_category WHERE branch_code = ? AND name = ?", Integer.class, ph.coop.core.db.HomeBranch.code(), in.name().trim());
         if (dup != null && dup > 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "There is already a category " + in.name().trim() + ".");
-        long id = db.insertReturningId("INSERT INTO ecis_product_category (branch_code, name) VALUES (?, ?)", "id", InventorySupport.BRANCH, in.name().trim());
+        long id = db.insertReturningId("INSERT INTO ecis_product_category (branch_code, name) VALUES (?, ?)", "id", ph.coop.core.db.HomeBranch.code(), in.name().trim());
         support.audit(auth, "inventory.category.create", "ecis_product_category", String.valueOf(id), in.name().trim());
         return new Category(id, in.name().trim());
     }
@@ -112,7 +112,7 @@ class InventoryMasterController {
 
     @GetMapping("/warehouses")
     List<Warehouse> warehouses(@RequestParam(defaultValue = "false") boolean activeOnly) {
-        return jdbc.query("SELECT id, code, name, active FROM ecis_warehouse WHERE branch_code = ? AND (? = 0 OR active = 1) ORDER BY name", InventoryMasterController::warehouse, InventorySupport.BRANCH, activeOnly ? 1 : 0);
+        return jdbc.query("SELECT id, code, name, active FROM ecis_warehouse WHERE branch_code = ? AND (? = 0 OR active = 1) ORDER BY name", InventoryMasterController::warehouse, ph.coop.core.db.HomeBranch.code(), activeOnly ? 1 : 0);
     }
 
     @PostMapping("/warehouses")
@@ -123,9 +123,9 @@ class InventoryMasterController {
         if (in.name() == null || in.name().isBlank() || in.name().length() > 80) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Give the warehouse's name (80 characters at most).");
         String code = in.code().trim().toUpperCase();
         if (code.length() > 20) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The warehouse code is 20 characters at most.");
-        Integer dup = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_warehouse WHERE branch_code = ? AND code = ?", Integer.class, InventorySupport.BRANCH, code);
+        Integer dup = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_warehouse WHERE branch_code = ? AND code = ?", Integer.class, ph.coop.core.db.HomeBranch.code(), code);
         if (dup != null && dup > 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "There is already a warehouse " + code + ".");
-        long id = db.insertReturningId("INSERT INTO ecis_warehouse (branch_code, code, name, active) VALUES (?, ?, ?, 1)", "id", InventorySupport.BRANCH, code, in.name().trim());
+        long id = db.insertReturningId("INSERT INTO ecis_warehouse (branch_code, code, name, active) VALUES (?, ?, ?, 1)", "id", ph.coop.core.db.HomeBranch.code(), code, in.name().trim());
         support.audit(auth, "inventory.warehouse.create", "ecis_warehouse", code, in.name().trim());
         return new Warehouse(id, code, in.name().trim(), true);
     }
@@ -135,7 +135,7 @@ class InventoryMasterController {
     @Transactional
     Warehouse updateWarehouse(@PathVariable long id, @RequestBody WarehouseIn in, Authentication auth) {
         support.requireKeeper(auth);
-        List<Warehouse> found = jdbc.query("SELECT id, code, name, active FROM ecis_warehouse WHERE branch_code = ? AND id = ? FOR UPDATE", InventoryMasterController::warehouse, InventorySupport.BRANCH, id);
+        List<Warehouse> found = jdbc.query("SELECT id, code, name, active FROM ecis_warehouse WHERE branch_code = ? AND id = ? FOR UPDATE", InventoryMasterController::warehouse, ph.coop.core.db.HomeBranch.code(), id);
         if (found.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such warehouse.");
         Warehouse w = found.get(0);
         String name = in.name() == null || in.name().isBlank() ? w.name() : in.name().trim();
@@ -164,12 +164,12 @@ class InventoryMasterController {
     List<Product> products(@RequestParam(required = false) String q, @RequestParam(required = false) Long categoryId, @RequestParam(defaultValue = "false") boolean activeOnly) {
         String like = q == null || q.isBlank() ? null : "%" + q.trim().toLowerCase() + "%";
         return jdbc.query(PRODUCT + " WHERE p.branch_code = ? AND (? = 0 OR p.active = 1) AND (CAST(? AS CHAR) IS NULL OR p.category_id = ?) AND (CAST(? AS CHAR) IS NULL OR LOWER(p.name) LIKE ? OR LOWER(p.sku) LIKE ?) ORDER BY p.name LIMIT 500",
-            InventoryMasterController::product, InventorySupport.BRANCH, activeOnly ? 1 : 0, categoryId, categoryId, like, like, like);
+            InventoryMasterController::product, ph.coop.core.db.HomeBranch.code(), activeOnly ? 1 : 0, categoryId, categoryId, like, like, like);
     }
 
     @GetMapping("/products/{id}")
     Product product(@PathVariable long id) {
-        List<Product> p = jdbc.query(PRODUCT + " WHERE p.branch_code = ? AND p.id = ?", InventoryMasterController::product, InventorySupport.BRANCH, id);
+        List<Product> p = jdbc.query(PRODUCT + " WHERE p.branch_code = ? AND p.id = ?", InventoryMasterController::product, ph.coop.core.db.HomeBranch.code(), id);
         if (p.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That product was not found; it may have been switched off or the code mistyped. Choose the product from the list.");
         return p.get(0);
     }
@@ -182,7 +182,7 @@ class InventoryMasterController {
         if (unit == null || unit == 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a unit from the list.");
         if (in.reorderLevel() != null && in.reorderLevel().signum() < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The reorder level cannot be negative.");
         if (in.categoryId() != null) {
-            Integer c = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_product_category WHERE branch_code = ? AND id = ?", Integer.class, InventorySupport.BRANCH, in.categoryId());
+            Integer c = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_product_category WHERE branch_code = ? AND id = ?", Integer.class, ph.coop.core.db.HomeBranch.code(), in.categoryId());
             if (c == null || c == 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No such category.");
         }
         if (Boolean.TRUE.equals(in.trackExpiry()) && !Boolean.TRUE.equals(in.trackBatch())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expiry is tracked per batch, so the product must be tracked by batch.");
@@ -194,12 +194,12 @@ class InventoryMasterController {
         support.requireKeeper(auth);
         checkProduct(in, true);
         String sku = in.sku().trim().toUpperCase();
-        Integer dup = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_product WHERE branch_code = ? AND sku = ?", Integer.class, InventorySupport.BRANCH, sku);
+        Integer dup = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_product WHERE branch_code = ? AND sku = ?", Integer.class, ph.coop.core.db.HomeBranch.code(), sku);
         if (dup != null && dup > 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "There is already a product with the SKU " + sku + ".");
         long id = db.insertReturningId("""
                 INSERT INTO ecis_product (branch_code, sku, name, category_id, unit, cost, reorder_level, track_batch, track_expiry, active, created_by, created_at)
                 VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, 1, ?, ?)
-                """, "id", InventorySupport.BRANCH, sku, in.name().trim(), in.categoryId(), in.unit().trim().toLowerCase(), in.reorderLevel() == null ? BigDecimal.ZERO : in.reorderLevel(),
+                """, "id", ph.coop.core.db.HomeBranch.code(), sku, in.name().trim(), in.categoryId(), in.unit().trim().toLowerCase(), in.reorderLevel() == null ? BigDecimal.ZERO : in.reorderLevel(),
             Boolean.TRUE.equals(in.trackBatch()) ? 1 : 0, Boolean.TRUE.equals(in.trackExpiry()) ? 1 : 0, auth.getName(), Timestamp.valueOf(support.now()));
         support.audit(auth, "inventory.product.create", "ecis_product", sku, in.name().trim());
         return product(id);
@@ -245,6 +245,6 @@ class InventoryMasterController {
                 FROM ecis_inventory_txn t JOIN ecis_product p ON p.id = t.product_id JOIN ecis_warehouse w ON w.id = t.warehouse_id LEFT JOIN ecis_inventory_batch b ON b.id = t.batch_id
                 WHERE t.branch_code = ? AND (CAST(? AS CHAR) IS NULL OR t.product_id = ?) AND (CAST(? AS CHAR) IS NULL OR t.warehouse_id = ?) ORDER BY t.id DESC LIMIT %d
                 """.formatted(n), (rs, i) -> new LedgerRow(rs.getLong(1), rs.getString(2), rs.getDate(3).toLocalDate(), rs.getString(4), rs.getLong(5), rs.getString(6), rs.getString(7), rs.getLong(8), rs.getString(9),
-            rs.getString(10), rs.getBigDecimal(11), rs.getBigDecimal(12), rs.getString(13), rs.getString(14), rs.getString(15), rs.getString(16)), InventorySupport.BRANCH, productId, productId, warehouseId, warehouseId);
+            rs.getString(10), rs.getBigDecimal(11), rs.getBigDecimal(12), rs.getString(13), rs.getString(14), rs.getString(15), rs.getString(16)), ph.coop.core.db.HomeBranch.code(), productId, productId, warehouseId, warehouseId);
     }
 }

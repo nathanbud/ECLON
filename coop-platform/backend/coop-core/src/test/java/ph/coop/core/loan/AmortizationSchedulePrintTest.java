@@ -45,7 +45,8 @@ class AmortizationSchedulePrintTest {
         line(s.get(120), "2036-04-24", "8.50", "833.73", "0.00");
         BigDecimal interest = s.stream().map(AmortizationSchedulePrint.Line::interest).reduce(BigDecimal.ZERO, BigDecimal::add);
         assertEquals(new BigDecimal("60556.39"), interest);
-        assertEquals(new BigDecimal("6.06"), AmortizationSchedulePrint.effectiveRate(interest, new BigDecimal("100000.00"), 120));
+        // what the payments cost on the amount borrowed: the 12 % itself on a diminishing balance (the old printout showed 6.06 %, half of it)
+        assertEquals(new BigDecimal("12.00"), AmortizationSchedulePrint.effectiveRate(s, new BigDecimal("100000.00")));
     }
 
     @Test
@@ -55,7 +56,7 @@ class AmortizationSchedulePrintTest {
             "Member, Test A.", "To be assigned", "Business Loan - Medical", "Officer, Test", "New", "North", new BigDecimal("100000.00"), "Monthly",
             "10.00 Years", new BigDecimal("12"), new BigDecimal("6.06"), "Diminishing Bal", "Monthly", new BigDecimal("36"), "Monthly", RELEASE,
             lines.get(1).date(), lines.get(1).date(), lines.get(120).date(), "Office-MOA", lines);
-        JasperPrint p = new AmortizationSchedulePrint(null, "", "Coop Platform").filled(sheet, "itest", LocalDateTime.of(2026, 11, 15, 14, 23));
+        JasperPrint p = new AmortizationSchedulePrint(null, "").filled(sheet, "itest", LocalDateTime.of(2026, 11, 15, 14, 23));
         StringBuilder all = new StringBuilder();
         for (var page : p.getPages()) for (JRPrintElement e : page.getElements()) if (e instanceof JRPrintText t) all.append(t.getFullText()).append('\n');
         String text = all.toString();
@@ -65,7 +66,7 @@ class AmortizationSchedulePrintTest {
             assertTrue(text.contains(s), "the printout shows " + s);
         }
         assertTrue(p.getPages().size() >= 4, "120 lines take three pages and the signature has its own: " + p.getPages().size());
-        byte[] pdf = new AmortizationSchedulePrint(null, "", "Coop Platform").pdf(sheet, "itest", LocalDateTime.now());
+        byte[] pdf = new AmortizationSchedulePrint(null, "").pdf(sheet, "itest", LocalDateTime.now());
         assertEquals("%PDF", new String(pdf, 0, 4));
         String out = System.getProperty("amortization.out"); // to look at the layout: -Damortization.out=some.pdf
         if (out != null) java.nio.file.Files.write(java.nio.file.Path.of(out), pdf);

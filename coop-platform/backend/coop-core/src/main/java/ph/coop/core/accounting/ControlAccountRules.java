@@ -20,6 +20,48 @@ public final class ControlAccountRules {
 
     private ControlAccountRules() {}
 
+    /**
+     * A line the posting engine is about to write, for {@link #postingProblem}: its account and, when it is on a member's account, that account's class,
+     * type, event and status (the member's number itself does not matter here).
+     */
+    public record Posting(String account, boolean member, Integer slc, Integer slt, Integer event, Integer cts) {}
+
+    /**
+     * The posting engine's rule over control accounts, for every voucher but a General Journal (held to {@link #unbalanced} with an administrator's
+     * written reason) and the year-end close: a line on a control account must be on a member's account, so the member's ledger moves with it; and a
+     * member's principal line (event 11) must use the account its type is linked to for that status (glcontrol), so the two ledgers reconcile.
+     *
+     * @param isControl  whether an account is a control account
+     * @param linksFor   the accounts a member account's principal is linked to, by "class/type/status" (empty when none is linked)
+     * @param names      account to its name, for the message
+     * @return why the voucher may not be posted, or null
+     */
+    public static String postingProblem(List<Posting> lines, java.util.function.Predicate<String> isControl, java.util.function.Function<String, java.util.Set<String>> linksFor,
+                                        Map<String, String> names) {
+        for (Posting l : lines) {
+            String account = l.account() == null ? "" : l.account().trim();
+            if (!l.member()) {
+                if (isControl.test(account))
+                    return "Account " + named(account, names) + " is the control account of members' accounts, so it moves only with a member's account and nothing was posted."
+                        + " Post it from the member's own screen (the teller window, a debit/credit memo or a loan adjustment); an administrator can make a General Journal"
+                        + " with a written reason for an exception.";
+                continue;
+            }
+            if (l.event() == null || l.event() != 11 || l.slc() == null || l.slt() == null || l.cts() == null) continue;
+            java.util.Set<String> linked = linksFor.apply(l.slc() + "/" + l.slt() + "/" + l.cts());
+            if (!linked.isEmpty() && !linked.contains(account))
+                return "Account type " + l.slc() + "/" + l.slt() + " posts its principal to " + String.join(" or ", linked.stream().sorted().map((a) -> named(a, names)).toList())
+                    + ", not to " + named(account, names) + ", so nothing was posted. Tell an administrator: the account type's ledger link (Settings > Products)"
+                    + " and the account this screen chose must agree before it can be posted.";
+        }
+        return null;
+    }
+
+    private static String named(String account, Map<String, String> names) {
+        String n = names.get(account);
+        return n == null || n.isBlank() ? account : account + " (" + n + ")";
+    }
+
     /** A journal line's effect on an account: debit positive, credit negative. */
     public record Effect(String account, BigDecimal amount) {}
 

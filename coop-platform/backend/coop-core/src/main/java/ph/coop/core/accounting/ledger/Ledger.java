@@ -1,5 +1,6 @@
 package ph.coop.core.accounting.ledger;
 
+import ph.coop.core.accounting.ControlAccountRules;
 import ph.coop.core.connection.DatabaseChanges;
 import java.math.BigDecimal;
 import java.sql.Date;
@@ -41,9 +42,11 @@ public class Ledger implements OnConnectionSwitch {
     private final Clock clock;
     private final BusinessDay businessDay;
     private final ph.coop.core.businessday.DrawerOpening drawers;
+    private final ph.coop.core.accounting.ControlAccounts controls;
     private volatile Boolean keysKept;
 
-    public Ledger(JdbcTemplate jdbc, Db db, Clock clock, BusinessDay businessDay, ph.coop.core.businessday.DrawerOpening drawers) {
+    public Ledger(JdbcTemplate jdbc, Db db, Clock clock, BusinessDay businessDay, ph.coop.core.businessday.DrawerOpening drawers, ph.coop.core.accounting.ControlAccounts controls) {
+        this.controls = controls;
         this.jdbc = jdbc;
         this.db = db;
         this.clock = clock;
@@ -82,20 +85,66 @@ public class Ledger implements OnConnectionSwitch {
         long ctl = db.nextControlNumber(v.branch(), v.module(), v.code(), year);
         String docNo = LedgerRules.documentNo(v.style(), ctl);
         Date day = Date.valueOf(v.date());
+        // the header names the first member on the voucher, as the old system's memos and journals with member lines do
+        Integer firstMember = v.lines().stream().filter((l) -> l.member() != null && l.member().clientId() > 0).map((l) -> l.member().clientId()).findFirst().orElse(null);
         jdbc.update("""
-                INSERT INTO transsum (TR_BRCODE, TR_YEAR, TR_MODULE, TR_CODE, TR_CTLNO, TR_DOCNO, TR_DATE, TR_TIME, BATCH_NO, EXPLANATION, IS_FO, DATETIMEADDED)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
-                """, v.branch(), year, v.module(), v.code(), ctl, docNo, day, now.format(DateTimeFormatter.ofPattern("HH:mm:ss")),
-                v.date().format(DateTimeFormatter.BASIC_ISO_DATE), LedgerRules.explanation(v.explanation()), Timestamp.valueOf(now));
+                INSERT INTO transsum (TR_BRCODE, TR_YEAR, TR_MODULE, TR_CODE, TR_CTLNO, TR_DOCNO, TR_CLIENTID, TR_DATE, TR_TIME, BATCH_NO, EXPLANATION, IS_FO, DATETIMEADDED)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, v.branch(), year, v.module(), v.code(), ctl, docNo, firstMember, day, now.format(DateTimeFormatter.ofPattern("HH:mm:ss")),
+                v.date().format(DateTimeFormatter.BASIC_ISO_DATE), LedgerRules.explanation(v.explanation()), v.style() == Voucher.Style.CASH_POSITION ? 1 : 0, Timestamp.valueOf(now));
 
         List<Object[]> lines = new ArrayList<>();
         List<Object[]> gl = new ArrayList<>();
+        boolean memo = v.style() == Voucher.Style.MARKED_POSTED;
         int seq = 0;
         for (Voucher.Line l : v.lines()) {
             Voucher.People p = v.people();
+            if (v.style() == Voucher.Style.CASH_POSITION) {
+                // a cash position (vault, drawer, bank): sub-ledger codes on the line, tender 1, no member's ledger row
+                Voucher.Member m = l.member();
+                if (m == null || m.clientId() != 0) throw new IllegalArgumentException("Every line of a cash movement is on a cash position.");
+                jdbc.update("""
+                        INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, DTSLC_CODE, DTSLT_CODE, DTREF_NO,
+                          DTSLE_CODE, DTCTS_NUM, DTCOCI_TYPE, DTAMT, DTENCDBY, DTAPPRVBY, DTPOSTBY, DTUPD_TAG, DTSLE_CODE2, DTCTS_NUM2, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, 1, ?, ?, 0, 0, 0)
+                        """, v.branch(), year, v.module(), v.code(), ctl, seq++, l.dept(), l.account(), m.slc(), m.typeCode(), m.refNo(), m.event(), m.cts(),
+                    l.amount().value(), p.encodedBy(), p.approvedBy() == 0 ? null : p.approvedBy(), p.postedBy(),
+                    l.counterpart() == null ? null : l.counterpart().event(), l.counterpart() == null ? null : l.counterpart().cts());
+                gl.add(new Object[]{v.branch(), l.account(), day, v.code(), l.dept(), l.amount().debit(), l.amount().credit(), Timestamp.valueOf(now)});
+                continue;
+            }
+            if (l.member() != null && l.member().clientId() == 0) {
+                // a cash position on a journal (the vault's cheques a returned cheque comes out of): its sub-ledger codes on the line, no member's ledger row
+                Voucher.Member m = l.member();
+                jdbc.update("""
+                        INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, DTSLC_CODE, DTSLT_CODE, DTREF_NO,
+                          DTSLE_CODE, DTCTS_NUM, DTSL_DATE, DTAMT, DTAMTDUE, DTENCDBY, DTAPPRVBY, DTPOSTBY, DTUPD_TAG, DTREFERENCE, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 0, 0, 0)
+                        """, v.branch(), year, v.module(), v.code(), ctl, seq++, l.dept(), l.account(), m.slc(), m.typeCode(), m.refNo(), m.event(), m.cts(), day,
+                    l.amount().value(), p.encodedBy(), p.approvedBy(), p.postedBy(), memo ? 1 : null, l.reference() == null ? "" : l.reference());
+                gl.add(new Object[]{v.branch(), l.account(), day, v.code(), l.dept(), l.amount().debit(), l.amount().credit(), Timestamp.valueOf(now)});
+                continue;
+            }
+            if (l.member() != null) {
+                // a member line: the control account's line with the member's account on it (as a Debit/Credit Memo writes it), then the member's ledger row
+                Voucher.Member m = l.member();
+                jdbc.update("""
+                        INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, ClientIDDT, DTSLC_CODE, DTSLT_CODE, DTREF_NO,
+                          DTSLE_CODE, DTCTS_NUM, DTSL_DATE, DTADJ_FLAG, DTAMT, DTAMTDUE, DTENCDBY, DTAPPRVBY, DTPOSTBY, DTUPD_TAG, DTREFERENCE, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 0, ?, ?, ?, ?, ?, 0, 0, 0)
+                        """, v.branch(), year, v.module(), v.code(), ctl, seq++, l.dept(), l.account(), m.clientId(), m.slc(), m.typeCode(), m.refNo(), m.event(), m.cts(), day,
+                    l.amount().value(), p.encodedBy(), p.approvedBy(), p.postedBy(), memo ? 1 : null, l.reference() == null ? "" : l.reference());
+                memberLedgerRow(v.branch(), m.clientId(), new CashVoucher.MemberLine(m.slc(), m.typeCode(), m.refNo(), m.event(), m.cts(), l.account(), l.amount()),
+                    v.date(), v.code(), ctl, docNo, null, null);
+                gl.add(new Object[]{v.branch(), l.account(), day, v.code(), l.dept(), l.amount().debit(), l.amount().credit(), Timestamp.valueOf(now)});
+                continue;
+            }
             lines.add(switch (v.style()) {
                 case GENERAL_JOURNAL -> new Object[]{v.branch(), year, v.module(), v.code(), ctl, seq++, l.dept(), l.account(), day, l.amount().value(), p.encodedBy(), p.approvedBy(), p.postedBy()};
+                case MARKED_POSTED -> new Object[]{v.branch(), year, v.module(), v.code(), ctl, seq++, l.dept(), l.account(), day, l.amount().value(), p.encodedBy(), p.approvedBy(), p.postedBy(),
+                    l.reference() == null ? "" : l.reference()};
                 case CLOSING_ENTRY -> new Object[]{v.branch(), year, v.module(), v.code(), ctl, seq++, l.dept(), l.account(), l.amount().value(), p.encodedBy(), p.approvedBy(), p.postedBy()};
+                case CASH_POSITION -> throw new IllegalStateException("handled above");
             });
             gl.add(new Object[]{v.branch(), l.account(), day, v.code(), l.dept(), l.amount().debit(), l.amount().credit(), Timestamp.valueOf(now)});
         }
@@ -106,6 +155,12 @@ public class Ledger implements OnConnectionSwitch {
                       DTENCDBY, DTAPPRVBY, DTPOSTBY, DTREFERENCE, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, '', 0, 0, 0)
                     """;
+            case MARKED_POSTED -> """
+                    INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, DTSL_DATE, DTAMT, DTAMTDUE,
+                      DTENCDBY, DTAPPRVBY, DTPOSTBY, DTUPD_TAG, DTREFERENCE, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 1, ?, 0, 0, 0)
+                    """;
+            case CASH_POSITION -> "SELECT 1";
             case CLOSING_ENTRY -> """
                     INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, DTSL_DATE, DTADJ_FLAG, DTAMT,
                       DTENCDBY, DTAPPRVBY, DTPOSTBY, DTUPD_TAG, DTREFERENCE, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
@@ -152,6 +207,7 @@ public class Ledger implements OnConnectionSwitch {
         int year = day.getYear();
 
         PostingPeriods.requireOpen(jdbc, branch, day);
+        requireControlsKept(branch, v.lines().stream().map((l) -> new ControlAccountRules.Posting(l.account(), l.slc() != 0, l.slc(), l.typeCode(), l.event(), l.cts())).toList());
         // the drawer is counted at the start of the business day before any cash crosses the window
         drawers.requireOpen(branch, day, p.event(), p.drawerNumber());
         long ctl = db.nextControlNumber(branch, module, code, year);
@@ -282,6 +338,7 @@ public class Ledger implements OnConnectionSwitch {
         }
         LocalDate day = businessDay.postingDate(v.branch());
         PostingPeriods.requireOpen(jdbc, v.branch(), day);
+        requireControlsKept(v.branch(), v.lines().stream().map((l) -> new ControlAccountRules.Posting(l.account(), l.slc() != null, l.slc(), l.slt(), l.event(), l.cts())).toList());
         List<Voucher.Line> check = v.lines().stream().map((l) -> new Voucher.Line(l.account(), l.dept(), l.amount())).toList();
         String problem = LedgerRules.problem(check);
         if (problem != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, problem);
@@ -290,21 +347,23 @@ public class Ledger implements OnConnectionSwitch {
         LocalDateTime now = LocalDateTime.now(clock).withNano(0);
         int year = day.getYear();
         long ctl = db.nextControlNumber(v.branch(), 2, v.code(), year);
-        String docNo = String.format("*%07d", ctl);
+        boolean release = v.form() == WaitingVoucher.Form.LOAN_RELEASE;
+        String docNo = release ? String.format("%08d", ctl) : String.format("*%07d", ctl);
         jdbc.update("""
                 INSERT INTO transsum (TR_BRCODE, TR_YEAR, TR_MODULE, TR_CODE, TR_CTLNO, TR_DOCNO, TR_DATE, TR_TIME, TR_CLIENTID, BATCH_NO, EXPLANATION, IS_FO, DATETIMEADDED)
                 VALUES (?, ?, 2, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
                 """, v.branch(), year, v.code(), ctl, docNo, day.toString(), now.format(DateTimeFormatter.ofPattern("HH:mm:ss")), v.clientId() > 0 ? v.clientId() : null,
             day.format(DateTimeFormatter.BASIC_ISO_DATE), LedgerRules.explanation(v.explanation()), Timestamp.valueOf(now));
-        int seq = 0;
+        int seq = release ? 1 : 0;
         for (WaitingVoucher.Line l : v.lines()) {
             boolean m = l.member();
             jdbc.update("""
                     INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, ClientIDDT, DTSLC_CODE, DTSLT_CODE, DTREF_NO,
-                      DTSLE_CODE, DTCTS_NUM, DTSL_DATE, DTADJ_FLAG, DTAMT, DTENCDBY, DTUPD_TAG, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
-                    VALUES (?, ?, 2, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 2, 0, 0, 0)
+                      DTSLE_CODE, DTCTS_NUM, DTSL_DATE, DTADJ_FLAG, DTCOCI_TYPE, DTAMT, DTENCDBY, DTUPD_TAG, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
+                    VALUES (?, ?, 2, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 2, 0, 0, 0)
                     """, v.branch(), year, v.code(), ctl, seq++, l.dept(), l.account(), m ? v.clientId() : null, m ? l.slc() : null, m ? l.slt() : null, m ? l.refNo() : null,
-                m ? l.event() : null, m ? l.cts() : null, day.toString(), m ? 1 : null, l.amount().value(), v.encodedBy());
+                m ? l.event() : null, m ? l.cts() : null, m || !release ? day.toString() : null, m || v.form() == WaitingVoucher.Form.ADJUSTED ? 1 : null, release ? 1 : null,
+                l.amount().value(), v.encodedBy());
         }
         if (keysKept()) remember(v.requestKey(), v.username(), v.branch(), year, 2, v.code(), ctl, docNo, day, now);
         AuditLog.write(jdbc, v.username(), "ledger.voucher.encode", "transsum", v.branch() + "/" + year + "/2/" + v.code() + "/" + ctl, null,
@@ -377,6 +436,126 @@ public class Ledger implements OnConnectionSwitch {
         return day;
     }
 
+    /**
+     * Marks a cheque taken at the window (a Cash Receipt's tender, type 10) cleared by the bank. Returns false when it was already cleared or is not
+     * such a cheque. The caller records when and why (ecis_cheque_clearing) and audits it.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean markChequeCleared(int year, long ctl, int seq) {
+        return jdbc.update("UPDATE transck SET CKISCLEARED = 1 WHERE CKTR_YEAR = ? AND CKTR_CODE = 10 AND CKTR_CTLNO = ? AND CKSEQ_NO = ? AND CKCOCI_TYPE = 2 AND COALESCE(CKISCLEARED, 0) = 0",
+            year, ctl, seq) > 0;
+    }
+
+    // ---- computer-generated batch vouchers (interest, accruals, dividends) ------------------------------------------------
+
+    /**
+     * Encodes a computer-generated voucher waiting for approval (tag 2): the header with no member, dated the period it is for and numbered in 8 digits,
+     * and its lines from sequence 1 (member lines dated and marked as adjustments). Refused when it does not balance, names an unknown, summary or
+     * switched-off account, or falls in a closed period. The same request key twice gives back the first voucher.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Posted encodeBatch(BatchVoucher v) {
+        if (keysKept()) {
+            Posted earlier = earlier(v.requestKey());
+            if (earlier != null) return earlier;
+        }
+        businessDay.requireStarted(v.branch());
+        PostingPeriods.requireOpen(jdbc, v.branch(), v.date());
+        requireControlsKept(v.branch(), v.lines().stream().map((l) -> new ControlAccountRules.Posting(l.account(), l.member(), l.slc(), l.slt(), l.event(), l.cts())).toList());
+        List<Voucher.Line> check = v.lines().stream().map((l) -> new Voucher.Line(l.account(), l.dept(), l.amount())).toList();
+        String problem = LedgerRules.problem(check);
+        if (problem != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, problem);
+        requirePostable(v.branch(), check.stream().map(Voucher.Line::account).distinct().toList());
+
+        LocalDateTime now = LocalDateTime.now(clock).withNano(0);
+        LocalDate day = v.date();
+        int year = day.getYear();
+        long ctl = db.nextControlNumber(v.branch(), v.module(), v.code(), year);
+        String docNo = String.format("%08d", ctl);
+        jdbc.update("""
+                INSERT INTO transsum (TR_BRCODE, TR_YEAR, TR_MODULE, TR_CODE, TR_CTLNO, TR_DOCNO, TR_DATE, TR_TIME, BATCH_NO, EXPLANATION, IS_FO, DATETIMEADDED)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+                """, v.branch(), year, v.module(), v.code(), ctl, docNo, day.toString(), now.format(DateTimeFormatter.ofPattern("HH:mm:ss")), day.format(DateTimeFormatter.BASIC_ISO_DATE),
+            v.explanation(), Timestamp.valueOf(now));
+        List<Object[]> rows = new ArrayList<>();
+        int seq = 1;
+        for (BatchVoucher.Line l : v.lines()) {
+            boolean m = l.member();
+            rows.add(new Object[] {v.branch(), year, v.module(), v.code(), ctl, seq++, l.dept(), l.account(), l.clientId(), l.slc(), l.slt(), l.refNo(), l.event(), l.cts(),
+                m ? day.toString() : null, m ? 1 : null, v.tender(), l.amount().value(), v.encodedBy()});
+        }
+        jdbc.batchUpdate("""
+                INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, ClientIDDT, DTSLC_CODE, DTSLT_CODE, DTREF_NO,
+                  DTSLE_CODE, DTCTS_NUM, DTSL_DATE, DTADJ_FLAG, DTCOCI_TYPE, DTAMT, DTENCDBY, DTUPD_TAG, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 2, 0, 0, 0)
+                """, rows);
+        if (keysKept()) remember(v.requestKey(), v.username(), v.branch(), year, v.module(), v.code(), ctl, docNo, day, now);
+        AuditLog.write(jdbc, v.username(), "ledger.batch.encode", "transsum", v.branch() + "/" + year + "/" + v.module() + "/" + v.code() + "/" + ctl, null,
+            "waiting for approval, " + v.lines().size() + " lines, " + LedgerRules.total(check).toPlainString() + " debits, key " + v.requestKey(), null);
+        return new Posted(v.branch(), year, v.module(), v.code(), ctl, docNo, day, false);
+    }
+
+    /** Marks a waiting batch voucher approved (DTAPPRVBY on every waiting line). The caller has checked who may approve. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void approveBatch(int branch, int module, int year, int code, long ctl, int approverId, String username) {
+        int n = jdbc.update("UPDATE transdt SET DTAPPRVBY = ? WHERE DTTR_BRCODE = ? AND DTTR_YEAR = ? AND DTTR_MODULE = ? AND DTTR_CODE = ? AND DTTR_CTLNO = ? AND DTUPD_TAG = 2",
+            approverId, branch, year, module, code, ctl);
+        if (n == 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "This voucher is not waiting for approval: it was already approved, posted or cancelled. Nothing was changed; reload the list to see where it stands.");
+        AuditLog.write(jdbc, username, "ledger.batch.approve", "transsum", branch + "/" + year + "/" + module + "/" + code + "/" + ctl, null, "approved by user " + approverId, null);
+    }
+
+    /**
+     * Posts an approved batch voucher on its own date: its lines move to posted (tag 1) with the poster, each member line gets its ledger row (with the
+     * voucher's tender type) and every line its general-ledger row. Refused when it is not waiting, not approved, does not balance or falls in a closed
+     * period. The caller has checked who may post. Returns the voucher's date.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public LocalDate postBatch(int branch, int module, int year, int code, long ctl, int posterId, Integer tender, String username) {
+        List<Map<String, Object>> head = jdbc.queryForList("SELECT TR_DATE, TR_DOCNO FROM transsum WHERE TR_BRCODE = ? AND TR_YEAR = ? AND TR_MODULE = ? AND TR_CODE = ? AND TR_CTLNO = ?",
+            branch, year, module, code, ctl);
+        if (head.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That voucher was not found. Reload the list and open it from there.");
+        LocalDate day = ((java.sql.Date) head.get(0).get("TR_DATE")).toLocalDate();
+        String docNo = (String) head.get(0).get("TR_DOCNO");
+        record L(String account, int dept, Integer client, Integer slc, Integer slt, Integer ref, Integer event, Integer cts, BigDecimal amount, Integer tag, Integer approver) {}
+        List<L> lines = jdbc.query("""
+                SELECT DTACCT_CODE, COALESCE(DTDEPT, 0), ClientIDDT, DTSLC_CODE, DTSLT_CODE, DTREF_NO, DTSLE_CODE, DTCTS_NUM, DTAMT, DTUPD_TAG, DTAPPRVBY
+                FROM transdt WHERE DTTR_BRCODE = ? AND DTTR_YEAR = ? AND DTTR_MODULE = ? AND DTTR_CODE = ? AND DTTR_CTLNO = ? ORDER BY DTSEQ_NO FOR UPDATE
+                """, (rs, i) -> new L(rs.getString(1), rs.getInt(2), (Integer) rs.getObject(3), (Integer) rs.getObject(4), (Integer) rs.getObject(5), (Integer) rs.getObject(6),
+                (Integer) rs.getObject(7), (Integer) rs.getObject(8), rs.getBigDecimal(9), (Integer) rs.getObject(10), (Integer) rs.getObject(11)), branch, year, module, code, ctl);
+        if (lines.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That voucher has no lines. Reload the list and open it from there.");
+        if (lines.stream().anyMatch((l) -> l.tag() == null || l.tag() != 2)) throw new ResponseStatusException(HttpStatus.CONFLICT, "This voucher is not waiting to be posted: it was already posted or cancelled. Nothing was changed; reload the list to see where it stands.");
+        if (lines.stream().anyMatch((l) -> l.approver() == null)) throw new ResponseStatusException(HttpStatus.CONFLICT, "This voucher cannot be posted yet because nobody has approved it. Another person with the right to approve vouchers must approve it first.");
+        if (lines.stream().map(L::amount).reduce(BigDecimal.ZERO, BigDecimal::add).signum() != 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "The voucher does not balance, so nothing was posted. Tell the accountant: its encoded lines must be corrected before it can be posted.");
+        PostingPeriods.requireOpen(jdbc, branch, day);
+        Timestamp stamp = Timestamp.valueOf(LocalDateTime.now(clock).withNano(0));
+        int n = jdbc.update("UPDATE transdt SET DTPOSTBY = ?, DTUPD_TAG = 1 WHERE DTTR_BRCODE = ? AND DTTR_YEAR = ? AND DTTR_MODULE = ? AND DTTR_CODE = ? AND DTTR_CTLNO = ? AND DTUPD_TAG = 2",
+            posterId, branch, year, module, code, ctl);
+        if (n != lines.size()) throw new ResponseStatusException(HttpStatus.CONFLICT, "The voucher changed while posting; try again.");
+        List<Object[]> gl = new ArrayList<>();
+        for (L l : lines) {
+            if (l.client() != null && l.slc() != null) {
+                memberLedgerRow(branch, l.client(), new CashVoucher.MemberLine(l.slc(), l.slt(), l.ref(), l.event(), l.cts() == null ? 99 : l.cts(), l.account(), Money.of(l.amount())),
+                    day, code, ctl, docNo, null, tender);
+            }
+            Money m = Money.of(l.amount());
+            gl.add(new Object[] {branch, l.account(), java.sql.Date.valueOf(day), code, l.dept(), m.debit(), m.credit(), stamp});
+        }
+        jdbc.batchUpdate("""
+                INSERT INTO gltrans (GLTransBR_CODE, GLTransACCT_CODE, GLTransTR_DATE, GLTransTR_CODE, GLTransDEPT, GLTransDR_AMT, GLTransCR_AMT,
+                  GLTransDR_BALB4, GLTransCR_BALB4, GLTransSUM_BALB4, GLTransSYNC, GLTransLASTUPDATED)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 1, ?)
+                """, gl);
+        AuditLog.write(jdbc, username, "ledger.batch.post", "transsum", branch + "/" + year + "/" + module + "/" + code + "/" + ctl, null,
+            "posted by user " + posterId + ", " + lines.size() + " lines", null);
+        return day;
+    }
+
+    /** Refuses lines that would make a control account and the members' accounts disagree ({@link ControlAccountRules#postingProblem}). */
+    private void requireControlsKept(int branch, List<ControlAccountRules.Posting> lines) {
+        String problem = controls.postingProblem(branch, lines);
+        if (problem != null) throw new ResponseStatusException(HttpStatus.CONFLICT, problem);
+    }
+
     /** Refuses an unknown, summary or switched-off account. */
     private void requirePostable(int branch, List<String> accounts) {
         for (String account : accounts) {
@@ -447,6 +626,7 @@ public class Ledger implements OnConnectionSwitch {
         String problem = LedgerRules.problem(v.lines());
         if (problem != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, problem);
         boolean closing = v.style() == Voucher.Style.CLOSING_ENTRY;
+        if (closing && v.lines().stream().anyMatch((l) -> l.member() != null)) throw new IllegalArgumentException("A closing entry has no member lines: use a debit/credit memo to change a member's account before closing the year.");
         for (String account : v.lines().stream().map(Voucher.Line::account).distinct().toList()) {
             List<Map<String, Object>> a = jdbc.queryForList("SELECT COAacct_tag, COALESCE(COAisdisabled, 0) AS off FROM coa WHERE COABR_CODE = ? AND COAID = ?", v.branch(), account);
             if (a.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown account " + account + ".");
@@ -454,6 +634,15 @@ public class Ledger implements OnConnectionSwitch {
             // closing a year brings every income and expense account to zero, even one switched off during the year
             if (!closing && ((Number) a.get(0).get("off")).intValue() != 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Account " + account + " is switched off.");
         }
+        // a control account moves only with a member's account; a General Journal is held to that by the journal itself (an administrator's written
+        // reason allows an exception) and the year-end close touches only income and expense accounts
+        List<ControlAccountRules.Posting> postings = v.lines().stream().map((l) -> {
+            Voucher.Member m = l.member();
+            boolean member = m != null && m.clientId() > 0;
+            return new ControlAccountRules.Posting(l.account(), member, member ? m.slc() : null, member ? m.typeCode() : null, member ? m.event() : null, member ? m.cts() : null);
+        }).toList();
+        if (v.style() == Voucher.Style.GENERAL_JOURNAL || closing) postings = postings.stream().filter(ControlAccountRules.Posting::member).toList();
+        requireControlsKept(v.branch(), postings);
         // the year-end close is dated 31 December of the year it closes; its own checks decide whether that year may be closed
         if (!closing) PostingPeriods.requireOpen(jdbc, v.branch(), v.date());
     }

@@ -80,7 +80,14 @@ public class AccountTypeController {
 
     public record Drawer(int event, String kind, int number, String account, String accountName, List<String> heldBy) {}
 
-    public record DrawerIn(int event, int number, String reason) {}
+    /** accounts: for the first drawer of its kind, the chart account per cash type (1, 3) it posts to; later drawers take the other drawers' accounts. */
+    public record DrawerIn(int event, int number, String reason, Map<Integer, String> accounts) {}
+    /** A fixed link of the cash class (vault, cheques on hand) and the account it posts to, null when not linked yet. */
+    public record CashFixed(int type, int event, String label, boolean required, String account, String accountName) {}
+    /** What the teller window still needs of the cash class, in words; ready when nothing. */
+    public record CashSetup(List<String> missing, List<Integer> types, List<CashFixed> fixed, boolean ready) {}
+    /** accounts: "type/event" (1/50, 3/51, 97/51) to the chart account it posts to. */
+    public record CashSetupIn(Map<String, String> accounts, String reason) {}
 
     private int branch(Authentication auth) {
         List<Integer> r = jdbc.queryForList("SELECT AccessBR_CODE FROM access WHERE AccessUserName = ? AND COALESCE(AccessIsDisabled, 0) = 0 LIMIT 1", Integer.class, auth.getName());
@@ -101,6 +108,11 @@ public class AccountTypeController {
         if (r == null || r.isBlank()) throw bad("Give the reason for this change.");
         String t = r.trim();
         return t.length() > 255 ? t.substring(0, 255) : t;
+    }
+
+    /** Adding a type asks for no reason (owner's choice 2026-12-06: a new type is not a change to anything); one given is kept, otherwise the audit row says what was done. */
+    private static String createReason(String r, String what) {
+        return r == null || r.isBlank() ? what : reason(r);
     }
 
     private void audit(Authentication auth, String action, String id, Object prev, Object next, String why) {
@@ -311,7 +323,7 @@ public class AccountTypeController {
     @Transactional
     public TypeRow create(@PathVariable int cls, @RequestParam int copyFrom, @RequestBody Form in, Authentication auth) {
         int branch = branch(auth);
-        String why = reason(in == null ? null : in.reason());
+        String why = createReason(in == null ? null : in.reason(), "Added as a copy of type " + copyFrom);
         Map<String, Object> cols = columns(branch, cls, in, null);
         find(branch, cls, copyFrom);
         Integer next = jdbc.queryForObject("SELECT COALESCE(MAX(SLTypeSLT_CODE), 0) + 1 FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ?", Integer.class, branch, cls);
@@ -334,6 +346,70 @@ public class AccountTypeController {
         return find(branch, cls, next);
     }
 
+    /** A ledger link chosen in the new type form: where one copied link of the new type should post instead. */
+    public record LinkChoice(int event, int number, String account) {}
+    /** The new type form: the type's own values and the copied links the person pointed elsewhere before adding it. */
+    public record NewType(Form form, List<LinkChoice> links) {}
+
+    /**
+     * Adds a type as a copy of another, with the accounts chosen in the form, in one step: the type, its copied links, and each link the person pointed at another account (checked
+     * as a link change is: an account that takes postings, of the same kind). Nothing is kept if any of it is refused.
+     */
+    @PostMapping("/{cls}/new")
+    @Transactional
+    public TypeRow createWithLinks(@PathVariable int cls, @RequestParam int copyFrom, @RequestBody NewType in, Authentication auth) {
+        if (in == null || in.form() == null) throw bad("Give the new type's name.");
+        int branch = branch(auth);
+        TypeRow made = create(cls, copyFrom, in.form(), auth);
+        if (in.links() != null) {
+            for (LinkChoice c : in.links()) {
+                String now = jdbc.queryForList("SELECT GLControlACCT_CODE FROM glcontrol" + LINK_KEY, String.class, branch, cls, made.code(), c.event(), c.number()).stream().findFirst().orElse(null);
+                if (c.account() != null && !c.account().trim().equals(now)) moveLink(branch, cls, made.code(), c.event(), c.number(), c.account(), "Chosen when the type was added", auth);
+            }
+        }
+        return find(branch, cls, made.code());
+    }
+
+    /**
+     * Adds a type from nothing (owner's choice 2026-12-06: copying is an option, not a step): its name and settings as given, everything else at the table's own defaults, and the
+     * ledger links chosen in the form, of which at least one must be a balance. Each link is checked as an added link is. One transaction: nothing is kept if any of it is refused.
+     * Works for a class with types and for one without.
+     */
+    @PostMapping("/{cls}/blank")
+    @Transactional
+    public TypeRow createBlank(@PathVariable int cls, @RequestBody NewType in, Authentication auth) {
+        if (in == null || in.form() == null) throw bad("Give the new type's name.");
+        int branch = branch(auth);
+        if (jdbc.queryForObject("SELECT COUNT(*) FROM slclass WHERE SLClassID = ?", Integer.class, cls) == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This database has no class " + cls + ", so nothing was saved. Reload the page and add the type under one of the classes listed.");
+        }
+        requireLinkEditing(cls, false);
+        String why = createReason(in.form().reason(), "Added as a new type, not copied from another");
+        Map<String, Object> cols = columns(branch, cls, in.form(), null);
+        LinkOptions o = options(cls);
+        List<LinkChoice> links = in.links() == null ? List.of() : in.links();
+        if (links.stream().noneMatch((l) -> AccountTypeRules.BY_STATUS.contains(l.event()) && l.account() != null && !l.account().isBlank())) {
+            throw bad("Choose the account its balance posts to, so the type can be posted to. Nothing was saved.");
+        }
+        Integer next = jdbc.queryForObject("SELECT COALESCE(MAX(SLTypeSLT_CODE), 0) + 1 FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ?", Integer.class, branch, cls);
+        if (next == null || next > 999) throw new ResponseStatusException(HttpStatus.CONFLICT, "There is no type code left in this class.");
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("SLTypeBR_CODE", branch);
+        row.put("SLTypeSLC_CODE", cls);
+        row.put("SLTypeSLT_CODE", next);
+        row.put("SLTypePriority", 99);
+        row.put("SLTypeIsDisabled", 0);
+        row.putAll(cols);
+        row.put("SLTypeUPDDATETIME", now());
+        row.put("SLTypeUpdUser", userId(auth));
+        insertType(row);
+        for (LinkChoice l : links) if (l.account() != null && !l.account().isBlank()) insertLink(branch, cls, next, o, l.event(), l.number(), l.account());
+        Map<String, Object> shown = new LinkedHashMap<>(cols);
+        shown.put("links", links.stream().filter((l) -> l.account() != null && !l.account().isBlank()).map((l) -> l.event() + "/" + l.number() + "=" + l.account().trim()).toList());
+        audit(auth, "account.type.create", branch + "/" + cls + "/" + next, null, shown, why);
+        return find(branch, cls, next);
+    }
+
     /**
      * Adds the first type of a class that has none, so there is nothing to copy: its names, and one ledger link for its balance on the class's first account status. Everything else
      * starts at the table's own defaults; the other links are added afterwards.
@@ -342,7 +418,7 @@ public class AccountTypeController {
     @Transactional
     public TypeRow createFirst(@PathVariable int cls, @RequestBody FirstType in, Authentication auth) {
         int branch = branch(auth);
-        String why = reason(in == null ? null : in.reason());
+        String why = createReason(in == null ? null : in.reason(), "Added as the first type of the class");
         if (jdbc.queryForObject("SELECT COUNT(*) FROM slclass WHERE SLClassID = ?", Integer.class, cls) == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such class.");
         if (jdbc.queryForObject("SELECT COUNT(*) FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ?", Integer.class, branch, cls) > 0) throw bad("This class already has types. Add one as a copy of another.");
         Map<String, Object> cols = columns(branch, cls, new Form(in.name(), in.fullName(), 99, null, null, false, why), null);
@@ -384,7 +460,7 @@ public class AccountTypeController {
         boolean edit = AccountTypeRules.EDIT.equals(AccountTypeRules.managed(cls));
         Map<Integer, String> statusNames = new LinkedHashMap<>();
         jdbc.query("SELECT CTS_TypeCode, CTS_TypeDesc FROM cts_type", (rs) -> { statusNames.put(rs.getInt(1), rs.getString(2)); });
-        return jdbc.query("""
+        List<Link> all = jdbc.query("""
             SELECT g.GLControlSLE_CODE, g.GLControlCTS_NUM, g.GLControlACCT_CODE, c.COADesc, COALESCE(c.COAisdisabled, 0)
             FROM glcontrol g LEFT JOIN coa c ON c.COABR_CODE = g.GLControlBR_CODE AND c.COAID = g.GLControlACCT_CODE
             WHERE g.GLControlBR_CODE = ? AND g.GLControlSLC_CODE = ? AND g.GLControlSLT_CODE = ?
@@ -395,6 +471,7 @@ public class AccountTypeController {
             String status = n == 99 ? null : AccountTypeRules.statusName(n) != null ? AccountTypeRules.statusName(n) : cls == AccountTypeRules.CASH ? "No. " + n : statusNames.get(n);
             return new Link(e, AccountTypeRules.eventName(cls, e), n, status, rs.getString(3), rs.getString(4), rs.getInt(5) == 0, edit);
         }, branch, cls, code);
+        return all.stream().filter((l) -> l.event() != AccountTypeRules.BALANCE_EVENT || AccountTypeRules.balanceStatusShown(cls, l.number())).toList();
     }
 
     /** The postings and account statuses a link of this class may be for, from the old lookup tables. */
@@ -408,7 +485,7 @@ public class AccountTypeController {
         List<Option> statuses = new ArrayList<>();
         jdbc.query("SELECT CTS_TypeCode, CTS_TypeDesc, CTS_TypeActive FROM cts_type ORDER BY CTS_TypeCode", (rs) -> {
             int n = rs.getInt(1);
-            if (n != 99 && AccountTypeRules.appliesTo(rs.getString(3), cls)) statuses.add(new Option(n, AccountTypeRules.statusName(n) != null ? AccountTypeRules.statusName(n) : rs.getString(2)));
+            if (n != 99 && AccountTypeRules.appliesTo(rs.getString(3), cls) && AccountTypeRules.balanceStatusShown(cls, n)) statuses.add(new Option(n, AccountTypeRules.statusName(n) != null ? AccountTypeRules.statusName(n) : rs.getString(2)));
         });
         return new LinkOptions(events, statuses);
     }
@@ -475,9 +552,15 @@ public class AccountTypeController {
         find(branch, cls, code);
         requireLinkEditing(cls, true);
         String why = reason(in == null ? null : in.reason());
-        String account = in.account() == null ? "" : in.account().trim();
+        moveLink(branch, cls, code, in.event(), in.number(), in.account(), why, auth);
+        return links(cls, code, auth);
+    }
+
+    /** Points one ledger link at another account of the same kind (and, for share capital's Active balance, the hidden Dormant and Closed links with it), audited. */
+    private void moveLink(int branch, int cls, int code, int event, int number, String to, String why, Authentication auth) {
+        String account = to == null ? "" : to.trim();
         if (account.isEmpty()) throw bad("Give the account number.");
-        List<String> was = jdbc.queryForList("SELECT GLControlACCT_CODE FROM glcontrol" + LINK_KEY, String.class, branch, cls, code, in.event(), in.number());
+        List<String> was = jdbc.queryForList("SELECT GLControlACCT_CODE FROM glcontrol" + LINK_KEY, String.class, branch, cls, code, event, number);
         if (was.isEmpty()) throw bad("This type has no such ledger link.");
         if (account.equals(was.get(0))) throw bad("That is already the linked account.");
         int kind = postable(branch, account);
@@ -485,10 +568,14 @@ public class AccountTypeController {
         if (!old.isEmpty() && old.get(0) != null && kind != 0 && old.get(0) != kind) {
             throw bad("Account " + account + " is not the same kind of account as " + was.get(0) + " (asset, liability, equity, revenue or expense). Choose one of the same kind.");
         }
-        jdbc.update("UPDATE glcontrol SET GLControlACCT_CODE = ?" + LINK_KEY, account, branch, cls, code, in.event(), in.number());
-        audit(auth, "account.type.link.change", branch + "/" + cls + "/" + code, map("event", in.event(), "number", in.number(), "account", was.get(0)),
-            map("event", in.event(), "number", in.number(), "account", account), why);
-        return links(cls, code, auth);
+        jdbc.update("UPDATE glcontrol SET GLControlACCT_CODE = ?" + LINK_KEY, account, branch, cls, code, event, number);
+        if (event == AccountTypeRules.BALANCE_EVENT && number == AccountTypeRules.ACTIVE && cls == AccountTypeRules.SHARE_CAPITAL) {
+            // the hidden Dormant and Closed links an older database may still have follow Active, so no status posts somewhere no one can see
+            jdbc.update("UPDATE glcontrol SET GLControlACCT_CODE = ? WHERE GLControlBR_CODE = ? AND GLControlSLC_CODE = ? AND GLControlSLT_CODE = ? AND GLControlSLE_CODE = ? AND GLControlCTS_NUM <> ?",
+                account, branch, cls, code, event, number);
+        }
+        audit(auth, "account.type.link.change", branch + "/" + cls + "/" + code, map("event", event, "number", number, "account", was.get(0)),
+            map("event", event, "number", number, "account", account), why);
     }
 
     /**
@@ -502,22 +589,31 @@ public class AccountTypeController {
         find(branch, cls, code);
         requireLinkEditing(cls, false);
         String why = reason(in == null ? null : in.reason());
-        LinkOptions o = options(cls);
-        if (o.events().stream().noneMatch((e) -> e.id() == in.event())) throw bad("This class does not use that kind of posting.");
+        int number = insertLink(branch, cls, code, options(cls), in.event(), in.number(), in.account());
+        audit(auth, "account.type.link.add", branch + "/" + cls + "/" + code, null, map("event", in.event(), "number", number, "account", in.account().trim()), why);
+        return links(cls, code, auth);
+    }
+
+    /**
+     * Writes one ledger link the type does not have: a posting the class uses, for one account status when it is a balance and for all of them (99) otherwise, to an account that
+     * takes postings. Its balance side is the one the class's other types use for that posting, or the account's kind. Returns the status number written.
+     */
+    private int insertLink(int branch, int cls, int code, LinkOptions o, int event, int status, String to) {
+        if (o.events().stream().noneMatch((e) -> e.id() == event)) throw bad("This class does not use that kind of posting.");
         int number = 99;
-        if (AccountTypeRules.BY_STATUS.contains(in.event())) {
-            number = in.number();
+        if (AccountTypeRules.BY_STATUS.contains(event)) {
+            number = status;
             int n = number;
             if (o.statuses().stream().noneMatch((s) -> s.id() == n)) throw bad("Choose the account status the balance link is for.");
         }
-        if (!jdbc.queryForList("SELECT 1 FROM glcontrol" + LINK_KEY, branch, cls, code, in.event(), number).isEmpty()) throw bad("This type already has that link. Change it instead.");
-        int kind = postable(branch, in.account());
+        if (to == null || to.isBlank()) throw bad("Give the account number.");
+        if (!jdbc.queryForList("SELECT 1 FROM glcontrol" + LINK_KEY, branch, cls, code, event, number).isEmpty()) throw bad("This type already has that link. Change it instead.");
+        int kind = postable(branch, to.trim());
         List<Integer> side = jdbc.queryForList("SELECT BAL_TYPE FROM glcontrol WHERE GLControlBR_CODE = ? AND GLControlSLC_CODE = ? AND GLControlSLE_CODE = ? AND BAL_TYPE IS NOT NULL GROUP BY BAL_TYPE ORDER BY COUNT(*) DESC LIMIT 1",
-            Integer.class, branch, cls, in.event());
+            Integer.class, branch, cls, event);
         jdbc.update("INSERT INTO glcontrol (GLControlBR_CODE, GLControlSLC_CODE, GLControlSLT_CODE, GLControlSLE_CODE, GLControlCTS_NUM, GLControlACCT_CODE, BAL_TYPE) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            branch, cls, code, in.event(), number, in.account().trim(), side.isEmpty() ? AccountTypeRules.balanceSide(kind) : side.get(0));
-        audit(auth, "account.type.link.add", branch + "/" + cls + "/" + code, null, map("event", in.event(), "number", number, "account", in.account().trim()), why);
-        return links(cls, code, auth);
+            branch, cls, code, event, number, to.trim(), side.isEmpty() ? AccountTypeRules.balanceSide(kind) : side.get(0));
+        return number;
     }
 
     /** Removes a ledger link nothing was ever posted through. The last balance link of a type stays: without it the type cannot be posted to at all. */
@@ -567,6 +663,86 @@ public class AccountTypeController {
         }, branch, AccountTypeRules.CASH, CASH_ON_HAND);
     }
 
+    private List<Integer> cashTypes(int branch) {
+        return jdbc.queryForList("SELECT SLTypeSLT_CODE FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ? ORDER BY 1", Integer.class, branch, AccountTypeRules.CASH);
+    }
+
+    private CashSetup cashSetup(int branch) {
+        List<Integer> typeList = cashTypes(branch);
+        java.util.Set<Integer> types = new java.util.HashSet<>(typeList);
+        java.util.Set<String> links = new java.util.HashSet<>();
+        List<CashFixed> fixed = new ArrayList<>();
+        for (CashSetupRules.Fixed f : CashSetupRules.FIXED) {
+            List<Map<String, Object>> l = jdbc.queryForList("""
+                SELECT g.GLControlACCT_CODE AS account, c.COADesc AS name FROM glcontrol g LEFT JOIN coa c ON c.COABR_CODE = g.GLControlBR_CODE AND c.COAID = g.GLControlACCT_CODE
+                WHERE g.GLControlBR_CODE = ? AND g.GLControlSLC_CODE = ? AND g.GLControlSLT_CODE = ? AND g.GLControlSLE_CODE = ? AND g.GLControlCTS_NUM = ?
+                ORDER BY g.GLControlACCT_CODE
+                """, branch, AccountTypeRules.CASH, f.type(), f.event(), CashSetupRules.NOT_PER_DRAWER);
+            if (!l.isEmpty()) links.add(f.type() + "/" + f.event());
+            fixed.add(new CashFixed(f.type(), f.event(), f.label(), f.required(), l.isEmpty() ? null : (String) l.get(0).get("account"), l.isEmpty() ? null : (String) l.get(0).get("name")));
+        }
+        List<String> missing = CashSetupRules.missing(types, links);
+        return new CashSetup(missing, typeList, fixed, missing.isEmpty());
+    }
+
+    /** Whether the cash class is set up for the teller window: its types and the vault and cheques-on-hand accounts. */
+    @GetMapping("/cash/setup")
+    public CashSetup cashSetup(Authentication auth) {
+        return cashSetup(branch(auth));
+    }
+
+    /**
+     * Sets up the cash class on a database that lacks it: creates the system's cash types that are missing (their numbers are fixed, the ledger writes them by number)
+     * and links the vault and the cheques on hand to the chart accounts the cooperative chose. Only adds: a type or link already there is kept as it is.
+     */
+    @PostMapping("/cash/setup")
+    @Transactional
+    public CashSetup setUpCash(@RequestBody CashSetupIn in, Authentication auth) {
+        int branch = branch(auth);
+        String why = reason(in == null ? null : in.reason());
+        Map<String, String> given = in.accounts() == null ? Map.of() : in.accounts();
+        CashSetup now = cashSetup(branch);
+        List<String> lacking = new ArrayList<>();
+        for (CashFixed f : now.fixed()) {
+            String a = given.get(f.type() + "/" + f.event());
+            if (f.account() == null && f.required() && (a == null || a.isBlank())) lacking.add(f.label().toLowerCase());
+        }
+        if (!lacking.isEmpty()) throw bad("Choose the chart account for " + String.join(" and for ", lacking) + ", so the teller window knows where that money is kept. Nothing was saved.");
+        Map<String, Integer> kinds = new LinkedHashMap<>();
+        for (CashFixed f : now.fixed()) {
+            String a = given.get(f.type() + "/" + f.event());
+            if (f.account() == null && a != null && !a.isBlank()) kinds.put(f.type() + "/" + f.event(), postable(branch, a));
+        }
+        List<Object> made = new ArrayList<>();
+        java.util.Set<Integer> have = new java.util.HashSet<>(now.types());
+        for (var t : CashSetupRules.TYPES.entrySet()) {
+            if (have.contains(t.getKey())) continue;
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("SLTypeBR_CODE", branch);
+            row.put("SLTypeSLC_CODE", AccountTypeRules.CASH);
+            row.put("SLTypeSLT_CODE", t.getKey());
+            row.put("SLTypeM_DESC", t.getValue());
+            row.put("SLTypeM_DESC2", t.getValue());
+            row.put("SLTypePriority", 99);
+            row.put("SLTypeIsDisabled", 0);
+            row.put("SLTypeUPDDATETIME", now());
+            row.put("SLTypeUpdUser", userId(auth));
+            insertType(row);
+            made.add(map("type", t.getKey(), "name", t.getValue()));
+        }
+        for (CashFixed f : now.fixed()) {
+            String key = f.type() + "/" + f.event();
+            if (f.account() != null || !kinds.containsKey(key)) continue;
+            String a = given.get(key).trim();
+            jdbc.update("INSERT INTO glcontrol (GLControlBR_CODE, GLControlSLC_CODE, GLControlSLT_CODE, GLControlSLE_CODE, GLControlCTS_NUM, GLControlACCT_CODE, BAL_TYPE) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                branch, AccountTypeRules.CASH, f.type(), f.event(), CashSetupRules.NOT_PER_DRAWER, a, AccountTypeRules.balanceSide(kinds.get(key)));
+            made.add(map("link", key, "account", a));
+        }
+        if (made.isEmpty()) throw bad("The cash types and their accounts are already set up, so nothing needed adding. To point one at another account, change its link on the cash type below.");
+        audit(auth, "cash.setup", branch + "/" + AccountTypeRules.CASH, null, map("added", made), why);
+        return cashSetup(branch);
+    }
+
     /**
      * Adds a cashier's or teller's drawer: the drawer number gets a ledger link on every cash type that keeps drawers of that kind (cash, cheques and other cash items, ATM), each
      * posting to the account the other drawers of that type use. The number is then given to a person in Users.
@@ -580,19 +756,39 @@ public class AccountTypeController {
         List<String> known = jdbc.queryForList("SELECT CTS_TypeActive FROM cts_type WHERE CTS_TypeCode = ?", String.class, in.number());
         if (known.isEmpty() || in.number() == 99 || !AccountTypeRules.appliesTo(known.get(0), AccountTypeRules.CASH)) throw bad("That is not a drawer number the ledger knows (31 to 94).");
         if (!jdbc.queryForList("SELECT 1 FROM glcontrol" + LINK_KEY, branch, AccountTypeRules.CASH, CASH_ON_HAND, in.event(), in.number()).isEmpty()) throw bad("Drawer " + in.number() + " already exists.");
+        java.util.Set<Integer> types = new java.util.HashSet<>(cashTypes(branch));
+        java.util.Set<Integer> withKind = new java.util.HashSet<>(jdbc.queryForList(
+            "SELECT DISTINCT GLControlSLT_CODE FROM glcontrol WHERE GLControlBR_CODE = ? AND GLControlSLC_CODE = ? AND GLControlSLE_CODE = ? ORDER BY 1", Integer.class, branch, AccountTypeRules.CASH, in.event()));
+        // the first drawer of a kind has no other drawer to copy from: its chart accounts are the ones the cooperative chose
+        List<String> lacking = CashSetupRules.drawerAccountsMissing(types, withKind, in.accounts());
+        if (!lacking.isEmpty()) {
+            throw bad("This is the first " + (in.event() == CASHIER ? "cashier's" : "teller's") + " drawer, so choose the chart account each part of it posts to: "
+                + String.join(", ", lacking) + ". Nothing was saved.");
+        }
         List<Map<String, Object>> made = new ArrayList<>();
-        for (Integer type : jdbc.queryForList("SELECT DISTINCT GLControlSLT_CODE FROM glcontrol WHERE GLControlBR_CODE = ? AND GLControlSLC_CODE = ? AND GLControlSLE_CODE = ? ORDER BY 1", Integer.class, branch, AccountTypeRules.CASH, in.event())) {
+        for (int type : CashSetupRules.DRAWER_TYPES) {
+            if (!types.contains(type)) continue;
             if (!jdbc.queryForList("SELECT 1 FROM glcontrol" + LINK_KEY, branch, AccountTypeRules.CASH, type, in.event(), in.number()).isEmpty()) continue;
             List<Map<String, Object>> pattern = jdbc.queryForList("""
                 SELECT GLControlACCT_CODE AS account, BAL_TYPE AS side FROM glcontrol WHERE GLControlBR_CODE = ? AND GLControlSLC_CODE = ? AND GLControlSLT_CODE = ? AND GLControlSLE_CODE = ?
                 GROUP BY GLControlACCT_CODE, BAL_TYPE ORDER BY COUNT(*) DESC, GLControlACCT_CODE LIMIT 1
                 """, branch, AccountTypeRules.CASH, type, in.event());
-            if (pattern.isEmpty()) continue;
+            String account;
+            Object side;
+            if (!pattern.isEmpty()) {
+                account = (String) pattern.get(0).get("account");
+                side = pattern.get(0).get("side");
+            } else {
+                String given = in.accounts() == null ? null : in.accounts().get(type);
+                if (given == null || given.isBlank()) continue; // ATM items are optional
+                account = given.trim();
+                side = AccountTypeRules.balanceSide(postable(branch, account));
+            }
             jdbc.update("INSERT INTO glcontrol (GLControlBR_CODE, GLControlSLC_CODE, GLControlSLT_CODE, GLControlSLE_CODE, GLControlCTS_NUM, GLControlACCT_CODE, BAL_TYPE) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                branch, AccountTypeRules.CASH, type, in.event(), in.number(), pattern.get(0).get("account"), pattern.get(0).get("side"));
-            made.add(map("type", type, "account", pattern.get(0).get("account")));
+                branch, AccountTypeRules.CASH, type, in.event(), in.number(), account, side);
+            made.add(map("type", type, "account", account));
         }
-        if (made.isEmpty()) throw bad("No other drawer of that kind exists to take the ledger account from.");
+        if (made.isEmpty()) throw bad("The cash types are not set up yet, so a drawer has nothing to hold. Press Set up the cash types first. Nothing was saved.");
         audit(auth, "cash.drawer.add", branch + "/" + AccountTypeRules.CASH + "/" + in.event() + "/" + in.number(), null, map("kind", in.event() == CASHIER ? "Cashier" : "Teller", "number", in.number(), "links", made), why);
         return drawers(auth);
     }

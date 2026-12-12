@@ -10,7 +10,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -41,12 +40,14 @@ class JournalController {
      * controlAccountReason: only when the journal changes a control account's balance (see {@link ph.coop.core.accounting.ControlAccountRules}): an
      * administrator's written reason (an opening balance, an approved correction), audited as journal.control-account.override. Otherwise left out.
      */
+    /** {@code reference} is the source document's number (optional); the journal's control number is the system's, given when it is saved. */
     record NewJournal(int branchCode, String reference, LocalDate journalDate, String description, List<LineIn> lines, String controlAccountReason) {}
 
     static final String OVERRIDE = "journal.control-account.override";
 
+    /** {@code reference} is the control number (GJ-year-id, or a system journal's own); {@code sourceRef} the source document's number typed, if any. */
     record Summary(long id, int branchCode, String reference, LocalDate journalDate, String description, String status,
-                   String createdBy, String approvedBy, BigDecimal total) {}
+                   String createdBy, String approvedBy, BigDecimal total, String sourceRef) {}
 
     record Detail(Summary summary, List<LineIn> lines) {}
 
@@ -56,7 +57,7 @@ class JournalController {
 
     private static final String SUMMARY = """
             SELECT j.id, j.branch_code, j.reference, j.journal_date, j.description, j.status, j.created_by, j.approved_by,
-                   (SELECT COALESCE(SUM(l.debit), 0) FROM ecis_journal_line l WHERE l.journal_id = j.id)
+                   (SELECT COALESCE(SUM(l.debit), 0) FROM ecis_journal_line l WHERE l.journal_id = j.id), j.source_ref
             FROM ecis_journal j
             """;
 
@@ -64,8 +65,10 @@ class JournalController {
     private final ClosedBooks books;
     private final Ledger ledger;
     private final ph.coop.core.accounting.ControlAccounts controlAccounts;
+    private final ph.coop.core.db.Db db;
 
-    JournalController(JdbcTemplate jdbc, ClosedBooks books, Ledger ledger, ph.coop.core.accounting.ControlAccounts controlAccounts) {
+    JournalController(JdbcTemplate jdbc, ClosedBooks books, Ledger ledger, ph.coop.core.accounting.ControlAccounts controlAccounts, ph.coop.core.db.Db db) {
+        this.db = db;
         this.controlAccounts = controlAccounts;
         this.jdbc = jdbc;
         this.books = books;
@@ -74,27 +77,32 @@ class JournalController {
 
     private static Summary summary(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
         return new Summary(rs.getLong(1), rs.getInt(2), rs.getString(3), rs.getDate(4).toLocalDate(), rs.getString(5),
-                rs.getString(6), rs.getString(7), rs.getString(8), rs.getBigDecimal(9));
+                rs.getString(6), rs.getString(7), rs.getString(8), rs.getBigDecimal(9), rs.getString(10));
     }
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     List<Summary> list(@RequestParam int branchCode, @RequestParam(required = false) String status) {
         return jdbc.query(SUMMARY + " WHERE j.branch_code = ? AND (CAST(? AS CHAR) IS NULL OR j.status = ?) ORDER BY j.id DESC LIMIT 200",
                 JournalController::summary, branchCode, status, status);
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     Detail get(@PathVariable long id) {
         List<Summary> s = jdbc.query(SUMMARY + " WHERE j.id = ?", JournalController::summary, id);
         if (s.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such journal.");
         return new Detail(s.get(0), lines(id).stream().map(l -> new LineIn(l.accountCode(), l.debit(), l.credit())).toList());
     }
 
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','BOOKKEEPER')") // a bookkeeper encodes; approving and posting stay with accountants
     @PostMapping
     @Transactional
     Summary create(@RequestBody NewJournal in, Authentication auth) {
         List<JournalLine> lines = toLines(in.lines());
-        build(in.reference(), auth.getName(), lines);
+        build("NEW", auth.getName(), lines);
+        String sourceRef = in.reference() == null || in.reference().isBlank() ? null : in.reference().trim();
+        if (sourceRef != null && sourceRef.length() > 40) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The reference number is longer than 40 characters, so the journal was not saved. Shorten it.");
         requireKnownAccounts(in.branchCode(), lines);
         // a journal may not change a control account's balance, unless an administrator gives a written reason
         String problem = controlAccounts.journalProblem(in.branchCode(), effects(lines));
@@ -104,7 +112,7 @@ class JournalController {
             if (!admin(auth)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only an administrator can make a journal that changes a control account's balance. " + problem);
             if (reason.length() < 10) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Say why this journal changes a control account (at least 10 characters).");
         }
-        long id = insert(in.branchCode(), in.reference(), in.journalDate(), in.description(), auth.getName(), null, lines);
+        long id = insert(in.branchCode(), sourceRef, in.journalDate(), in.description(), auth.getName(), null, lines);
         audit(auth, "JOURNAL_CREATE", id, null, "DRAFT", null);
         if (problem != null) audit(auth, OVERRIDE, id, null, problem, reason.substring(0, Math.min(reason.length(), 250)));
         return get(id).summary();
@@ -133,6 +141,7 @@ class JournalController {
         throw new ResponseStatusException(HttpStatus.CONFLICT, problem);
     }
 
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','BOOKKEEPER')")
     @PostMapping("/{id}/submit")
     @Transactional
     Summary submit(@PathVariable long id, Authentication auth) {
@@ -200,7 +209,7 @@ class JournalController {
         } catch (JournalException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
         }
-        long revId = insert(r.branch(), rev.reference(), LocalDate.now(), "Reversal of " + r.reference() + ": " + body.reason(),
+        long revId = insert(r.branch(), null, LocalDate.now(), "Reversal of " + r.reference() + ": " + body.reason(),
                 auth.getName(), id, rev.lines());
         audit(auth, "JOURNAL_REVERSE", revId, r.reference(), "DRAFT", body.reason());
         return get(revId).summary();
@@ -248,11 +257,12 @@ class JournalController {
     /** No period covering the date means no posting, and nothing is posted into a year whose books are closed. */
     private PeriodStatus periodFor(int branch, LocalDate date) {
         if (books.isClosed(branch, date.getYear())) {
-            throw new JournalException("the books for " + date.getYear() + " are closed; date the correction in an open year");
+            throw new JournalException("The books for " + date.getYear() + " are closed (year-end close), so the journal was not posted. Date the correction in an open year.");
         }
         List<String> s = jdbc.queryForList("SELECT status FROM ecis_accounting_period WHERE branch_code = ? AND ? BETWEEN start_date AND end_date",
                 String.class, branch, date);
-        if (s.isEmpty()) throw new JournalException("no accounting period covers " + date);
+        if (s.isEmpty()) throw new JournalException("No accounting period covers " + date + " for branch " + branch + ", so the journal was not posted; it is still approved."
+                + " An accountant adds the period under Accounting > Accounting periods, then Post it again.");
         return PeriodStatus.valueOf(s.get(0));
     }
 
@@ -282,14 +292,17 @@ class JournalController {
         }
     }
 
-    private long insert(int branch, String reference, LocalDate date, String description, String user, Long reverses, List<JournalLine> lines) {
-        try {
-            jdbc.update("INSERT INTO ecis_journal (branch_code, reference, journal_date, description, status, created_by, created_at, reverses_id) VALUES (?,?,?,?,?,?,?,?)",
-                    branch, reference, date, description, "DRAFT", user, LocalDateTime.now(), reverses);
-        } catch (DuplicateKeyException e) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Reference " + reference + " is already used.");
+    /** Saves a journal and gives it its control number, GJ-year-id (the memos' way); a number already used by an older journal gets a letter after it. */
+    private long insert(int branch, String sourceRef, LocalDate date, String description, String user, Long reverses, List<JournalLine> lines) {
+        String temporary = "NEW-" + java.util.UUID.randomUUID().toString().replace("-", "");
+        long id = db.insertReturningId("INSERT INTO ecis_journal (branch_code, reference, source_ref, journal_date, description, status, created_by, created_at, reverses_id) VALUES (?,?,?,?,?,?,?,?,?)", "id",
+                branch, temporary, sourceRef, date, description, "DRAFT", user, LocalDateTime.now(), reverses);
+        String number = "GJ-" + date.getYear() + "-" + String.format("%04d", id);
+        for (String suffix : new String[] {"", "-A", "-B", "-C"}) {
+            Integer taken = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_journal WHERE branch_code = ? AND reference = ?", Integer.class, branch, number + suffix);
+            if (taken != null && taken == 0) { number = number + suffix; break; }
         }
-        Long id = jdbc.queryForObject("SELECT id FROM ecis_journal WHERE branch_code = ? AND reference = ?", Long.class, branch, reference);
+        jdbc.update("UPDATE ecis_journal SET reference = ? WHERE id = ?", number, id);
         int no = 1;
         for (JournalLine l : lines) {
             jdbc.update("INSERT INTO ecis_journal_line (journal_id, line_no, account_code, debit, credit) VALUES (?,?,?,?,?)",

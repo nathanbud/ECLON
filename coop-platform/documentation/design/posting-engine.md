@@ -115,7 +115,15 @@ closure, loan release; cash handover last (it already has request keys).
 | Year-end close (`YearEndCloseController`) | yes | `ledger-golden/year-end-close.txt`: the shape of every row, unchanged; totals in `YearEndCloseTest` |
 | Cash at the window through `MemberLedgerPoster` (savings deposits and withdrawals, share and loan payments, time deposit placement, voucher pay-outs): `Ledger.writeCash` | yes | `ledger-golden/savings-deposit.txt`, `savings-withdrawal.txt`, `savings-deposit-cheque-and-cash.txt`, `voucher-payout.txt`: the shape of every row, unchanged |
 | The shared member-ledger and general-ledger row writers (`writeLedgerRow`, `writeGlLine`, used by the flows below) | written by the ledger (`memberLedgerRow`, `glLine`) | the flows' own tests |
-| Memos, bank cash, cheque clearing, returned cheques, penalty waivers, the dividend, interest and accrual runs, share withdrawal, time deposit closure, loan release voucher and posting, cash handover | not yet (listed in `LedgerBoundaryTest.NOT_MOVED_YET`) | |
+| Debit/Credit Memo, penalty waiver, returned cheque (`write`, style `MARKED_POSTED`; a cash position on a journal is a `Member.cashPosition`) | yes (2026-12-06) | `memo.txt`, `penalty-waiver.txt`, `cheque-return.txt` |
+| Bank deposits and withdrawals, cash and cheque hand-offs (`write`, style `CASH_POSITION`, with the other side of a transfer) | yes | `bank-deposit.txt`, `cash-handoff.txt` |
+| Waiting Cash Vouchers: share withdrawal, loan application release voucher (form `LOAN_RELEASE`), time deposit payout, renewal and interest (form `ADJUSTED`); approving and posting them (`encodeWaiting`, `approveWaiting`, `postWaiting`) | yes | `share-withdrawal-encoded.txt`, `loan-application-voucher.txt`, `td-payout-encoded.txt`, `td-renewal-encoded.txt`, `release-voucher-posted.txt` |
+| Computer-generated runs: savings interest, time deposit accruals, dividends (`BatchVoucher`: `encodeBatch`, `approveBatch`, `postBatch`) | yes | `savings-interest.txt`, `td-accrual.txt`, `dividend.txt` (the shape of the header, first and last lines, their ledger rows and each distinct general-ledger row) |
+| Cheque clearing (`markChequeCleared`) | yes | `ChequeClearingTest` |
+
+Every flow is on the ledger: `LedgerBoundaryTest.NOT_MOVED_YET` is empty. Two intended differences came with the move, both towards the old data:
+a release voucher's member ledger rows carry no tender type (as 197,903 old Cash Voucher rows have), and the penalty waiver's loan line carries the
+member and the adjustment flag (as the old journals do). Batch vouchers are now also refused in a closed period when posted, not only when encoded.
 
 The service is `ph.coop.core.accounting.ledger.Ledger` (with `Voucher`, `Money`, `LedgerRules`); request keys are kept in `ecis_posting_request`
 (PostgreSQL V026 applied, MySQL V063 written). A journal's key is `journal/<branch>/<id>` and a closing's `yearend/<branch>/<id>`, so neither can

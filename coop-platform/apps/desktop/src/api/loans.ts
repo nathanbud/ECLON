@@ -1,5 +1,6 @@
 import { type ChequeIn } from './deposits'
 import { getJson, http, send, errorFrom } from './http'
+import { saveDownload } from '../ui/download'
 
 // ---- loans (read-only) ---------------------------------------------------------------------------------------------
 
@@ -60,7 +61,9 @@ export interface LoanReleaseVoucher {
   branchCode: number; year: number; controlNo: number; documentNo: string; date: string; clientId: number; explanation: string; loanAmount: number
   encodedBy: number; approvedBy: number | null; status: 'WAITING FOR APPROVAL' | 'APPROVED' | 'POSTED'; encodedByName: string | null; approvedByName: string | null; clientName: string | null
 }
-export interface LoanReleaseLine { seq: number; account: string; slc: number | null; slt: number | null; refNo: number | null; event: number | null; cts: number | null; amount: number; dept: number }
+export interface LoanReleaseLine { seq: number; account: string; slc: number | null; slt: number | null; refNo: number | null; event: number | null; cts: number | null; amount: number; dept: number
+  /** The account's title in the chart (missing from an older server). */
+  title?: string | null }
 export interface LoanReleaseDetail { voucher: LoanReleaseVoucher; lines: LoanReleaseLine[]; problems: string[] }
 export const getLoanReleases = () => getJson<LoanReleaseVoucher[]>('/api/front-office/loan-releases/pending')
 export const getLoanRelease = (year: number, ctl: number) => getJson<LoanReleaseDetail>(`/api/front-office/loan-releases/${year}/${ctl}`)
@@ -105,19 +108,62 @@ export async function getAmortizationPdf(b: number, c: number, body: LoanAppIn, 
   return res.blob()
 }
 
+/**
+ * The Disclosure Statement on Loan/Credit Transaction of a saved application (Truth in Lending Act; CDA MC 2012-05): loan amount, finance charges, net
+ * proceeds, finance charge as a % of the loan and the true effective rate, for the member to sign before release. Refused until the deductions are saved.
+ */
+export async function getDisclosurePdf(applicationId: number): Promise<Blob> {
+  const res = await http(`/api/loan-applications/${applicationId}/disclosure/pdf`)
+  if (!res.ok) throw new Error(await errorFrom(res))
+  return res.blob()
+}
+
 export interface LoanApplicationItem { id: number; documentNo: string; clientId: number; clientName: string | null; typeCode: number; typeName: string | null; refNo: number; amount: number; terms: number; status: number; statusName: string; encodedByName: string | null; date: string; voucherYear: number | null; voucherControlNo: number | null; branchCode: number; waitingForDeductions: boolean
   /** Approved applications only (missing from an older server): the day approved, where the release voucher stands, and the day it was released. */
-  approvedOn?: string | null; releaseStatus?: 'WAITING FOR APPROVAL' | 'APPROVED' | 'POSTED' | null; releasedOn?: string | null }
+  approvedOn?: string | null; releaseStatus?: 'WAITING FOR APPROVAL' | 'APPROVED' | 'POSTED' | null; releasedOn?: string | null
+  /** Who approved it and the department it was encoded under (missing from an older server). */
+  approvedByName?: string | null; department?: string | null }
 export interface CoMakerHoldSaved { clientId: number; name: string | null; amount: number; slc: number; slt: number; refNo: number; accountType: string | null; placed: boolean }
-export interface LoanApplicationDetail { item: LoanApplicationItem; lines: { account: string | null; description: string; amount: number }[]; totalDeductions: number; netProceeds: number; problems: string[]; coMakerHolds: CoMakerHoldSaved[] }
+/** One step done on an application or its release voucher (audit log): what, who, when. */
+export interface LoanAppStep { step: string; by: string | null; at: string | null }
+export interface LoanApplicationDetail { item: LoanApplicationItem; lines: { account: string | null; title?: string | null; description: string; amount: number }[]; totalDeductions: number; netProceeds: number; problems: string[]; coMakerHolds: CoMakerHoldSaved[]
+  /** The borrower is tagged a director or officer: approving takes the board resolution (CDA MC 2024-07). */
+  boardApproval: boolean; dosri: string | null
+  /** The credit investigation and counselling recorded, newest first; reviewsAvailable is false where the database lacks them. */
+  reviews: LoanReview[]; reviewsAvailable: boolean
+  /** The mortgage inscription and insurance recorded, newest first; lienNeeded when the collateral is real estate or a chattel. */
+  securities: LoanSecurity[]; lienNeeded: boolean; securitiesAvailable: boolean
+  /** Who did each step, oldest first (missing from an older server). */
+  history?: LoanAppStep[] }
 /** canAdd is 1 · Profiling, canDeduct 2 · Deduction, canRelease 5 · Loan Release (New on the Cash Voucher; missing from an older server). */
 export interface LoanAppPermissions { canAdd: boolean; canVerify: boolean; canApprove: boolean; canDeduct: boolean; canRelease?: boolean }
 /** The signed-in person's loan application flags from the old system (Settings > Users). */
 export const getLoanAppPermissions = () => getJson<LoanAppPermissions>('/api/loan-applications/permissions')
 export const getLoanApplications = () => getJson<LoanApplicationItem[]>('/api/loan-applications/pending')
+export type LoanReviewKind = 'CREDIT_INVESTIGATION' | 'COUNSELLING'
+export interface LoanReview {
+  id: number; kind: LoanReviewKind; doneOn: string; doneBy: string; recommendation: 'APPROVE' | 'APPROVE_LOWER' | 'DECLINE' | null; recommendedAmount: number | null
+  findings: string; recordedBy: string; recordedAt: string
+}
+export const recordLoanReview = (id: number, v: { kind: LoanReviewKind; doneOn: string; doneBy: string; recommendation: string | null; recommendedAmount: number | null; findings: string }) =>
+  send<LoanReview>('POST', `/api/loan-applications/${id}/reviews`, v)
+export type LoanSecurityKind = 'LIEN' | 'INSURANCE'
+export interface LoanSecurity {
+  id: number; kind: LoanSecurityKind; provider: string; reference: string; doneOn: string; validUntil: string | null; amount: number | null; note: string | null
+  recordedBy: string; recordedAt: string
+}
+export const recordLoanSecurity = (id: number, v: { kind: LoanSecurityKind; provider: string; reference: string; doneOn: string; validUntil: string | null; amount: number | null; note: string | null }) =>
+  send<LoanSecurity>('POST', `/api/loan-applications/${id}/securities`, v)
 export const getLoanApplication = (id: number) => getJson<LoanApplicationDetail>(`/api/loan-applications/${id}`)
+/** A place a loan's net proceeds can go: the member's vouchers payable (savingsType null) or one of their active savings accounts. */
+export interface NetProceedsDestination { key: string; label: string; savingsType: number | null; savingsRef: number | null }
+/** Where an application's net proceeds go now (a key of options), the places offered, and whether it can still change (only before approval). */
+export interface NetProceedsTo { current: string; options: NetProceedsDestination[]; changeable: boolean }
+export const getNetProceedsTo = (id: number) => getJson<NetProceedsTo>(`/api/loan-applications/${id}/net-proceeds`)
+export const setNetProceedsTo = (id: number, d: { savingsType: number | null; savingsRef: number | null }) => send<NetProceedsTo>('PUT', `/api/loan-applications/${id}/net-proceeds`, d)
 export const verifyLoanApplication = (id: number) => send<LoanApplicationItem>('POST', `/api/loan-applications/${id}/verify`)
-export const approveLoanApplication = (id: number) => send<{ applicationId: number; year: number; voucherControlNo: number; voucherDocumentNo: string }>('POST', `/api/loan-applications/${id}/approve`)
+export const approveLoanApplication = (id: number, boardResolution?: string) =>
+  send<{ applicationId: number; year: number; voucherControlNo: number; voucherDocumentNo: string }>('POST', `/api/loan-applications/${id}/approve`, { boardResolution: boardResolution ?? null })
 
 export interface SingleHandGrant { username: string; reason: string; grantedBy: string; grantedAt: string }
 export const listSingleHand = () => getJson<SingleHandGrant[]>('/api/admin/single-hand-loans')
@@ -134,16 +180,35 @@ export interface LoanSetupType {
   requireCollateral: boolean; priority: number | null; yearDays: number | null; disabled: boolean; loans: number; applications: number; unavailable: string | null
   /** 1 = interest on 30 days a month, 2 = on the real days (matters for annuity). */
   dayCount: number | null
+  /** The ledger links it cannot post without that it lacks (Principal · Current, Interest paid, Service fee, Penalty); empty when all are set. */
+  missingLinks: string[]
+  /** Whether its deductions have the net proceeds line every type ends with. */
+  netProceeds: boolean
 }
 export type LoanSetupForm = Omit<LoanSetupType, 'code' | 'loans' | 'applications' | 'unavailable'> & { reason: string }
 export interface SetupOption { id: number; name: string }
 export interface LoanSetupLists { termUnits: SetupOption[]; paymentModes: SetupOption[]; amortizations: SetupOption[]; loanClasses: SetupOption[] }
-export interface SetupNamed { id: number; name: string; loanClass: number | null; uses: number }
+/** kind: a collateral type's kind, which decides the loan limits (null for a purpose). */
+export type CollateralKind = 'NONE' | 'REAL_ESTATE' | 'CHATTEL' | 'DEPOSIT' | 'SALARY' | 'OTHER'
+export interface SetupNamed { id: number; name: string; loanClass: number | null; uses: number; kind: CollateralKind | null }
 
 const SETUP = '/api/admin/loan-setup'
 export const getLoanSetupTypes = () => getJson<LoanSetupType[]>(`${SETUP}/types`)
 export const getLoanSetupLists = () => getJson<LoanSetupLists>(`${SETUP}/lists`)
-export const createLoanType = (copyFrom: number, f: LoanSetupForm) => send<LoanSetupType>('POST', `${SETUP}/types?copyFrom=${copyFrom}`, f)
+/**
+ * One link of Set up accounts: LINKED (already set), SHARE (will use the account most types share), CREATE (will make `account` named `accountName` under
+ * `heading`), CHOOSE (no other type to learn from: choose the heading).
+ */
+export interface LoanTypePlanRow {
+  key: string; event: number; status: number; label: string; action: 'LINKED' | 'SHARE' | 'CREATE' | 'CHOOSE'
+  account: string | null; accountName: string | null; heading: string | null; headingName: string | null
+}
+export const getLoanTypeAccountPlan = (code: number) => getJson<LoanTypePlanRow[]>(`${SETUP}/types/${code}/account-plan`)
+export const applyLoanTypeAccountPlan = (code: number, body: { headings: Record<string, string>; reason: string }) => send<WiredAccount[]>('POST', `${SETUP}/types/${code}/account-plan`, body)
+/** Adds the net proceeds line to a loan type that has none (credited to the vouchers payable type chosen in Product roles). */
+export const addNetProceedsLine = (code: number) => send<LoanSetupType>('POST', `${SETUP}/types/${code}/net-proceeds`)
+/** A new loan type: a copy of `copyFrom` (its settings, ledger accounts and deductions) with the form on top, or from the form alone when null. */
+export const createLoanType = (copyFrom: number | null, f: LoanSetupForm) => send<LoanSetupType>('POST', copyFrom == null ? `${SETUP}/types` : `${SETUP}/types?copyFrom=${copyFrom}`, f)
 export interface WiredAccount { event: number; what: string; status: number | null; statusName: string | null; account: string; accountName: string | null; accountActive: boolean; remarks: string | null; removable: boolean }
 export const getLoanTypeAccounts = (code: number) => getJson<WiredAccount[]>(`${SETUP}/types/${code}/accounts`)
 export interface LinkIn { event: number; status: number | null; account: string; reason: string }
@@ -154,7 +219,7 @@ export const removeLoanTypeLink = (code: number, event: number, status: number |
 export const updateLoanType = (code: number, f: LoanSetupForm) => send<LoanSetupType>('PUT', `${SETUP}/types/${code}`, f)
 export const getSetupPurposes = () => getJson<SetupNamed[]>(`${SETUP}/purposes`)
 export const getSetupCollateral = () => getJson<SetupNamed[]>(`${SETUP}/collateral-types`)
-export const saveSetupNamed = (kind: 'purposes' | 'collateral-types', id: number | null, v: { name: string; loanClass: number | null; reason: string }) =>
+export const saveSetupNamed = (kind: 'purposes' | 'collateral-types', id: number | null, v: { name: string; loanClass: number | null; reason: string; kind?: CollateralKind | null }) =>
   send<SetupNamed>(id == null ? 'POST' : 'PUT', id == null ? `${SETUP}/${kind}` : `${SETUP}/${kind}/${id}`, v)
 export const deleteSetupNamed = (kind: 'purposes' | 'collateral-types', id: number, reason: string) =>
   send<void>('DELETE', `${SETUP}/${kind}/${id}?reason=${encodeURIComponent(reason)}`)
@@ -203,15 +268,8 @@ export const decidePenaltyWaiver = (id: number, approve: boolean, note: string) 
  * The server writes each download to the audit log and the export log. Resolves to the file name.
  */
 export async function downloadLoanWorksheet(branchCode: number, clientId: number, typeCode: number, refNo: number, asOf: string, kind: 'pdf' | 'xlsx'): Promise<string> {
-  const res = await http(`/api/members/${branchCode}/${clientId}/loans/${typeCode}/${refNo}/worksheet/${kind}?asOf=${encodeURIComponent(asOf)}`)
-  if (!res.ok) throw new Error(await errorFrom(res))
   const name = `loan-worksheet-12${String(typeCode).padStart(2, '0')}-${String(refNo).padStart(8, '0')}-${asOf}.${kind}`
-  const url = URL.createObjectURL(await res.blob())
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  a.click()
-  URL.revokeObjectURL(url)
+  await saveDownload(name, () => http(`/api/members/${branchCode}/${clientId}/loans/${typeCode}/${refNo}/worksheet/${kind}?asOf=${encodeURIComponent(asOf)}`))
   return name
 }
 

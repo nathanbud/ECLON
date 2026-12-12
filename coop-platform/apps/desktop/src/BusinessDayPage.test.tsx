@@ -132,6 +132,7 @@ describe('Business Day', () => {
     expect(button).toBeEnabled()
     await userEvent.click(button)
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'End Day' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes, end today' }))
     await waitFor(() => expect(end).toHaveBeenCalledWith('short count on paper'))
   })
 
@@ -143,7 +144,31 @@ describe('Business Day', () => {
     expect(screen.queryByLabelText('Reason for ending the day anyway')).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'End Day' }))
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'End Day' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes, end today' }))
     await waitFor(() => expect(end).toHaveBeenCalledWith(null))
+  })
+
+  it('asks a second time before ending the day while it is still that day on the calendar, and Keep it open ends nothing', async () => {
+    state.mockResolvedValue({ ...base, open: openDay, recent: [openDay], checks: [check('Drawers closed', true, true, 'All closed.')] })
+    show()
+    await userEvent.click(await screen.findByRole('button', { name: 'End Day' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'End Day' }))
+    const again = await screen.findByRole('dialog', { name: 'End today’s business day now?' })
+    expect(again).toHaveTextContent('Monday, 16 November 2026 is still today on the calendar')
+    await userEvent.click(within(again).getByRole('button', { name: 'Keep it open' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(end).not.toHaveBeenCalled()
+  })
+
+  it('asks only once for a day left open from an earlier date', async () => {
+    const earlier = { ...openDay, date: '2026-11-14', words: 'Saturday, 14 November 2026' }
+    state.mockResolvedValue({ ...base, open: earlier, recent: [earlier], checks: [check('Drawers closed', true, true, 'All closed.')] })
+    end.mockResolvedValue({ ...base, recent: [closed] })
+    show()
+    await userEvent.click(await screen.findByRole('button', { name: 'End Day' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'End Day' }))
+    await waitFor(() => expect(end).toHaveBeenCalledWith(null))
+    expect(screen.queryByRole('button', { name: 'Yes, end today' })).toBeNull()
   })
 
   it('says who may start the day when the person may not', async () => {

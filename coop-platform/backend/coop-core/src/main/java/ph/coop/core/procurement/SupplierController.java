@@ -52,12 +52,12 @@ class SupplierController {
     List<Supplier> list(@RequestParam(required = false) String q, @RequestParam(defaultValue = "false") boolean activeOnly) {
         String like = q == null || q.isBlank() ? null : "%" + q.trim().toLowerCase() + "%";
         return jdbc.query(SELECT + " WHERE branch_code = ? AND (? = 0 OR active = 1) AND (CAST(? AS CHAR) IS NULL OR LOWER(name) LIKE ? OR LOWER(code) LIKE ?) ORDER BY name LIMIT 500",
-            SupplierController::map, ProcurementSupport.BRANCH, activeOnly ? 1 : 0, like, like, like);
+            SupplierController::map, ph.coop.core.db.HomeBranch.code(), activeOnly ? 1 : 0, like, like, like);
     }
 
     @GetMapping("/{id}")
     Supplier get(@PathVariable long id) {
-        List<Supplier> s = jdbc.query(SELECT + " WHERE branch_code = ? AND id = ?", SupplierController::map, ProcurementSupport.BRANCH, id);
+        List<Supplier> s = jdbc.query(SELECT + " WHERE branch_code = ? AND id = ?", SupplierController::map, ph.coop.core.db.HomeBranch.code(), id);
         if (s.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That supplier was not found. It may have been switched off or the code mistyped: choose the supplier from the list.");
         return s.get(0);
     }
@@ -80,12 +80,12 @@ class SupplierController {
         check(in);
         if (in.code() == null || !CODE.matcher(in.code().trim()).matches()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The supplier code is 2 to 20 letters, digits or dashes.");
         String code = in.code().trim().toUpperCase();
-        Integer dup = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_supplier WHERE branch_code = ? AND code = ?", Integer.class, ProcurementSupport.BRANCH, code);
+        Integer dup = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_supplier WHERE branch_code = ? AND code = ?", Integer.class, ph.coop.core.db.HomeBranch.code(), code);
         if (dup != null && dup > 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "There is already a supplier with the code " + code + ".");
         long id = db.insertReturningId("""
                 INSERT INTO ecis_supplier (branch_code, code, name, tin, address, phone, email, contact, terms_days, taxable, active, created_by, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-                """, "id", ProcurementSupport.BRANCH, code, in.name().trim(), clean(in.tin()), clean(in.address()), clean(in.phone()), clean(in.email()), clean(in.contact()),
+                """, "id", ph.coop.core.db.HomeBranch.code(), code, in.name().trim(), clean(in.tin()), clean(in.address()), clean(in.phone()), clean(in.email()), clean(in.contact()),
             in.termsDays() == null ? 0 : in.termsDays(), in.taxable() == null || in.taxable() ? 1 : 0, auth.getName(), Timestamp.valueOf(support.now()));
         support.audit(auth, "procurement.supplier.create", "ecis_supplier", String.valueOf(id), code + " " + in.name().trim());
         return get(id);
@@ -103,7 +103,7 @@ class SupplierController {
                 WHERE branch_code = ? AND id = ?
                 """, in.name().trim(), clean(in.tin()), clean(in.address()), clean(in.phone()), clean(in.email()), clean(in.contact()),
             in.termsDays() == null ? before.termsDays() : in.termsDays(), (in.taxable() == null ? before.taxable() : in.taxable()) ? 1 : 0, (in.active() == null ? before.active() : in.active()) ? 1 : 0,
-            ProcurementSupport.BRANCH, id);
+            ph.coop.core.db.HomeBranch.code(), id);
         Supplier after = get(id);
         support.audit(auth, "procurement.supplier.update", "ecis_supplier", String.valueOf(id), before + " -> " + after);
         return after;

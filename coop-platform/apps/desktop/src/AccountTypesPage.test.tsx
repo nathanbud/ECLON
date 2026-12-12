@@ -20,15 +20,17 @@ const addDrawer = vi.fn()
 const delCheck = vi.fn()
 const del = vi.fn()
 const suggest = vi.fn()
+const cashSetup = vi.fn()
+const setUpCash = vi.fn()
 vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
   getAccountTypes: () => list(),
   getAccountTypeLinks: (c: number, t: number) => links(c, t),
   updateAccountType: (c: number, t: number, f: unknown) => update(c, t, f),
-  createAccountType: (c: number, from: number, f: unknown) => create(c, from, f),
+  createAccountTypeWithLinks: (c: number, from: number, f: unknown, links: unknown) => create(c, from, f, links),
   changeAccountTypeLink: (...a: unknown[]) => move(...a),
   getChart: () => chart(),
-  createFirstAccountType: (c: number, f: unknown) => first(c, f),
+  createBlankAccountType: (c: number, f: unknown, l: unknown) => first(c, f, l),
   addAccountTypeLink: (...a: unknown[]) => addLink(...a),
   getAccountTypeLinkOptions: (c: number) => linkOptions(c),
   getCashDrawers: () => drawers(),
@@ -36,6 +38,8 @@ vi.mock('./api', async (orig) => ({
   checkAccountTypeDelete: (c: number, t: number) => delCheck(c, t),
   deleteAccountType: (...a: unknown[]) => del(...a),
   getLinkSuggestions: (...a: unknown[]) => suggest(...a),
+  getCashSetup: () => cashSetup(),
+  setUpCash: (...a: unknown[]) => setUpCash(...a),
 }))
 
 const type = (classId: number, code: number, name: string, extra: Partial<AccountType> = {}): AccountType =>
@@ -60,8 +64,9 @@ function show(kind?: string) {
 
 describe('Account types', () => {
   beforeEach(() => {
-    for (const f of [list, links, update, create, move, chart, first, addLink, linkOptions, drawers, addDrawer, delCheck, del, suggest]) f.mockReset()
+    for (const f of [list, links, update, create, move, chart, first, addLink, linkOptions, drawers, addDrawer, delCheck, del, suggest, cashSetup, setUpCash]) f.mockReset()
     suggest.mockResolvedValue([])
+    cashSetup.mockResolvedValue({ missing: [], types: [1, 2, 3, 97], fixed: [], ready: true })
     list.mockResolvedValue(classes)
     links.mockResolvedValue(sdLinks)
     chart.mockResolvedValue([acct('201', 'DEPOSITS', 2, true), acct('2010101', 'Savings deposits', 2), acct('2010106', 'Savings - Kaya', 2), acct('412', 'Service fee', 4)])
@@ -70,8 +75,8 @@ describe('Account types', () => {
   it('lists the types by class and opens the first one that can be changed, with its ledger accounts', async () => {
     show()
     const nav = await screen.findByRole('navigation', { name: 'Account types by class' })
-    expect(await within(nav).findByText('22 Savings Deposit')).toBeInTheDocument()
-    expect(within(nav).getByText('14 Misc. Asset')).toBeInTheDocument() // a class with no types is listed, to add its first one
+    expect(await within(nav).findByText('Savings Deposit')).toBeInTheDocument()
+    expect(within(nav).getByText('Misc. Asset')).toBeInTheDocument() // a class with no types is listed, to add its first one
     expect(await screen.findByRole('heading', { name: 'SD - Regular' })).toBeInTheDocument()
     expect(screen.getByText(/37,705 accounts/)).toBeInTheDocument()
     expect(screen.getByLabelText('Interest rate (% a year)')).toHaveValue('1')
@@ -88,8 +93,17 @@ describe('Account types', () => {
     show('deposits')
     expect(await screen.findByRole('heading', { name: 'Savings and deposit products' })).toBeInTheDocument()
     const nav = await screen.findByRole('navigation', { name: 'Account types by class' })
-    expect(await within(nav).findByText('22 Savings Deposit')).toBeInTheDocument()
-    for (const other of ['11 Cash and COCI', '12 Loans Receivable', '26 Accts Payable', '14 Misc. Asset']) expect(within(nav).queryByText(other)).toBeNull()
+    expect(await within(nav).findByText('Savings Deposit')).toBeInTheDocument()
+    for (const other of ['Cash and COCI', 'Loans Receivable', 'Accts Payable', 'Misc. Asset']) expect(within(nav).queryByText(other)).toBeNull()
+  })
+
+  it('lists share capital first among the savings and deposit products', async () => {
+    list.mockResolvedValue([...classes, { id: 31, name: 'Share Capital', managed: 'EDIT', fields: [], types: [type(31, 1, 'Paid-up Common')] }])
+    show('deposits')
+    const nav = await screen.findByRole('navigation', { name: 'Account types by class' })
+    await within(nav).findByText('Share Capital')
+    const headings = within(nav).getAllByText(/^(Share Capital|Savings Deposit)$/).map((e) => e.textContent)
+    expect(headings).toEqual(['Share Capital', 'Savings Deposit'])
   })
 
   it('says so when the database has none of a product kind', async () => {
@@ -113,7 +127,7 @@ describe('Account types', () => {
     expect(confirm).toBeDisabled()
     await user.type(within(dialog).getByLabelText(/Reason/), 'Board resolution 12')
     await user.click(confirm)
-    await waitFor(() => expect(update).toHaveBeenCalledWith(22, 1, { name: 'SD - Regular', fullName: 'SD - Regular', priority: 99, interestRate: 1.75, minBalance: 500, maxBalance: null, dormantAfterMonths: 24, disabled: false, reason: 'Board resolution 12' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith(22, 1, { name: 'SD - Regular', fullName: '', priority: 99, interestRate: 1.75, minBalance: 500, maxBalance: null, dormantAfterMonths: 24, disabled: false, reason: 'Board resolution 12' }))
     expect(await screen.findByText('0001 SD - Regular was saved.')).toBeInTheDocument()
   })
 
@@ -124,7 +138,7 @@ describe('Account types', () => {
     expect(await screen.findByText(/Loan types are kept in Settings > Products > Loan products/)).toBeInTheDocument()
     expect(screen.getByLabelText(/^Name/)).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'New type' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^New type in Loans/ })).not.toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Change' })).not.toBeInTheDocument())
   })
 
@@ -134,23 +148,47 @@ describe('Account types', () => {
     expect(await screen.findByRole('heading', { name: 'Other Payable' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Interest rate (% a year)')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Minimum balance')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('Order in lists')).toHaveValue('99')
+    expect(screen.queryByLabelText('Order in lists')).not.toBeInTheDocument()
   })
 
-  it('adds a type as a copy of another, with a reason', async () => {
+  it('adds a type on the right side in numbered steps, showing the accounts it will post to before it is added', async () => {
     create.mockResolvedValue(type(22, 9, 'SD - Youth', { interestRate: 1, minBalance: 500, accounts: 0 }))
+    chart.mockResolvedValue([acct('2010101', 'Savings deposits', 2), acct('2010106', 'Savings - Kaya', 2), acct('412', 'Service fee', 4)])
     show()
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'New type' }))
-    const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByRole('heading', { name: 'New savings deposit type' })).toBeInTheDocument()
-    const add = within(dialog).getByRole('button', { name: 'Add type' })
-    await user.type(within(dialog).getByLabelText(/^Name/), 'SD - Youth')
-    expect(add).toBeDisabled() // no reason yet
-    await user.type(within(dialog).getByLabelText(/^Reason/), 'New product')
+    await user.click(await screen.findByRole('button', { name: 'New type in Savings Deposit' }))
+    const form = await screen.findByRole('group', { name: 'New savings deposit type' })
+    expect(screen.queryByRole('dialog')).toBeNull() // not a pop-up
+    const how = within(form).getByRole('radiogroup', { name: 'How it starts' })
+    expect(within(how).getByRole('radio', { name: 'Copy an existing type' })).toBeChecked() // copying is a choice, not a step
+    for (const step of ['Name and settings', 'Ledger accounts it will post to']) expect(within(form).getByRole('region', { name: step })).toBeInTheDocument()
+    const add = within(form).getByRole('button', { name: 'Add type' })
+    expect(add).toBeDisabled()
+    expect(within(form).getByText('To add it, give a name.')).toBeInTheDocument()
+    expect(within(form).queryByLabelText(/^Reason/)).toBeNull()
+    // the copied accounts are shown, and one is pointed elsewhere before adding
+    const links = await within(form).findByRole('table', { name: 'Ledger accounts it will post to' })
+    expect(links).toHaveTextContent('2010101')
+    await user.click(within(links).getAllByRole('button', { name: 'Change' })[0])
+    await user.click(await screen.findByRole('option', { name: '2010106 Savings - Kaya' }))
+    expect(within(links).getByText('Changed')).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /412/ })).toBeNull() // only accounts of the same kind were offered
+    await user.type(within(form).getByRole('textbox', { name: /^Name/ }), 'SD - Youth')
     await user.click(add)
-    await waitFor(() => expect(create).toHaveBeenCalledWith(22, 1, { name: 'SD - Youth', fullName: '', priority: 99, interestRate: 1, minBalance: 500, maxBalance: null, dormantAfterMonths: 24, disabled: false, reason: 'New product' }))
-    expect(await screen.findByText(/0009 SD - Youth was added/)).toBeInTheDocument()
+    await waitFor(() => expect(create).toHaveBeenCalledWith(22, 1,
+      { name: 'SD - Youth', fullName: '', priority: 99, interestRate: 1, minBalance: 500, maxBalance: null, dormantAfterMonths: 24, disabled: false, reason: '' },
+      [{ event: 11, number: 15, account: '2010106' }]))
+    expect(await screen.findByText(/0009 SD - Youth was added with 2 ledger links, 1 of them pointed at the accounts you chose/)).toBeInTheDocument()
+  })
+
+  it('closes the new type form when another type is picked on the left', async () => {
+    show()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'New type in Savings Deposit' }))
+    await screen.findByRole('group', { name: 'New savings deposit type' })
+    await user.click(screen.getByText('Other Payable'))
+    expect(await screen.findByRole('heading', { name: 'Other Payable' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'New savings deposit type' })).toBeNull()
   })
 
   it('points a ledger link only at a posting account of the same kind', async () => {
@@ -189,19 +227,42 @@ describe('Account types', () => {
     expect(within(dialog).getByLabelText(/Post to/)).toHaveValue('2010106 Savings - Kaya')
   })
 
-  it('adds the first type of a class that has none, with the account its balance posts to', async () => {
+  it('starts a type blank: empty settings, the accounts chosen, the other balance statuses following the first', async () => {
+    first.mockResolvedValue(type(22, 9, 'SD - Fresh', { accounts: 0 }))
+    chart.mockResolvedValue([acct('2010101', 'Savings deposits', 2), acct('2010106', 'Savings - Kaya', 2)])
+    linkOptions.mockResolvedValue({ events: [{ id: 11, name: 'Deposit balance' }, { id: 75, name: 'Accrued interest payable' }], statuses: [{ id: 15, name: 'Active' }, { id: 16, name: 'Dormant' }] })
+    show()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'New type in Savings Deposit' }))
+    const form = await screen.findByRole('group', { name: 'New savings deposit type' })
+    await user.click(within(form).getByRole('radio', { name: 'Start blank' }))
+    expect(within(form).getByLabelText('Interest rate (% a year)')).toHaveValue('') // nothing copied
+    expect(within(form).queryByLabelText('Copy from')).toBeNull()
+    await user.type(within(form).getByRole('textbox', { name: /^Name/ }), 'SD - Fresh')
+    expect(within(form).getByText('To add it, give the account its balance posts to.')).toBeInTheDocument()
+    await user.click(await within(form).findByLabelText(/Deposit balance \(active\)/))
+    await user.click(await screen.findByRole('option', { name: '2010106 Savings - Kaya' }))
+    expect(within(form).getByPlaceholderText('Same as active: 2010106')).toBeInTheDocument()
+    await user.click(within(form).getByRole('button', { name: 'Add type' }))
+    await waitFor(() => expect(first).toHaveBeenCalledWith(22, expect.objectContaining({ name: 'SD - Fresh', interestRate: null, reason: '' }),
+      [{ event: 11, number: 15, account: '2010106' }, { event: 11, number: 16, account: '2010106' }]))
+  })
+
+  it('adds the first type of a class that has none, starting blank', async () => {
     first.mockResolvedValue(type(14, 1, 'Deposits paid', { links: 1 }))
+    chart.mockResolvedValue([acct('2010101', 'Savings deposits', 2), acct('2010106', 'Savings - Kaya', 2)])
+    linkOptions.mockResolvedValue({ events: [{ id: 11, name: 'Balance' }], statuses: [{ id: 15, name: 'Active' }] })
     show()
     const user = userEvent.setup()
     await user.click(await screen.findByText('No types yet'))
     await user.click(await screen.findByRole('button', { name: 'Add the first type' }))
-    const dialog = await screen.findByRole('dialog')
-    await user.type(within(dialog).getByLabelText(/^Name/), 'Deposits paid')
-    await user.click(within(dialog).getByLabelText(/Balance posts to/))
+    const form = await screen.findByRole('group', { name: 'New misc. asset type' })
+    expect(within(form).queryByRole('radiogroup', { name: 'How it starts' })).toBeNull() // nothing to copy
+    await user.type(within(form).getByRole('textbox', { name: /^Name/ }), 'Deposits paid')
+    await user.click(await within(form).findByLabelText(/Balance \(active\)/))
     await user.click(await screen.findByRole('option', { name: '2010106 Savings - Kaya' }))
-    await user.type(within(dialog).getByLabelText(/^Reason/), 'New ledger')
-    await user.click(within(dialog).getByRole('button', { name: 'Add type' }))
-    await waitFor(() => expect(first).toHaveBeenCalledWith(14, { name: 'Deposits paid', fullName: '', account: '2010106', reason: 'New ledger' }))
+    await user.click(within(form).getByRole('button', { name: 'Add type' }))
+    await waitFor(() => expect(first).toHaveBeenCalledWith(14, expect.objectContaining({ name: 'Deposits paid', reason: '' }), [{ event: 11, number: 15, account: '2010106' }]))
   })
 
   it('adds a link only for a posting the type does not have yet', async () => {
@@ -244,14 +305,63 @@ describe('Account types', () => {
     await user.type(within(dialog).getByLabelText(/^Reason/), 'New teller window')
     expect(confirm).toBeEnabled()
     await user.click(confirm)
-    await waitFor(() => expect(addDrawer).toHaveBeenCalledWith(53, 32, 'New teller window'))
+    await waitFor(() => expect(addDrawer).toHaveBeenCalledWith(53, 32, 'New teller window', undefined))
+  })
+
+  it('sets up the cash types on a database without them, with the accounts the cooperative chose', async () => {
+    list.mockResolvedValue([{ ...classes[0], types: [] }, ...classes.slice(1)])
+    chart.mockResolvedValue([acct('101', 'CASH', 1, true), acct('10101', 'Cash in vault', 1), acct('10104', 'Checks on hand', 1)])
+    cashSetup.mockResolvedValue({ missing: ['the cash type Cash-on-Hand (11/1)', 'the chart account for cash in the vault'], types: [], ready: false, fixed: [
+      { type: 1, event: 50, label: 'Cash in the vault', required: true, account: null, accountName: null },
+      { type: 3, event: 51, label: 'Cheques and other cash items on hand', required: true, account: null, accountName: null },
+      { type: 97, event: 51, label: 'ATM items on hand', required: false, account: null, accountName: null }] })
+    setUpCash.mockResolvedValue({ missing: [], types: [1, 2, 3, 97], fixed: [], ready: true })
+    show()
+    const user = userEvent.setup()
+    const nav = await screen.findByRole('navigation', { name: 'Account types by class' })
+    await user.click((await within(nav).findAllByText('No types yet'))[0])
+    expect(await screen.findByText(/cannot take or count money on this database yet/)).toBeInTheDocument()
+    const go = screen.getByRole('button', { name: 'Set up the cash types' })
+    expect(go).toBeDisabled()
+    await user.type(screen.getByLabelText('Cash in the vault account'), 'vault')
+    await user.click(await screen.findByRole('option', { name: /10101/ }))
+    await user.type(screen.getByLabelText('Cheques and other cash items on hand account'), 'checks')
+    await user.click(await screen.findByRole('option', { name: /10104/ }))
+    await user.click(go)
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText(/^Reason/), 'New cooperative')
+    await user.click(within(dialog).getByRole('button', { name: 'Set up' }))
+    await waitFor(() => expect(setUpCash).toHaveBeenCalledWith({ '1/50': '10101', '3/51': '10104' }, 'New cooperative'))
+  })
+
+  it('asks the accounts of the first drawer of its kind', async () => {
+    drawers.mockResolvedValue([])
+    addDrawer.mockResolvedValue([])
+    chart.mockResolvedValue([acct('10103', 'Cash - tellers', 1), acct('10104', 'Checks on hand', 1)])
+    show()
+    const user = userEvent.setup()
+    await user.click(await screen.findByText('Cash-on-Hand'))
+    await user.click(await screen.findByRole('button', { name: 'Add a drawer' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent(/first teller's drawer/)
+    await user.type(within(dialog).getByLabelText(/Drawer number/), '31')
+    await user.type(within(dialog).getByLabelText(/^Reason/), 'First teller')
+    const confirm = within(dialog).getByRole('button', { name: 'Add drawer' })
+    expect(confirm).toBeDisabled()
+    await user.type(within(dialog).getByLabelText("Drawer's cash account"), 'tellers')
+    await user.click(await screen.findByRole('option', { name: /10103/ }))
+    await user.type(within(dialog).getByLabelText("Drawer's cheques and other cash items account"), 'checks')
+    await user.click(await screen.findByRole('option', { name: /10104/ }))
+    expect(confirm).toBeEnabled()
+    await user.click(confirm)
+    await waitFor(() => expect(addDrawer).toHaveBeenCalledWith(53, 31, 'First teller', { 1: '10103', 3: '10104' }))
   })
 
   it('deletes a type nothing used, with a reason, and offers to switch off one that was used', async () => {
     delCheck.mockResolvedValueOnce({ deletable: false, problems: ['It is in use: 37,705 accounts. Switch it off instead; a type that was used stays so its history can still be read.'], links: 2 })
     show()
     await screen.findByRole('heading', { name: 'SD - Regular' })
-    await userEvent.click(screen.getByRole('button', { name: 'Delete type' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete SD - Regular' }))
     const refused = await screen.findByRole('dialog', { name: 'SD - Regular cannot be deleted' })
     expect(refused).toHaveTextContent('37,705 accounts')
     expect(del).not.toHaveBeenCalled()
@@ -263,7 +373,7 @@ describe('Account types', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
     delCheck.mockResolvedValueOnce({ deletable: true, problems: [], links: 2 })
     del.mockResolvedValueOnce({ deleted: true, name: 'SD - Regular', links: 2 })
-    await userEvent.click(screen.getByRole('button', { name: 'Delete type' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete SD - Regular' }))
     const ask = await screen.findByRole('dialog', { name: 'Delete SD - Regular' })
     expect(within(ask).getByRole('button', { name: 'Delete type' })).toBeDisabled()
     await userEvent.type(within(ask).getByLabelText(/Reason/), 'added by mistake')
@@ -277,6 +387,16 @@ describe('Account types', () => {
     await screen.findByRole('heading', { name: 'SD - Regular' })
     await userEvent.click(screen.getByText('Cash-on-Hand'))
     await screen.findByRole('heading', { name: 'Cash-on-Hand' })
-    expect(screen.queryByRole('button', { name: 'Delete type' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Delete Cash-on-Hand' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Delete Salary Loan' })).toBeNull()
+  })
+
+  it('deletes from the row of another type than the one open, opening that type first', async () => {
+    delCheck.mockResolvedValueOnce({ deletable: true, problems: [], links: 0 })
+    show()
+    await screen.findByRole('heading', { name: 'SD - Regular' })
+    await userEvent.click(screen.getByRole('button', { name: 'Delete Other Payable' }))
+    expect(await screen.findByRole('dialog', { name: 'Delete Other Payable' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Other Payable', hidden: true })).toBeInTheDocument()
   })
 })

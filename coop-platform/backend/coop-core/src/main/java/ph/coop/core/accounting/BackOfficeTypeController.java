@@ -20,7 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
  */
 @RestController
 @RequestMapping("/api/backoffice/types")
-@PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN')")
+@PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','BOOKKEEPER')")
 class BackOfficeTypeController {
 
     /** The types the Back Office window makes, by module and old type number: the journal writes type 1, the memo type 2, the vouchers 21 and 22. */
@@ -32,9 +32,9 @@ class BackOfficeTypeController {
             99, "Made by the year-end close (Accounting > Year-end close).",
             4, "Time deposits are renewed on Front Office > TD Maturities."),
         2, Map.of(
-            20, "Made by the Loan Module when a loan application is approved; released on Front Office > Disburse.",
+            20, "Made by the Loan Module when a loan application is approved; released on Front Office > Disbursements.",
             23, "Savings withdrawals are made on Front Office > Teller, which checks the balance, holds and limits.",
-            24, "A misc disbursement pays cash out of a drawer, so a cashier makes it as a draft on Front Office > Disburse and posts it there."));
+            24, "A misc disbursement pays cash out of a drawer, so a cashier makes it as a draft on Front Office > Disbursements and posts it there."));
 
     record Type(int id, String name, String code, long entries, String lastUsed, String entry, String madeElsewhere) {}
 

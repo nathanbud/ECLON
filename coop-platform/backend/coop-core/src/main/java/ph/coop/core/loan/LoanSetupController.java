@@ -13,6 +13,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import ph.coop.core.accounting.ChartOfAccountsController;
+import ph.coop.core.accounting.ProductRoles;
 import ph.coop.core.db.Db;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -46,16 +48,24 @@ public class LoanSetupController {
     static final int LOAN_CLASS = 12;
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<Integer> YEAR_DAYS = Set.of(360, 365);
+    /** A loan type's term is counted in months (4) or years (7) of the old term list; a type stored with another unit keeps it until its unit is changed. */
+    static final Set<Integer> TERM_UNITS = Set.of(4, 7);
 
     private final JdbcTemplate jdbc;
     private final Clock clock;
     private final Db db;
 
-    LoanSetupController(JdbcTemplate jdbc, Clock clock, Db db) {
+    LoanSetupController(JdbcTemplate jdbc, Clock clock, Db db, ProductRoles roles, ChartOfAccountsController chart) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.db = db;
+        this.roles = roles;
+        this.chart = chart;
     }
+
+    private final ChartOfAccountsController chart;
+
+    private final ProductRoles roles;
 
     /** What an administrator sets on a loan type. Every other column of the type is left as it is. */
     public record TypeForm(String name, String fullName, Integer terms, Integer termUnit, Integer principalMode, Integer interestMode, Integer amortization,
@@ -72,15 +82,59 @@ public class LoanSetupController {
 
     public record TypeRow(int code, String name, String fullName, Integer terms, Integer termUnit, Integer principalMode, Integer interestMode, Integer amortization,
                           BigDecimal interestRate, BigDecimal penaltyRate, BigDecimal serviceFeeRate, Integer minCoMakers, boolean requireCollateral,
-                          Integer priority, Integer yearDays, boolean disabled, long loans, long applications, String unavailable, Integer dayCount) {}
+                          Integer priority, Integer yearDays, boolean disabled, long loans, long applications, String unavailable, Integer dayCount,
+                          List<String> missingLinks, boolean netProceeds) {}
+
+    /**
+     * The ledger links a loan type cannot post without (principal while current, interest paid, service fee, penalty), with the words Loan Setup shows for
+     * each: a type missing any is not ready, and Loan Setup leads its administrator to COA Links.
+     */
+    static final Map<String, String> NEEDED_LINKS = new LinkedHashMap<>();
+    static {
+        NEEDED_LINKS.put("11/11", "Principal · Current");
+        NEEDED_LINKS.put("23", "Interest paid");
+        NEEDED_LINKS.put("31", "Service fee");
+        NEEDED_LINKS.put("41", "Penalty");
+    }
 
     public record Option(int id, String name) {}
 
     public record Lists(List<Option> termUnits, List<Option> paymentModes, List<Option> amortizations, List<Option> loanClasses) {}
 
-    public record NamedRow(int id, String name, Integer loanClass, long uses) {}
+    /** {@code kind}: for a collateral type, what it is (COLLATERAL_KINDS), which decides the limits on a loan it secures; null for a purpose. */
+    public record NamedRow(int id, String name, Integer loanClass, long uses, String kind) {
+        public NamedRow(int id, String name, Integer loanClass, long uses) { this(id, name, loanClass, uses, null); }
+    }
 
-    public record Named(String name, Integer loanClass, String reason) {}
+    /** A collateral type's kind and the one-letter code the old system stored it as (collateraltype.CollateralTypeOLDID). */
+    static final Map<String, String> COLLATERAL_KINDS = new java.util.LinkedHashMap<>();
+    static {
+        COLLATERAL_KINDS.put("NONE", "N");
+        COLLATERAL_KINDS.put("REAL_ESTATE", "R");
+        COLLATERAL_KINDS.put("CHATTEL", "C");
+        COLLATERAL_KINDS.put("DEPOSIT", "X");
+        COLLATERAL_KINDS.put("SALARY", "L");
+        COLLATERAL_KINDS.put("OTHER", "O");
+    }
+
+    /** The kind a stored code stands for; a type made before kinds were kept counts as Other. */
+    static String collateralKind(String code) {
+        String c = code == null ? "" : code.trim().toUpperCase(java.util.Locale.ENGLISH);
+        if (c.equals("N")) return "NONE";
+        if (c.equals("L")) return "SALARY";
+        return switch (LendingRules.CollateralKind.of(c)) { case REAL_ESTATE -> "REAL_ESTATE"; case CHATTEL -> "CHATTEL"; case DEPOSIT -> "DEPOSIT"; case OTHER -> "OTHER"; };
+    }
+
+    private String collateralCode(Named in) {
+        String k = in.kind() == null ? "" : in.kind().trim();
+        String code = COLLATERAL_KINDS.get(k);
+        if (code == null) throw bad("Choose what kind of collateral this is (real estate, chattel, deposit, salary, other or none): the loan limits depend on it. Nothing was saved.");
+        return code;
+    }
+
+    public record Named(String name, Integer loanClass, String reason, String kind) {
+        public Named(String name, Integer loanClass, String reason) { this(name, loanClass, reason, null); }
+    }
 
 
     private int branch(Authentication auth) {
@@ -111,7 +165,17 @@ public class LoanSetupController {
                    s.SLTypeIsDisabled,
                    (SELECT COUNT(*) FROM loan l WHERE l.LoanBR_CODE = s.SLTypeBR_CODE AND l.LoanSLC_CODE = s.SLTypeSLC_CODE AND l.LoanSLT_CODE = s.SLTypeSLT_CODE),
                    (SELECT COUNT(*) FROM loanapp a WHERE a.BR_CODE = s.SLTypeBR_CODE AND a.SLC_CODE = s.SLTypeSLC_CODE AND a.SLT_CODE = s.SLTypeSLT_CODE),
-                   s.SLTypeND_FLAG
+                   s.SLTypeND_FLAG,
+                   (SELECT COUNT(*) FROM glcontrol g WHERE g.GLControlBR_CODE = s.SLTypeBR_CODE AND g.GLControlSLC_CODE = s.SLTypeSLC_CODE AND g.GLControlSLT_CODE = s.SLTypeSLT_CODE
+                      AND g.GLControlSLE_CODE = 11 AND g.GLControlCTS_NUM = 11),
+                   (SELECT COUNT(*) FROM glcontrol g WHERE g.GLControlBR_CODE = s.SLTypeBR_CODE AND g.GLControlSLC_CODE = s.SLTypeSLC_CODE AND g.GLControlSLT_CODE = s.SLTypeSLT_CODE
+                      AND g.GLControlSLE_CODE = 23),
+                   (SELECT COUNT(*) FROM glcontrol g WHERE g.GLControlBR_CODE = s.SLTypeBR_CODE AND g.GLControlSLC_CODE = s.SLTypeSLC_CODE AND g.GLControlSLT_CODE = s.SLTypeSLT_CODE
+                      AND g.GLControlSLE_CODE = 31),
+                   (SELECT COUNT(*) FROM glcontrol g WHERE g.GLControlBR_CODE = s.SLTypeBR_CODE AND g.GLControlSLC_CODE = s.SLTypeSLC_CODE AND g.GLControlSLT_CODE = s.SLTypeSLT_CODE
+                      AND g.GLControlSLE_CODE = 41),
+                   (SELECT COUNT(*) FROM loansldeduc d WHERE d.BR_CODE = s.SLTypeBR_CODE AND d.SLC_CODE = s.SLTypeSLC_CODE AND d.SLT_CODE = s.SLTypeSLT_CODE
+                      AND d.SLBEHAVIOR = 6)
             FROM sltype s WHERE s.SLTypeBR_CODE = ? AND s.SLTypeSLC_CODE = ?""";
 
     private static Integer intOf(java.sql.ResultSet rs, int col) throws java.sql.SQLException {
@@ -125,7 +189,16 @@ public class LoanSetupController {
         d.put("SLTypeAMORTYPE", rs.getObject(8)); d.put("SLTypeINT_RATE", rs.getBigDecimal(9));
         return new TypeRow(rs.getInt(1), rs.getString(2), rs.getString(3), intOf(rs, 4), intOf(rs, 5), intOf(rs, 6), intOf(rs, 7), intOf(rs, 8), rs.getBigDecimal(9),
             rs.getBigDecimal(10), rs.getBigDecimal(11), intOf(rs, 12), rs.getInt(13) != 0, intOf(rs, 14), intOf(rs, 15), rs.getInt(16) != 0, rs.getLong(17), rs.getLong(18),
-            LoanApplicationController.unsupported(d), intOf(rs, 19));
+            LoanApplicationController.unsupported(d), intOf(rs, 19), missingLinks(rs.getLong(20), rs.getLong(21), rs.getLong(22), rs.getLong(23)), rs.getLong(24) > 0);
+    }
+
+    /** The needed links a type lacks, in Loan Setup's words, from the counts of principal (current), interest paid, service fee and penalty links. */
+    static List<String> missingLinks(long principal, long interest, long serviceFee, long penalty) {
+        List<String> out = new ArrayList<>();
+        long[] have = {principal, interest, serviceFee, penalty};
+        int i = 0;
+        for (String label : NEEDED_LINKS.values()) if (have[i++] == 0) out.add(label);
+        return out;
     }
 
     /** Every loan type of the branch, disabled ones included, with how many loans and applications use it and whether the application screen can use it yet. */
@@ -140,22 +213,31 @@ public class LoanSetupController {
         return r.get(0);
     }
 
+    /** The longest loan type name (both name columns hold 100 since PostgreSQL V048 / MySQL V085). */
+    static final int NAME_MAX = 100;
+
     /** Checks the form and returns the column values it sets, keyed by column name. Whatever the form leaves null is stored as empty. */
     Map<String, Object> columns(TypeForm f, int branch, Integer exceptCode) {
         if (f == null) throw bad("Nothing to save.");
         String name = f.name() == null ? "" : f.name().trim();
-        if (name.isEmpty() || name.length() > 20) throw bad("The name is required, up to 20 characters.");
-        String full = f.fullName() == null || f.fullName().isBlank() ? name : f.fullName().trim();
-        if (full.length() > 30) throw bad("The full name can be up to 30 characters.");
+        if (name.isEmpty() || name.length() > NAME_MAX) throw bad("The name is required, up to " + NAME_MAX + " characters.");
         List<Integer> same = jdbc.queryForList("SELECT SLTypeSLT_CODE FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ? AND LOWER(SLTypeM_DESC) = ?", Integer.class, branch, LOAN_CLASS, name.toLowerCase());
         if (same.stream().anyMatch((c) -> !c.equals(exceptCode))) throw bad("Another loan type is already called " + name + ".");
         if (f.terms() != null && (f.terms() < 1 || f.terms() > 600)) throw bad("The term must be 1 to 600.");
         if ((f.terms() == null) != (f.termUnit() == null)) throw bad("Give both the term and its unit, or neither.");
         checkRef("term", "TermID", f.termUnit(), "term unit");
+        if (f.termUnit() != null && !TERM_UNITS.contains(f.termUnit())) {
+            Integer stored = exceptCode == null ? null : jdbc.queryForList("SELECT SLTypeTERM_PERD FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ? AND SLTypeSLT_CODE = ?",
+                Integer.class, branch, LOAN_CLASS, exceptCode).stream().findFirst().orElse(null);
+            if (!f.termUnit().equals(stored))
+                throw bad("A loan type's term is counted in months or years. Choose Months or Years under Counted in, and give the term in that unit; nothing was saved.");
+        }
         checkRef("paymentmode", "PaymentModeID", f.principalMode(), "principal payment mode");
         checkRef("paymentmode", "PaymentModeID", f.interestMode(), "interest payment mode");
         checkRef("amortype", "AmorTypeID", f.amortization(), "amortization");
         percent(f.interestRate(), "interest rate");
+        String overCap = LendingRules.typeRate(f.interestRate(), ph.coop.core.config.Policies.decimalNow(ph.coop.core.config.Policies.LOAN_MAX_MONTHLY_RATE));
+        if (overCap != null) throw bad(overCap + " Nothing was saved.");
         percent(f.penaltyRate(), "penalty rate");
         percent(f.serviceFeeRate(), "service fee rate");
         if (f.minCoMakers() != null && (f.minCoMakers() < 0 || f.minCoMakers() > 20)) throw bad("The minimum number of co-makers is 0 to 20.");
@@ -164,7 +246,7 @@ public class LoanSetupController {
         if (f.dayCount() != null && f.dayCount() != 1 && f.dayCount() != 2) throw bad("Interest days is 30 days a month or the real days.");
         Map<String, Object> c = new LinkedHashMap<>();
         c.put("SLTypeM_DESC", name);
-        c.put("SLTypeM_DESC2", full);
+        c.put("SLTypeM_DESC2", name); // one name: the old system's full-name column gets the same
         c.put("SLTypeTERMS", f.terms());
         c.put("SLTypeTERM_PERD", f.termUnit());
         c.put("SLTypePPMT_MODE", f.principalMode());
@@ -313,14 +395,158 @@ public class LoanSetupController {
         int number = linkNumber(in.event(), in.status());
         requirePostable(branch, in.account());
         if (link(branch, code, in.event(), number) != null) throw bad("This loan type already has that link. Change it instead.");
+        requireRightHeading(branch, code, in.event(), number, in.account().trim());
+        insertLink(branch, code, in.event(), number, in.account().trim(), auth, why);
+        return accounts(code, auth);
+    }
+
+    /**
+     * Writes one ledger link with its audit row. The balance side and payment class are those other loan types use for the same kind of posting, or, on a
+     * cooperative with no such link yet, the usual ones ({@link LoanLinkPlanRules#DEFAULT_SETTINGS}).
+     */
+    private void insertLink(int branch, int code, int event, int number, String account, Authentication auth, String why) {
         List<Map<String, Object>> pattern = jdbc.queryForList("""
             SELECT BAL_TYPE, LoanPayRepClass FROM glcontrol WHERE GLControlBR_CODE = ? AND GLControlSLC_CODE = ? AND GLControlSLE_CODE = ? AND GLControlCTS_NUM = ?
             GROUP BY BAL_TYPE, LoanPayRepClass ORDER BY COUNT(*) DESC LIMIT 1
-            """, branch, LOAN_CLASS, in.event(), number);
-        if (pattern.isEmpty()) throw bad("No other loan type uses this kind of posting, so its settings cannot be copied.");
+            """, branch, LOAN_CLASS, event, number);
+        Object bal, rep;
+        if (!pattern.isEmpty()) { bal = pattern.get(0).get("BAL_TYPE"); rep = pattern.get(0).get("LoanPayRepClass"); }
+        else {
+            int[] d = LoanLinkPlanRules.DEFAULT_SETTINGS.get(event);
+            if (d == null) throw bad("No other loan type uses this kind of posting yet, so its settings are not known. Set up principal, interest paid, service fee and penalty first; nothing was added.");
+            bal = d[0]; rep = d[1];
+        }
         jdbc.update("INSERT INTO glcontrol (GLControlBR_CODE, GLControlSLC_CODE, GLControlSLT_CODE, GLControlSLE_CODE, GLControlCTS_NUM, GLControlACCT_CODE, BAL_TYPE, LoanPayRepClass) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            branch, LOAN_CLASS, code, in.event(), number, in.account().trim(), pattern.get(0).get("BAL_TYPE"), pattern.get(0).get("LoanPayRepClass"));
-        audit(auth, "loan.type.link.add", "loan_type", String.valueOf(code), null, Map.of("event", in.event(), "status", number, "account", in.account().trim()), why);
+            branch, LOAN_CLASS, code, event, number, account, bal, rep);
+        audit(auth, "loan.type.link.add", "loan_type", String.valueOf(code), null, Map.of("event", event, "status", number, "account", account), why);
+    }
+
+    /** The accounts the other loan types of the branch use for one link, with each account's name and heading and the type's name. */
+    private List<LoanLinkPlanRules.Use> uses(int branch, int exceptCode, int event, int number) {
+        return jdbc.query("""
+            SELECT g.GLControlACCT_CODE, c.COADesc, c.COAacct_sum, s.SLTypeM_DESC
+            FROM glcontrol g
+            JOIN sltype s ON s.SLTypeBR_CODE = g.GLControlBR_CODE AND s.SLTypeSLC_CODE = g.GLControlSLC_CODE AND s.SLTypeSLT_CODE = g.GLControlSLT_CODE
+            LEFT JOIN coa c ON c.COABR_CODE = g.GLControlBR_CODE AND c.COAID = g.GLControlACCT_CODE
+            WHERE g.GLControlBR_CODE = ? AND g.GLControlSLC_CODE = ? AND g.GLControlSLE_CODE = ? AND g.GLControlCTS_NUM = ? AND g.GLControlSLT_CODE <> ?
+            ORDER BY g.GLControlSLT_CODE
+            """, (rs, i) -> new LoanLinkPlanRules.Use(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)), branch, LOAN_CLASS, event, number, exceptCode);
+    }
+
+    private String coaName(int branch, String code) {
+        return code == null ? null : jdbc.queryForList("SELECT COADesc FROM coa WHERE COABR_CODE = ? AND COAID = ?", String.class, branch, code).stream().findFirst().orElse(null);
+    }
+
+    private String headingOf(int branch, String account) {
+        return jdbc.queryForList("SELECT COAacct_sum FROM coa WHERE COABR_CODE = ? AND COAID = ?", String.class, branch, account).stream().findFirst().orElse(null);
+    }
+
+    /** Principal of one status may not post under the heading this cooperative keeps another status's principal under (a past-due account under RESTRUCTURED). */
+    private void requireRightHeading(int branch, int code, int event, int status, String account) {
+        if (event != 11) return;
+        String problem = headingProblem(branch, code, status, account, headingOf(branch, account));
+        if (problem != null) throw bad(problem);
+    }
+
+    private String headingProblem(int branch, int code, int status, String account, String heading) {
+        Map<Integer, String> headings = new LinkedHashMap<>();
+        for (int st = 11; st <= 14; st++) {
+            String h = LoanLinkPlanRules.usualHeading(uses(branch, code, 11, st));
+            if (h != null) headings.put(st, h);
+        }
+        Map<String, String> names = new LinkedHashMap<>();
+        for (String h : headings.values()) names.put(h, coaName(branch, h));
+        if (heading != null) names.putIfAbsent(heading, coaName(branch, heading));
+        return LoanLinkPlanRules.wrongHeading(status, account, heading, headings, names);
+    }
+
+    /**
+     * One link of a loan type's account plan: LINKED (already set: {@code account}), SHARE (will use the account most types share), CREATE (will make
+     * {@code account} named {@code accountName} under {@code heading}), CHOOSE (no other type to learn from: a heading must be chosen).
+     */
+    public record PlanRow(String key, int event, int status, String label, String action, String account, String accountName, String heading, String headingName) {}
+
+    /** The headings chosen for links the plan cannot work out (CHOOSE), keyed by the row's key, and the reason kept in the audit log. */
+    public record PlanIn(Map<String, String> headings, String reason) {}
+
+    /** What Set up accounts would do for each link this loan type needs, learned from how the cooperative's other loan types are set up. Nothing is written. */
+    @GetMapping("/types/{code}/account-plan")
+    public List<PlanRow> accountPlan(@PathVariable int code, Authentication auth) {
+        int branch = branch(auth);
+        find(branch, code);
+        return plan(branch, code, Map.of());
+    }
+
+    private List<PlanRow> plan(int branch, int code, Map<String, String> chosen) {
+        String typeName = find(branch, code).name();
+        Set<String> taken = new java.util.HashSet<>(jdbc.queryForList("SELECT COAID FROM coa WHERE COABR_CODE = ?", String.class, branch));
+        List<PlanRow> out = new ArrayList<>();
+        for (LoanLinkPlanRules.Link l : LoanLinkPlanRules.LINKS) {
+            Map<String, Object> have = link(branch, code, l.event(), l.status());
+            if (have != null) {
+                String acct = (String) have.get("account");
+                out.add(new PlanRow(l.key(), l.event(), l.status(), l.label(), "LINKED", acct, coaName(branch, acct), null, null));
+                continue;
+            }
+            List<LoanLinkPlanRules.Use> uses = uses(branch, code, l.event(), l.status());
+            String shared = LoanLinkPlanRules.sharedAccount(uses);
+            if (shared != null) {
+                out.add(new PlanRow(l.key(), l.event(), l.status(), l.label(), "SHARE", shared, coaName(branch, shared), headingOf(branch, shared), coaName(branch, headingOf(branch, shared))));
+                continue;
+            }
+            String heading = chosen.get(l.key()) != null && !chosen.get(l.key()).isBlank() ? chosen.get(l.key()).trim() : LoanLinkPlanRules.usualHeading(uses);
+            if (heading == null) {
+                out.add(new PlanRow(l.key(), l.event(), l.status(), l.label(), "CHOOSE", null, LoanLinkPlanRules.accountName(uses, l.fallbackName(), typeName), null, null));
+                continue;
+            }
+            String name = LoanLinkPlanRules.accountName(uses, l.fallbackName(), typeName);
+            // an account of that name already under the heading (made before, for this type) is used rather than made twice
+            List<String> same = jdbc.queryForList("SELECT COAID FROM coa WHERE COABR_CODE = ? AND COAacct_sum = ? AND LOWER(COADesc) = ? AND COAacct_tag = 'D'", String.class, branch, heading, name.toLowerCase());
+            if (!same.isEmpty()) {
+                out.add(new PlanRow(l.key(), l.event(), l.status(), l.label(), "SHARE", same.get(0), name, heading, coaName(branch, heading)));
+                continue;
+            }
+            List<String> children = jdbc.queryForList("SELECT COAID FROM coa WHERE COABR_CODE = ? AND COAacct_sum = ?", String.class, branch, heading);
+            String next = LoanLinkPlanRules.nextCode(heading, children, taken);
+            if (next == null) throw bad("There is no free account number left under " + heading + " for " + l.label().toLowerCase() + ". Add the account in Chart of Accounts and link it here; nothing was changed.");
+            taken.add(next);
+            out.add(new PlanRow(l.key(), l.event(), l.status(), l.label(), "CREATE", next, name, heading, coaName(branch, heading)));
+        }
+        return out;
+    }
+
+    /**
+     * Sets up every link this loan type still lacks, in one transaction: uses the shared accounts, makes the new accounts in the chart (audited as
+     * chart.account.create) and links them (loan.type.link.add). Refused when a link still needs its heading chosen, or a chosen heading is not a
+     * summary account or holds another status's principal; then nothing is written.
+     */
+    @PostMapping("/types/{code}/account-plan")
+    @Transactional
+    public List<WiredAccount> applyAccountPlan(@PathVariable int code, @RequestBody PlanIn in, Authentication auth) {
+        int branch = branch(auth);
+        find(branch, code);
+        String why = reason(in == null ? null : in.reason());
+        List<PlanRow> rows = plan(branch, code, in == null || in.headings() == null ? Map.of() : in.headings());
+        List<String> open = rows.stream().filter((r) -> r.action().equals("CHOOSE")).map((r) -> r.label().toLowerCase()).toList();
+        if (!open.isEmpty())
+            throw bad("No other loan type shows where to put " + String.join(", ", open) + ", so choose the heading for each, then set up the accounts again; nothing was changed.");
+        for (PlanRow r : rows) {
+            if (r.action().equals("LINKED")) continue;
+            if (r.event() == 11) {
+                String problem = headingProblem(branch, code, r.status(), r.account(), r.heading());
+                if (problem != null) throw bad(problem);
+            }
+            if (r.action().equals("CREATE")) {
+                try {
+                    chart.addDetailAccount(branch, r.account(), r.accountName(), r.heading(), auth, why + " (" + r.label() + " of loan type " + code + ")");
+                } catch (ResponseStatusException e) {
+                    throw bad("Account " + r.account() + " " + r.accountName() + " could not be made under " + r.heading() + ": " + e.getReason() + " Nothing was changed.");
+                }
+            } else {
+                requirePostable(branch, r.account());
+            }
+            insertLink(branch, code, r.event(), r.status(), r.account(), auth, why);
+        }
         return accounts(code, auth);
     }
 
@@ -336,6 +562,7 @@ public class LoanSetupController {
         Map<String, Object> was = link(branch, code, in.event(), number);
         if (was == null) throw bad("This loan type has no such link. Add it instead.");
         if (in.account().trim().equals(was.get("account"))) throw bad("That is already the linked account.");
+        requireRightHeading(branch, code, in.event(), number, in.account().trim());
         jdbc.update("UPDATE glcontrol SET GLControlACCT_CODE = ? WHERE GLControlBR_CODE = ? AND GLControlSLC_CODE = ? AND GLControlSLT_CODE = ? AND GLControlSLE_CODE = ? AND GLControlCTS_NUM = ?",
             in.account().trim(), branch, LOAN_CLASS, code, in.event(), number);
         audit(auth, "loan.type.link.change", "loan_type", String.valueOf(code), Map.of("event", in.event(), "status", number, "account", was.get("account")),
@@ -384,24 +611,78 @@ public class LoanSetupController {
         return find(branch, code);
     }
 
-    /** Creates a loan type as a copy of {@code copyFrom}, with the form's values on top. */
+    /**
+     * Creates a loan type: as a copy of {@code copyFrom} (its settings, ledger accounts and deductions) with the form's values on top, or, without
+     * {@code copyFrom}, from the form alone with the table's defaults for the rest (a cooperative's first loan type, when there is nothing to copy); its
+     * ledger accounts are then set on COA Links.
+     */
     @PostMapping("/types")
     @Transactional
-    public TypeRow create(@RequestBody TypeForm in, @org.springframework.web.bind.annotation.RequestParam int copyFrom, Authentication auth) {
+    public TypeRow create(@RequestBody TypeForm in, @org.springframework.web.bind.annotation.RequestParam(required = false) Integer copyFrom, Authentication auth) {
         int branch = branch(auth);
-        find(branch, copyFrom);
+        if (copyFrom != null) find(branch, copyFrom);
         String why = reason(in == null ? null : in.reason());
         Map<String, Object> cols = columns(in, branch, null);
         Integer next = jdbc.queryForObject("SELECT COALESCE(MAX(SLTypeSLT_CODE), 0) + 1 FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ?", Integer.class, branch, LOAN_CLASS);
         if (next == null || next > 255) throw new ResponseStatusException(HttpStatus.CONFLICT, "There is no loan type code left.");
         // case-insensitive copy: PostgreSQL names the columns in lowercase and the code puts them back in the legacy spelling
         Map<String, Object> row = new org.springframework.util.LinkedCaseInsensitiveMap<>();
-        row.putAll(jdbc.queryForMap("SELECT * FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ? AND SLTypeSLT_CODE = ?", branch, LOAN_CLASS, copyFrom));
-        row.putAll(cols);
+        if (copyFrom != null) {
+            row.putAll(jdbc.queryForMap("SELECT * FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ? AND SLTypeSLT_CODE = ?", branch, LOAN_CLASS, copyFrom));
+            row.putAll(cols);
+        } else {
+            // from scratch: only what the form gives, so every column it leaves empty takes the table's default (days in a year 360, and so on)
+            cols.forEach((k, v) -> { if (v != null) row.put(k, v); });
+            row.put("SLTypeBR_CODE", branch);
+            row.put("SLTypeSLC_CODE", LOAN_CLASS);
+        }
         row.put("SLTypeSLT_CODE", next);
         row.put("SLTypeUPDDATETIME", Timestamp.valueOf(LocalDateTime.now(clock).withNano(0)));
         row.put("SLTypeUpdUser", userId(auth));
         insert("sltype", row);
+        if (copyFrom != null) copyLinks(branch, copyFrom, next);
+        // A type made from scratch gets the line every type's deductions end with, when the cooperative has chosen where vouchers payable are kept;
+        // otherwise Loan Setup shows it missing, with where to choose that and a button to add it then.
+        else if (roles.vouchersPayableOrNull(branch) != null) addNetProceeds(branch, next, roles.vouchersPayableOrNull(branch));
+        Map<String, Object> shown = new LinkedHashMap<>(cols);
+        shown.put("copiedFrom", copyFrom == null ? "nothing (started from scratch)" : copyFrom);
+        audit(auth, "loan.type.create", "loan_type", branch + "/" + LOAN_CLASS + "/" + next, null, shown, why);
+        return find(branch, next);
+    }
+
+    /**
+     * Adds the net proceeds line to a loan type that has none (a type made from scratch before the cooperative chose where vouchers payable are kept): what
+     * the member receives, credited to their vouchers payable, last in the list. Audited; refused when the type already has one or vouchers payable are not chosen.
+     */
+    @PostMapping("/types/{code}/net-proceeds")
+    @Transactional
+    public TypeRow addNetProceedsLine(@PathVariable int code, Authentication auth) {
+        int branch = branch(auth);
+        TypeRow t = find(branch, code);
+        if (t.netProceeds()) throw new ResponseStatusException(HttpStatus.CONFLICT, "This loan type already has its net proceeds line, so another was not added. It is the last line on its Deductions step.");
+        int vp = roles.vouchersPayable(branch, "the net proceeds line of " + t.name());
+        addNetProceeds(branch, code, vp);
+        audit(auth, "loan.deduction.add", "loan_type", branch + "/" + LOAN_CLASS + "/" + code, null, Map.of("line", "Net proceeds", "creditedTo", ProductRoles.PAYABLE_CLASS + "/" + vp),
+            "Net proceeds line added for a loan type that had none");
+        return find(branch, code);
+    }
+
+    /**
+     * The old system's net proceeds row: behaviour 6, order 99, credited to the member's vouchers payable. No deduction group: groups are each cooperative's
+     * own list (loandeducgroup, empty in a new one), so a fixed number refused the insert (2026-12-12, coop_bgempc).
+     */
+    private void addNetProceeds(int branch, int code, int vouchersPayable) {
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("BR_CODE", branch); d.put("SLC_CODE", LOAN_CLASS); d.put("SLT_CODE", code);
+        d.put("DESCR", "Net proceeds"); d.put("FORMULA", "1");
+        d.put("DSLC_CODE", ProductRoles.PAYABLE_CLASS); d.put("DSLT_CODE", vouchersPayable); d.put("DSLE_CODE", 11);
+        d.put("SLBEHAVIOR", LoanDeductionRules.BEHAVIOR_NET); d.put("ISAUTOLOAD", 1); d.put("DEDUCORDER", LoanDeductionRules.NET_ORDER);
+        d.put("ISTRANSITORYDEDUCITEM", 0); d.put("ISHIDEPRINTING", 0); d.put("ISINCLUDEEFFECTIVEINTRATE", 1);
+        insert("loansldeduc", d);
+    }
+
+    /** A copied type's ledger accounts (glcontrol) and deductions (loansldeduc), from {@code copyFrom} to the new type {@code next}. */
+    private void copyLinks(int branch, int copyFrom, int next) {
         jdbc.update("""
             INSERT INTO glcontrol (GLControlBR_CODE, GLControlSLC_CODE, GLControlSLT_CODE, GLControlSLE_CODE, GLControlCTS_NUM, GLControlACCT_CODE, Remarks, BAL_TYPE, LoanPayRepClass, PriorityRemittance)
             SELECT GLControlBR_CODE, GLControlSLC_CODE, ?, GLControlSLE_CODE, GLControlCTS_NUM, GLControlACCT_CODE, Remarks, BAL_TYPE, LoanPayRepClass, PriorityRemittance
@@ -413,10 +694,6 @@ public class LoanSetupController {
             copy.put("SLT_CODE", next);
             insert("loansldeduc", copy);
         }
-        Map<String, Object> shown = new LinkedHashMap<>(cols);
-        shown.put("copiedFrom", copyFrom);
-        audit(auth, "loan.type.create", "loan_type", branch + "/" + LOAN_CLASS + "/" + next, null, shown, why);
-        return find(branch, next);
     }
 
     private void insert(String table, Map<String, Object> row) {
@@ -437,8 +714,9 @@ public class LoanSetupController {
     @GetMapping("/collateral-types")
     public List<NamedRow> collateralTypes() {
         return jdbc.query("""
-            SELECT c.CollateralTypeID, c.CollateralTypeDesc, (SELECT COUNT(*) FROM loan l WHERE l.LoanCOLLTYPE = c.CollateralTypeID) FROM collateraltype c ORDER BY c.CollateralTypeID""",
-            (rs, i) -> new NamedRow(rs.getInt(1), rs.getString(2), null, rs.getLong(3)));
+            SELECT c.CollateralTypeID, c.CollateralTypeDesc, (SELECT COUNT(*) FROM loan l WHERE l.LoanCOLLTYPE = c.CollateralTypeID), c.CollateralTypeOLDID FROM collateraltype c
+            ORDER BY c.CollateralTypeID""",
+            (rs, i) -> new NamedRow(rs.getInt(1), rs.getString(2), null, rs.getLong(3), collateralKind(rs.getString(4))));
     }
 
     private String description(Named in) {
@@ -489,10 +767,11 @@ public class LoanSetupController {
         String name = description(in);
         String why = reason(in.reason());
         if (jdbc.queryForObject("SELECT COUNT(*) FROM collateraltype WHERE LOWER(CollateralTypeDesc) = ?", Integer.class, name.toLowerCase()) > 0) throw bad("There is already a collateral type called " + name + ".");
-        // OLDID is the one-letter code of the old system; a new entry has none
-        int id = (int) db.insertReturningId("INSERT INTO collateraltype (CollateralTypeDesc, CollateralTypeOLDID) VALUES (?, '')", "CollateralTypeID", name);
-        audit(auth, "loan.collateral.create", "collateral_type", String.valueOf(id), null, Map.of("name", name), why);
-        return new NamedRow(id, name, null, 0);
+        // OLDID is the one-letter code of the old system, which says what kind of collateral it is
+        String code = collateralCode(in);
+        int id = (int) db.insertReturningId("INSERT INTO collateraltype (CollateralTypeDesc, CollateralTypeOLDID) VALUES (?, ?)", "CollateralTypeID", name, code);
+        audit(auth, "loan.collateral.create", "collateral_type", String.valueOf(id), null, Map.of("name", name, "kind", in.kind()), why);
+        return new NamedRow(id, name, null, 0, in.kind());
     }
 
     @PutMapping("/collateral-types/{id}")
@@ -500,10 +779,12 @@ public class LoanSetupController {
     public NamedRow renameCollateralType(@PathVariable int id, @RequestBody Named in, Authentication auth) {
         String name = description(in);
         String why = reason(in.reason());
-        Map<String, Object> before = one("SELECT CollateralTypeDesc FROM collateraltype WHERE CollateralTypeID = ?", id, "No such collateral type.");
+        Map<String, Object> before = one("SELECT CollateralTypeDesc, CollateralTypeOLDID FROM collateraltype WHERE CollateralTypeID = ?", id, "No such collateral type.");
+        String code = in.kind() == null ? (String) before.get("CollateralTypeOLDID") : collateralCode(in);
         if (jdbc.queryForObject("SELECT COUNT(*) FROM collateraltype WHERE LOWER(CollateralTypeDesc) = ? AND CollateralTypeID <> ?", Integer.class, name.toLowerCase(), id) > 0) throw bad("There is already a collateral type called " + name + ".");
-        jdbc.update("UPDATE collateraltype SET CollateralTypeDesc = ? WHERE CollateralTypeID = ?", name, id);
-        audit(auth, "loan.collateral.update", "collateral_type", String.valueOf(id), Map.of("name", before.get("CollateralTypeDesc")), Map.of("name", name), why);
+        jdbc.update("UPDATE collateraltype SET CollateralTypeDesc = ?, CollateralTypeOLDID = ? WHERE CollateralTypeID = ?", name, code, id);
+        audit(auth, "loan.collateral.update", "collateral_type", String.valueOf(id), Map.of("name", before.get("CollateralTypeDesc"), "kind", collateralKind((String) before.get("CollateralTypeOLDID"))),
+            Map.of("name", name, "kind", collateralKind(code)), why);
         return collateralTypes().stream().filter((p) -> p.id() == id).findFirst().orElseThrow();
     }
 

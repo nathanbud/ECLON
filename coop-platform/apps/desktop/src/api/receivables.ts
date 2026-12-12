@@ -1,4 +1,5 @@
-import { errorFrom, getJson, http, send } from './http'
+import { getJson, http, send } from './http'
+import { saveDownload } from '../ui/download'
 
 // ---- aging of receivables (Reports > Receivables; after the old AGING OF RECEIVABLES FILTER) --------------------------------
 export interface AgingChoice { key: string; label: string }
@@ -63,14 +64,7 @@ export const runAging = (r: AgingRequest) => send<AgingResult>('POST', '/api/rep
  * is written to the export log and the audit log. Resolves to the file name.
  */
 export async function downloadAging(r: AgingRequest, kind: 'xlsx' | 'pdf'): Promise<string> {
-  const res = await http(`/api/reports/receivables-aging/${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(r) })
-  if (!res.ok) throw new Error(await errorFrom(res))
   const name = `aging-of-receivables-${r.cutOff}.${kind}`
-  const url = URL.createObjectURL(await res.blob())
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  await saveDownload(name, () => http(`/api/reports/receivables-aging/${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(r) }))
   return name
 }

@@ -2,10 +2,8 @@ package ph.coop.core.frontoffice;
 
 
 import ph.coop.core.audit.AuditLog;import java.math.BigDecimal;
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -20,7 +18,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import ph.coop.core.frontoffice.FrontOfficeAccess.Perms;
-import ph.coop.core.frontoffice.MemberLedgerPoster.MemberLine;
 import ph.coop.core.frontoffice.MemberLedgerPoster.Person;
 import ph.coop.core.loan.SingleHandGrants;
 
@@ -36,10 +33,13 @@ class LoanReleaseController {
 
     private static final int MODULE = 2, CODE = 21, PENDING = 2, POSTED = 1;
 
+    private final ph.coop.core.accounting.ledger.Ledger ledger;
+
     record Voucher(int branchCode, int year, long controlNo, String documentNo, String date, int clientId, String explanation,
                    BigDecimal loanAmount, int encodedBy, Integer approvedBy, String status, String encodedByName, String approvedByName, String clientName) {}
 
-    record Line(int seq, String account, Integer slc, Integer slt, Integer refNo, Integer event, Integer cts, BigDecimal amount, int dept) {}
+    /** A voucher line; {@code title} is the account's name in the chart (coa.COADesc). */
+    record Line(int seq, String account, Integer slc, Integer slt, Integer refNo, Integer event, Integer cts, BigDecimal amount, int dept, String title) {}
 
     record Detail(Voucher voucher, List<Line> lines, List<String> problems) {}
 
@@ -52,8 +52,12 @@ class LoanReleaseController {
     private final Clock clock;
     private final SingleHandGrants single;
     private final ph.coop.core.loan.CoMakerHolds coMakerHolds;
+    private final ph.coop.core.loan.LoanSecurities securities;
 
-    LoanReleaseController(FrontOfficeAccess access, MemberLedgerPoster poster, JdbcTemplate jdbc, PlatformTransactionManager txm, Clock clock, SingleHandGrants single, ph.coop.core.loan.CoMakerHolds coMakerHolds, ph.coop.core.businessday.BusinessDay businessDay) {
+    LoanReleaseController(FrontOfficeAccess access, MemberLedgerPoster poster, JdbcTemplate jdbc, PlatformTransactionManager txm, Clock clock, SingleHandGrants single, ph.coop.core.loan.CoMakerHolds coMakerHolds, ph.coop.core.businessday.BusinessDay businessDay,
+                          ph.coop.core.accounting.ledger.Ledger ledger, ph.coop.core.loan.LoanSecurities securities) {
+        this.ledger = ledger;
+        this.securities = securities;
 
         this.businessDay = businessDay;
         this.single = single;
@@ -101,8 +105,7 @@ class LoanReleaseController {
             boolean alone = single.has(auth.getName());
             if (v.encodedBy() == p.id() && !alone) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You encoded this voucher, so someone else must approve it.");
             if (!alone && approvedApplication(p.branch(), year, controlNo) == p.id()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You approved the loan application, so someone else must approve its release voucher.");
-            jdbc.update("UPDATE transdt SET DTAPPRVBY = ? WHERE DTTR_BRCODE = ? AND DTTR_YEAR = ? AND DTTR_MODULE = ? AND DTTR_CODE = ? AND DTTR_CTLNO = ? AND DTUPD_TAG = ?",
-                p.id(), p.branch(), year, MODULE, CODE, controlNo, PENDING);
+            ledger.approveWaiting(p.branch(), year, CODE, controlNo, p.id(), auth.getName());
             audit(auth, "loan.release.approve", p, year, controlNo, "approved by " + p.id());
             return load(p.branch(), year, controlNo, false);
         });
@@ -121,19 +124,8 @@ class LoanReleaseController {
             if ((v.approvedBy() == p.id() || v.encodedBy() == p.id()) && !single.has(auth.getName())) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The person who encoded or approved a release voucher cannot post it.");
             }
-            LocalDate day = businessDay.postingDate(p.branch());
-            ph.coop.core.accounting.close.PostingPeriods.requireOpen(jdbc, p.branch(), day);
-            Timestamp stamp = Timestamp.valueOf(LocalDateTime.now(clock).withNano(0));
-            int updated = jdbc.update("UPDATE transdt SET DTPOSTBY = ?, DTUPD_TAG = ? WHERE DTTR_BRCODE = ? AND DTTR_YEAR = ? AND DTTR_MODULE = ? AND DTTR_CODE = ? AND DTTR_CTLNO = ? AND DTUPD_TAG = ?",
-                p.id(), POSTED, p.branch(), year, MODULE, CODE, controlNo, PENDING);
-            if (updated != d.lines().size()) throw new ResponseStatusException(HttpStatus.CONFLICT, "The voucher changed while posting; try again.");
-            for (Line l : d.lines()) {
-                if (l.slc() != null && l.slc() > 0) {
-                    poster.writeLedgerRow(p.branch(), v.clientId(), new MemberLine(l.slc(), l.slt(), l.refNo(), l.event(), l.cts() == null ? 99 : l.cts(), l.account(), l.amount()),
-                        day, CODE, controlNo, v.documentNo());
-                }
-                poster.writeGlLine(p.branch(), l.account(), day, CODE, l.dept(), l.amount(), stamp);
-            }
+            // the posting engine moves the lines to posted and writes the members' ledger rows and the general ledger
+            LocalDate day = ledger.postWaiting(p.branch(), year, CODE, controlNo, v.documentNo(), v.clientId(), p.id(), null, 0, auth.getName());
             int held = coMakerHolds.placeForVoucher(p.branch(), year, controlNo, p.id(), day);
             audit(auth, "loan.release.post", p, year, controlNo, "client " + v.clientId() + " loan " + v.loanAmount().toPlainString() + " doc " + v.documentNo() + (held > 0 ? " co-maker holds " + held : ""));
             return load(p.branch(), year, controlNo, false);
@@ -173,7 +165,12 @@ class LoanReleaseController {
                 SELECT DTSEQ_NO, DTACCT_CODE, DTSLC_CODE, DTSLT_CODE, DTREF_NO, DTSLE_CODE, DTCTS_NUM, DTAMT, COALESCE(DTDEPT, 0)
                 FROM transdt WHERE DTTR_BRCODE = ? AND DTTR_YEAR = ? AND DTTR_MODULE = ? AND DTTR_CODE = ? AND DTTR_CTLNO = ? ORDER BY DTSEQ_NO
                 """ + (lock ? " FOR UPDATE" : ""), (rs, i) -> new Line(rs.getInt(1), rs.getString(2), (Integer) rs.getObject(3), (Integer) rs.getObject(4), (Integer) rs.getObject(5),
-                    (Integer) rs.getObject(6), (Integer) rs.getObject(7), rs.getBigDecimal(8), rs.getInt(9)), branch, year, MODULE, CODE, ctl);
+                    (Integer) rs.getObject(6), (Integer) rs.getObject(7), rs.getBigDecimal(8), rs.getInt(9), null), branch, year, MODULE, CODE, ctl);
+        // the account titles, read apart so the lines' lock above stays on transdt alone
+        java.util.Map<String, String> titles = new java.util.HashMap<>();
+        lines = lines.stream().map((l) -> l.account() == null ? l : new Line(l.seq(), l.account(), l.slc(), l.slt(), l.refNo(), l.event(), l.cts(), l.amount(), l.dept(),
+            titles.computeIfAbsent(l.account(), (acct) -> jdbc.queryForList("SELECT COADesc FROM coa WHERE COABR_CODE = ? AND COAID = ?", String.class, branch, acct)
+                .stream().findFirst().orElse(null)))).toList();
         Voucher v = named(found.get(0));
         List<String> problems = new ArrayList<>();
         if ("POSTED".equals(v.status())) {
@@ -192,6 +189,11 @@ class LoanReleaseController {
         Integer cancelled = jdbc.queryForObject("SELECT COUNT(*) FROM loanapp WHERE BR_CODE = ? AND TR_CODE = ? AND TR_CTLNO = ? AND STATUSID = 5 AND APPRV_DATE >= ? AND APPRV_DATE < ?",
             Integer.class, branch, CODE, ctl, LocalDate.of(year, 1, 1), LocalDate.of(year + 1, 1, 1));
         if (cancelled != null && cancelled > 0 && !"POSTED".equals(v.status())) problems.add("The loan application for this voucher was cancelled, so the voucher cannot be approved or posted.");
+        // CDA MC 2024-07: the mortgage inscribed and the loan insured before the money goes out
+        if (!"POSTED".equals(v.status())) {
+            Long app = securities.applicationOfVoucher(branch, year, ctl, CODE);
+            if (app != null) problems.addAll(securities.missing(branch, app));
+        }
         return new Detail(v, lines, problems);
     }
 

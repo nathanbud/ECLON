@@ -24,7 +24,8 @@ import org.springframework.data.repository.query.Param;
  * </ol>
  * Every further word must start the last, first or middle name, in any order, so "Nathaniel Budikey", "Budikey, Nathaniel" and "nat bud" all find the same client.
  * The client columns are latin1_swedish_ci, so a plain LIKE is case-insensitive and can use the indexes (lower() would stop that). On PostgreSQL the words will need
- * lower() or ilike and a matching index. Unless {@code all} is true only active members (account status 1) are returned.
+ * lower() or ilike and a matching index. Unless {@code all} is true only active members (account status 1) are returned. A typed search's total is a lower
+ * bound (one row past the page says there is more); with nothing typed the total is the real count of members.
  */
 public interface MemberRepository extends JpaRepository<Member, Member.Id> {
 
@@ -51,6 +52,10 @@ public interface MemberRepository extends JpaRepository<Member, Member.Id> {
         """)
     Slice<Member> broad(@Param("q") String q, @Param("t1") String t1, @Param("t2") String t2, @Param("t3") String t3, @Param("all") boolean all, Pageable pageable);
 
+    /** How many members there are: active ones only (account status 1) unless {@code all}. */
+    @Query("select count(m) from Member m where (:all = true or m.accountStatus = 1)")
+    long countMembers(@Param("all") boolean all);
+
     List<Member> findByIdClientId(int clientId);
 
     List<Member> findByIdBranchCodeAndIdClientId(int branchCode, int clientId);
@@ -72,7 +77,10 @@ public interface MemberRepository extends JpaRepository<Member, Member.Id> {
             List<Member> merged = merge(byLastNamePrefix(t1, t2, t3, includeInactive, first).getContent(), byFirstNamePrefix(t1, t2, t3, includeInactive, first).getContent(), size + 1);
             if (merged.size() >= size) return asPage(merged, pageable);
         }
-        return asPage(broad(q, t1, t2, t3, includeInactive, top).getContent(), pageable);
+        Page<Member> page = asPage(broad(q, t1, t2, t3, includeInactive, top).getContent(), pageable);
+        // nothing typed: the caller wants the list from the top, and screens show its total ("1,234 active members"), so count it for real
+        // (a typed search only says whether there is more, which keeps it quick)
+        return q.isEmpty() ? new PageImpl<>(page.getContent(), pageable, countMembers(includeInactive)) : page;
     }
 
     /** The two lists are each the newest-name-first top of their own query, so the top of their union is within them. Sorted by last then first name, without repeats. */

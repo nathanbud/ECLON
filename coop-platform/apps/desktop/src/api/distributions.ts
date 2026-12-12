@@ -1,5 +1,6 @@
 import type { DividendReq, DividendVoucher } from './deposits'
-import { errorFrom, getJson, http, send } from './http'
+import { getJson, http, send } from './http'
+import { saveDownload } from '../ui/download'
 
 const BASE = '/api/front-office/dividends'
 
@@ -54,14 +55,5 @@ export const saveStatutoryFunds = (funds: StatutoryFund[], reason: string) => se
 
 /** The stored register as a CSV download. Resolves to the file name. */
 export async function downloadDistributionRegister(id: number): Promise<string> {
-  const res = await http(`${BASE}/distributions/${id}/register.csv`)
-  if (!res.ok) throw new Error(await errorFrom(res))
-  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'distribution-register.csv'
-  const url = URL.createObjectURL(await res.blob())
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
-  return name
+  return (await saveDownload('distribution-register.csv', () => http(`${BASE}/distributions/${id}/register.csv`), { serverName: true })).name
 }

@@ -1,28 +1,36 @@
-import {
-  Alert, Autocomplete, Avatar, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle,
-  FormControlLabel, IconButton, MenuItem, Skeleton, Switch, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs,
-  TextField, Tooltip, Typography, type Theme,
-} from '@mui/material'
+import { Autocomplete, Avatar, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Divider, FormControlLabel, ListItemIcon, ListItemText, Menu, IconButton, MenuItem, Tab, Tabs, TextField, Tooltip, Typography, type Theme } from '@mui/material'
 import { visuallyHidden } from '@mui/utils'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { createContext, useContext, useState, type ReactNode } from 'react'
-import { FiCheck, FiEdit2, FiLock, FiMinus, FiSave, FiX } from 'react-icons/fi'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { FiCheck, FiChevronDown, FiLock, FiMinus, FiX } from 'react-icons/fi'
+import { VscChromeRestore } from 'react-icons/vsc'
 import {
-  getUserProfile, getUserTransactionTypes, saveUserProfile, saveUserTransactionTypes,
+  getUserProfile, saveUserProfile, saveUserTransactionTypes,
   type AdminUser, type UserField, type UserSection,
 } from './api'
-import { glass } from './glass'
+import { appBackground, glass } from './glass'
 import PasswordChip from './PasswordChip'
 import { nameCase } from './ui/format'
+import { notifyError } from './ui/notices'
+import { LoadingBlock } from './ui/Loading'
 import { tileFill } from './theme'
+import { useMe } from './session'
+import UserRolesPanel from './UserRolesPanel'
+import TransactionTypesPanel from './TransactionTypesPanel'
+import LoansAloneCard from './LoansAloneCard'
+import { roleLabel } from './userRoles'
+import { ACTIONS, mod } from './profile/ClientMenu'
+import { RADIUS } from './theme'
+import { flatIcon, titleBar } from './titleBar'
+import { WindowButtons } from './TopBar'
+import { useLeaveGuard } from './leaveGuard'
 
+/** A person's access by the work it is for: who they are, their roles, then the settings of each kind of work, and the per-type rights last. */
 const TABS = [
-  { label: 'General', key: 'general' }, { label: 'Transaction Types', key: 'transaction-types' }, { label: 'Transactions', key: 'transactions' },
-  { label: 'POS / Priority Queue', key: 'pos' }, { label: 'Member', key: 'client' }, { label: 'Receivables', key: 'receivables' },
-  { label: 'Deposits', key: 'deposits' }, { label: 'Others', key: 'others' },
+  { label: 'Profile', key: 'general' }, { label: 'Roles', key: 'roles' }, { label: 'Teller and cash', key: 'transactions' },
+  { label: 'Loans', key: 'receivables' }, { label: 'Members', key: 'client' }, { label: 'Transaction types', key: 'transaction-types' },
 ]
 
-const dark = (t: Theme) => t.palette.mode === 'dark'
 const fmtDate = (s: string) => `${s.slice(5, 7)}/${s.slice(8, 10)}/${s.slice(0, 4)}`
 
 // ---- edit state ---------------------------------------------------------------------------------------------------
@@ -50,9 +58,8 @@ function display(f: UserField): string | null {
 }
 
 const inputSx = (live: boolean) => ({
-  '& .MuiOutlinedInput-root': { fontSize: 13, backgroundColor: live ? 'background.paper' : 'transparent' },
+  '& .MuiOutlinedInput-root': { backgroundColor: live ? 'background.paper' : 'transparent' },
   '& .MuiOutlinedInput-notchedOutline': { borderColor: live ? 'text.disabled' : 'divider' },
-  '& .MuiInputLabel-root': { fontSize: 13 },
   ...(live ? {} : { '& .MuiOutlinedInput-root:hover .MuiOutlinedInput-notchedOutline': { borderColor: 'divider' } }),
 }) as const
 
@@ -68,20 +75,20 @@ function FieldInput({ f }: { f: UserField }) {
     return (
       <Box>
         <Allowed on={allowed} label={f.label} />
-        <Typography sx={{ fontSize: 12, ml: 3.25 }} color={allowed ? 'text.secondary' : 'warning.main'}>{f.value}</Typography>
-        {f.hint && <Typography sx={{ fontSize: 12, ml: 3.25 }} color="text.secondary">{f.hint}</Typography>}
+        <Typography variant="body2" sx={{ ml: 3.25 }} color={allowed ? 'text.secondary' : 'warning.main'}>{f.value}</Typography>
+        {f.hint && <Typography variant="body2" sx={{ ml: 3.25 }} color="text.secondary">{f.hint}</Typography>}
       </Box>
     )
   }
 
   if (f.kind === 'bool') {
     const on = (live ? current : from) === '1'
-    const hint = f.hint && <Typography sx={{ fontSize: 12, ml: live ? 3.75 : 3.25, mt: live ? -0.75 : 0 }} color="text.secondary">{f.hint}</Typography>
+    const hint = f.hint && <Typography variant="body2" sx={{ ml: live ? 3.75 : 3.25, mt: live ? -0.75 : 0 }} color="text.secondary">{f.hint}</Typography>
     if (!live) return <Box><Allowed on={on} label={f.label} />{hint}</Box>
     return (
       <Box>
         <FormControlLabel
-          label={<Typography sx={{ fontSize: 13 }}>{f.label}</Typography>}
+          label={<Typography>{f.label}</Typography>}
           control={<Checkbox size="small" checked={on} onChange={(e) => set(f.key, from, e.target.checked ? '1' : '0')} />}
         />
         {hint}
@@ -96,10 +103,10 @@ function FieldInput({ f }: { f: UserField }) {
     if (!live) {
       return (
         <Box>
-          <Typography sx={{ fontSize: 12, fontWeight: 500, mb: 0.5 }} color="text.secondary">{f.label}</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5 }} color="text.secondary">{f.label}</Typography>
           {chosen.length
             ? <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>{chosen.map((v) => <Chip key={v} size="small" variant="outlined" label={label(v)} />)}</Box>
-            : <Typography sx={{ fontSize: 13 }} color="text.disabled">—</Typography>}
+            : <Typography color="text.disabled">—</Typography>}
         </Box>
       )
     }
@@ -144,9 +151,10 @@ function FieldInput({ f }: { f: UserField }) {
 /** Allowed or not, shown as an icon and a hidden word so colour is never the only signal. */
 function Allowed({ on, label }: { on: boolean; label: string }) {
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, opacity: on ? 1 : 0.55 }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
       <Box aria-hidden sx={{ display: 'flex', color: on ? 'success.main' : 'text.disabled', fontSize: 15 }}>{on ? <FiCheck /> : <FiMinus />}</Box>
-      <Typography sx={{ fontSize: 13 }}>{label}</Typography>
+      {/* Not allowed reads quieter in the secondary colour (5.7:1), not faded, so it stays readable. */}
+      <Typography color={on ? 'text.primary' : 'text.secondary'}>{label}</Typography>
       <span style={visuallyHidden}>{on ? 'allowed' : 'not allowed'}</span>
     </Box>
   )
@@ -155,7 +163,7 @@ function Allowed({ on, label }: { on: boolean; label: string }) {
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Box sx={(t) => ({ p: 1.5, mb: 1.5, breakInside: 'avoid', ...glass(t) })}>
-      <Typography sx={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', mb: 1 }} color="text.secondary">{title}</Typography>
+      <Typography variant="overline" component="h3" sx={{ display: 'block', mb: 1 }} color="text.secondary">{title}</Typography>
       {children}
     </Box>
   )
@@ -196,82 +204,72 @@ function Sections({ sections }: { sections: UserSection[] }) {
   )
 }
 
-function TransactionTypesTab({ username }: { username: string }) {
-  const { editing, trans, setTrans } = useEdit()
-  const { data, error, isLoading } = useQuery({ queryKey: ['user-transaction-types', username], queryFn: () => getUserTransactionTypes(username), staleTime: 60_000 })
-  if (error) return <Alert severity="error">{(error as Error).message}</Alert>
-  if (isLoading) return <Skeleton variant="rounded" height={240} />
-  if (!data || data.rows.length === 0) return <Alert severity="info">No transaction type permissions are set for this person.</Alert>
-  const live = editing && data.canEdit
+const TITLE_BAR_H = 44
+/** Lets a window of its own be moved by dragging its toolbar (it has no system title bar). */
+const DRAG = { 'data-tauri-drag-region': '' }
+
+/** The record actions of the person's window, as in the member profile: Edit, Save and Cancel with their shortcuts. */
+const RECORD_ACTIONS = ACTIONS.filter((a) => ['Edit', 'Save', 'Cancel'].includes(a.label))
+
+/**
+ * The "Account" menu in the window's header, like the member profile's "Member Profile" menu: Edit, Save and Cancel, each with its shortcut, disabled
+ * while it cannot run, and why editing is not possible under them.
+ */
+function AccountMenu({ runs, note }: { runs: Record<string, (() => void) | undefined>; note: string | null }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const close = () => setAnchor(null)
   return (
-    <Box sx={(t) => ({ overflow: 'auto', maxHeight: '64vh', ...glass(t) })}>
-      <Table size="small" stickyHeader aria-label="Transaction type permissions">
-        <TableHead>
-          <TableRow>
-            <TableCell sx={{ minWidth: 200 }}>Transaction type</TableCell>
-            {data.columns.map((c) => (
-              <TableCell key={c} align="center" sx={{ p: 0.5, height: 120, verticalAlign: 'bottom' }}>
-                <Box component="span" sx={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', whiteSpace: 'nowrap', fontSize: 11, display: 'inline-block' }}>{c}</Box>
-              </TableCell>
-            ))}
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {data.rows.map((r) => (
-            <TableRow key={r.code} hover>
-              <TableCell sx={{ whiteSpace: 'nowrap' }}>{r.name}</TableCell>
-              {r.allowed.map((was, i) => {
-                const column = data.keys[i]
-                const change = trans[`${r.code}|${column}`]
-                const on = change ? change.allowed : was
-                return (
-                  <TableCell key={column} align="center" sx={{ p: 0.5, bgcolor: change ? 'action.selected' : undefined }}>
-                    {live
-                      ? <Checkbox size="small" checked={on} onChange={(e) => setTrans(r.code, column, was, e.target.checked)} sx={{ p: 0.25 }} slotProps={{ input: { 'aria-label': `${r.name}: ${data.columns[i]}` } }} />
-                      : (
-                        <>
-                          <Box aria-hidden sx={{ display: 'flex', justifyContent: 'center', color: on ? 'success.main' : 'text.disabled', fontSize: 13, opacity: on ? 1 : 0.4 }}>{on ? <FiCheck /> : <FiMinus />}</Box>
-                          <span style={visuallyHidden}>{`${data.columns[i]}: ${on ? 'allowed' : 'not allowed'}`}</span>
-                        </>
-                      )}
-                  </TableCell>
-                )
-              })}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </Box>
+    <>
+      <Button onClick={(e) => setAnchor(e.currentTarget)} endIcon={<FiChevronDown />} aria-haspopup="menu" aria-expanded={!!anchor}
+        sx={{ color: 'inherit', fontWeight: 400, px: 0.75, py: 0.25, minWidth: 0, borderRadius: `${RADIUS}px`, '& .MuiButton-endIcon': { ml: 0.25 }, '&:hover': { bgcolor: 'action.hover' } }}>
+        Account
+      </Button>
+      <Menu anchorEl={anchor} open={!!anchor} onClose={close} slotProps={{ paper: { sx: { borderRadius: `${RADIUS}px`, minWidth: 240, mt: 0.5 } } }}>
+        {RECORD_ACTIONS.map((a) => (
+          <MenuItem key={a.label} disabled={!runs[a.label]} onClick={() => { close(); runs[a.label]?.() }}>
+            <ListItemIcon sx={{ minWidth: 32 }}>{a.icon}</ListItemIcon>
+            <ListItemText>{a.label}</ListItemText>
+            <Typography variant="body2" component="span" sx={{ ml: 4, fontVariantNumeric: 'tabular-nums' }} color="text.secondary">{a.shortcut}</Typography>
+          </MenuItem>
+        ))}
+        {note && <Divider />}
+        {note && <Typography variant="body2" sx={{ px: 2, py: 0.75, maxWidth: 260 }} color="text.secondary">{note}</Typography>}
+      </Menu>
+    </>
   )
 }
 
 /**
- * A person's account setup, like the iAccs "Setup User Account" window: general settings and permission tabs.
- * Administrators can edit it (Edit, then Save), when editing is on and the account is not their own. The app password
- * and the Membership Officer role, which this app owns, are on the General tab.
+ * Everything a person may do, in one window: Profile (who they are, sign-in, department), Roles, then Teller and cash, Loans, Members and
+ * Transaction types. The settings are edited with Edit, then Save, when editing is on and the account is not their own; roles and the Loans alone
+ * exception change at once with their switch. Every change is in the audit log.
  */
-export default function UserProfileDialog({ user, onClose, onSetPassword, onToggleOfficer, onNotice, busy }: {
+export default function UserProfileDialog({ user, onClose, onSetPassword, onNotice, own }: {
   user: AdminUser | null
   onClose: () => void
   onSetPassword: (u: AdminUser) => void
-  onToggleOfficer: (u: AdminUser, on: boolean) => void
   onNotice: (message: string) => void
-  busy: boolean
+  /** In a window of its own (UserWindow): fills it, its toolbar moves the window, and its window buttons act on that window. */
+  own?: { maximized: boolean; onMinimize: () => void; onMaximize: () => void }
 }) {
+  const me = useMe()
   const qc = useQueryClient()
   const [tab, setTab] = useState(0)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<Edit['draft']>({})
   const [trans, setTransDraft] = useState<Edit['trans']>({})
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [discarding, setDiscarding] = useState<null | 'cancel' | 'close'>(null)
+  // Minimized: the window steps aside to a small bar at the foot of the screen, keeping its edits; maximized: it fills the screen.
+  const [minimized, setMinimized] = useState(false)
+  const [maximized, setMaximized] = useState(false)
 
   const username = user?.username ?? ''
-  const { data: profile, error: loadError, isLoading } = useQuery({
+  const profileQ = useQuery({
     queryKey: ['user-profile', username], queryFn: () => getUserProfile(username), enabled: !!user, staleTime: 30_000,
   })
-  const officer = profile?.roles.includes('MEMBERSHIP_OFFICER') ?? false
+  const profile = profileQ.data
+  const self = username.toLowerCase() === me.username.toLowerCase()
   const key = TABS[tab].key
   const changes = Object.keys(draft).length + Object.keys(trans).length
 
@@ -291,14 +289,15 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onTogg
       return next
     })
 
-  const leave = () => { setEditing(false); setDraft({}); setTransDraft({}); setError(null); setDiscarding(null) }
+  const leave = () => { setEditing(false); setDraft({}); setTransDraft({}); setDiscarding(null) }
   const cancel = () => (changes > 0 ? setDiscarding('cancel') : leave())
-  const requestClose = () => { if (editing && changes > 0) setDiscarding('close'); else { leave(); onClose() } }
+  // closing from a minimized window: the dialog has already gone, so it is put back as new here
+  const shut = () => { if (minimized) { setTab(0); setMaximized(false) } setMinimized(false) }
+  const requestClose = () => { if (editing && changes > 0) setDiscarding('close'); else { leave(); shut(); onClose() } }
 
   const save = async () => {
     if (!user || changes === 0) return
     setSaving(true)
-    setError(null)
     try {
       if (Object.keys(draft).length) await saveUserProfile(user.username, draft)
       if (Object.keys(trans).length) await saveUserTransactionTypes(user.username, Object.values(trans).map(({ code, column, allowed }) => ({ code, column, allowed })))
@@ -310,75 +309,98 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onTogg
       leave()
       onNotice(`Saved changes to ${user.username}`)
     } catch (e) {
-      setError((e as Error).message)
+      notifyError(e)
     } finally {
       setSaving(false)
     }
   }
 
+  // leaving the Users screen from the title bar (Home, the menu, search) asks first while changes are not saved
+  useLeaveGuard(user && editing && changes > 0 ? `${changes} change${changes === 1 ? '' : 's'} to ${username} not saved.` : null)
   const editReason = profile && !profile.canEdit ? profile.editNote ?? 'This account cannot be edited.' : null
+  // the record actions, each only while it can run (Ctrl/Cmd+E, Ctrl/Cmd+S, Esc), as in the member profile
+  const runs: Record<string, (() => void) | undefined> = {
+    Edit: profile?.canEdit && !editing ? () => setEditing(true) : undefined,
+    Save: editing && changes > 0 && !saving ? () => { void save() } : undefined,
+    Cancel: editing && !saving ? cancel : undefined,
+  }
+  useEffect(() => {
+    if (!own || !user || discarding) return
+    const on = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return
+      e.preventDefault()
+      if (editing) { if (!saving) cancel() } else requestClose()
+    }
+    // the system asks to close the window (Alt+F4) while changes are not saved: ask here first (detachedWindow.revealThisWindow)
+    const asked = () => requestClose()
+    window.addEventListener('keydown', on)
+    window.addEventListener('coop:close-requested', asked)
+    return () => { window.removeEventListener('keydown', on); window.removeEventListener('coop:close-requested', asked) }
+  })
+  useEffect(() => {
+    if (!user || discarding) return
+    const on = (e: KeyboardEvent) => {
+      const a = RECORD_ACTIONS.find((x) => x.label !== 'Cancel' && x.match(e))
+      if (a && mod(e)) { e.preventDefault(); runs[a.label]?.() }
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  })
 
-  return (
-    <EditCtx.Provider value={{ editing, draft, set, trans, setTrans }}>
-      <Dialog
-        open={!!user} onClose={requestClose} fullWidth maxWidth="xl" aria-labelledby="user-profile-title"
-        slotProps={{
-          transition: { onExited: () => { setTab(0); leave() } },
-          backdrop: { sx: (t: Theme) => ({ backdropFilter: 'blur(10px)', backgroundColor: dark(t) ? 'rgba(0,0,0,0.5)' : 'rgba(40,50,80,0.28)' }) },
-          paper: { sx: (t: Theme) => ({ ...glass(t, { elevated: true }), height: '94vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }) },
-        }}
-      >
+  const body = (
+    <>
+        {/* Toolbar, like the app's title bar: the Account menu, then its record actions as buttons with their shortcuts, and Close */}
+        <Box role="toolbar" aria-label="Account actions" {...(own ? DRAG : {})} sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 0.5, pl: 1.25, pr: 0, flexShrink: 0, ...titleBar(t) })}>
+          <AccountMenu runs={runs} note={editReason} />
+          {RECORD_ACTIONS.map((a) => (
+            <Tooltip key={a.label} title={`${a.label} (${a.shortcut})`}>
+              <span>
+                <IconButton size="small" sx={flatIcon} aria-label={a.label} disabled={!runs[a.label]} onClick={() => runs[a.label]?.()}
+                  aria-keyshortcuts={a.label === 'Cancel' ? 'Escape' : `Control+${a.label[0]}`}>{a.icon}</IconButton>
+              </span>
+            </Tooltip>
+          ))}
+          <Box {...(own ? DRAG : {})} sx={{ flex: 1, alignSelf: 'stretch' }} />
+          {(editing || editReason) && (
+            <Typography variant="body2" role="status" noWrap sx={{ maxWidth: 360, opacity: 0.8 }}>
+              {editing ? (saving ? 'Saving…' : changes === 0 ? 'Editing. No changes yet.' : `Editing. ${changes} change${changes === 1 ? '' : 's'} not saved.`) : editReason}
+            </Typography>
+          )}
+          {own
+            ? <WindowButtons maximized={own.maximized} onMinimize={own.onMinimize} onMaximize={own.onMaximize} onClose={requestClose} />
+            : <WindowButtons label="This window" maximized={maximized} onMinimize={() => setMinimized(true)} onMaximize={() => setMaximized((m) => !m)} onClose={requestClose} />}
+        </Box>
+
         {/* Header */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2.5, py: 1.25 }}>
-          <Avatar variant="rounded" sx={{ width: 40, height: 40, fontSize: 15, fontWeight: 600, color: '#fff', bgcolor: tileFill.indigo }}>
+          <Avatar variant="rounded" sx={{ width: 40, height: 40, typography: 'h6', color: '#fff', bgcolor: tileFill.indigo }}>
             {(profile?.name ?? username).split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase()}
           </Avatar>
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography id="user-profile-title" component="h2" noWrap sx={{ fontSize: 17, fontWeight: 700, letterSpacing: '-0.02em', lineHeight: 1.2 }}>{profile?.name ? nameCase(profile.name) : username} <Typography component="span" sx={{ fontSize: 13, fontWeight: 400 }} color="text.secondary">{username}</Typography></Typography>
+            <Typography id="user-profile-title" variant="h5" component="h2" noWrap>{profile?.name ? nameCase(profile.name) : username} <Typography component="span" sx={{ fontWeight: 400 }} color="text.secondary">{username}</Typography></Typography>
           </Box>
-          {/* Toolbar, as in the old window */}
-          <Box role="toolbar" aria-label="Account actions" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <Tooltip title={editReason ?? 'Edit this account'}>
-              <span>
-                <Button size="small" startIcon={<FiEdit2 />} disabled={!profile?.canEdit || editing} onClick={() => { setEditing(true); setError(null) }}>Edit</Button>
-              </span>
-            </Tooltip>
-            <Button size="small" variant={editing ? 'contained' : 'text'} startIcon={<FiSave />} disabled={!editing || changes === 0 || saving} onClick={save}>
-              {saving ? 'Saving…' : 'Save'}
-            </Button>
-            <Button size="small" startIcon={<FiX />} disabled={!editing || saving} onClick={cancel}>Cancel</Button>
-          </Box>
-          {(editing || editReason) && (
-            <Typography sx={{ fontSize: 12, maxWidth: 260 }} color="text.secondary" role="status">
-              {editing ? (changes === 0 ? 'No changes yet.' : `${changes} change${changes === 1 ? '' : 's'} not saved.`) : editReason}
-            </Typography>
-          )}
           {profile && (
             <Box sx={{ display: 'flex', gap: 0.75 }}>
-              {editing && <Chip size="small" color="primary" icon={<FiEdit2 />} label="Editing" />}
               <Chip size="small" variant="outlined" color={profile.enabled ? 'success' : 'default'} label={profile.enabled ? 'Enabled' : 'Disabled'} />
-              {officer && <Chip size="small" color="primary" label="Membership Officer" />}
+              {profile.roles.map((r) => <Chip key={r} size="small" color="primary" variant="outlined" label={roleLabel(r)} />)}
             </Box>
           )}
-          <Tooltip title="Close"><IconButton aria-label="Close" onClick={requestClose}><FiX /></IconButton></Tooltip>
         </Box>
 
         <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" aria-label="Account setup sections"
-          sx={{ px: 2, borderTop: 1, borderBottom: 1, borderColor: 'divider', minHeight: 40, '& .MuiTab-root': { minHeight: 40, fontSize: 13 } }}>
+          sx={{ px: 2, borderTop: 1, borderBottom: 1, borderColor: 'divider', minHeight: 40, '& .MuiTab-root': { minHeight: 40 } }}>
           {TABS.map((t) => <Tab key={t.key} label={t.label} />)}
         </Tabs>
 
-        <DialogContent sx={{ flex: 1, p: 1.5 }}>
-          {error && <Alert severity="error" sx={{ mb: 1.5 }}>{error}</Alert>}
-          {loadError && <Alert severity="error">{(loadError as Error).message}</Alert>}
-          {isLoading && <Skeleton variant="rounded" height={260} />}
+        <DialogContent sx={{ flex: 1, p: 1.5, minHeight: 0, overflow: 'auto' }}>
+          <LoadingBlock q={profileQ} what="the account setup" />
           {profile && user && (
             <>
               {key === 'general' && (
                 <Box sx={(t) => ({ mb: 1.5, p: 2, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', ...glass(t) })}>
                   <Box sx={{ flex: 1, minWidth: 220 }}>
-                    <Typography sx={{ fontWeight: 600, fontSize: 13 }}>Sign-in for this app</Typography>
-                    <Typography sx={{ fontSize: 12 }} color="text.secondary">
+                    <Typography variant="subtitle2" component="p">Sign-in for this app</Typography>
+                    <Typography variant="body2" color="text.secondary">
                       They choose their own password. You can only issue a temporary one, which they replace the first time they sign in.
                     </Typography>
                   </Box>
@@ -386,27 +408,65 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onTogg
                   <Button size="small" variant="outlined" startIcon={<FiLock />} disabled={!profile.enabled} onClick={() => onSetPassword(user)}>
                     {user.passwordState === 'NONE' ? 'Issue temporary password' : 'Reissue temporary password'}
                   </Button>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                    <Typography id="officer-label" sx={{ fontSize: 13 }}>Membership Officer</Typography>
-                    <Switch checked={officer} disabled={!profile.enabled || busy} onChange={(_, on) => onToggleOfficer(user, on)} slotProps={{ input: { 'aria-labelledby': 'officer-label' } }} />
-                  </Box>
                 </Box>
               )}
-              {key === 'transaction-types' ? <TransactionTypesTab username={username} /> : <Sections sections={profile.tabs[key] ?? []} />}
-              <Typography sx={{ mt: 2, fontSize: 12 }} color="text.secondary">
-                Changes saved here are recorded in the audit log.
-              </Typography>
+              {key === 'roles'
+                ? <UserRolesPanel key={username} username={username} roles={profile.roles} enabled={profile.enabled} self={self} />
+                : key === 'transaction-types' ? (
+                  <TransactionTypesPanel username={username} changes={trans}
+                    change={(code, column, from, allowed) => { setEditing(true); setTrans(code, column, from, allowed) }} />
+                ) : <Sections sections={profile.tabs[key] ?? []} />}
+              {key === 'receivables' && <LoansAloneCard username={username} enabled={profile.enabled} self={self} />}
+              {key !== 'transaction-types' && (
+                <Typography variant="body2" sx={{ mt: 2 }} color="text.secondary">
+                  Changes saved here are recorded in the audit log.
+                </Typography>
+              )}
             </>
           )}
         </DialogContent>
+    </>
+  )
+
+  return (
+    <EditCtx.Provider value={{ editing, draft, set, trans, setTrans }}>
+      {own ? (
+        <Box component="main" aria-labelledby="user-profile-title" sx={(t) => ({ height: '100dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: appBackground(t) })}>
+          {body}
+        </Box>
+      ) : (
+      <Dialog
+        open={!!user && !minimized} fullScreen={maximized} disableEnforceFocus onClose={(_, reason) => { if (reason === 'escapeKeyDown' && editing) { if (!saving) cancel() } else requestClose() }} fullWidth maxWidth="xl" aria-labelledby="user-profile-title"
+        slotProps={{
+          transition: { onExited: () => { if (!minimized) { setTab(0); leave(); setMaximized(false) } } },
+          // below the app's title bar, which stays in view and in use: logo and menu, Home, search, business day, clock, the person, window buttons
+          root: { sx: { top: TITLE_BAR_H } },
+          // a window inside the app: M still opens the menu of screens over it (nav/menuKey.ts)
+          paper: { ...({ 'data-app-window': true } as object), sx: (t: Theme) => ({ ...glass(t, { elevated: true }), height: maximized ? '100%' : '94vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }) },
+        }}
+      >
+        {body}
       </Dialog>
+      )}
+
+      {user && minimized && (
+        <Box role="region" aria-label={`${username}, minimized`} sx={(t) => ({
+          position: 'fixed', left: 16, bottom: 16, zIndex: t.zIndex.modal - 1, display: 'flex', alignItems: 'center', gap: 1, pl: 1.5, pr: 0.5, py: 0.5,
+          ...glass(t, { elevated: true }),
+        })}>
+          <Typography variant="subtitle2" component="p" noWrap sx={{ maxWidth: 260 }}>{profile?.name ? nameCase(profile.name) : username}</Typography>
+          {editing && changes > 0 && <Chip size="small" color="warning" variant="outlined" label={`${changes} not saved`} />}
+          <Tooltip title="Restore"><IconButton size="small" sx={flatIcon} aria-label={`Restore ${username}`} onClick={() => setMinimized(false)}><VscChromeRestore /></IconButton></Tooltip>
+          <Tooltip title="Close"><IconButton size="small" sx={flatIcon} aria-label={`Close ${username}`} onClick={requestClose}><FiX /></IconButton></Tooltip>
+        </Box>
+      )}
 
       <Dialog open={discarding !== null} onClose={() => setDiscarding(null)} aria-labelledby="discard-user-title">
         <DialogTitle id="discard-user-title">Discard changes?</DialogTitle>
         <DialogContent><DialogContentText>{changes} change{changes === 1 ? '' : 's'} will be lost.</DialogContentText></DialogContent>
         <DialogActions>
           <Button onClick={() => setDiscarding(null)} autoFocus>Keep editing</Button>
-          <Button color="error" onClick={() => { const closing = discarding === 'close'; leave(); if (closing) onClose() }}>Discard</Button>
+          <Button color="error" onClick={() => { const closing = discarding === 'close'; leave(); if (closing) { shut(); onClose() } }}>Discard</Button>
         </DialogActions>
       </Dialog>
     </EditCtx.Provider>

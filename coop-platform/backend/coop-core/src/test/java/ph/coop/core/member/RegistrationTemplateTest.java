@@ -26,8 +26,8 @@ class RegistrationTemplateTest {
 
     @Test
     void theTemplateFieldsCanBeEditedAndCarryTheirColumnKeys() {
-        var work = lifecycle.template().get("business").stream().filter((s) -> s.title().equals("Work & income")).findFirst().orElseThrow();
+        var work = lifecycle.template().get("business").stream().filter((s) -> s.title().equals("Business")).findFirst().orElseThrow();
         assertTrue(work.fields().stream().allMatch(ClientDetailController.Field::editable));
-        assertTrue(work.fields().stream().anyMatch((f) -> "BusinessIncome".equals(f.key())));
+        assertTrue(work.fields().stream().anyMatch((f) -> "BizName".equals(f.key())));
     }
 }

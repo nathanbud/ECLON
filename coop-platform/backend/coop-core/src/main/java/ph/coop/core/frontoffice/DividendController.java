@@ -3,7 +3,6 @@ package ph.coop.core.frontoffice;
 
 import ph.coop.core.accounting.close.PostingPeriods;
 import ph.coop.core.audit.AuditLog;import java.math.BigDecimal;
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -32,7 +31,6 @@ import ph.coop.core.deposit.DividendRun.MemberAmounts;
 import ph.coop.core.deposit.DividendRun.Params;
 import ph.coop.core.deposit.DividendRun.Plan;
 import ph.coop.core.frontoffice.FrontOfficeAccess.Perms;
-import ph.coop.core.frontoffice.MemberLedgerPoster.MemberLine;
 import ph.coop.core.frontoffice.MemberLedgerPoster.Person;
 
 /**
@@ -89,8 +87,11 @@ class DividendController {
 
     private final DistributionStore store;
 
+    private final ph.coop.core.accounting.ledger.Ledger ledger;
+
     DividendController(FrontOfficeAccess access, MemberLedgerPoster poster, DividendRun run, JdbcTemplate jdbc, PlatformTransactionManager txm, Clock clock, Db db, ph.coop.core.businessday.BusinessDay businessDay,
-                       DistributionStore store) {
+                       DistributionStore store, ph.coop.core.accounting.ledger.Ledger ledger) {
+        this.ledger = ledger;
         this.store = store;
 
         this.businessDay = businessDay;
@@ -108,7 +109,7 @@ class DividendController {
     }
 
     private static void requireNew(Perms p) {
-        if (!p.canNew(CODE)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot create dividend vouchers.");
+        if (!p.canNew(CODE)) throw ph.coop.core.web.AccessNeeded.transaction("You may not create dividend vouchers (transaction type " + CODE + "), so nothing was saved. Request access here, or ask an administrator to tick New for it in Settings > Users > your account > Transaction Types.", CODE, "dividend vouchers");
     }
 
     private LocalDate cutoff(String text) {
@@ -208,28 +209,20 @@ class DividendController {
             String explanation = explanation(cutoff, b.dividendRate(), b.patronageRate(), "ALLOCATION".equals(b.method()) ? b.approvalRef() : null);
             for (int from = 0; from < all.size(); from += CHUNK) {
                 List<Credit> part = all.subList(from, Math.min(all.size(), from + CHUNK));
-                long ctl = db.nextControlNumber(p.branch(), MODULE, CODE, year);
-                String docNo = String.format("%08d", ctl);
-                jdbc.update("""
-                        INSERT INTO transsum (TR_BRCODE, TR_YEAR, TR_MODULE, TR_CODE, TR_CTLNO, TR_DOCNO, TR_DATE, TR_TIME, BATCH_NO, EXPLANATION, IS_FO, DATETIMEADDED)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
-                        """, p.branch(), year, MODULE, CODE, ctl, docNo, cutoff.toString(), now.format(DateTimeFormatter.ofPattern("HH:mm:ss")), cutoff.format(DateTimeFormatter.BASIC_ISO_DATE),
-                    explanation, Timestamp.valueOf(now));
-                String sql = """
-                        INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, ClientIDDT, DTSLC_CODE, DTSLT_CODE, DTREF_NO,
-                          DTSLE_CODE, DTCTS_NUM, DTSL_DATE, DTADJ_FLAG, DTCOCI_TYPE, DTAMT, DTENCDBY, DTUPD_TAG, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 0, 0, 0)
-                        """;
-                List<Object[]> rows = new ArrayList<>();
+                // the posting engine writes the voucher, waiting for approval: each member's dividend and refund credited, the fund debited
+                List<ph.coop.core.accounting.ledger.BatchVoucher.Line> rows = new ArrayList<>();
                 BigDecimal sum = BigDecimal.ZERO;
-                int seq = 1;
                 for (Credit c : part) {
                     String gl = glCache.computeIfAbsent(c.slc() + "/" + c.typeCode(), k -> poster.glAccount(p.branch(), c.slc(), c.typeCode(), 11, CTS));
-                    rows.add(new Object[] {p.branch(), year, MODULE, CODE, ctl, seq++, p.dept(), gl, c.clientId(), c.slc(), c.typeCode(), c.refNo(), 11, CTS, cutoff.toString(), 1, c.amount().negate(), p.id(), PENDING});
+                    rows.add(new ph.coop.core.accounting.ledger.BatchVoucher.Line(gl, p.dept(), c.clientId(), c.slc(), c.typeCode(), c.refNo(), 11, CTS,
+                        ph.coop.core.accounting.ledger.Money.of(c.amount().negate())));
                     sum = sum.add(c.amount());
                 }
-                rows.add(new Object[] {p.branch(), year, MODULE, CODE, ctl, seq, p.dept(), DividendRun.FUND_ACCOUNT, null, null, null, null, null, null, null, null, sum, p.id(), PENDING});
-                jdbc.batchUpdate(sql, rows);
+                rows.add(ph.coop.core.accounting.ledger.BatchVoucher.Line.plain(run.fundAccount("the dividend vouchers"), p.dept(), ph.coop.core.accounting.ledger.Money.of(sum)));
+                var written = ledger.encodeBatch(new ph.coop.core.accounting.ledger.BatchVoucher("dividend/" + p.branch() + "/" + b.id() + "/" + from, auth.getName(),
+                    p.branch(), MODULE, CODE, cutoff, explanation, p.id(), 1, rows));
+                long ctl = written.controlNo();
+                String docNo = written.documentNo();
                 out.add(new VoucherRow(year, ctl, docNo, rows.size(), sum, p.id(), null, "WAITING FOR APPROVAL"));
             }
             store.markEncoded(b.id(), auth.getName(), now, year, out.get(0).controlNo(), out.get(out.size() - 1).controlNo());
@@ -241,10 +234,10 @@ class DividendController {
 
     private String explanation(LocalDate cutoff, BigDecimal dividendRate, BigDecimal patronageRate, String approvalRef) {
         DateTimeFormatter f = DateTimeFormatter.ofPattern("MM/dd/yyyy");
-        String fund = jdbc.queryForList("SELECT COADesc FROM coa WHERE COAID = ?", String.class, DividendRun.FUND_ACCOUNT).stream().findFirst().orElse("");
+        String fund = jdbc.queryForList("SELECT COADesc FROM coa WHERE COAID = ?", String.class, run.fundAccount("the dividend vouchers")).stream().findFirst().orElse("");
         return "Dividend and Patronage Refund Transaction (Computer Generated)\nTransactions Cut-Off: " + cutoff.format(f)
-            + "\nInt. on Share Capital Fund GL Acct: " + DividendRun.FUND_ACCOUNT + " - " + fund
-            + "\nPatronage Refund Fund GL Acct: " + DividendRun.FUND_ACCOUNT + " - " + fund
+            + "\nInt. on Share Capital Fund GL Acct: " + run.fundAccount("the dividend vouchers") + " - " + fund
+            + "\nPatronage Refund Fund GL Acct: " + run.fundAccount("the dividend vouchers") + " - " + fund
             + "\nDividend Rate: " + dividendRate.toPlainString() + "% Patronage Refund Rate: " + patronageRate.toPlainString() + "%"
             + (approvalRef != null ? "\nAllocation approved by: " + approvalRef : "");
     }
@@ -323,7 +316,7 @@ class DividendController {
         if (lines.stream().map(Line::amount).reduce(BigDecimal.ZERO, BigDecimal::add).signum() != 0) problems.add("The voucher does not balance.");
         if (lines.stream().anyMatch((l) -> l.slc() != null && ((l.slc() != 22 && l.slc() != 29 && l.slc() != 31) || l.event() == null || l.event() != 11 || l.client() == null || l.slt() == null || l.ref() == null)))
             problems.add("This is not a dividend voucher.");
-        if (lines.stream().noneMatch((l) -> DividendRun.FUND_ACCOUNT.equals(l.account()) && l.slc() == null)) problems.add("This is not a dividend voucher.");
+        if (lines.stream().noneMatch((l) -> run.fundAccount("the dividend vouchers").equals(l.account()) && l.slc() == null)) problems.add("This is not a dividend voucher.");
         return problems;
     }
 
@@ -338,8 +331,7 @@ class DividendController {
             if (!problems.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, String.join(" ", problems));
             if (lines.get(0).approver() != null) throw new ResponseStatusException(HttpStatus.CONFLICT, "This voucher was already approved, so there is nothing to approve. Reload the list to see where it stands; it can now be posted.");
             if (lines.get(0).encoder() == p.id()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You encoded this voucher, so someone else must approve it.");
-            jdbc.update("UPDATE transdt SET DTAPPRVBY = ? WHERE DTTR_BRCODE = ? AND DTTR_YEAR = ? AND DTTR_MODULE = ? AND DTTR_CODE = ? AND DTTR_CTLNO = ? AND DTUPD_TAG = ?",
-                p.id(), p.branch(), year, MODULE, CODE, controlNo, PENDING);
+            ledger.approveBatch(p.branch(), MODULE, year, CODE, controlNo, p.id(), auth.getName());
             audit(auth, "dividend.approve", p, year + "/" + controlNo, "approved by " + p.id());
             return row(p.branch(), year, controlNo);
         });
@@ -358,19 +350,9 @@ class DividendController {
             Integer approver = lines.get(0).approver();
             if (approver == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "This voucher cannot be posted yet because nobody has approved it. Another person with the right to approve vouchers must approve it first.");
             if (approver == p.id() || lines.get(0).encoder() == p.id()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The person who encoded or approved a dividend voucher cannot post it.");
-            List<Map<String, Object>> head = jdbc.queryForList("SELECT TR_DATE, TR_DOCNO FROM transsum WHERE TR_BRCODE = ? AND TR_YEAR = ? AND TR_MODULE = ? AND TR_CODE = ? AND TR_CTLNO = ?", p.branch(), year, MODULE, CODE, controlNo);
-            LocalDate day = ((java.sql.Date) head.get(0).get("TR_DATE")).toLocalDate();
-            String docNo = (String) head.get(0).get("TR_DOCNO");
-            Timestamp stamp = Timestamp.valueOf(LocalDateTime.now(clock).withNano(0));
-            int updated = jdbc.update("UPDATE transdt SET DTPOSTBY = ?, DTUPD_TAG = ? WHERE DTTR_BRCODE = ? AND DTTR_YEAR = ? AND DTTR_MODULE = ? AND DTTR_CODE = ? AND DTTR_CTLNO = ? AND DTUPD_TAG = ?",
-                p.id(), POSTED, p.branch(), year, MODULE, CODE, controlNo, PENDING);
-            if (updated != lines.size()) throw new ResponseStatusException(HttpStatus.CONFLICT, "The voucher changed while posting; try again.");
-            for (Line l : lines) {
-                if (l.slc() != null) {
-                    poster.writeLedgerRow(p.branch(), l.client(), new MemberLine(l.slc(), l.slt(), l.ref(), 11, l.cts() == null ? CTS : l.cts(), l.account(), l.amount()), day, CODE, controlNo, docNo);
-                }
-                poster.writeGlLine(p.branch(), l.account(), day, CODE, l.dept(), l.amount(), stamp);
-            }
+            // the posting engine posts it on its own date: the members' ledger rows and the general ledger
+            ledger.postBatch(p.branch(), MODULE, year, CODE, controlNo, p.id(), 1, auth.getName());
+            String docNo = String.format("%08d", controlNo);
             audit(auth, "dividend.post", p, year + "/" + controlNo, lines.size() + " lines doc " + docNo);
             return row(p.branch(), year, controlNo);
         });

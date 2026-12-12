@@ -67,12 +67,12 @@ class StockCountController {
 
     @GetMapping
     List<Summary> list(@RequestParam(required = false) String status) {
-        return jdbc.query(SUMMARY + " WHERE c.branch_code = ? AND (CAST(? AS CHAR) IS NULL OR c.status = ?) ORDER BY c.id DESC LIMIT 300", StockCountController::map, InventorySupport.BRANCH, status, status);
+        return jdbc.query(SUMMARY + " WHERE c.branch_code = ? AND (CAST(? AS CHAR) IS NULL OR c.status = ?) ORDER BY c.id DESC LIMIT 300", StockCountController::map, ph.coop.core.db.HomeBranch.code(), status, status);
     }
 
     @GetMapping("/{id}")
     Detail get(@PathVariable long id) {
-        List<Summary> s = jdbc.query(SUMMARY + " WHERE c.branch_code = ? AND c.id = ?", StockCountController::map, InventorySupport.BRANCH, id);
+        List<Summary> s = jdbc.query(SUMMARY + " WHERE c.branch_code = ? AND c.id = ?", StockCountController::map, ph.coop.core.db.HomeBranch.code(), id);
         if (s.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such stock count.");
         List<LineOut> lines = jdbc.query("""
                 SELECT l.product_id, p.sku, p.name, COALESCE(b.batch_no, ''), l.system_qty, l.counted_qty FROM ecis_stock_count_line l
@@ -86,7 +86,7 @@ class StockCountController {
     Summary create(@RequestBody NewCount in, Authentication auth) {
         support.requireKeeper(auth);
         if (in.lines() == null || in.lines().isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Add at least one counted line.");
-        Integer wh = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_warehouse WHERE branch_code = ? AND id = ? AND active = 1", Integer.class, InventorySupport.BRANCH, in.warehouseId());
+        Integer wh = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_warehouse WHERE branch_code = ? AND id = ? AND active = 1", Integer.class, ph.coop.core.db.HomeBranch.code(), in.warehouseId());
         if (wh == null || wh == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That warehouse was not found or is switched off. Choose an active warehouse from the list.");
         List<Object[]> resolved = new ArrayList<>();
         Set<String> seen = new HashSet<>();
@@ -96,7 +96,7 @@ class StockCountController {
             String at = "Line " + n + ": ";
             if (l.countedQty() == null || l.countedQty().signum() < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, at + "the counted quantity cannot be negative.");
             if (l.countedQty().stripTrailingZeros().scale() > 3 || l.countedQty().compareTo(InventoryRules.MAX_QUANTITY) > 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, at + "the counted quantity is not valid.");
-            List<Object[]> prod = jdbc.query("SELECT track_batch FROM ecis_product WHERE branch_code = ? AND id = ?", (rs, i) -> new Object[] {rs.getInt(1) == 1}, InventorySupport.BRANCH, l.productId());
+            List<Object[]> prod = jdbc.query("SELECT track_batch FROM ecis_product WHERE branch_code = ? AND id = ?", (rs, i) -> new Object[] {rs.getInt(1) == 1}, ph.coop.core.db.HomeBranch.code(), l.productId());
             if (prod.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, at + "no such product.");
             boolean tracked = (Boolean) prod.get(0)[0], named = l.batchNo() != null && !l.batchNo().isBlank();
             if (tracked != named) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, at + (tracked ? "this product is tracked by batch, give the batch." : "this product is not tracked by batch."));
@@ -106,7 +106,7 @@ class StockCountController {
         }
         String no = support.nextNumber("ecis_stock_count", "count_no", "SC", support.today().getYear());
         long id = db.insertReturningId("INSERT INTO ecis_stock_count (branch_code, count_no, warehouse_id, count_date, status, counted_by, created_at) VALUES (?, ?, ?, ?, 'SUBMITTED', ?, ?)",
-            "id", InventorySupport.BRANCH, no, in.warehouseId(), support.today(), auth.getName(), Timestamp.valueOf(support.now()));
+            "id", ph.coop.core.db.HomeBranch.code(), no, in.warehouseId(), support.today(), auth.getName(), Timestamp.valueOf(support.now()));
         n = 0;
         for (Object[] r : resolved) jdbc.update("INSERT INTO ecis_stock_count_line (count_id, line_no, product_id, batch_id, system_qty, counted_qty) VALUES (?, ?, ?, ?, ?, ?)", id, ++n, r[0], r[1], r[2], r[3]);
         support.audit(auth, "inventory.count.create", "ecis_stock_count", no, "warehouse " + in.warehouseId() + ", " + resolved.size() + " lines");
@@ -115,7 +115,7 @@ class StockCountController {
 
     private Summary decide(long id, boolean approve, Decision in, Authentication auth) {
         support.requireApprover(auth);
-        List<Summary> found = jdbc.query(SUMMARY + " WHERE c.branch_code = ? AND c.id = ? FOR UPDATE", StockCountController::map, InventorySupport.BRANCH, id);
+        List<Summary> found = jdbc.query(SUMMARY + " WHERE c.branch_code = ? AND c.id = ? FOR UPDATE", StockCountController::map, ph.coop.core.db.HomeBranch.code(), id);
         if (found.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such stock count.");
         Summary c = found.get(0);
         if (!c.status().equals("SUBMITTED")) throw new ResponseStatusException(HttpStatus.CONFLICT, "This count is already " + c.status().toLowerCase() + ".");

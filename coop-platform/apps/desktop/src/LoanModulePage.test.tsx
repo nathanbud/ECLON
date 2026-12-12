@@ -13,6 +13,8 @@ vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
   getLoanAppPermissions: () => perms(),
   getLoanApplications: () => waiting(),
+  getLoanApplication: async () => ({ item: ((await waiting()) as unknown[])[0], lines: [{ account: '1-21-1', title: 'Loans receivable', description: 'Loan principal', amount: 100000 }, { account: '1-11-1', title: null, description: 'Cash', amount: -100000 }], totalDeductions: 0, netProceeds: 100000, problems: [], boardApproval: false, dosri: null, reviews: [], reviewsAvailable: true, securities: [], lienNeeded: false, securitiesAvailable: true, history: [{ step: 'Encoded', by: 'Jb Ferrer', at: '2099-04-24 09:15:00' }, { step: 'Verified', by: 'Ana Cruz', at: '2099-04-24 10:02:00' }] }),
+  getNetProceedsTo: () => Promise.resolve(null),
 }))
 vi.mock('./session', () => ({ useMe: () => ({ username: 'clerk', name: 'Clerk', roles: [], canEdit: false, canApprove: false, admin: false, mustChangePassword: false, branchCode: 1 }) }))
 vi.mock('./toolbarSlot', () => ({ ToolbarPortal: ({ children }: { children: React.ReactNode }) => <div data-testid="title-bar">{children}</div> }))
@@ -30,7 +32,10 @@ describe('Loan Module', () => {
     expect(await screen.findByRole('button', { name: 'New loan application' })).toBeEnabled()
     const steps = screen.getByRole('list', { name: 'Loan steps' })
     for (const s of ['1 · Profiling', '2 · Deduction', '3 · Verification', '4 · Approval', '5 · Loan Release']) expect(steps).toHaveTextContent(s)
-    expect(steps).toHaveTextContent('In Front Office > Disburse')
+    // what each step is sits behind its ⓘ, not on the card
+    expect(steps).not.toHaveTextContent('In Front Office > Disbursements')
+    await userEvent.hover(within(steps).getByRole('button', { name: 'About Loan Release' }))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('In Front Office > Disbursements')
     expect(await screen.findByText('Loan applications waiting')).toBeInTheDocument()
   })
 
@@ -60,8 +65,8 @@ describe('Loan Module', () => {
     const item = (id: number, name: string, date: string, status: number, waitingForDeductions: boolean) => ({ id, documentNo: `D${id}`, clientId: id, clientName: name, typeCode: 21, typeName: 'Salary loan', refNo: id, amount: 5000, terms: 12, status, statusName: 'New', encodedByName: 'Ana', date, voucherYear: null, voucherControlNo: null, branchCode: 1, waitingForDeductions })
     waiting.mockImplementation(() => Promise.resolve([item(1, 'Cruz', '2099-01-02', 2, false), item(2, 'Abad', '2099-01-01', 1, false), item(3, 'Bato', '2099-01-03', 1, true)]))
     show()
-    await screen.findByText(/Cruz ·/)
-    const order = () => screen.getAllByText(/^(Abad|Bato|Cruz) ·/).map((e) => e.textContent!.split(' ')[0])
+    await screen.findByRole('row', { name: /of Cruz$/ })
+    const order = () => screen.getAllByRole('row', { name: /^Open loan application/ }).map((r) => r.getAttribute('aria-label')!.split(' of ')[1])
     expect(order()).toEqual(['Bato', 'Cruz', 'Abad'])
     const choose = async (label: string) => {
       await userEvent.click(screen.getByRole('combobox', { name: 'Sort by' }))
@@ -88,15 +93,56 @@ describe('Loan Module', () => {
     show()
     const steps = await screen.findByRole('group', { name: 'Show applications at step' })
     expect(await within(steps).findByRole('button', { name: 'All (2)' })).toBeInTheDocument()
-    expect(screen.queryByText(/Member 3 ·/)).toBeNull() // released: only under Released
+    expect(screen.queryByRole('row', { name: /of Member 3$/ })).toBeNull() // released: only under Released
     expect(screen.getByRole('img', { name: /^At step 5 of 5: Loan Release \(Waiting for release in Front Office\)/ })).toBeInTheDocument()
     await userEvent.click(within(steps).getByRole('button', { name: '5 · Release (1)' }))
-    expect(screen.getByText(/Member 2 ·/)).toBeInTheDocument()
-    expect(screen.queryByText(/Member 1 ·/)).toBeNull()
+    expect(screen.getByRole('row', { name: /of Member 2$/ })).toBeInTheDocument()
+    expect(screen.queryByRole('row', { name: /of Member 1$/ })).toBeNull()
     await userEvent.click(within(steps).getByRole('button', { name: 'Released (1)' }))
-    expect(screen.getByText(/Member 3 ·/)).toBeInTheDocument()
-    expect(screen.getByText(/released 2099-01-03/)).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'Released on 2099-01-03. All 5 steps done.' })).toBeInTheDocument()
+    expect(screen.getByRole('row', { name: /of Member 3$/ })).toBeInTheDocument()
+        expect(screen.getByRole('img', { name: 'Released on 2099-01-03. All 5 steps done.' })).toBeInTheDocument()
+  })
+
+  it('lists the applications in a grid with the old list’s columns, searchable', async () => {
+    perms.mockResolvedValue({ canAdd: true, canDeduct: true, canVerify: true, canApprove: true })
+    waiting.mockImplementation(() => Promise.resolve([
+      { id: 7, documentNo: '00032704', clientId: 28711, clientName: 'Osting, Samson M.', typeCode: 50, typeName: 'Back to back MIGS', refNo: 1, amount: 100000, terms: 12, status: 3, statusName: 'Approved', encodedByName: 'Jb Ferrer', date: '2099-04-24', voucherYear: 2099, voucherControlNo: 32704, branchCode: 1, waitingForDeductions: false, approvedOn: '2099-04-25', releaseStatus: 'WAITING FOR APPROVAL', releasedOn: null, approvedByName: 'Ana Cruz', department: 'MAIN OFFICE' },
+      { id: 8, documentNo: '00032705', clientId: 5, clientName: 'Reyes, Ben', typeCode: 21, typeName: 'Salary loan', refNo: 2, amount: 5000, terms: 6, status: 1, statusName: 'New', encodedByName: 'Jb Ferrer', date: '2099-04-26', voucherYear: null, voucherControlNo: null, branchCode: 1, waitingForDeductions: false },
+    ]))
+    show()
+    const grid = await screen.findByRole('table', { name: 'Loan applications waiting' })
+    const heads = within(grid).getAllByRole('columnheader').map((h) => h.textContent)
+    for (const h of ['Doc No.', 'Date', 'Member ID', 'Name', 'Loan type', 'Amount', 'Status', 'Encoded by', 'Approved by', 'Control No.', 'Department']) expect(heads.join('|')).toContain(h)
+    const row = within(grid).getByRole('row', { name: 'Open loan application 00032704 of Osting, Samson M.' })
+    for (const v of ['00032704', 'Back to back MIGS', '100,000.00', 'Ana Cruz', 'MAIN OFFICE']) expect(row).toHaveTextContent(v)
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search Loan applications waiting' }), 'Reyes')
+    expect(within(grid).queryByRole('row', { name: /of Osting/ })).toBeNull()
+    expect(within(grid).getByRole('row', { name: /of Reyes, Ben$/ })).toBeInTheDocument()
+  })
+
+  it('opens an application with its facts in a bordered panel and push buttons, the destructive ones apart', async () => {
+    perms.mockResolvedValue({ canAdd: true, canDeduct: true, canVerify: true, canApprove: true })
+    waiting.mockImplementation(() => Promise.resolve([{ id: 9, documentNo: 'D9', clientId: 9, clientName: 'Osting, Samson M.', typeCode: 21, typeName: 'Salary loan', refNo: 4, amount: 100000, terms: 12, status: 1, statusName: 'New', encodedByName: 'Jb Ferrer', date: '2099-04-24', voucherYear: null, voucherControlNo: null, branchCode: 1, waitingForDeductions: false }]))
+    show()
+    await userEvent.click(await screen.findByRole('row', { name: /of Osting, Samson M\.$/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Loan application D9' })
+    const facts = within(dialog).getByRole('region', { name: 'About this application' })
+    for (const [k, v] of [['Member', 'Osting, Samson M.'], ['Loan type', 'Salary loan'], ['Amount', '100,000.00'], ['Terms', '12 months'], ['Loan ref', '4'], ['Status', 'New']]) {
+      expect(within(facts).getByText(k).nextElementSibling).toHaveTextContent(v)
+    }
+    expect(within(facts).getByText('Encoded by').nextElementSibling).toHaveTextContent('Jb Ferrer')
+    expect(within(facts).getByText('Approved by').nextElementSibling).toHaveTextContent('—')
+    const voucher = within(dialog).getByRole('table', { name: 'Release voucher preview' })
+    expect(within(voucher).getByRole('row', { name: /Loan principal/ })).toHaveTextContent('1-21-1 · Loans receivable')
+    expect(within(voucher).getByRole('row', { name: /Cash/ })).not.toHaveTextContent('·')
+    const history = await within(dialog).findByRole('table', { name: 'Who did each step' })
+    expect(within(history).getByRole('row', { name: /Verified/ })).toHaveTextContent('Ana Cruz')
+    expect(within(history).getByRole('row', { name: /Verified/ })).toHaveTextContent('2099-04-24 10:02:00')
+    for (const name of ['Close', 'Open step by step', 'Verify']) expect(within(dialog).getByRole('button', { name })).toHaveClass('MuiButton-outlined')
+    expect(within(dialog).getByRole('button', { name: 'Approve' })).toHaveClass('MuiButton-contained')
+    for (const name of ['Cancel application', 'Disapprove']) expect(within(dialog).getByRole('button', { name })).toHaveClass('MuiButton-outlined', 'MuiButton-colorError')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Disapprove' }))
+    expect(within(dialog).getByRole('button', { name: 'Confirm disapprove' })).toBeDisabled()
   })
 
   it('says so when the person has none of the steps', async () => {
@@ -138,10 +184,10 @@ describe('Loan Module', () => {
     expect(within(menu).queryByRole('menuitem', { name: /Loan Setup/ })).toBeNull()
     await userEvent.click(within(menu).getByRole('menuitem', { name: /Waiting for deductions/ }))
     expect(await screen.findByText('Loan applications waiting · Waiting for deductions')).toBeInTheDocument()
-    expect(screen.getByText(/Member 1 ·/)).toBeInTheDocument()
-    expect(screen.queryByText(/Member 2 ·/)).toBeNull()
+    expect(screen.getByRole('row', { name: /of Member 1$/ })).toBeInTheDocument()
+    expect(screen.queryByRole('row', { name: /of Member 2$/ })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'All (3)' }))
-    expect(await screen.findByText(/Member 2 ·/)).toBeInTheDocument()
+    expect(await screen.findByRole('row', { name: /of Member 2$/ })).toBeInTheDocument()
   })
 
   it('narrows the list with the step buttons over it, each with its count', async () => {
@@ -154,8 +200,8 @@ describe('Loan Module', () => {
     for (const [name, shown, hidden] of [['2 · Deduction (1)', 1, 2], ['3 · Verification (1)', 2, 3], ['4 · Approval (1)', 3, 1]] as const) {
       await userEvent.click(within(steps).getByRole('button', { name }))
       expect(within(steps).getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true')
-      expect(screen.getByText(new RegExp(`Member ${shown} ·`))).toBeInTheDocument()
-      expect(screen.queryByText(new RegExp(`Member ${hidden} ·`))).toBeNull()
+      expect(screen.getByRole('row', { name: new RegExp(`of Member ${shown}$`) })).toBeInTheDocument()
+      expect(screen.queryByRole('row', { name: new RegExp(`of Member ${hidden}$`) })).toBeNull()
     }
   })
 })

@@ -1,8 +1,10 @@
-import { Alert, Box, Button, Chip, Skeleton, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { Box, Button, Chip, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { AccountWithTitle } from './ui/AccountWithTitle'
+import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import {
-  approveLoanApplication, cancelLoanApplication, disapproveLoanApplication, getLoanApplication, getLoanRelease, verifyLoanApplication,
+  approveLoanApplication, cancelLoanApplication, disapproveLoanApplication, getDisclosurePdf, getLoanApplication, getLoanRelease, verifyLoanApplication,
   type LoanApplicationDetail, getLoanAppPermissions, getLoanAppTemplate, saveLoanDeductions,
 } from './api'
 import { announceLoanApplicationSaved, closeThisWindow, FORM_SIZE, resizeThisWindow, SEARCH_SIZE } from './detachedWindow'
@@ -13,6 +15,12 @@ import LoanApplicantCard from './LoanApplicantCard'
 import LoanStepper from './LoanStepper'
 import { labelOf } from './ui/labels'
 import LoanDeductionFields, { deductionInput, type DeductionAmounts, type Payoffs } from './LoanDeductionFields'
+import { notifyError } from './ui/notices'
+import { Loading } from './ui/Loading'
+import { InfoTip } from './appleUi'
+import { printPdf } from './ui/printPdf'
+import LoanReviewsCard from './LoanReviewsCard'
+import LoanSecuritiesCard from './LoanSecuritiesCard'
 
 
 const STEPS = [{ label: 'Profiling' }, { label: 'Deduction' }, { label: 'Verification' }, { label: 'Approval' }, { label: 'Loan Release' }]
@@ -27,7 +35,7 @@ function Lines({ d }: { d: LoanApplicationDetail }) {
       <TableBody>
         {d.lines.map((l, i) => (
           <TableRow key={i}>
-            <TableCell>{l.description}</TableCell><TableCell>{l.account ?? '—'}</TableCell>
+            <TableCell>{l.description}</TableCell><TableCell><AccountWithTitle account={l.account} title={l.title} /></TableCell>
             <TableCell align="right" sx={cell}>{l.amount > 0 ? money(l.amount) : ''}</TableCell>
             <TableCell align="right" sx={cell}>{l.amount < 0 ? money(-l.amount) : ''}</TableCell>
           </TableRow>
@@ -41,15 +49,15 @@ function Summary({ d }: { d: LoanApplicationDetail }) {
   const a = d.item
   return (
     <Box sx={{ mb: 1.5 }}>
-      <Typography sx={{ fontSize: 17, fontWeight: 700, letterSpacing: '-0.01em' }}>{a.clientName ?? `Member ${a.clientId}`} · {money(a.amount)}</Typography>
-      <Typography sx={{ fontSize: 13 }} color="text.secondary">
+      <Typography variant="h5" component="p">{a.clientName ?? `Member ${a.clientId}`} · {money(a.amount)}</Typography>
+      <Typography color="text.secondary">
         {a.documentNo} · {a.typeName} · {a.terms} months · loan ref {a.refNo} · encoded by {a.encodedByName ?? '—'} on {a.date}
       </Typography>
       {d.coMakerHolds.length > 0 && (
         <Box sx={{ mt: 1 }}>
-          <Typography sx={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase' }} color="text.secondary">Co-maker holds</Typography>
+          <Typography variant="caption" sx={{ fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase' }} color="text.secondary">Co-maker holds</Typography>
           {d.coMakerHolds.map((h) => (
-            <Typography key={h.clientId} sx={{ fontSize: 13, ...cell }}>
+            <Typography key={h.clientId} sx={{ ...cell }}>
               {h.name ?? `Member ${h.clientId}`} · {money(h.amount)} on {h.accountType ?? h.slt} {h.refNo} · {h.placed ? 'held' : 'held when the release is posted'}
             </Typography>
           ))}
@@ -64,8 +72,10 @@ function StepPage({ title, hint, children, actions }: { title: string; hint: str
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
       <Box sx={{ flex: 1, overflow: 'auto', px: 3, py: 1 }}>
-        <Typography component="h2" sx={{ fontSize: 20, fontWeight: 600, letterSpacing: '-0.01em' }}>{title}</Typography>
-        <Typography sx={{ fontSize: 13, mb: 1.5 }} color="text.secondary">{hint}</Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, mb: 1.5 }}>
+          <Typography component="h2" sx={{ fontSize: 20, fontWeight: 600, letterSpacing: '-0.01em' }}>{title}</Typography>
+          <InfoTip label={`About ${title}`}>{hint}</InfoTip>
+        </Box>
         {children}
       </Box>
       {actions && <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 1, p: 2, flexWrap: 'wrap' }}>{actions}</Box>}
@@ -92,7 +102,7 @@ function DeductionStep({ d, onSaved, onError }: { d: LoanApplicationDetail; onSa
     mutationFn: () => saveLoanDeductions(it.branchCode, it.clientId, it.id, deductionInput(ded, paid)),
     onSuccess: onSaved, onError,
   })
-  if (template.isLoading) return <Skeleton variant="rounded" height={160} />
+  if (template.isLoading) return <Loading what="the loan type's setup" />
   if (template.error) return <Alert severity="error">{(template.error as Error).message}</Alert>
   if (!template.data) return null
   return (
@@ -116,9 +126,9 @@ export default function LoanApplicationWindow() {
   // Changing the member remounts the form, which clears it, as picking a different member does.
   const [formKey, setFormKey] = useState(0)
   const [picked, setPicked] = useState<{ branchCode: number; clientId: number } | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const [ending, setEnding] = useState<'cancel' | 'disapprove' | null>(null)
   const [reason, setReason] = useState('')
+  const [resolution, setResolution] = useState('')
   const close = () => { void closeThisWindow() }
 
   // Asked again every 30 seconds (and when the window regains focus) until the loan is released, so a release posted in Front Office shows here
@@ -152,15 +162,24 @@ export default function LoanApplicationWindow() {
     for (const k of ['loan-application', 'loan-applications', 'loan-release', 'loan-releases', 'member-loans']) void qc.invalidateQueries({ queryKey: [k] })
     announceLoanApplicationSaved()
   }
-  const done = () => { setError(null); setViewStep(null); setEnding(null); setReason(''); refresh() }
-  const fail = (e: unknown) => setError((e as Error).message)
+  const done = () => { setViewStep(null); setEnding(null); setReason(''); refresh() }
+  const fail = (e: unknown) => notifyError((e as Error).message)
   const verify = useMutation({ meta: { done: 'Application verified.' }, mutationFn: () => verifyLoanApplication(appId!), onSuccess: done, onError: fail })
-  const approve = useMutation({ meta: { done: 'Application approved.' }, mutationFn: () => approveLoanApplication(appId!), onSuccess: done, onError: fail })
+  const approve = useMutation({ meta: { done: 'Application approved.' }, mutationFn: () => approveLoanApplication(appId!, d?.boardApproval ? resolution.trim() : undefined), onSuccess: done, onError: fail })
   const end = useMutation({
     mutationFn: () => (ending === 'cancel' ? cancelLoanApplication : disapproveLoanApplication)(appId!, reason.trim()),
     onSuccess: done, onError: fail,
   })
   const busy = verify.isPending || approve.isPending || end.isPending
+  // The Truth in Lending disclosure, for the member to read and sign before release: only once the deductions (the charges and net proceeds) are known.
+  const disclose = useMutation({
+    mutationFn: () => getDisclosurePdf(appId!).then((f) => printPdf(f, `disclosure-statement-${appId}.pdf`)),
+    onError: notifyError,
+    meta: { done: (how: unknown) => (how === 'saved' ? 'The disclosure statement was saved as a PDF; open it to print.' : 'The disclosure statement is ready to print.') },
+  })
+  const disclosure = appId != null && !waiting && !stopped && (
+    <Button disabled={disclose.isPending} onClick={() => disclose.mutate()}>{disclose.isPending ? 'Preparing…' : 'Disclosure statement'}</Button>
+  )
 
   const canEnd = status === NEW || status === VERIFIED || status === APPROVED
   const endRow = canEnd && (
@@ -174,9 +193,18 @@ export default function LoanApplicationWindow() {
     </>
   )
   const problems = d?.problems.map((p) => <Alert key={p} severity="warning" sx={{ mb: 1 }}>{p}</Alert>)
-  const needDetail = (render: (x: LoanApplicationDetail) => ReactNode) => detail.isLoading ? <Skeleton variant="rounded" height={160} />
+  // the credit investigation and counselling, recorded by someone who may verify or approve while the application waits for approval
+  const reviewsCard = (x: LoanApplicationDetail) => (
+    <LoanReviewsCard applicationId={x.item.id} amount={x.item.amount} reviews={x.reviews} available={x.reviewsAvailable}
+      canRecord={(status === NEW || status === VERIFIED) && !!(perms.data?.canVerify || perms.data?.canApprove)} onSaved={refresh} />
+  )
+  // the mortgage inscription and insurance the release waits for, recordable until the loan is released
+  const securitiesCard = (x: LoanApplicationDetail) => (
+    <LoanSecuritiesCard applicationId={x.item.id} amount={x.item.amount} records={x.securities} lienNeeded={x.lienNeeded} available={x.securitiesAvailable}
+      canRecord={(status === NEW || status === VERIFIED || status === APPROVED) && releaseStatus !== 'POSTED' && !!(perms.data?.canVerify || perms.data?.canApprove)} onSaved={refresh} />
+  )
+  const needDetail = (render: (x: LoanApplicationDetail) => ReactNode) => detail.isLoading ? <Loading what="the application" />
     : detail.error ? <Alert severity="info">{(detail.error as Error).message}</Alert> : d ? render(d) : null
-  const errorAlert = error && <Alert severity="error" sx={{ mb: 1 }} onClose={() => setError(null)}>{error}</Alert>
 
   let page: ReactNode = null
   if (appId == null) {
@@ -184,17 +212,17 @@ export default function LoanApplicationWindow() {
   } else if (viewing === 2) {
     page = (
       <StepPage title="Verification" hint="Check the application, the member's record and documents, and the figures from the Deduction step."
-        actions={<>{endRow}{status === NEW && !waiting && <Button variant="contained" disabled={busy} onClick={() => verify.mutate()}>Verify</Button>}
+        actions={<>{endRow}{disclosure}{status === NEW && !waiting && <Button variant="contained" disabled={busy} onClick={() => verify.mutate()}>Verify</Button>}
           {status != null && status !== NEW && !stopped && <Chip color="success" variant="outlined" label="Verified" />}</>}>
-        {errorAlert}{waiting && <Alert severity="info" sx={{ mb: 1 }}>The deductions are not in yet, so this application cannot be verified.</Alert>}
-        {needDetail((x) => <><Summary d={x} />{problems}<Lines d={x} /></>)}
+        {waiting && <Alert severity="info" sx={{ mb: 1 }}>The deductions are not in yet, so this application cannot be verified.</Alert>}
+        {needDetail((x) => <><Summary d={x} />{problems}<Lines d={x} />{reviewsCard(x)}</>)}
       </StepPage>
     )
   } else if (viewing === 1 && waiting) {
     page = (
       <StepPage title="Deduction" hint="Fees, share capital and pay-offs come out of the proceeds. Fill them in; the application can be verified once they are saved."
         actions={<>{endRow}<Chip color="warning" variant="outlined" label="Waiting for deductions" /></>}>
-        {errorAlert}
+        
         {perms.data?.canDeduct
           ? needDetail((x) => <DeductionStep d={x} onSaved={done} onError={fail} />)
           : <Alert severity="info">This application waits for its deductions. Someone who may do the <b>2 · Deduction</b> step fills them in (Settings &gt; Users, Receivables, Loan process).</Alert>}
@@ -203,12 +231,12 @@ export default function LoanApplicationWindow() {
   } else if (viewing === 1) {
     page = (
       <StepPage title="Deduction" hint="Fees, share capital and pay-offs come out of the proceeds. This is the net the member receives."
-        actions={<>{endRow}{!stopped && <Chip color="success" variant="outlined" label="Deductions done" />}</>}>
-        {errorAlert}{needDetail((x) => (
+        actions={<>{endRow}{disclosure}{!stopped && <Chip color="success" variant="outlined" label="Deductions done" />}</>}>
+        {needDetail((x) => (
           <>
             <Summary d={x} />{problems}<Lines d={x} />
             <Typography sx={{ mt: 1.5, ...cell }}>Deductions {money(x.totalDeductions)} · Net proceeds <strong>{money(x.netProceeds)}</strong></Typography>
-            <Typography sx={{ fontSize: 12, mt: 1 }} color="text.secondary">To change a deduction, disapprove or cancel this application and encode it again.</Typography>
+            <Typography variant="body2" sx={{ mt: 1 }} color="text.secondary">To change a deduction, disapprove or cancel this application and encode it again.</Typography>
           </>
         ))}
       </StepPage>
@@ -216,12 +244,19 @@ export default function LoanApplicationWindow() {
   } else if (viewing === 3) {
     page = (
       <StepPage title="Approval" hint="Approving creates the release voucher. The encoder cannot approve, and the verifier cannot approve unless an administrator allowed it."
-        actions={<>{endRow}{(status === NEW || status === VERIFIED) && !waiting && <Button variant="contained" disabled={busy || !!d?.problems.length} onClick={() => approve.mutate()}>Approve</Button>}
+        actions={<>{endRow}{disclosure}{(status === NEW || status === VERIFIED) && !waiting && <Button variant="contained" disabled={busy || !!d?.problems.length || (!!d?.boardApproval && !resolution.trim())} onClick={() => approve.mutate()}>Approve</Button>}
           {status === APPROVED && <Chip color="success" variant="outlined" label="Approved" />}</>}>
-        {errorAlert}{needDetail((x) => (
+        {needDetail((x) => (
           <>
             <Summary d={x} />{problems}
             <Typography sx={cell}>Net proceeds <strong>{money(x.netProceeds)}</strong> after deductions of {money(x.totalDeductions)}</Typography>
+            {x.boardApproval && (status === NEW || status === VERIFIED) && (
+              <TextField required label="Board resolution approving it" value={resolution} onChange={(e) => setResolution(e.target.value)} sx={{ mt: 1.5, maxWidth: 420 }} fullWidth
+                placeholder="No. and date, e.g. BR 2026-14, 5 Dec 2026" slotProps={{ htmlInput: { maxLength: 200 } }}
+                helperText={`The borrower is tagged ${x.dosri ?? 'a director or officer'}: their loan is approved by the board (CDA MC 2024-07).`} />
+            )}
+            {reviewsCard(x)}
+            {securitiesCard(x)}
           </>
         ))}
       </StepPage>
@@ -229,22 +264,22 @@ export default function LoanApplicationWindow() {
   } else if (viewing === 4) {
     const v = voucher.data?.voucher
     page = (
-      <StepPage title="Loan Release" hint="The money is released in Front Office > Disburse (Loan releases waiting) by the people allowed to release it: the voucher is approved by one person and posted by another."
-        actions={<>{endRow}
+      <StepPage title="Loan Release" hint="The money is released in Front Office > Disbursements (Loan releases waiting) by the people allowed to release it: the voucher is approved by one person and posted by another."
+        actions={<>{endRow}{disclosure}
           {releaseStatus === 'WAITING FOR APPROVAL' && <Chip color="warning" variant="outlined" label="Waiting for release in Front Office" />}
           {releaseStatus === 'APPROVED' && <Chip color="warning" variant="outlined" label="Approved, waiting to be posted in Front Office" />}
           {releaseStatus === 'POSTED' && <Chip color="success" label={d?.item.releasedOn ? `Released on ${d.item.releasedOn}` : 'Released'} />}</>}>
-        {errorAlert}
+        
         {status !== APPROVED && <Alert severity="info">The application must be approved before it can be released.</Alert>}
-        {voucher.isLoading && <Skeleton variant="rounded" height={160} />}
+        {voucher.isLoading && <Loading what="the release voucher" />}
         {status === APPROVED && voucher.error && (
-          <Typography sx={{ fontSize: 13 }} color="text.secondary">
+          <Typography color="text.secondary">
             {releaseStatus ? 'Where the release stands is shown above. ' : ''}The release voucher's lines are shown to those who may look up Cash Vouchers (Settings &gt; Users, Transaction Types).
           </Typography>
         )}
         {v && (
           <>
-            <Typography sx={{ fontSize: 13, mb: 1 }} color="text.secondary">
+            <Typography sx={{ mb: 1 }} color="text.secondary">
               Voucher {v.documentNo} · {v.clientName ?? `Member ${v.clientId}`} · dated {v.date} · {labelOf(v.status).toLowerCase()}{v.approvedByName ? ` · approved by ${v.approvedByName}` : ''}
             </Typography>
             {voucher.data?.problems.map((p) => <Alert key={p} severity="warning" sx={{ mb: 1 }}>{p}</Alert>)}
@@ -253,7 +288,7 @@ export default function LoanApplicationWindow() {
               <TableBody>
                 {voucher.data?.lines.map((l) => (
                   <TableRow key={l.seq}>
-                    <TableCell>{l.account}</TableCell><TableCell>{l.slc ? `${l.slc}/${l.slt}/${l.refNo} (event ${l.event})` : '—'}</TableCell>
+                    <TableCell><AccountWithTitle account={l.account} title={l.title} /></TableCell><TableCell>{l.slc ? `${l.slc}/${l.slt}/${l.refNo} (event ${l.event})` : '—'}</TableCell>
                     <TableCell align="right" sx={cell}>{l.amount > 0 ? money(l.amount) : ''}</TableCell>
                     <TableCell align="right" sx={cell}>{l.amount < 0 ? money(-l.amount) : ''}</TableCell>
                   </TableRow>
@@ -262,12 +297,13 @@ export default function LoanApplicationWindow() {
             </Table>
           </>
         )}
+        {status === APPROVED && d && securitiesCard(d)}
       </StepPage>
     )
   }
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100dvh' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       {applicant && (
         <Box sx={{ ...appear, px: 3, pt: 2, display: 'grid', gridTemplateColumns: canChangeMember ? '3fr 1fr' : '1fr', gap: 1.5, alignItems: 'stretch' }}>
           <LoanApplicantCard key={`${applicant.branchCode}-${applicant.clientId}`} id={applicant} />

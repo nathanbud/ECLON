@@ -47,7 +47,7 @@ import ph.coop.core.loan.ReceivablesAging.Spec;
 class ReceivablesAgingController {
 
     static final String REPORT_ID = "receivables-aging";
-    private static final int BRANCH = 1, EVENT_PRINCIPAL = 11;
+    private static final int EVENT_PRINCIPAL = 11;
     static final List<Integer> CLASSES = List.of(12, 13, 25);
 
     record TypeOption(int code, String name) {}
@@ -103,7 +103,7 @@ class ReceivablesAgingController {
     }
 
     static boolean may(Authentication auth) {
-        return auth.getAuthorities().stream().anyMatch((a) -> a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ROLE_ACCOUNTANT"));
+        return auth.getAuthorities().stream().anyMatch((a) -> a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ROLE_ACCOUNTANT") || a.getAuthority().equals("ROLE_BOOKKEEPER") || a.getAuthority().equals("ROLE_AUDITOR"));
     }
 
     private static void check(Authentication auth) {
@@ -116,7 +116,7 @@ class ReceivablesAgingController {
         Map<Integer, String> classNames = lookup("SELECT SLClassID, SLClassDesc FROM slclass");
         Map<Integer, List<TypeOption>> types = new HashMap<>();
         jdbc.query("SELECT SLTypeSLC_CODE, SLTypeSLT_CODE, SLTypeM_DESC FROM sltype WHERE SLTypeBR_CODE = ? ORDER BY SLTypeSLC_CODE, SLTypeSLT_CODE",
-            (rs) -> { types.computeIfAbsent(rs.getInt(1), k -> new ArrayList<>()).add(new TypeOption(rs.getInt(2), rs.getString(3))); }, BRANCH);
+            (rs) -> { types.computeIfAbsent(rs.getInt(1), k -> new ArrayList<>()).add(new TypeOption(rs.getInt(2), rs.getString(3))); }, ph.coop.core.db.HomeBranch.code());
         List<ClassOption> classes = new ArrayList<>();
         for (int c : CLASSES) classes.add(new ClassOption(c, classNames.getOrDefault(c, "Class " + c), types.getOrDefault(c, List.of())));
         List<Choice> groupings = ReceivablesAging.GROUPINGS.entrySet().stream().map((e) -> new Choice(e.getKey(), e.getValue())).toList();
@@ -165,7 +165,7 @@ class ReceivablesAgingController {
             if (!n.isEmpty() && n.get(0) != null && !n.get(0).isBlank()) coop = n.get(0).trim();
         }
         List<String[]> office = jdbc.query("SELECT BranchesDesc, Address, ACRONYM FROM branches WHERE BranchesID = ?",
-            (rs, i) -> new String[] {rs.getString(1), rs.getString(2), rs.getString(3)}, BRANCH);
+            (rs, i) -> new String[] {rs.getString(1), rs.getString(2), rs.getString(3)}, ph.coop.core.db.HomeBranch.code());
         String[] o = office.isEmpty() ? new String[3] : office.get(0);
         if (coop == null) coop = o[2] == null || o[2].isBlank() ? "Cooperative" : o[2].trim();
         return new ReceivablesAgingDocuments.Header(coop, o[0] == null ? "" : o[0].trim(), o[1] == null ? "" : o[1].trim());
@@ -227,7 +227,7 @@ class ReceivablesAgingController {
     private List<String[]> choices(Request r, LocalDate cutOff, Basis basis, Spec spec, List<Integer> classes) {
         Map<Integer, String> classNames = lookup("SELECT SLClassID, SLClassDesc FROM slclass");
         Map<Long, String> typeNames = new HashMap<>();
-        jdbc.query("SELECT SLTypeSLC_CODE, SLTypeSLT_CODE, SLTypeM_DESC FROM sltype WHERE SLTypeBR_CODE = ?", (rs) -> { typeNames.put(typeKey(rs.getInt(1), rs.getInt(2)), rs.getString(3)); }, BRANCH);
+        jdbc.query("SELECT SLTypeSLC_CODE, SLTypeSLT_CODE, SLTypeM_DESC FROM sltype WHERE SLTypeBR_CODE = ?", (rs) -> { typeNames.put(typeKey(rs.getInt(1), rs.getInt(2)), rs.getString(3)); }, ph.coop.core.db.HomeBranch.code());
         List<String[]> out = new ArrayList<>();
         out.add(new String[] {"Cut-off date", cutOff.toString()});
         out.add(new String[] {"Aged by", basis == Basis.PAR ? "PAR @ " + spec.parDays() + " days (days the oldest unpaid instalment is late)" : "Maturity @ " + spec.parDays() + " days (days past the maturity date)"});
@@ -329,7 +329,7 @@ class ReceivablesAgingController {
     /** Every receivable account with principal outstanding on the cut-off date, with what the groupings need. */
     private List<Account> load(LocalDate cutOff, List<Integer> classes, Set<Long> types, int[] noSchedule, boolean interest, boolean penalty) {
         List<Object> args = new ArrayList<>();
-        args.add(BRANCH);
+        args.add(ph.coop.core.db.HomeBranch.code());
         args.addAll(classes);
         args.add(cutOff);
         Map<Key, Object[]> ledger = new HashMap<>();
@@ -356,7 +356,7 @@ class ReceivablesAgingController {
                 Key k = new Key(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4));
                 if (ledger.containsKey(k)) info.put(k, new Object[] {dateOrNull(rs, 5), dateOrNull(rs, 6), intOrNull(rs, 7), intOrNull(rs, 8), intOrNull(rs, 9), intOrNull(rs, 10), intOrNull(rs, 11), intOrNull(rs, 12), intOrNull(rs, 13),
                     rs.getBigDecimal(14), rs.getBigDecimal(15)});
-            }, BRANCH, BRANCH);
+            }, ph.coop.core.db.HomeBranch.code(), ph.coop.core.db.HomeBranch.code());
 
         // the repayment schedule, for how late the oldest unpaid instalment is
         Map<Key, List<Due>> dues = new HashMap<>();
@@ -368,13 +368,13 @@ class ReceivablesAgingController {
                 LocalDate due = rs.getDate(5).toLocalDate();
                 dues.computeIfAbsent(k, x -> new ArrayList<>()).add(new Due(due, rs.getBigDecimal(6), rs.getBigDecimal(7)));
                 if (interest && rs.getBigDecimal(8) != null) balances.computeIfAbsent(k, x -> new ArrayList<>()).add(new ScheduleDate(due, rs.getBigDecimal(8)));
-            }, prepend(BRANCH, classes));
+            }, prepend(ph.coop.core.db.HomeBranch.code(), classes));
 
         // the Accrued Interest tab: every principal, interest and penalty row of the accounts, in posting order, for the worksheet's walk
         Map<Key, List<Entry>> entries = new HashMap<>();
         if (interest) {
             List<Object> a = new ArrayList<>();
-            a.add(BRANCH);
+            a.add(ph.coop.core.db.HomeBranch.code());
             a.addAll(classes);
             a.add(cutOff);
             jdbc.query("SELECT SL_CLIENTID, SLC_CODE, SLT_CODE, REF_NO, TR_DATE, TR_CODE, TR_CTLNO, TR_DOCNO, SLE_CODE, AMT FROM sldtl WHERE SL_BRCODE = ? AND SLC_CODE IN (" + marks(classes.size()) + ")"
@@ -392,10 +392,10 @@ class ReceivablesAgingController {
             + " FROM client WHERE ClientIDBrCode = ?", (rs) -> {
                 int id = rs.getInt(1);
                 if (clientIds.contains(id)) clients.put(id, new Object[] {rs.getString(2), intOrNull(rs, 3), intOrNull(rs, 4), intOrNull(rs, 5), intOrNull(rs, 6), intOrNull(rs, 7), intOrNull(rs, 8), intOrNull(rs, 9), intOrNull(rs, 10)});
-            }, BRANCH);
+            }, ph.coop.core.db.HomeBranch.code());
         Map<Integer, String> classNames = lookup("SELECT SLClassID, SLClassDesc FROM slclass");
         Map<Long, String> typeNames = new HashMap<>();
-        jdbc.query("SELECT SLTypeSLC_CODE, SLTypeSLT_CODE, SLTypeM_DESC FROM sltype WHERE SLTypeBR_CODE = ?", (rs) -> { typeNames.put(typeKey(rs.getInt(1), rs.getInt(2)), rs.getString(3)); }, BRANCH);
+        jdbc.query("SELECT SLTypeSLC_CODE, SLTypeSLT_CODE, SLTypeM_DESC FROM sltype WHERE SLTypeBR_CODE = ?", (rs) -> { typeNames.put(typeKey(rs.getInt(1), rs.getInt(2)), rs.getString(3)); }, ph.coop.core.db.HomeBranch.code());
         Map<Integer, String> status = lookup("SELECT CTS_TypeCode, CTS_TypeDesc FROM cts_type");
         Map<Integer, String> loanClass = lookup("SELECT LoanClassID, LoanClassDesc FROM loanclass");
         Map<Integer, String> purpose = lookup("SELECT LoanPurposeID, LoanPurposeDesc FROM loanpurpose");
@@ -409,14 +409,14 @@ class ReceivablesAgingController {
         Map<Integer, String> employer = lookup("SELECT EmpCodeID, EmpCodeDesc FROM empcode");
         Map<Integer, String> acctStatus = lookup("SELECT AcctStatID, AcctStatDesc FROM acctstat");
         Map<Integer, String> clientType = lookup("SELECT ClientTypeID, ClientTypeDesc FROM clienttype");
-        Map<Integer, String> collector = lookup("SELECT CollChartID, CollChartDesc FROM collchart WHERE CollChartBR_CODE = ?", BRANCH);
+        Map<Integer, String> collector = lookup("SELECT CollChartID, CollChartDesc FROM collchart WHERE CollChartBR_CODE = ?", ph.coop.core.db.HomeBranch.code());
         Map<Integer, String> geo = new HashMap<>();
         Map<Integer, Integer> geoCollector = new HashMap<>();
         jdbc.query("SELECT GeoID, GeoDesc, GeoCollChartID FROM geo WHERE GeoBR_CODE = ?", (rs) -> {
             geo.put(rs.getInt(1), rs.getString(2));
             Integer c = intOrNull(rs, 3);
             if (c != null) geoCollector.put(rs.getInt(1), c);
-        }, BRANCH);
+        }, ph.coop.core.db.HomeBranch.code());
 
         List<Account> out = new ArrayList<>();
         for (Map.Entry<Key, Object[]> e : ledger.entrySet()) {

@@ -25,7 +25,7 @@ public final class LedgerRules {
     /** The document number in the style's form: {@code *0000123} for a journal, {@code 00000123} for a closing entry. */
     public static String documentNo(Voucher.Style style, long ctl) {
         return switch (style) {
-            case GENERAL_JOURNAL -> String.format("*%07d", ctl);
+            case GENERAL_JOURNAL, MARKED_POSTED, CASH_POSITION -> String.format("*%07d", ctl);
             case CLOSING_ENTRY -> String.format("%08d", ctl);
         };
     }

@@ -1,4 +1,5 @@
-import { getJson, http, send, errorFrom } from './http'
+import { getJson, http, send } from './http'
+import { saveDownload } from '../ui/download'
 
 export type CicStatus = 'DRAFT' | 'GENERATED' | 'VALIDATED' | 'APPROVED' | 'SUBMITTED' | 'RESULT' | 'RECONCILED'
 
@@ -13,11 +14,17 @@ export interface CicBatch {
 export interface CicRecord { id: number; record_type: 'ID' | 'CI' | 'CN'; seq: number; subject_key: string; contract_no: string | null; status: 'VALID' | 'WARNING' | 'ERROR'; excluded: number }
 export interface CicFinding { severity: 'WARNING' | 'ERROR'; field: string; message: string; record_id: number | null; record_type: string | null; subject_key: string | null; contract_no: string | null }
 
-export const SUBMISSION_TYPES = ['Standard', 'Correction', 'Full resubmission']
+/** The CIC header's submission types, from the server; a type's position is its code in the file. */
+export const listCicSubmissionTypes = () => getJson<string[]>('/api/cic/submission-types')
 
 export const listCicBatches = () => getJson<CicBatch[]>('/api/cic/batches')
 export const getCicBatch = (id: number) => getJson<CicBatch>(`/api/cic/batches/${id}`)
-export const createCicBatch = (b: { submissionType: string; cutOffDate: string; providerCode: string; version: string; remarks: string }) => send<CicBatch>('POST', '/api/cic/batches', b)
+/** A new batch; it carries the cooperative's provider code from CIC settings, not a typed one. */
+export const createCicBatch = (b: { submissionType: string; cutOffDate: string; version: string; remarks: string }) => send<CicBatch>('POST', '/api/cic/batches', b)
+/** The provider code the CIC assigned (Settings > Compliance and Audit > CIC settings); null while it is not set. */
+export const getCicProvider = () => getJson<{ providerCode: string | null }>('/api/cic/provider')
+/** The policy that keeps the provider code (changed through the Policies API, with a reason). */
+export const CIC_PROVIDER_POLICY = 'cic.provider_code'
 export const generateCic = (id: number, sample: number) => send<CicBatch>('POST', `/api/cic/batches/${id}/generate?sample=${sample}`, {})
 export const validateCic = (id: number) => send<CicBatch>('POST', `/api/cic/batches/${id}/validate`, {})
 export const approveCic = (id: number, excludeErrors: boolean, note: string) => send<CicBatch>('POST', `/api/cic/batches/${id}/approve`, { excludeErrors, note })
@@ -29,16 +36,18 @@ export const listCicRecords = (id: number, type: string, status: string, page: n
   getJson<{ total: number; items: CicRecord[] }>(`/api/cic/batches/${id}/records?type=${type}&status=${status}&page=${page}&size=25`)
 export const listCicFindings = (id: number, record?: number) => getJson<CicFinding[]>(`/api/cic/batches/${id}/findings${record ? `?record=${record}` : ''}`)
 
-/** Fetches the batch's file with the sign-in and hands it to the browser as a download. Resolves to the file name the server chose (PREVIEW_ before approval). */
-export async function downloadCicFile(id: number): Promise<string> {
-  const res = await http(`/api/cic/batches/${id}/file`)
-  if (!res.ok) throw new Error(await errorFrom(res))
-  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? `cic-${id}.txt`
-  const url = URL.createObjectURL(await res.blob())
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  a.click()
-  URL.revokeObjectURL(url)
-  return name
+/**
+ * Saves the batch's file, a zip named by the server (PREVIEW_ before it is final). {@code encrypted}: the final zip encrypted to the CIC's public key,
+ * {name}.zip.gpg, the file that is sent (what Kleopatra did by hand). Resolves to the file name.
+ */
+export async function downloadCicFile(id: number, encrypted = false): Promise<string> {
+  return (await saveDownload(encrypted ? `cic-${id}.zip.gpg` : `cic-${id}.zip`, () => http(`/api/cic/batches/${id}/file${encrypted ? '?encrypted=true' : ''}`), { serverName: true })).name
 }
+
+/** The CIC's public key in use: its fingerprint in groups of four (to read against the CIC's), names and dates. {@code ready} false when none is set. */
+export interface CicKey {
+  setUp: boolean; ready: boolean; fingerprint?: string; userIds?: string; created?: string | null; expires?: string | null; expired?: boolean; addedBy?: string; addedAt?: string
+}
+export const getCicKey = () => getJson<CicKey>('/api/cic/key')
+/** An administrator sets the CIC's public key: the text Kleopatra exports, or the .asc file the CIC sent. */
+export const setCicKey = (armored: string) => send<CicKey>('PUT', '/api/cic/key', { armored })

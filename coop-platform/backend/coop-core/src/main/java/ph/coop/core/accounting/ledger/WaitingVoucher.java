@@ -11,9 +11,22 @@ import java.util.List;
  *
  * @param clientId  the payee's client number (the header's TR_CLIENTID and the member lines' ClientIDDT)
  */
-public record WaitingVoucher(String requestKey, String username, int branch, int code, int clientId, String explanation, int encodedBy, List<Line> lines) {
+public record WaitingVoucher(String requestKey, String username, int branch, int code, int clientId, String explanation, int encodedBy, List<Line> lines, Form form) {
+
+    /**
+     * How the voucher is numbered and its lines marked. {@code VOUCHER}: document number {@code *} + 7 digits, lines from 0, no tender type, every line
+     * dated. {@code LOAN_RELEASE}: the release voucher an approved loan application makes, as the old system's loan approval writes it: document number
+     * 8 digits, lines from 1, tender type 1, only member lines dated. {@code ADJUSTED}: as {@code VOUCHER}, with the adjustment flag on the plain lines too
+     * (the time deposit closure's vouchers, as the old system wrote many Cash Vouchers).
+     */
+    public enum Form { VOUCHER, LOAN_RELEASE, ADJUSTED }
+
+    public WaitingVoucher(String requestKey, String username, int branch, int code, int clientId, String explanation, int encodedBy, List<Line> lines) {
+        this(requestKey, username, branch, code, clientId, explanation, encodedBy, lines, Form.VOUCHER);
+    }
 
     public WaitingVoucher {
+        if (form == null) form = Form.VOUCHER;
         if (requestKey == null || requestKey.isBlank()) throw new IllegalArgumentException("A voucher needs a request key.");
         if (code != 21 && code != 22) throw new IllegalArgumentException("Only Cash Vouchers (21) and Check Vouchers (22) wait for approval here.");
         lines = List.copyOf(lines);

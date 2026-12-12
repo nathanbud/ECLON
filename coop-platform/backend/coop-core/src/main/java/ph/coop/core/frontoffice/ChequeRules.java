@@ -16,8 +16,15 @@ public final class ChequeRules {
 
     private ChequeRules() {}
 
-    static final int MAX_AGE_DAYS = 180;
-    static final int MAX_AHEAD_DAYS = 30;
+    /** The oldest a cheque may be dated, in days (Settings > System > Policies). */
+    static int maxAgeDays() {
+        return ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.CHEQUE_MAX_AGE_DAYS);
+    }
+
+    /** The furthest ahead a post-dated cheque may be dated, in days (Settings > System > Policies). */
+    static int maxAheadDays() {
+        return ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.CHEQUE_MAX_AHEAD_DAYS);
+    }
     static final int NUMBER_LENGTH = 15;
 
     /** A cheque as typed at the window. */
@@ -74,8 +81,9 @@ public final class ChequeRules {
         if (c.date() == null) p.add(who + ": enter the date on the cheque.");
         else {
             long age = ChronoUnit.DAYS.between(c.date(), today);
-            if (age > MAX_AGE_DAYS) p.add(who + ": the cheque is dated " + c.date() + ", more than " + MAX_AGE_DAYS + " days ago (stale).");
-            if (-age > MAX_AHEAD_DAYS) p.add(who + ": the cheque is dated " + c.date() + ", more than " + MAX_AHEAD_DAYS + " days ahead.");
+            int maxAge = maxAgeDays(), maxAhead = maxAheadDays();
+            if (age > maxAge) p.add(who + ": the cheque is dated " + c.date() + ", more than " + maxAge + " days ago (stale).");
+            if (-age > maxAhead) p.add(who + ": the cheque is dated " + c.date() + ", more than " + maxAhead + " days ahead.");
         }
         return p;
     }

@@ -2,7 +2,7 @@
 
 What a front office draft becomes when it is posted, following the old system's own vouchers. Keep this note current when the feature changes.
 
-Code: `DraftPostRules` (pure: what each kind may hold), `DraftPostController` (`/api/front-office/drafts/{id}/check` and `/post`), `GeneralVoucherController` (`/api/front-office/vouchers`: waiting, detail, approve, post), `WaitingVoucher` and `Ledger.encodeWaiting` / `approveWaiting` / `postWaiting`. Screens: `DraftPostDialog` (Post… on a saved draft), `WaitingVouchersPanel` (Front Office > Disburse > Vouchers waiting). Tables: `ecis_voucher_cheque` (PostgreSQL `V030` applied; MySQL `V067` written, not applied). Tested by `TellerCompletionTest` and `TellerCompletion.test.tsx`.
+Code: `DraftPostRules` (pure: what each kind may hold), `DraftPostController` (`/api/front-office/drafts/{id}/check` and `/post`), `GeneralVoucherController` (`/api/front-office/vouchers`: waiting, detail, approve, post), `WaitingVoucher` and `Ledger.encodeWaiting` / `approveWaiting` / `postWaiting`. Screens: `DraftPostDialog` (Post… on a saved draft), `WaitingVouchersPanel` (Front Office > Disbursements > Vouchers waiting). Tables: `ecis_voucher_cheque` (PostgreSQL `V030` applied; MySQL `V067` written, not applied). Tested by `TellerCompletionTest` and `TellerCompletion.test.tsx`.
 
 ## Made from Back Office
 

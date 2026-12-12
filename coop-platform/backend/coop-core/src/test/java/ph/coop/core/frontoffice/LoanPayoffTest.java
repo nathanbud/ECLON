@@ -72,6 +72,7 @@ class LoanPayoffTest {
     @BeforeEach
     void setUp() {
         assumeTrue(db.canInsertInto("loanapp", "loan", "amortsched", "loandeduc", "comaker", "slmastersum") && db.tableExists("ecis_single_hand"), "V016 or V017 has not been applied");
+        ph.coop.core.loan.LendingTestPolicies.otherRulesOnly(jdbc);
         try {
             jdbc.update("UPDATE loanapp SET STATUSID = STATUSID WHERE ID = -1");
             jdbc.update("UPDATE transdt SET DTPOSTBY = DTPOSTBY WHERE DTTR_YEAR = -1");
@@ -115,6 +116,7 @@ class LoanPayoffTest {
 
     @Test
     void payingOffAnEarlierLoanBuildsAndPostsItsLines() {
+        ph.coop.core.loan.LendingTestPolicies.set(jdbc, ph.coop.core.config.Policies.LOAN_RENEWAL_PAID, "0"); // a renewal of a loan not yet half paid
         Created c = applications.create(1, client, new Create(48, enough(new BigDecimal("10000")), 5, 5, 2, 2, null, null, null, null, List.of(), List.of(),
             List.of(new Payoff(old.typeCode(), old.refNo(), old.outstanding(), old.interestDue(), BigDecimal.ZERO))), encoder);
         assertEquals(2, jdbc.queryForObject("SELECT LoanMCLASS FROM loan WHERE LoanBR_CODE = 1 AND LoanSLC_CODE = 12 AND LoanSLT_CODE = 48 AND LoanREF_NO = ?", Integer.class, c.refNo()));
@@ -135,8 +137,13 @@ class LoanPayoffTest {
     void aRestructuredLoanRecordsTheLoanItReplaces() {
         BigDecimal amount = enough(new BigDecimal("10000"));
         assertThrows(ResponseStatusException.class, () -> applications.create(1, client, new Create(48, amount, 5, 5, 1, 3, null, null, null, null, List.of(), List.of()), encoder));
+        if (old.interestDue().signum() > 0) { // restructured only once its interest due is paid (CDA MC 2024-07)
+            ResponseStatusException unpaid = assertThrows(ResponseStatusException.class, () -> applications.create(1, client, new Create(48, amount, 5, 5, 1, 3, null, null, null, null,
+                List.of(), List.of(), List.of(new Payoff(old.typeCode(), old.refNo(), old.outstanding(), BigDecimal.ZERO, BigDecimal.ZERO))), encoder));
+            assertTrue(unpaid.getReason().contains("only once its interest due"), unpaid.getReason());
+        }
         Created c = applications.create(1, client, new Create(48, amount, 5, 5, 1, 3, null, null, null, null, List.of(), List.of(),
-            List.of(new Payoff(old.typeCode(), old.refNo(), old.outstanding(), BigDecimal.ZERO, BigDecimal.ZERO))), encoder);
+            List.of(new Payoff(old.typeCode(), old.refNo(), old.outstanding(), old.interestDue(), BigDecimal.ZERO))), encoder);
         Map<String, Object> loan = jdbc.queryForMap("SELECT LoanRESTRUCT, LoanXSLT_CODE, LoanXREF_NO FROM loan WHERE LoanBR_CODE = 1 AND LoanSLC_CODE = 12 AND LoanSLT_CODE = 48 AND LoanREF_NO = ?", c.refNo());
         assertEquals(1, ((Number) loan.get("LoanRESTRUCT")).intValue());
         assertEquals(old.typeCode(), ((Number) loan.get("LoanXSLT_CODE")).intValue());

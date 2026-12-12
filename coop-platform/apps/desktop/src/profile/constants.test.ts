@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FRESH_GROUPS, GROUPS, TABS, TAB_KEYS, groupForKey } from './constants'
+import { FRESH_GROUPS, GROUPS, GROUP_KEYS, SECTION_KEYS, TABS, TAB_KEYS, groupForKey, sectionForKey } from './constants'
 
 describe('profile tabs', () => {
   it('keeps one key for every tab, in the same order', () => {
@@ -39,6 +39,34 @@ describe('keys for the menu groups', () => {
 
   it('has no Accounts key for a member who is not registered yet (that group is absent)', () => {
     expect(groupForKey({ key: 'a', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false }, FRESH_GROUPS)).toBe(-1)
+  })
+})
+
+describe('keys for the Accounts sections', () => {
+  const press = (key: string, groups = GROUPS, mods: Partial<Record<'ctrlKey' | 'altKey' | 'shiftKey', boolean>> = {}) =>
+    sectionForKey({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, ...mods }, groups)
+
+  it('opens each Accounts section by its key, in either case', () => {
+    expect(TABS[press('c')]).toBe('Share Capital')
+    expect(TABS[press('S')]).toBe('Savings')
+    expect(TABS[press('t')]).toBe('Time Deposits')
+    expect(TABS[press('l')]).toBe('Loans')
+    expect(TABS[press('b')]).toBe('Billing')
+    expect(TABS[press('p')]).toBe('Pledges / Insurances')
+  })
+
+  it('gives every Accounts section a key, none repeated and none taken by the group keys or H and M', () => {
+    const accounts = GROUPS.find((g) => g.label === 'Accounts')!.tabs.map((i) => TABS[i])
+    const keys = accounts.map((n) => SECTION_KEYS[n])
+    expect(keys.every(Boolean)).toBe(true)
+    expect(new Set(keys).size).toBe(keys.length)
+    for (const k of keys) expect([...Object.values(GROUP_KEYS), 'H', 'M']).not.toContain(k)
+  })
+
+  it('ignores modifiers, and sections that are not shown', () => {
+    expect(press('s', GROUPS, { ctrlKey: true })).toBe(-1)
+    expect(press('l', GROUPS, { altKey: true })).toBe(-1)
+    expect(press('s', FRESH_GROUPS)).toBe(-1)
   })
 })
 

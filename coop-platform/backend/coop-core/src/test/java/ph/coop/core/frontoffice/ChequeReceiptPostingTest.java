@@ -68,7 +68,7 @@ class ChequeReceiptPostingTest {
                 SELECT a.AccessID, a.AccessUserName, a.AccessTellerNumber, a.AccessDepartment FROM access a
                 JOIN access_trans x ON x.USERID = a.AccessID AND x.BR_CODE = a.AccessBR_CODE AND x.TR_CODE = 10 AND x.CAN_NEW = 1
                 WHERE a.AccessCurrAssign LIKE '%Teller%' AND COALESCE(a.AccessIsHeadCashier, 0) = 0 AND COALESCE(a.AccessIsDisabled, 0) = 0
-                  AND a.AccessTellerNumber > 0 AND a.AccessBR_CODE = 1 AND COALESCE(a.AccessCanAccessFrontOffice, 0) = 1 AND COALESCE(a.AccessDepartment, 0) > 0
+                  AND a.AccessTellerNumber IN (SELECT CTS_TypeCode FROM cts_type WHERE CTS_TypeActive LIKE '11%' AND CTS_TypeCode <> 99) AND a.AccessBR_CODE = 1 AND COALESCE(a.AccessCanAccessFrontOffice, 0) = 1 AND COALESCE(a.AccessDepartment, 0) > 0
                   AND a.AccessLevel <> 'SUPERADMIN' ORDER BY a.AccessID LIMIT 1
                 """);
         assumeTrue(!t.isEmpty(), "no teller who may add cash receipts");

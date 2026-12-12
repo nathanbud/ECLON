@@ -1,13 +1,18 @@
-import { HISTORY_PAGE, getMemberBilling, getMemberDetails, getMemberHistory, getMemberTemplate, type Lookups, type Member } from '../api'
-import { useEffect, useRef, useState } from 'react'
+import { HISTORY_PAGE, getMemberBilling, getMemberDetails, getMemberHistory, getMemberTemplate, type DetailField, type DetailSection, type Lookups, type Member } from '../api'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { EmptyState, Field, Section, SelectField, TableCard } from './fields'
-import { Alert, Box, Button, Skeleton, Table, TableBody, TableCell, TableHead, TableRow, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
+import { Box, Button, MenuItem, Table, TextField, TableBody, TableCell, TableHead, TableRow, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
+import { Alert } from '../ui/Alert'
 import { memberNo, statusOf, type Id } from '../clients'
 import { fmtDate, formatField, when, yearsSince } from './format'
-import { useEdit } from './editing'
+import { fieldSx, useBound, useEdit } from './editing'
 import { PhAddressFields, StreetField } from './PhAddress'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { FiInfo } from 'react-icons/fi'
+import { Loading } from '../ui/Loading'
+import { PhoneAndOnline } from './AdditionalContacts'
+
+const PHONE_AND_ONLINE = 'Phone and online'
 
 /**
  * The address, laid out as it is written on an envelope, one line each: house, unit, block and lot number beside the street name; subdivision, village or building; barangay;
@@ -108,6 +113,7 @@ export function MembershipTab({ m, lk }: { m: Member; lk?: Lookups }) {
         <Field label="Date opened" value={fmtDate(m.dateOpened)} />
         <Field label="Date closed" value={fmtDate(m.closedDate)} />
         <SelectField label="Membership type" lookup="clientType" code={m.clientType} lk={lk} col="ClientType" />
+        <Field label="PMES date" value={fmtDate(m.pmesDate ?? null)} col="PMESDate" raw={m.pmesDate ?? null} kind="date" />
       </Section>
       <Section title="Classification">
         <SelectField label="Branch" lookup="department" code={m.department} lk={lk} col="ClientDEPT" />
@@ -143,6 +149,137 @@ export function PersonalTab({ m, lk }: { m: Member; lk?: Lookups }) {
   )
 }
 
+/** The IDs Government IDs always shows; the others show once they hold a number or are added from the list. */
+const GOV_ID_ALWAYS = ['TINNum', 'GSISNum']
+
+/** Digits typed in groups as far as they go (TIN 3-3-3-3, PhilSys 4-4-4-4), never more than the groups hold. */
+const grouped = (typed: string, groups: number[]) => {
+  let d = typed.replace(/\D/g, '').slice(0, groups.reduce((a, b) => a + b, 0))
+  const parts: string[] = []
+  for (const g of groups) { if (d === '') break; parts.push(d.slice(0, g)); d = d.slice(g) }
+  return parts.join('-')
+}
+
+/** The ID numbers typed as digits with the hyphens written for the person: their groups, placeholder, and what a count of digits still lacks (null when complete). */
+const ID_FORMATS: Record<string, { groups: number[]; placeholder: string; problem: (digits: number) => string | null }> = {
+  // The TIN: 9 digits, or 12 with the 3-digit branch code (the server refuses anything else too, EditRules.tin).
+  TINNum: {
+    groups: [3, 3, 3, 3], placeholder: 'XXX-XXX-XXX',
+    problem: (n) => (n === 0 || n === 9 || n === 12 ? null : n < 9 ? `Type all 9 digits, XXX-XXX-XXX (${9 - n} more).` : `The branch code has 3 digits, XXX-XXX-XXX-XXX (${12 - n} more), or remove it.`),
+  },
+  // PhilSys: the 16-digit PhilSys Card Number printed on the PhilID, not the confidential PSN (EditRules.philsys).
+  PhilSysNum: {
+    groups: [4, 4, 4, 4], placeholder: 'XXXX-XXXX-XXXX-XXXX',
+    problem: (n) => (n === 0 || n === 16 ? null : `Type all 16 digits of the PhilSys Card Number, XXXX-XXXX-XXXX-XXXX (${16 - n} more).`),
+  },
+}
+
+/**
+ * An ID number with a fixed form (TIN, PhilSys): while editing it takes digits only and writes the hyphens itself, never more digits than the form holds, and
+ * says what is missing. A number stored in another form shows as stored until it is changed.
+ */
+function IdNumberField({ f }: { f: DetailField }) {
+  const fmt = ID_FORMATS[f.key]
+  const { live, current, change } = useBound({ col: f.editable ? f.key : undefined, raw: f.value, kind: 'text' })
+  const { draft } = useEdit()
+  if (!live) return <Field label={f.label} value={formatField(f)} />
+  const problem = draft[f.key] !== undefined ? fmt.problem(current.replace(/\D/g, '').length) : null
+  const max = fmt.groups.reduce((a, b) => a + b, 0) + fmt.groups.length - 1
+  return (
+    <TextField label={f.label} value={current} placeholder={fmt.placeholder} fullWidth error={problem != null} helperText={problem ?? undefined}
+      onChange={(e) => change(grouped(e.target.value, fmt.groups))}
+      slotProps={{ inputLabel: { shrink: true }, htmlInput: { inputMode: 'numeric', maxLength: max, 'aria-label': f.label } }}
+      sx={fieldSx(true)} />
+  )
+}
+
+/**
+ * Contacts > Government IDs: TIN and GSIS always; any other ID only when the member has one. While editing, Add another ID lists the IDs not shown yet, and the one
+ * chosen gets its field to type the number in (it goes through the usual approval with the rest of the edit).
+ */
+function GovernmentIds({ sec }: { sec: DetailSection }) {
+  const { editing, draft } = useEdit()
+  const [added, setAdded] = useState<string[]>([])
+  const has = (f: DetailField) => (f.value != null && f.value !== '') || (draft[f.key] ?? '') !== ''
+  const shown = sec.fields.filter((f) => GOV_ID_ALWAYS.includes(f.key) || has(f) || (editing && added.includes(f.key)))
+  const more = editing ? sec.fields.filter((f) => f.editable && !shown.includes(f)) : []
+  return (
+    <Section title={sec.title}>
+      {shown.map((f) => (
+        <Box key={f.key} sx={{ minWidth: 0 }}>
+          {ID_FORMATS[f.key] ? <IdNumberField f={f} /> : <Field label={f.label} value={formatField(f)} col={f.editable ? f.key : undefined} raw={f.value} kind={f.kind} />}
+        </Box>
+      ))}
+      {more.length > 0 && (
+        <TextField select label="Add another ID" value="" fullWidth slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
+          onChange={(e) => setAdded((a) => [...a, e.target.value])}>
+          <MenuItem value="" disabled>Choose an ID</MenuItem>
+          {more.map((f) => <MenuItem key={f.key} value={f.key}>{f.label}</MenuItem>)}
+        </TextField>
+      )}
+    </Section>
+  )
+}
+
+/** One field of a details section: a choice list for a coded field, otherwise a text field; a long value takes the whole row. */
+function DetailFieldBox({ f, lk }: { f: DetailField; lk?: Lookups }) {
+  const v = formatField(f)
+  const wide = f.label === 'Remarks' || (v?.length ?? 0) > 60
+  return (
+    <Box sx={{ gridColumn: wide ? '1 / -1' : undefined, minWidth: 0 }}>
+      {f.lookup
+        ? <SelectField label={f.label} lookup={f.lookup} code={f.code} lk={lk} col={f.editable ? f.key : undefined} />
+        : <Field label={f.label} value={v} col={f.editable ? f.key : undefined} raw={f.value} kind={f.kind} />}
+    </Box>
+  )
+}
+
+/** The sections of Business / Employment that the toggle shows, by side: the details, then each part under its own heading (Salary, the address). */
+const WORK_SIDES = { employment: ['Employment', 'Salary', 'Employer address'], business: ['Business', 'Business address'] } as const
+const WORK_SECTIONS = new Set<string>([...WORK_SIDES.employment, ...WORK_SIDES.business])
+
+/**
+ * Business / Employment's main card: Employment (the employer, the job, pay, and the employer's address and phone) or Business (the member's own business
+ * and its address and phone), switched like the address's Present | Provincial. It opens on Employment, or on Business when only a business is recorded.
+ * Edits on either side are kept when switching; a side with nothing recorded says so outside edit mode.
+ */
+function WorkCard({ sections, lk }: { sections: DetailSection[]; lk?: Lookups }) {
+  const { editing, draft } = useEdit()
+  const filled = (side: keyof typeof WORK_SIDES) => sections.some((s) => (WORK_SIDES[side] as readonly string[]).includes(s.title)
+    && s.fields.some((f) => f.value != null || (draft[f.key] ?? '') !== ''))
+  const [which, setWhich] = useState<keyof typeof WORK_SIDES>(() => (!filled('employment') && filled('business') ? 'business' : 'employment'))
+  const [main, ...parts] = WORK_SIDES[which].map((t) => sections.find((s) => s.title === t))
+  const empty = !editing && !filled(which)
+  return (
+    <Section
+      title={which === 'employment' ? 'Employment' : 'Business'}
+      action={
+        <ToggleButtonGroup size="small" exclusive value={which} onChange={(_, v) => v && setWhich(v)} aria-label="Employment or business"
+          sx={{ '& .MuiToggleButton-root': { py: 0.25, px: 1.25, fontSize: 12, textTransform: 'none' } }}>
+          <ToggleButton value="employment">Employment</ToggleButton>
+          <ToggleButton value="business">Business</ToggleButton>
+        </ToggleButtonGroup>
+      }
+    >
+      {empty ? (
+        <Typography variant="body2" color="text.secondary" sx={{ gridColumn: '1 / -1' }}>
+          {which === 'employment' ? 'No employment is recorded for this member.' : 'No business of the member is recorded.'}
+        </Typography>
+      ) : (
+        <>
+          {main?.fields.map((f) => <DetailFieldBox key={f.key} f={f} lk={lk} />)}
+          {parts.map((part) => part && (
+            <Fragment key={part.title}>
+              <Typography variant="overline" color="text.secondary" sx={{ gridColumn: '1 / -1', lineHeight: 1.6, mt: 0.5 }}>{part.title}</Typography>
+              {part.fields.map((f) => <DetailFieldBox key={f.key} f={f} lk={lk} />)}
+            </Fragment>
+          ))}
+        </>
+      )}
+    </Section>
+  )
+}
+
 /** A tab made of labelled sections, read from the details endpoint. Sections with nothing recorded are left out. */
 export function DetailsTab({ id, tab, title, lk }: { id: Id; tab: string; title: string; lk?: Lookups }) {
   const { editing } = useEdit()
@@ -152,37 +289,33 @@ export function DetailsTab({ id, tab, title, lk }: { id: Id; tab: string; title:
     staleTime: 60_000,
   })
   if (error) return <Alert severity="error">{(error as Error).message}</Alert>
-  if (isLoading) return <Skeleton variant="rounded" height={180} />
+  if (isLoading) return <Loading what="the details" />
   // While editing, empty fields are shown too so a value can be added where there is none yet.
-  const sections = (data?.[tab] ?? []).filter((s) => editing || s.fields.some((f) => f.value != null))
-  if (sections.length === 0) {
+  const sections = (data?.[tab] ?? [])
+    // Phone and online always shows, since its + adds a contact even when the member has none on the profile.
+    .filter((s) => s.fields.length > 0 && (editing || (tab === 'contacts' && s.title === PHONE_AND_ONLINE) || s.fields.some((f) => f.value != null)))
+  const hasWork = tab === 'business' && (data?.[tab] ?? []).some((s) => WORK_SECTIONS.has(s.title) && (editing || s.fields.some((f) => f.value != null)))
+  if (sections.length === 0 && !hasWork) {
     return <EmptyState icon={<FiInfo />} title="Nothing recorded" hint={`There is no ${title.toLowerCase()} information for this member.`} />
   }
-  const card = (sec: (typeof sections)[number]) => (
+  const card = (sec: (typeof sections)[number]) => tab === 'contacts' && sec.title === 'Government IDs' ? <GovernmentIds key={sec.title} sec={sec} />
+    : tab === 'contacts' && sec.title === PHONE_AND_ONLINE ? <PhoneAndOnline key={sec.title} id={id} sec={sec} /> : (
     <Section key={sec.title} title={sec.title}>
-      {sec.fields.map((f) => {
-        const v = formatField(f)
-        const wide = f.label === 'Remarks' || (v?.length ?? 0) > 60
-        return (
-          <Box key={f.label} sx={{ gridColumn: wide ? '1 / -1' : undefined, minWidth: 0 }}>
-            {f.lookup
-              ? <SelectField label={f.label} lookup={f.lookup} code={f.code} lk={lk} col={f.editable ? f.key : undefined} />
-              : <Field label={f.label} value={v} col={f.editable ? f.key : undefined} raw={f.value} kind={f.kind} />}
-          </Box>
-        )
-      })}
+      {sec.fields.map((f) => <DetailFieldBox key={f.label} f={f} lk={lk} />)}
     </Section>
   )
-  // Every section is a full-width card, one under the other. Business / Employment keeps its order: the job and its address first, then Work & income and Income.
+  // Business / Employment: one card with an Employment | Business toggle (like the address's Present | Provincial).
   if (tab === 'business') {
-    const right = new Set(['Work & income', 'Income'])
+    const all = data?.[tab] ?? []
+    const rest = sections.filter((s) => !WORK_SECTIONS.has(s.title))
     return (
       <Box>
-        {sections.filter((s) => !right.has(s.title)).map(card)}
-        {sections.filter((s) => right.has(s.title)).map(card)}
+        <WorkCard sections={all} lk={lk} />
+        {rest.map(card)}
       </Box>
     )
   }
+  // Every section is a full-width card, one under the other.
   return <Box>{sections.map(card)}</Box>
 }
 
@@ -195,7 +328,7 @@ export function HistoryTab({ id }: { id: Id }) {
     getNextPageParam: (last, pages) => (last.length >= HISTORY_PAGE ? pages.length : undefined),
   })
   if (q.error) return <Alert severity="error">{(q.error as Error).message}</Alert>
-  if (q.isLoading) return <Skeleton variant="rounded" height={220} />
+  if (q.isLoading) return <Loading what="the details" />
   const rows = q.data?.pages.flat() ?? []
   if (rows.length === 0) return <EmptyState icon={<FiInfo />} title="No history" hint="No activity has been logged for this member." />
   return (
@@ -211,7 +344,7 @@ export function HistoryTab({ id }: { id: Id }) {
                 <TableCell>{r.activity ?? '—'}</TableCell>
                 <TableCell>
                   {r.info}
-                  {(r.from || r.to) && <Typography component="div" sx={{ fontSize: 12 }} color="text.secondary">{r.from ?? '—'} → {r.to ?? '—'}</Typography>}
+                  {(r.from || r.to) && <Typography variant="body2" component="div" color="text.secondary">{r.from ?? '—'} → {r.to ?? '—'}</Typography>}
                 </TableCell>
               </TableRow>
             ))}
@@ -232,7 +365,7 @@ export function HistoryTab({ id }: { id: Id }) {
 export function BillingTab({ id }: { id: Id }) {
   const { data, error, isLoading } = useQuery({ queryKey: ['member-billing', id], queryFn: () => getMemberBilling(id.branchCode, id.clientId), staleTime: 60_000 })
   if (error) return <Alert severity="error">{(error as Error).message}</Alert>
-  if (isLoading) return <Skeleton variant="rounded" height={160} />
+  if (isLoading) return <Loading what="the details" />
   if (!data || data.length === 0) return <EmptyState icon={<FiInfo />} title="No billing records" hint="Nothing has been billed to this member." />
   return (
     <TableCard>

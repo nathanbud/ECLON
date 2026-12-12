@@ -70,7 +70,7 @@ public class FingerprintController {
         Consent consent = activeConsent(branchCode, clientId);
         List<FingerRow> fingers = jdbc.query("SELECT finger, quality, device, captured_at, captured_by FROM ecis_member_fingerprint WHERE branch_code = ? AND client_id = ? AND status = 'ACTIVE' ORDER BY finger",
             (rs, i) -> new FingerRow(rs.getInt(1), BiometricRules.FINGERS.get(rs.getInt(1)), rs.getInt(2), rs.getString(3), rs.getString(4), rs.getString(5)), branchCode, clientId);
-        return new Summary(consent, fingers, BiometricRules.MIN_QUALITY, BiometricRules.MATCH_THRESHOLD, BiometricRules.RECOMMENDED_FINGERS, matchers.stream().anyMatch(FingerprintMatcher::simulated), BiometricRules.CONSENT_VERSION);
+        return new Summary(consent, fingers, BiometricRules.minQuality(), BiometricRules.matchThreshold(), BiometricRules.RECOMMENDED_FINGERS, matchers.stream().anyMatch(FingerprintMatcher::simulated), BiometricRules.CONSENT_VERSION);
     }
 
     // ---- steps --------------------------------------------------------------------------------------------------
@@ -119,7 +119,7 @@ public class FingerprintController {
             for (Stored other : activeTemplates(c.format())) {
                 boolean sameMember = other.branch == branchCode && other.client == clientId;
                 if (sameMember && other.finger == c.finger()) continue; // this is the finger being replaced
-                if (matcher.score(template, other.template) >= BiometricRules.MATCH_THRESHOLD) {
+                if (matcher.score(template, other.template) >= BiometricRules.matchThreshold()) {
                     if (sameMember) throw new ResponseStatusException(HttpStatus.CONFLICT, "This finger is already enrolled as the " + BiometricRules.FINGERS.get(other.finger).toLowerCase() + ".");
                     audit(auth.getName(), "member.fingerprint.duplicate", branchCode, clientId, null, "matches member " + other.branch + "-" + other.client, "Enrolment refused");
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "This fingerprint is already enrolled for member " + other.branch + "-" + other.client + ". A person can have only one membership record.");
@@ -146,7 +146,7 @@ public class FingerprintController {
             double score = matcher.score(template, s.template);
             if (score > best) { best = score; bestFinger = s.finger; }
         }
-        boolean matched = bestFinger != null && best >= BiometricRules.MATCH_THRESHOLD;
+        boolean matched = bestFinger != null && best >= BiometricRules.matchThreshold();
         audit(auth.getName(), matched ? "member.fingerprint.verified" : "member.fingerprint.verify.failed", branchCode, clientId, null, matched ? BiometricRules.FINGERS.get(bestFinger) : "no match", "Score " + Math.round(best * 100));
         return new VerifyResult(matched, matched ? bestFinger : null, matched ? BiometricRules.FINGERS.get(bestFinger) : null, best);
     }

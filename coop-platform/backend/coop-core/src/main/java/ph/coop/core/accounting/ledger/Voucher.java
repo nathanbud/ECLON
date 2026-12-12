@@ -21,8 +21,39 @@ public record Voucher(String requestKey, String username, int branch, int module
         glOnly = glOnly == null ? List.of() : List.copyOf(glOnly);
     }
 
-    /** One line: the account, the department, and the amount (+ debit, - credit). */
-    public record Line(String account, int dept, Money amount) {}
+    /**
+     * One line: the account, the department, and the amount (+ debit, - credit). A line on a member's account (General Journal only, such as an opening
+     * balance) names it in {@code member}; its account is then the control account of that member account, and the member's ledger gets a row too.
+     */
+    public record Line(String account, int dept, Money amount, Member member, String reference, Member counterpart) {
+        public Line(String account, int dept, Money amount, Member member, String reference) {
+            this(account, dept, amount, member, reference, null);
+        }
+
+        public Line(String account, int dept, Money amount, Member member) {
+            this(account, dept, amount, member, null, null);
+        }
+
+        public Line(String account, int dept, Money amount) {
+            this(account, dept, amount, null, null, null);
+        }
+
+        /** A transfer between two cash positions: this line's position and the other side's (written as the line's second event and number). */
+        public static Line transfer(String account, int dept, Money amount, Member position, Member otherSide) {
+            return new Line(account, dept, amount, position, null, otherSide);
+        }
+    }
+
+    /** The member account a line is on: the member, the class (22 savings, 31 share capital ...), type, reference number, event and the account's status. */
+    public record Member(int clientId, int slc, int typeCode, int refNo, int event, int cts) {
+        /**
+         * A cash position instead of a member (style {@link Style#CASH_POSITION}): the vault, a drawer or a bank, as class 11 of the sub-ledger codes
+         * (type 1 cash, 2 bank, 3 cheques; the event says whose; the number which one).
+         */
+        public static Member cashPosition(int typeCode, int event, int number) {
+            return new Member(0, 11, typeCode, 1, event, number);
+        }
+    }
 
     /**
      * A general-ledger row with no voucher line of its own. Only the year-end close writes these: one-sided rows on the net surplus for the period
@@ -46,6 +77,17 @@ public record Voucher(String requestKey, String username, int branch, int module
          * Year-end Closing Entry (module 1, type 99): document number of 8 digits, no line date, adjustment flag 1, posted mark 1, reference blank,
          * no amount due; a general-ledger row per line, plus the {@link GlOnly} rows. Dated 31 December in a year about to close, so no period check.
          */
-        CLOSING_ENTRY
+        CLOSING_ENTRY,
+        /**
+         * Debit/Credit Memo (module 1, type 2) and the penalty waiver journal (module 1, type 1): document number {@code *} + 7 digits, each line dated, amount due 0, posted mark 1 on every line, the line's
+         * note as its reference; a member line has adjustment flag 1 and the member's ledger row, a ledger line none; a general-ledger row per line.
+         */
+        MARKED_POSTED,
+        /**
+         * Cash moved between positions (vault, drawers, banks) at the front office: document number {@code *} + 7 digits, the header marked front office
+         * with no member, every line on a cash position ({@link Member#cashPosition}) with tender 1 and the posted mark, no date on the line, no
+         * member's ledger row; the approver only when one is named (not 0), the other side of a transfer when given; a general-ledger row per line.
+         */
+        CASH_POSITION
     }
 }

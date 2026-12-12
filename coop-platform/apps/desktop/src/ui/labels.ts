@@ -39,12 +39,19 @@ const WORDS: Record<string, string> = {
   NONE: 'Not asked',
 }
 
+/** A user's level (the old `access` table's ADMIN, SUPERADMIN, USER). */
+export const USER_LEVEL_WORDS: Record<string, string> = {
+  USER: 'User',
+  ADMIN: 'Administrator',
+  SUPERADMIN: 'Super administrator',
+}
+
 /** The CIC submission batch: these steps mean something particular there. */
 export const CIC_WORDS: Record<string, string> = {
   DRAFT: 'Draft',
   GENERATED: 'Records made',
   VALIDATED: 'Checked',
-  APPROVED: 'Approved for sending',
+  APPROVED: 'Final',
   SUBMITTED: 'Sent to the CIC',
   RESULT: 'CIC reply received',
   RECONCILED: 'Reply matched',

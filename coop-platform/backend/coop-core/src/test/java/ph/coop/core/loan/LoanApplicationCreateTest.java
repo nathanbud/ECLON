@@ -63,6 +63,7 @@ class LoanApplicationCreateTest {
     @BeforeEach
     void setUp() {
         assumeTrue(db.canInsertInto("loanapp", "loan", "amortsched", "loandeduc", "comaker", "slmastersum"), "V016 (INSERT on the application tables) has not been applied");
+        ph.coop.core.loan.LendingTestPolicies.otherRulesOnly(jdbc);
         // a clerk who does both Profiling and Deduction, as these tests save the deductions with the application
         List<Map<String, Object>> who = jdbc.queryForList("SELECT AccessUserName u FROM access WHERE COALESCE(AccessIsDisabled, 0) = 0 AND AccessCanAddLoanApplication = 1 AND "
             + steps.deductionFlagSql("") + " = 1 AND AccessBR_CODE = 1 ORDER BY AccessID LIMIT 1");

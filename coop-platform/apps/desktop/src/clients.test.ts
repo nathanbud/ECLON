@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { displayName, initials, memberNo, statusOf } from './clients'
+import { displayName, fullName, initials, memberNo, statusOf } from './clients'
 
 const base = { accountName: null, lastName: null, firstName: null, middleName: null, suffix: null }
 
@@ -11,6 +11,12 @@ describe('member display helpers', () => {
   it('builds a name as Last, First M.', () => {
     expect(displayName({ ...base, lastName: 'Reyes', firstName: 'Ana', middleName: 'Santos' })).toBe('Reyes, Ana S.')
     expect(displayName({ ...base, lastName: 'Cruz', firstName: 'Ben', suffix: 'Jr.' })).toBe('Cruz, Ben Jr.')
+  })
+
+  it('writes the full name, the middle name too, for the teller', () => {
+    expect(fullName({ ...base, lastName: 'Dela Cruz', firstName: 'Juan Miguel', middleName: 'Santos', suffix: 'Jr.' })).toBe('Dela Cruz, Juan Miguel Santos Jr.')
+    expect(fullName({ ...base, accountName: 'Baguio Teachers Coop', lastName: 'X' })).toBe('Baguio Teachers Coop')
+    expect(fullName(base)).toBe('Unnamed member')
   })
 
   it('prefers an account name and never returns an empty string', () => {

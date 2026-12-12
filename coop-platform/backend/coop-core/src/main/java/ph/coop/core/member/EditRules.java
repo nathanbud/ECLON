@@ -71,6 +71,49 @@ final class EditRules {
         }
     }
 
+    /** The TIN as it is kept: 9 digits written XXX-XXX-XXX, or with the 3-digit branch code, XXX-XXX-XXX-XXX. */
+    static final String TIN_COLUMN = "TINNum";
+
+    /** {@link #normalize}, then what a particular column needs on top (the TIN's form). Profile edits, registrations and imports all go through this. */
+    static String check(String column, String label, String kind, Map<Integer, String> lookup, Integer maxLength, String raw) {
+        // The fixed-form numbers are checked for their form first, so a wrong one gets the form to follow rather than "too long".
+        boolean blank = raw == null || raw.isBlank();
+        if (!blank && TIN_COLUMN.equals(column)) return normalize(label, kind, lookup, maxLength, tin(raw));
+        if (!blank && PHILSYS_COLUMN.equals(column)) return normalize(label, kind, lookup, maxLength, philsys(raw));
+        if (!blank && SPOUSE_EMAIL_COLUMN.equals(column)) return normalize(label, kind, lookup, maxLength, email(label, raw));
+        return normalize(label, kind, lookup, maxLength, raw);
+    }
+
+    /** The spouse's email address, kept in lower case. */
+    static final String SPOUSE_EMAIL_COLUMN = "SpEmailAddress";
+
+    /** An email address in lower case, or refused with how it should look. */
+    static String email(String label, String raw) {
+        String e = MemberContactRules.normalize("EMAIL", raw);
+        if (e == null)
+            throw new IllegalArgumentException("The " + label.toLowerCase() + " \"" + raw.trim() + "\" does not look like an email address; it should be like name@example.com. Correct it and save again; nothing was saved.");
+        return e;
+    }
+
+    /** The PhilSys Card Number printed on the PhilID (not the confidential 12-digit PSN): 16 digits kept as XXXX-XXXX-XXXX-XXXX. */
+    static final String PHILSYS_COLUMN = "PhilSysNum";
+
+    static String philsys(String raw) {
+        String d = raw.replaceAll("[\\s\\-]", "");
+        if (!d.matches("\\d{16}"))
+            throw new IllegalArgumentException("The PhilSys number must be the 16-digit PhilSys Card Number on the PhilID, written XXXX-XXXX-XXXX-XXXX (such as 1234-5678-9012-3456); \"" + raw.trim() + "\" is not. Correct it and save again; nothing was saved.");
+        return d.substring(0, 4) + "-" + d.substring(4, 8) + "-" + d.substring(8, 12) + "-" + d.substring(12);
+    }
+
+    /** A TIN from 9 digits (XXX-XXX-XXX) or 12 with the branch code (XXX-XXX-XXX-XXX), typed with or without hyphens or spaces; anything else is refused with how to write it. */
+    static String tin(String raw) {
+        String d = raw.replaceAll("[\\s\\-]", "");
+        if (!d.matches("\\d{9}|\\d{12}"))
+            throw new IllegalArgumentException("The TIN must be 9 digits written XXX-XXX-XXX (such as 123-456-789), or 12 with the 3-digit branch code, XXX-XXX-XXX-XXX (such as 123-456-789-000); \"" + raw.trim() + "\" is neither. Correct it and save again; nothing was saved.");
+        String t = d.substring(0, 3) + "-" + d.substring(3, 6) + "-" + d.substring(6, 9);
+        return d.length() == 12 ? t + "-" + d.substring(9) : t;
+    }
+
     /** Whether the stored value and the new value are the same, so an unchanged field is not rewritten or audited. */
     static boolean same(String kind, boolean coded, String stored, String updated) {
         String a = stored == null || stored.isBlank() ? null : stored.trim();

@@ -22,10 +22,7 @@ class LedgerBoundaryTest {
     private static final Pattern WRITES = Pattern.compile("(INSERT\\s+INTO|UPDATE|DELETE\\s+FROM)\\s+(transsum|transdt|sldtl|gltrans|transck)\\b", Pattern.CASE_INSENSITIVE);
 
     /** Still writing the posted tables themselves, each to move onto the ledger with a golden snapshot first. */
-    private static final Set<String> NOT_MOVED_YET = Set.of(
-        "BankCashController.java", "ChequeClearingController.java", "ChequeReturnController.java", "DividendController.java", "HandoverController.java",
-        "LoanReleaseController.java", "MemoController.java", "PenaltyWaiverController.java", "SavingsInterestController.java", "ShareWithdrawalController.java",
-        "TimeDepositAccrualController.java", "TimeDepositClosureController.java", "LoanApplicationWorkflowController.java");
+    private static final Set<String> NOT_MOVED_YET = Set.of();
 
     @Test
     void onlyTheLedgerWritesThePostedTables() throws IOException {

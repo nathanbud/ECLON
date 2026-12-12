@@ -31,11 +31,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api")
 class UserAccountController {
 
-    /** Roles an administrator may grant. MEMBERSHIP_OFFICER approves member changes; ACCOUNTANT works with journals and accounting periods; PURCHASER makes purchase requests, orders and suppliers; PURCHASE_APPROVER approves them; RECEIVER records goods received; STOREKEEPER keeps products and moves stock; STOCK_APPROVER approves stock adjustments and counts; POS_CASHIER sells and records returns; POS_SUPERVISOR sets prices and decides returns; ASSET_CUSTODIAN keeps the fixed asset register; DOCUMENT_CLERK looks after the documents kept for any record; MANAGER and CREDIT_COMMITTEE can be named as extra approvers in a workflow. */
+    /** Roles an administrator may grant. MEMBERSHIP_OFFICER approves member changes; ACCOUNTANT works with journals and accounting periods; BOOKKEEPER encodes journals, memos and penalty waivers and sends them for review, but does not approve, post or close; PURCHASER makes purchase requests, orders and suppliers; PURCHASE_APPROVER approves them; RECEIVER records goods received; STOREKEEPER keeps products and moves stock; STOCK_APPROVER approves stock adjustments and counts; POS_CASHIER sells and records returns; POS_SUPERVISOR sets prices and decides returns; ASSET_CUSTODIAN keeps the fixed asset register; DOCUMENT_CLERK looks after the documents kept for any record; MANAGER and CREDIT_COMMITTEE can be named as extra approvers in a workflow; AUDITOR (an external or internal auditor) reads the books, the statements, the reports and the audit log, and changes nothing. */
     /** Held by a person who signed in with a temporary password: they can do nothing but replace it. */
     static final String PASSWORD_CHANGE_REQUIRED = "PWD_CHANGE_REQUIRED";
 
-    static final Set<String> GRANTABLE_ROLES = Set.of("MEMBERSHIP_OFFICER", "DATA_PROTECTION_OFFICER", "ACCOUNTANT", "PURCHASER", "PURCHASE_APPROVER", "RECEIVER", "STOREKEEPER", "STOCK_APPROVER", "POS_CASHIER", "POS_SUPERVISOR", "ASSET_CUSTODIAN", "DOCUMENT_CLERK", "MANAGER", "CREDIT_COMMITTEE");
+    static final Set<String> GRANTABLE_ROLES = Set.of("MEMBERSHIP_OFFICER", "DATA_PROTECTION_OFFICER", "ACCOUNTANT", "BOOKKEEPER", "PURCHASER", "PURCHASE_APPROVER", "RECEIVER", "STOREKEEPER", "STOCK_APPROVER", "POS_CASHIER", "POS_SUPERVISOR", "ASSET_CUSTODIAN", "DOCUMENT_CLERK", "MANAGER", "CREDIT_COMMITTEE", "AUDITOR", "CIC_OFFICER");
 
     private final JdbcTemplate jdbc;
     private final Db db;
@@ -45,6 +45,10 @@ class UserAccountController {
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ph.coop.core.feature.Features features;
+
+    /** The bootstrap sign-in's name (DEV_API_USER): no user may be created with it. */
+    @org.springframework.beans.factory.annotation.Value("${coop.dev-auth.username:}")
+    private String bootstrapUser;
 
     UserAccountController(JdbcTemplate jdbc, Db db, PasswordEncoder encoder, Clock clock, PlatformTransactionManager txManager) {
         this.tx = new TransactionTemplate(txManager);
@@ -166,6 +170,10 @@ class UserAccountController {
         if (!problems.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, String.join(" ", problems));
         String username = in.username().trim();
         String level = in.level().trim().toUpperCase();
+        // The bootstrap sign-in is matched first, so a user with its name could never sign in with their own password.
+        if (username.equalsIgnoreCase(bootstrapUser)) throw new ResponseStatusException(HttpStatus.CONFLICT, "The username " + username
+            + " is the server's bootstrap sign-in (the name typed when the backend was started), so this person could never sign in with their own password."
+            + " Nothing was saved. Choose another username for this person.");
         Integer taken = jdbc.queryForObject("SELECT COUNT(*) FROM access WHERE LOWER(AccessUserName) = LOWER(?)", Integer.class, username);
         Integer credentials = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_user_credential WHERE LOWER(username) = LOWER(?)", Integer.class, username);
         if ((taken != null && taken > 0) || (credentials != null && credentials > 0)) throw new ResponseStatusException(HttpStatus.CONFLICT, "The username " + username + " is already taken.");
@@ -207,7 +215,8 @@ class UserAccountController {
             if (templateBranch == null || templateBranch != branch) row.keySet().removeIf((k) -> k.equalsIgnoreCase("AccessPOSLocation"));
         }
         // the column defaults to store location 1, which a database without store locations refuses; every existing user has none
-        if (row.keySet().stream().noneMatch((k) -> k.equalsIgnoreCase("AccessPOSLocation"))) put(row, "AccessPOSLocation", null);
+        // (V075 dropped the column where the old program's columns were cleaned out)
+        if (row.keySet().stream().noneMatch((k) -> k.equalsIgnoreCase("AccessPOSLocation")) && db.columnExists("access", "AccessPOSLocation")) put(row, "AccessPOSLocation", null);
         put(row, "AccessUserName", username);
         put(row, "AccessFName", in.firstName().trim());
         put(row, "AccessMName", in.middleName() == null || in.middleName().isBlank() ? null : in.middleName().trim());
@@ -224,12 +233,8 @@ class UserAccountController {
         List<String> roles = new java.util.ArrayList<>();
         if (templateId != null) {
             rights = jdbc.update("""
-                    INSERT INTO access_trans (br_code, userid, tr_code, can_find, can_new, can_edit, can_edit_entry, can_delete, can_tag_approved, can_post, can_reverse, can_cancel,
-                      can_backdate, can_futuredate, can_post_auto, can_post_partialpay, can_post_overpay, can_post_uncleareddep, can_post_with_hold_dep, can_post_resultsnegative,
-                      can_see_other_users_trans, can_backdate_closedbooks)
-                    SELECT ?, ?, tr_code, can_find, can_new, can_edit, can_edit_entry, can_delete, can_tag_approved, can_post, can_reverse, can_cancel,
-                      can_backdate, can_futuredate, can_post_auto, can_post_partialpay, can_post_overpay, can_post_uncleareddep, can_post_with_hold_dep, can_post_resultsnegative,
-                      can_see_other_users_trans, can_backdate_closedbooks
+                    INSERT INTO access_trans (br_code, userid, tr_code, can_find, can_new)
+                    SELECT ?, ?, tr_code, can_find, can_new
                     FROM access_trans WHERE userid = ? AND br_code = ?
                     """, branch, accessId, templateId, templateBranch == null ? branch : templateBranch);
             for (String r : jdbc.queryForList("SELECT role FROM ecis_user_role WHERE username = ? ORDER BY role", String.class, copiedFrom)) {
@@ -269,26 +274,33 @@ class UserAccountController {
 
     static final String OFFICER = "MEMBERSHIP_OFFICER";
 
-    /** On the Member tab but a preference, not a permission (whether the old system asks for a member ID first), so granting the role leaves it alone. */
-    static final Set<String> NOT_SWITCHED_ON_WITH_OFFICER = Set.of("AccessIsClientIDDefaultPrompt");
-
     /**
      * The permission switches of the Member tab (Settings > Users > a person > Member), read from the tab itself so the two never drift apart:
-     * every on/off setting there except {@link #NOT_SWITCHED_ON_WITH_OFFICER}. Amounts, the member types list and the own member number are not switches and are left as they are.
+     * every on/off setting there.
      */
     static List<UserProfileController.Spec> memberTabSwitches() {
         return UserProfileController.TABS.get("client").values().stream().flatMap(List::stream)
-            .filter((s) -> s.kind().equals("bool") && !NOT_SWITCHED_ON_WITH_OFFICER.contains(s.column())).toList();
+            .filter((s) -> s.kind().equals("bool")).toList();
     }
 
     /** switchedOn: the Member tab permissions this grant switched on, by their label (empty when they were all on already, or for another role). */
     record Granted(String role, List<String> switchedOn) {}
+
+    /**
+     * Nobody changes their own roles, whatever the role: roles keep duties apart (a purchaser and the purchase approver, a bookkeeper and the
+     * accountant), so another administrator gives or takes them, and the audit log shows who. The screen greys the switches out too; this is the rule.
+     */
+    private static void refuseOwnRoles(Authentication auth, String name, String what) {
+        if (name.equalsIgnoreCase(auth.getName()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot " + what + " a role on your own account, so nothing was saved. Ask another administrator to change your roles.");
+    }
 
     @PutMapping("/admin/users/{username}/roles/{role}")
     @PreAuthorize("hasRole('ADMIN')")
     Granted grant(@PathVariable String username, @PathVariable String role, Authentication auth) {
         String r = checkRole(role);
         String name = canonicalName(username);
+        refuseOwnRoles(auth, name, "give yourself");
         // The role and the permissions that come with it are written together: if either fails, neither stays.
         return tx.execute((status) -> {
             List<String> switchedOn = r.equals(OFFICER) ? switchOnMemberPermissions(auth.getName(), name) : List.of();
@@ -353,6 +365,7 @@ class UserAccountController {
     void revoke(@PathVariable String username, @PathVariable String role, Authentication auth) {
         String r = checkRole(role);
         String name = canonicalName(username);
+        refuseOwnRoles(auth, name, "take away from yourself");
         jdbc.update("DELETE FROM ecis_user_role WHERE username = ? AND role = ?", name, r);
         audit(auth.getName(), "ROLE_REVOKED", name, r);
     }

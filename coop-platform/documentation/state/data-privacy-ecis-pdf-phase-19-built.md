@@ -10,3 +10,7 @@ Migration `V046_data_privacy.sql` (applied). Package `ph.coop.core.privacy`. Scr
 - **Notice and a member** (`MemberPrivacyController`): chip "Privacy notice" in the profile header; staff with `PERM_MEMBER_EDIT` record that the current version was given and how.
 - **Export log** (`ExportLogController`, `POST /api/exports/log`): report CSV downloads are logged; the Review tab lists them.
 - Tests: `PrivacyFlowTest` (9), `PrivacyPage.test.tsx` (3). The final retention periods, deadlines and wording must be reviewed against the Data Privacy Act before production.
+
+## As summarised in CLAUDE.md until 2026-12-02
+
+- **Data privacy (ECIS.pdf phase 19, built)**: requests from people with due dates and identity checks, member data package, fingerprint erasure, incidents with a 72-hour deadline, sharing, impact assessments, privacy notices, retention and classification (starting rows unconfirmed), export log; Settings > Data privacy for administrators and `DATA_PROTECTION_OFFICER` (`V046`, `PrivacyFlowTest`, `PrivacyPage.test.tsx`). Full detail: `coop-platform/documentation/state/data-privacy-ecis-pdf-phase-19-built.md`. Deadlines and retention periods must be confirmed against the Data Privacy Act before production.

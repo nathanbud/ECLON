@@ -26,11 +26,13 @@ final class DocumentRules {
         Map.entry("PURCHASE_ORDER", Set.of("PURCHASER", "PURCHASE_APPROVER", "RECEIVER")),
         Map.entry("ASSET", Set.of("ASSET_CUSTODIAN")),
         Map.entry("JOURNAL", Set.of()),
+        Map.entry("LOAN_ADJUSTMENT", Set.of()),
+        Map.entry("GLSL_ADJUSTMENT", Set.of()),
         Map.entry("PRODUCT", Set.of("STOREKEEPER", "STOCK_APPROVER")),
         Map.entry("OTHER", Set.of()));
 
     /** Shortest time a document of each kind of record is kept. The guide leaves the periods to the cooperative and its privacy review (phase 19); these are the starting defaults. */
-    static final Map<String, Integer> MIN_RETENTION_YEARS = Map.of("MEMBER", 10, "LOAN", 10, "JOURNAL", 10, "ASSET", 10, "SUPPLIER", 5, "PURCHASE_ORDER", 5, "PRODUCT", 5, "OTHER", 5);
+    static final Map<String, Integer> MIN_RETENTION_YEARS = Map.of("MEMBER", 10, "LOAN", 10, "JOURNAL", 10, "LOAN_ADJUSTMENT", 10, "GLSL_ADJUSTMENT", 10, "ASSET", 10, "SUPPLIER", 5, "PURCHASE_ORDER", 5, "PRODUCT", 5, "OTHER", 5);
 
     /** File types accepted, by extension. */
     static final Map<String, String> MIME = Map.of("pdf", "application/pdf", "png", "image/png", "jpg", "image/jpeg", "jpeg", "image/jpeg",

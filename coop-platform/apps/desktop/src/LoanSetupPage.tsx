@@ -1,40 +1,48 @@
-import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, InputAdornment, MenuItem, Skeleton, Snackbar, Switch, Table, TableBody, TableCell,
-  Tab, TableHead, TableRow, Tabs, TextField, Tooltip, Typography,
-} from '@mui/material'
+import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, InputAdornment, MenuItem, Switch, Table, TableBody, TableCell, Tab, TableHead, TableRow, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography, alpha } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { FiChevronRight, FiPlus } from 'react-icons/fi'
 import {
-  createLoanType, deleteSetupNamed, getHoldSetup, setHoldable, setHoldDefault, addLoanTypeLink, changeLoanTypeLink, getLoanSetupLists, getLoanSetupTypes, getLoanTypeAccounts, removeLoanTypeLink, getSetupCollateral, getSetupPurposes, saveSetupNamed, updateLoanType,
-  type HoldSetupRow, type WiredAccount, type LoanSetupForm, type LoanSetupLists, type LoanSetupType, type SetupNamed,
+  addNetProceedsLine, createLoanType, deleteSetupNamed, getHoldSetup, setHoldable, setHoldDefault, addLoanTypeLink, changeLoanTypeLink, getLoanSetupLists, getLoanSetupTypes, getLoanTypeAccounts, removeLoanTypeLink, getSetupCollateral, getSetupPurposes, saveSetupNamed, updateLoanType,
+  type HoldSetupRow, type WiredAccount, type LoanSetupForm, type LoanSetupLists, type LoanSetupType, type SetupNamed, type CollateralKind,
 } from './api'
 import AmortizationTab from './AmortizationTab'
 import LoanDeductions from './LoanDeductions'
 import { AboutNote, Dot, Hinted, listTable, PageTitle, ReasonDialog, SearchField, SectionLabel, Segmented, Surface } from './appleUi'
-import { appBackground } from './glass'
+import { LIGHT, appBackground } from './glass'
+import { SetupSteps, type Step } from './LoanTypeSteps'
+import { AccountPlan } from './LoanTypeAccountPlan'
 import { useMe } from './session'
+import { notifyError, notify } from './ui/notices'
+import { Loading } from './ui/Loading'
+import { Explained } from './ui/Explained'
 import { tabular } from './ui/format'
+import { REDUCED_MOTION } from './motion'
 
 const num = tabular
 const pct = (v: number | null) => (v == null ? '—' : `${v.toFixed(2)}%`)
 
 const blank: LoanSetupForm = {
   name: '', fullName: '', terms: null, termUnit: null, principalMode: null, interestMode: null, amortization: null, interestRate: null, penaltyRate: null,
-  serviceFeeRate: null, minCoMakers: null, requireCollateral: false, priority: null, yearDays: 365, disabled: false, reason: '', dayCount: null,
+  serviceFeeRate: null, minCoMakers: null, requireCollateral: false, priority: null, yearDays: 365, disabled: false, reason: '', dayCount: null, missingLinks: [], netProceeds: false,
 }
 
 const toForm = (t: LoanSetupType): LoanSetupForm => ({
-  name: t.name, fullName: t.fullName, terms: t.terms, termUnit: t.termUnit, principalMode: t.principalMode, interestMode: t.interestMode, amortization: t.amortization,
+  name: t.name, fullName: '', terms: t.terms, termUnit: t.termUnit, principalMode: t.principalMode, interestMode: t.interestMode, amortization: t.amortization,
   interestRate: t.interestRate, penaltyRate: t.penaltyRate, serviceFeeRate: t.serviceFeeRate, minCoMakers: t.minCoMakers, requireCollateral: t.requireCollateral,
-  priority: t.priority, yearDays: t.yearDays, disabled: t.disabled, reason: '', dayCount: t.dayCount,
+  priority: t.priority, // the old system's list order: kept as stored or copied, not asked (nothing here sorts by it)
+  yearDays: t.yearDays, disabled: t.disabled, reason: '', dayCount: t.dayCount, missingLinks: t.missingLinks, netProceeds: t.netProceeds,
 })
+
+/** The units a loan type's term is counted in: Months and Years of the old term list (LoanSetupController.TERM_UNITS). */
+const TERM_UNITS = [4, 7]
 
 /** A titled group of fields inside the loan type form. Two columns of fields keep the whole form on one screen. */
 function FormSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Box component="fieldset" sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}>
-      <Typography component="legend" color="text.secondary" sx={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase', mb: 0.75, p: 0 }}>{title}</Typography>
+      <Typography variant="caption" component="legend" color="text.secondary" sx={{ fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase', mb: 0.75, p: 0 }}>{title}</Typography>
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1.25 }}>{children}</Box>
     </Box>
   )
@@ -55,27 +63,29 @@ function WiredAccounts({ code }: { code: number }) {
   const qc = useQueryClient()
   const { data, error, isLoading } = useQuery({ queryKey: ['loan-type-accounts', code], queryFn: () => getLoanTypeAccounts(code), staleTime: 60_000 })
   const [reason, setReason] = useState('')
+  // a change asked for without a reason: said under the reason field, where it is typed
+  const [needReason, setNeedReason] = useState(false)
   const [editKey, setEditKey] = useState<string | null>(null)
   const [account, setAccount] = useState('')
   const [adding, setAdding] = useState('')
-  const [fail, setFail] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const keyOf = (e: number, s: number | null) => `${e}-${s ?? 0}`
   const run = async (job: () => Promise<WiredAccount[]>) => {
-    if (reason.trim().length < 3) { setFail('Give a reason for the change first.'); return }
+    if (reason.trim().length < 3) { setNeedReason(true); return }
     setBusy(true)
     try {
       qc.setQueryData(['loan-type-accounts', code], await job())
-      setFail(null); setEditKey(null); setAccount(''); setAdding('')
-    } catch (e) { setFail((e as Error).message) } finally { setBusy(false) }
+      void qc.invalidateQueries({ queryKey: ['loan-setup-types'] }) // the steps above say whether every needed link is set
+      void qc.invalidateQueries({ queryKey: ['loan-type-account-plan', code] })
+      setEditKey(null); setAccount(''); setAdding('')
+    } catch (e) { notifyError((e as Error).message) } finally { setBusy(false) }
   }
   const missing = LINK_KINDS.filter((k) => !data?.some((a) => keyOf(a.event, a.status) === keyOf(k.event, k.status)))
   return (
     <Box sx={{ mt: 1 }}>
       {error && <Alert severity="error" sx={{ py: 0 }}>{(error as Error).message}</Alert>}
-      {fail && <Alert severity="error" sx={{ py: 0, mb: 1 }} onClose={() => setFail(null)}>{fail}</Alert>}
-      {isLoading && <Skeleton variant="rounded" height={90} />}
-      {data && data.length === 0 && <Typography sx={{ fontSize: 13 }} color="text.secondary">No ledger accounts are set for this loan type, so nothing can be posted for it.</Typography>}
+      {isLoading && <Loading what="the ledger links" />}
+      {data && data.length === 0 && <Typography color="text.secondary">No ledger accounts are set for this loan type, so nothing can be posted for it.</Typography>}
       {data && data.length > 0 && (
         <Table size="small" aria-label="Ledger accounts of this loan type" sx={{ '& td, & th': { py: 0.4 } }}>
           <TableHead><TableRow><TableCell>Posts</TableCell><TableCell>Account no.</TableCell><TableCell>Account</TableCell><TableCell /></TableRow></TableHead>
@@ -126,53 +136,172 @@ function WiredAccounts({ code }: { code: number }) {
           )}
         </Box>
       )}
-      <Hinted tip="Kept in the audit log with the account before and after. New postings use the new account; entries already posted are not changed. Principal, interest paid, service fee and penalty can be changed but not removed."><TextField size="small" fullWidth label="Reason for a change (needed for Change, Remove and Add)" value={reason} onChange={(e) => setReason(e.target.value)} sx={{ mt: 1.5 }}
+      <Hinted tip="Kept in the audit log with the account before and after. New postings use the new account; entries already posted are not changed. Principal, interest paid, service fee and penalty can be changed but not removed."><TextField size="small" fullWidth error={needReason} helperText={needReason ? 'Give a reason for the change first.' : undefined} label="Reason for a change (needed for Change, Remove and Add)" value={reason} onChange={(e) => { setReason(e.target.value); setNeedReason(false) }} sx={{ mt: 1.5 }}
         slotProps={{ htmlInput: { maxLength: 255 } }} /></Hinted>
     </Box>
   )
 }
 
-/** Create or edit one loan type. A new type starts as a copy of an existing one, which also brings its ledger accounts and deductions. */
-function TypeDialog({ editing, creating, types, lists, onClose, onDone }: {
-  editing: LoanSetupType | null; creating: boolean; types: LoanSetupType[]; lists: LoanSetupLists | undefined; onClose: () => void; onDone: (message: string) => void
+/**
+ * A loan type's term as one field: the number, and inside the field at its right end the unit it counts, Months | Years, as a compact pair set off by a
+ * thin line (the server refuses other units; a type already counted in another unit shows it as a third choice). Typing a term with no unit yet counts it
+ * in months; emptying it clears the unit too, as the server takes both or neither. Switching the unit does not convert the number: it says what it counts.
+ */
+function TermField({ terms, unit, units, onChange }: {
+  terms: number | null; unit: number | null; units?: { id: number; name: string }[]; onChange: (terms: number | null, unit: number | null) => void
+}) {
+  const choices = (units ?? [{ id: 4, name: 'Months' }, { id: 7, name: 'Years' }]).filter((u) => TERM_UNITS.includes(u.id) || u.id === unit)
+  const shown = unit ?? 4
+  return (
+    <TextField type="number" fullWidth size="small" label="Term" value={terms ?? ''}
+      onChange={(e) => { const n = e.target.value.trim() === '' ? null : Number(e.target.value); onChange(n, n == null ? null : unit ?? 4) }}
+      sx={{
+        // no up/down arrows: the term is typed
+        '& input[type=number]': { MozAppearance: 'textfield' },
+        '& input[type=number]::-webkit-outer-spin-button, & input[type=number]::-webkit-inner-spin-button': { WebkitAppearance: 'none', margin: 0 },
+      }}
+      slotProps={{
+        htmlInput: { min: 1, max: 600, 'aria-label': 'Term' },
+        input: {
+          endAdornment: (
+            <InputAdornment position="end" sx={{ ml: 0.5, mr: -0.5, height: 'auto', maxHeight: 'none' }}>
+              {/* A small segmented switch, as macOS draws one inside a field: a soft track, the chosen unit lifted on a light chip. */}
+              <ToggleButtonGroup exclusive size="small" value={shown} onChange={(_, v: number | null) => { if (v != null) onChange(terms, v) }} aria-label="Term counted in"
+                sx={(t) => {
+                  const dark = t.palette.mode === 'dark'
+                  return {
+                    flexWrap: 'nowrap', p: '2px', gap: '2px', borderRadius: '6px', bgcolor: dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)',
+                    '& .MuiToggleButtonGroup-grouped': {
+                      border: 0, borderRadius: '4px !important', height: 20, minWidth: 0, px: 1, py: 0, fontSize: 11, fontWeight: 600, letterSpacing: '0.01em',
+                      textTransform: 'none', whiteSpace: 'nowrap', color: t.palette.text.secondary, transition: 'background-color 160ms ease, color 160ms ease, box-shadow 160ms ease',
+                      '&:hover': { bgcolor: 'transparent', color: t.palette.text.primary },
+                    },
+                    '& .Mui-selected': {
+                      bgcolor: `${dark ? 'rgba(255,255,255,0.18)' : LIGHT.paper} !important`, color: `${t.palette.text.primary} !important`,
+                      boxShadow: dark ? '0 1px 2px rgba(0,0,0,0.45)' : '0 1px 2px rgba(0,0,0,0.12), 0 0 0 0.5px rgba(0,0,0,0.06)',
+                    },
+                  }
+                }}>
+                {choices.map((u) => <ToggleButton key={u.id} value={u.id} disableRipple>{u.name}</ToggleButton>)}
+              </ToggleButtonGroup>
+            </InputAdornment>
+          ),
+        },
+      }} />
+  )
+}
+
+type Pane = 'setup' | 'coa' | 'deductions'
+
+/** The step a loan type still needs: Ledger accounts while a needed link is missing, then Deductions while the net proceeds line is, else none. */
+const stepNeeded = (t: LoanSetupType): Pane | null => (t.missingLinks.length > 0 ? 'coa' : !t.netProceeds ? 'deductions' : null)
+
+/** What a loan type still needs, in a few words, or null when it is complete. */
+const stillNeeded = (t: LoanSetupType): string | null => {
+  const parts = [
+    t.missingLinks.length > 0 ? `ledger accounts for ${t.missingLinks.join(', ').toLowerCase()}` : null,
+    !t.netProceeds ? 'the net proceeds line' : null,
+  ].filter(Boolean)
+  return parts.length ? `Needs ${parts.join(' and ')}.` : null
+}
+
+/** A step's heading: what it is for, and the needed things it still lacks (or that it has them all), with an action where one helps. */
+function StepIntro({ title, text, needed, action }: { title: string; text: string; needed: string[]; action?: ReactNode }) {
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2, mt: 1.5, mb: 1 }}>
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Typography sx={{ fontWeight: 600 }}>{title}</Typography>
+        <Typography variant="body2" color="text.secondary">{text}</Typography>
+        {needed.length > 0 && (
+          <Typography variant="body2" sx={{ mt: 0.5, color: 'warning.main' }}>Still needed: {needed.join(', ')}.</Typography>
+        )}
+      </Box>
+      {action}
+    </Box>
+  )
+}
+
+/**
+ * Create or edit one loan type, as three steps shown at the top (SetupSteps): 1 Setup (name, term, rates, rules), 2 Ledger accounts (where it posts), 3
+ * Deductions (the lines an application starts with, ending with net proceeds). A new type is created on step 1 and the window then moves on to step 2, so
+ * nothing is left for later by accident; each step is ticked when it is complete and marked in amber with what is missing when it is not. Done closes
+ * when all three are complete; until then the button says Finish later, and the list marks the type Needs setup.
+ */
+function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDone, onCreated }: {
+  editing: LoanSetupType | null; creating: boolean; startPane: Pane; types: LoanSetupType[]; lists: LoanSetupLists | undefined
+  onClose: () => void; onDone: (message: string) => void; onCreated: (made: LoanSetupType) => void
 }) {
   const open = creating || editing != null
   const [form, setForm] = useState<LoanSetupForm>(blank)
-  const [copyFrom, setCopyFrom] = useState<number | ''>('')
-  const [error, setError] = useState<string | null>(null)
+  // The type to copy, '' while none is chosen, or 'none' to start from scratch (also the only way on a cooperative with no loan type yet).
+  const [copyFrom, setCopyFrom] = useState<number | '' | 'none'>('')
   const [busy, setBusy] = useState(false)
   const [seeded, setSeeded] = useState<string>('')
-  const [pane, setPane] = useState<'setup' | 'coa' | 'deductions'>('setup')
+  const [pane, setPane] = useState<Pane>('setup')
   // Fill the form once per opening (not on every render, which would undo typing).
   const key = editing ? `e${editing.code}` : creating ? 'new' : ''
   if (open && seeded !== key) {
     setSeeded(key)
     setForm(editing ? toForm(editing) : blank)
     setCopyFrom('')
-    setError(null)
-    setPane('setup')
+    setPane(editing ? startPane : 'setup')
   }
   if (!open && seeded !== '') setSeeded('')
   const set = <K extends keyof LoanSetupForm>(k: K, v: LoanSetupForm[K]) => setForm((f) => ({ ...f, [k]: v }))
   const numberOrNull = (s: string) => (s.trim() === '' ? null : Number(s))
-  const copyChosen = (code: number | '') => {
+  const first = types.length === 0
+  const copyChosen = (code: number | '' | 'none') => {
     setCopyFrom(code)
+    if (code === 'none') return // the values on the form stay; nothing is copied, so the type gets no ledger accounts or deductions until set
     const src = types.find((t) => t.code === code)
     if (src) setForm({ ...toForm(src), name: '', fullName: '', disabled: false, reason: form.reason })
   }
   const submit = async () => {
     setBusy(true)
-    setError(null)
     try {
-      if (editing) { await updateLoanType(editing.code, form); onDone(`${form.name} was saved`) }
-      else { await createLoanType(Number(copyFrom), form); onDone(`${form.name} was created`) }
+      // a unit chosen with no term is not sent: the server takes both or neither
+      const out = form.terms == null ? { ...form, termUnit: null } : form
+      if (editing) { await updateLoanType(editing.code, out); onDone(`${form.name} was saved`) }
+      else { onCreated(await createLoanType(first || copyFrom === 'none' ? null : Number(copyFrom), out)) }
     } catch (e) {
-      setError((e as Error).message)
+      notifyError((e as Error).message)
     } finally {
       setBusy(false)
     }
   }
-  const ready = form.name.trim() !== '' && form.reason.trim() !== '' && (editing != null || copyFrom !== '')
+  // What is still missing before Create or Save can be pressed, said on the greyed-out button.
+  const missing = [
+    !editing && !first && copyFrom === '' ? 'choose a type to copy (or None, start from scratch)' : null,
+    form.name.trim() === '' ? 'give the name' : null,
+    form.reason.trim() === '' ? 'give the reason for this change (beside the buttons)' : null,
+  ].filter((m): m is string => m != null)
+  const ready = missing.length === 0
+  const whyNot = ready ? '' : `To ${editing ? 'save' : 'create'} it, ${missing.join(', ')}.`
+
+  // The three steps and where each stands. Before the type exists only step 1 can be opened.
+  const linksDone = editing != null && editing.missingLinks.length === 0
+  const deductionsDone = editing != null && editing.netProceeds
+  const steps: Step<Pane>[] = [
+    { key: 'setup', label: 'Setup', detail: 'Name, term and rates', state: editing ? 'done' : 'open' },
+    {
+      key: 'coa', label: 'Ledger accounts', state: !editing ? 'locked' : linksDone ? 'done' : 'attention',
+      detail: !editing ? 'After it is created' : linksDone ? 'All needed accounts set' : `${editing.missingLinks.length} of 4 still needed`,
+    },
+    {
+      key: 'deductions', label: 'Deductions', state: !editing ? 'locked' : deductionsDone ? 'done' : 'attention',
+      detail: !editing ? 'After it is created' : deductionsDone ? 'Ends with net proceeds' : 'Net proceeds line missing',
+    },
+  ]
+  const complete = editing != null && linksDone && deductionsDone
+  const order: Pane[] = ['setup', 'coa', 'deductions']
+  const next = order[order.indexOf(pane) + 1]
+  const back = order[order.indexOf(pane) - 1]
+  const [adding, setAdding] = useState(false)
+  const addNet = async () => {
+    if (!editing) return
+    setAdding(true)
+    try { await addNetProceedsLine(editing.code); onDone('') } catch (e) { notifyError((e as Error).message) } finally { setAdding(false) }
+  }
 
   const select = (label: string, k: 'termUnit' | 'principalMode' | 'interestMode' | 'amortization', options: { id: number; name: string }[] = []) => (
     <TextField select size="small" label={label} value={form[k] ?? ''} onChange={(e) => set(k, e.target.value === '' ? null : Number(e.target.value))}>
@@ -191,36 +320,51 @@ function TypeDialog({ editing, creating, types, lists, onClose, onDone }: {
     <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="md" aria-labelledby="type-title">
       <form onSubmit={(e) => { e.preventDefault(); if (ready) void submit() }}>
         <DialogTitle id="type-title" sx={{ pb: 0.25 }}>{editing ? editing.name : 'New loan type'}</DialogTitle>
-        {editing && (
-          <Tabs value={pane} onChange={(_, v) => setPane(v)} aria-label="Loan type sections" sx={{ px: 2, minHeight: 38, borderBottom: 1, borderColor: 'divider', '& .MuiTab-root': { minHeight: 38, textTransform: 'none' } }}>
-            <Tab value="setup" label="Setup" /><Tab value="coa" label="COA Links" /><Tab value="deductions" label="Deductions" />
-          </Tabs>
-        )}
+        <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
+          <SetupSteps label="Loan type setup" steps={steps} current={pane} onSelect={setPane} />
+        </Box>
         <DialogContent sx={{ pt: 0.5, pb: 1, overflow: 'visible' }}>
           <Box sx={{ display: pane !== 'setup' ? 'none' : undefined }}>
           {used && (
-            <Typography color="text.secondary" sx={{ fontSize: 12, mb: 1.5 }}>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5, mb: 1.5 }}>
               {editing!.loans.toLocaleString()} loans and {editing!.applications.toLocaleString()} applications use this type. Changes apply to new applications only.
             </Typography>
           )}
-          {error && <Alert severity="error" sx={{ mb: 1.25, py: 0 }}>{error}</Alert>}
           {!editing && (
-            <Hinted tip="Brings that type's ledger accounts and deductions. Set the rest below."><TextField select fullWidth required size="small" label="Start from a copy of" value={copyFrom} onChange={(e) => copyChosen(e.target.value === '' ? '' : Number(e.target.value))} sx={{ mb: 1.75 }}
-             >
-              {types.map((t) => <MenuItem key={t.code} value={t.code}>{t.name}{t.disabled ? ' (disabled)' : ''}</MenuItem>)}
-            </TextField></Hinted>
+            // As wide as the left half of the form below (its two columns are 4 spacing units apart), so it lines up with Name; set apart from the title.
+            <Box sx={{ width: { xs: '100%', md: 'calc(50% - 16px)' }, mt: 2, mb: 1.75 }}>
+              {first ? (
+                <Typography variant="body2" color="text.secondary">
+                  This is the cooperative&apos;s first loan type, so there is none to copy: it starts from the values below. Its ledger accounts and deductions are the next two steps.
+                </Typography>
+              ) : (
+                <Hinted tip="Brings that type's ledger accounts and deductions. Set the rest below. None starts from scratch; its ledger accounts are then set on COA Links."><TextField select fullWidth required size="small" label="Start from a copy of" value={copyFrom}
+                  onChange={(e) => { const v = e.target.value as string | number; copyChosen(v === '' ? '' : v === 'none' ? 'none' : Number(v)) }}
+                 >
+                  <MenuItem value="none"><em>None, start from scratch</em></MenuItem>
+                  {types.map((t) => <MenuItem key={t.code} value={t.code}>{t.name}{t.disabled ? ' (disabled)' : ''}</MenuItem>)}
+                </TextField></Hinted>
+              )}
+            </Box>
           )}
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' }, columnGap: 4, rowGap: 1.75, alignItems: 'start' }}>
             <Box sx={{ display: 'grid', gap: 1.75 }}>
               <FormSection title="Name">
-                <TextField required size="small" label="Name" value={form.name} onChange={(e) => set('name', e.target.value)} slotProps={{ htmlInput: { maxLength: 20 } }} />
-                <TextField size="small" label="Full name" value={form.fullName ?? ''} onChange={(e) => set('fullName', e.target.value)} slotProps={{ htmlInput: { maxLength: 30 } }} />
+                {/* The name takes the whole half: up to 100 characters, and most names are long (SALARY LOAN - REGULAR, 36 MONTHS). */}
+                <Box sx={{ gridColumn: '1 / -1', minWidth: 0 }}>
+                  <Hinted tip="Up to 100 characters. This is the name shown everywhere: lists, loan applications, the teller window, receipts, the amortization schedule and reports.">
+                    <TextField required fullWidth size="small" label="Name" value={form.name} onChange={(e) => set('name', e.target.value)} slotProps={{ htmlInput: { maxLength: 100 } }} />
+                  </Hinted>
+                </Box>
               </FormSection>
               <FormSection title="Term">
-                <TextField type="number" size="small" label="Term" value={form.terms ?? ''} onChange={(e) => set('terms', numberOrNull(e.target.value))} slotProps={{ htmlInput: { min: 1, max: 600 } }} />
-                {select('Counted in', 'termUnit', lists?.termUnits)}
+                {/* One field, half the section's width: the number, and inside it the unit it counts (see TermField). */}
+                <Box sx={{ minWidth: 0 }}>
+                  <TermField terms={form.terms} unit={form.termUnit} units={lists?.termUnits}
+                    onChange={(terms, termUnit) => setForm((f) => ({ ...f, terms, termUnit }))} />
+                </Box>
                 {select('Amortization', 'amortization', lists?.amortizations)}
-                <Hinted tip="Annuity: 30 days a month, or the real days"><TextField select size="small" label="Interest days" value={form.dayCount ?? ''} onChange={(e) => set('dayCount', e.target.value === '' ? null : Number(e.target.value))}
+                <Hinted tip="Annuity: 30 days a month, or the real days"><TextField select fullWidth size="small" label="Interest days" value={form.dayCount ?? ''} onChange={(e) => set('dayCount', e.target.value === '' ? null : Number(e.target.value))}
                  >
                   <MenuItem value="">As it is</MenuItem><MenuItem value={1}>30 days a month</MenuItem><MenuItem value={2}>Real days</MenuItem>
                 </TextField></Hinted>
@@ -241,26 +385,51 @@ function TypeDialog({ editing, creating, types, lists, onClose, onDone }: {
               </FormSection>
               <FormSection title="Rules">
                 <TextField type="number" size="small" label="Minimum co-makers" value={form.minCoMakers ?? ''} onChange={(e) => set('minCoMakers', numberOrNull(e.target.value))} slotProps={{ htmlInput: { min: 0, max: 20 } }} />
-                <TextField type="number" size="small" label="Order in lists" value={form.priority ?? ''} onChange={(e) => set('priority', numberOrNull(e.target.value))} slotProps={{ htmlInput: { min: 0, max: 999 } }} />
                 <Box sx={{ gridColumn: 'span 2', display: 'flex', flexWrap: 'wrap', columnGap: 3 }}>
-                  <FormControlLabel control={<Switch size="small" checked={form.requireCollateral} onChange={(e) => set('requireCollateral', e.target.checked)} />} label={<Typography sx={{ fontSize: 13 }}>Collateral required</Typography>} />
-                  {editing && <FormControlLabel control={<Switch size="small" checked={!form.disabled} onChange={(e) => set('disabled', !e.target.checked)} />} label={<Typography sx={{ fontSize: 13 }}>Available for new applications</Typography>} />}
+                  <FormControlLabel control={<Switch size="small" checked={form.requireCollateral} onChange={(e) => set('requireCollateral', e.target.checked)} />} label={<Typography>Collateral required</Typography>} />
+                  {editing && <FormControlLabel control={<Switch size="small" checked={!form.disabled} onChange={(e) => set('disabled', !e.target.checked)} />} label={<Typography>Available for new applications</Typography>} />}
                 </Box>
               </FormSection>
             </Box>
           </Box>
           </Box>
-          {editing && pane === 'coa' && <WiredAccounts code={editing.code} />}
-          {editing && pane === 'deductions' && <LoanDeductions code={editing.code} />}
+          {editing && pane === 'coa' && (
+            <>
+              <StepIntro title="Where this loan type posts" needed={editing.missingLinks}
+                text="Principal, interest paid, service fee and penalty each need an account in the chart before a loan of this type can be released or paid." />
+              <AccountPlan code={editing.code} />
+              <WiredAccounts code={editing.code} />
+            </>
+          )}
+          {editing && pane === 'deductions' && (
+            <>
+              <StepIntro title="What an application starts with" needed={editing.netProceeds ? [] : ['Net proceeds']}
+                text="The lines taken from the loan when it is released. The last is always net proceeds: what the member receives, credited to their vouchers payable."
+                action={editing.netProceeds ? undefined : <Button size="small" variant="outlined" disabled={adding} onClick={() => void addNet()}>Add the net proceeds line</Button>} />
+              <LoanDeductions code={editing.code} />
+            </>
+          )}
         </DialogContent>
         {pane !== 'setup' && editing ? (
-          <DialogActions sx={{ px: 3, pb: 2, pt: 1 }}><Button onClick={onClose} color="inherit">Close</Button></DialogActions>
+          <DialogActions sx={{ px: 3, pb: 2, pt: 1.25, gap: 1, borderTop: 1, borderColor: 'divider' }}>
+            <Typography variant="body2" sx={{ flex: 1, minWidth: 0, color: complete ? 'success.main' : 'text.secondary' }}>
+              {complete ? 'Every step is complete: this loan type is ready for applications.' : stillNeeded(editing)}
+            </Typography>
+            {back && <Button color="inherit" onClick={() => setPane(back)}>Back</Button>}
+            {next
+              ? <Button variant="contained" onClick={() => setPane(next)}>Continue</Button>
+              : complete ? <Button variant="contained" onClick={onClose}>Done</Button> : <Button color="inherit" onClick={onClose}>Finish later</Button>}
+          </DialogActions>
         ) : (
         <DialogActions sx={{ px: 3, pb: 2, pt: 1, gap: 1.5, alignItems: 'flex-start' }}>
-          <Hinted tip="Kept in the audit log with the values before and after"><TextField required fullWidth size="small" label="Reason for this change" value={form.reason} onChange={(e) => set('reason', e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }}
-            /></Hinted>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Hinted tip="Kept in the audit log with the values before and after"><TextField required fullWidth size="small" label="Reason for this change" value={form.reason} onChange={(e) => set('reason', e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }}
+              /></Hinted>
+          </Box>
           <Button onClick={onClose} disabled={busy} color="inherit" sx={{ mt: 0.25 }}>Cancel</Button>
-          <Button type="submit" variant="contained" disabled={busy || !ready} sx={{ mt: 0.25 }}>{editing ? 'Save' : 'Create'}</Button>
+          <Explained id="loan-type-why-not" why={whyNot}>
+            <Button type="submit" variant="contained" disabled={busy || !ready} aria-describedby={whyNot ? 'loan-type-why-not' : undefined} sx={{ mt: 0.25 }}>{editing ? 'Save' : 'Create and continue'}</Button>
+          </Explained>
         </DialogActions>
         )}
       </form>
@@ -271,28 +440,37 @@ function TypeDialog({ editing, creating, types, lists, onClose, onDone }: {
 function TypesTab({ lists, onNotice }: { lists: LoanSetupLists | undefined; onNotice: (m: string) => void }) {
   const qc = useQueryClient()
   const { data, error, isLoading } = useQuery({ queryKey: ['loan-setup-types'], queryFn: getLoanSetupTypes })
-  const [editing, setEditing] = useState<LoanSetupType | null>(null)
+  const [editingCode, setEditingCode] = useState<number | null>(null)
   const [creating, setCreating] = useState(false)
+  const [startPane, setStartPane] = useState<Pane>('setup')
+  // the open type as the list has it now, so its steps follow every change made on them
+  const editing = editingCode == null ? null : (data ?? []).find((t) => t.code === editingCode) ?? null
+  // a type opens on the step it still needs
+  const open = (t: LoanSetupType) => { setStartPane(stepNeeded(t) ?? 'setup'); setEditingCode(t.code) }
   const [q, setQ] = useState('')
   const [showOff, setShowOff] = useState(true)
   const unit = (id: number | null) => lists?.termUnits.find((u) => u.id === id)?.name ?? ''
-  const close = () => { setEditing(null); setCreating(false) }
+  const close = () => { setEditingCode(null); setCreating(false); void qc.invalidateQueries({ queryKey: ['loan-types'] }) }
 
   const rows = useMemo(() => {
     const f = q.trim().toLowerCase()
-    return (data ?? []).filter((t) => (showOff || !t.disabled) && (!f || `${t.name} ${t.fullName ?? ''}`.toLowerCase().includes(f)))
+    return (data ?? []).filter((t) => (showOff || !t.disabled) && (!f || t.name.toLowerCase().includes(f)))
   }, [data, q, showOff])
   const counts = useMemo(() => {
     const all = data ?? []
-    return { active: all.filter((t) => !t.disabled && !t.unavailable).length, pending: all.filter((t) => !t.disabled && t.unavailable).length, off: all.filter((t) => t.disabled).length }
+    const setup = all.filter((t) => !t.disabled && stillNeeded(t) != null)
+    return {
+      active: all.filter((t) => !t.disabled && !t.unavailable && stillNeeded(t) == null).length, setup: setup.length,
+      pending: all.filter((t) => !t.disabled && t.unavailable && stillNeeded(t) == null).length, off: all.filter((t) => t.disabled).length,
+    }
   }, [data])
-  const onKey = (e: KeyboardEvent, t: LoanSetupType) => { if (e.key === 'Enter' && e.target === e.currentTarget) setEditing(t) }
+  const onKey = (e: KeyboardEvent, t: LoanSetupType) => { if (e.key === 'Enter' && e.target === e.currentTarget) open(t) }
 
   return (
     <>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 1.5, flexWrap: 'wrap' }}>
         <SearchField value={q} onChange={setQ} placeholder="Search loan types" />
-        <FormControlLabel control={<Switch size="small" checked={showOff} onChange={(e) => setShowOff(e.target.checked)} />} label={<Typography sx={{ fontSize: 13 }}>Show disabled</Typography>} />
+        <FormControlLabel control={<Switch size="small" checked={showOff} onChange={(e) => setShowOff(e.target.checked)} />} label={<Typography>Show disabled</Typography>} />
         <Box sx={{ flex: 1 }} />
         <Button variant="contained" startIcon={<FiPlus />} onClick={() => setCreating(true)}>New loan type</Button>
       </Box>
@@ -305,13 +483,12 @@ function TypesTab({ lists, onNotice }: { lists: LoanSetupLists | undefined; onNo
               <TableCell align="right">Co-makers</TableCell><TableCell align="right">Loans</TableCell><TableCell>Status</TableCell><TableCell width={32} />
             </TableRow></TableHead>
             <TableBody>
-              {isLoading && Array.from({ length: 6 }, (_, i) => <TableRow key={i}><TableCell colSpan={9}><Skeleton /></TableCell></TableRow>)}
+              {isLoading && <TableRow><TableCell colSpan={9} sx={{ borderBottom: 0 }}><Loading what="the loan types" /></TableCell></TableRow>}
               {rows.map((t) => (
-                <TableRow key={t.code} hover tabIndex={0} onClick={() => setEditing(t)} onKeyDown={(e) => onKey(e, t)} aria-label={`Edit ${t.name}`}
-                  sx={{ cursor: 'pointer', opacity: t.disabled ? 0.55 : 1, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 } }}>
+                <TableRow key={t.code} hover tabIndex={0} onClick={() => open(t)} onKeyDown={(e) => onKey(e, t)} aria-label={`Edit ${t.name}`}
+                  sx={{ cursor: 'pointer', '& .MuiTableCell-root': { color: t.disabled ? 'text.secondary' : undefined }, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 } }}>
                   <TableCell>
-                    <Typography sx={{ fontSize: 13, fontWeight: 600, lineHeight: 1.3 }}>{t.name}</Typography>
-                    {t.fullName && t.fullName !== t.name && <Typography color="text.secondary" sx={{ fontSize: 12 }}>{t.fullName}</Typography>}
+                    <Typography variant="subtitle2" component="p" sx={{ lineHeight: 1.3 }}>{t.name}</Typography>
                   </TableCell>
                   <TableCell sx={num}>{t.terms == null ? '—' : `${t.terms} ${unit(t.termUnit).toLowerCase()}`}</TableCell>
                   <TableCell align="right" sx={num}>{pct(t.interestRate)}</TableCell>
@@ -321,6 +498,7 @@ function TypesTab({ lists, onNotice }: { lists: LoanSetupLists | undefined; onNo
                   <TableCell align="right" sx={num}>{t.loans.toLocaleString()}</TableCell>
                   <TableCell>
                     {t.disabled ? <Dot color="grey">Disabled</Dot>
+                      : stillNeeded(t) ? <Tooltip title={stillNeeded(t)}><span><Dot color="warning">Needs setup</Dot></span></Tooltip>
                       : t.unavailable ? <Tooltip title={t.unavailable}><span><Dot color="warning">Not in application screen</Dot></span></Tooltip>
                       : <Dot color="success">Active</Dot>}
                   </TableCell>
@@ -332,16 +510,38 @@ function TypesTab({ lists, onNotice }: { lists: LoanSetupLists | undefined; onNo
           </Table>
         </Box>
       </Surface>
-      <Typography color="text.secondary" sx={{ fontSize: 12, mt: 1.25, px: 0.5 }}>
-        {counts.active} active · {counts.pending} not yet in the application screen · {counts.off} disabled. A change applies to new applications; loans already made keep the setup they were made with.
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 1.25, px: 0.5 }}>
+        {counts.active} active{counts.setup > 0 ? ` · ${counts.setup} need setup` : ''} · {counts.pending} not yet in the application screen · {counts.off} disabled. A change applies to new applications; loans already made keep the setup they were made with.
       </Typography>
-      <TypeDialog editing={editing} creating={creating} types={data ?? []} lists={lists} onClose={close}
-        onDone={(m) => { close(); onNotice(m); void qc.invalidateQueries({ queryKey: ['loan-setup-types'] }); void qc.invalidateQueries({ queryKey: ['loan-types'] }); void qc.invalidateQueries({ queryKey: ['audit-log'] }) }} />
+      <TypeDialog editing={editing} creating={creating} startPane={startPane} types={data ?? []} lists={lists} onClose={close}
+        onDone={(m) => {
+          // '' refreshes the open type's steps without closing (the net proceeds line was added)
+          if (m) { close(); onNotice(m) }
+          void qc.invalidateQueries({ queryKey: ['loan-setup-types'] }); void qc.invalidateQueries({ queryKey: ['loan-type-deductions'] }); void qc.invalidateQueries({ queryKey: ['audit-log'] })
+        }}
+        onCreated={(made) => {
+          // the new type stays open and moves on to its ledger accounts
+          qc.setQueryData<LoanSetupType[]>(['loan-setup-types'], (all) => [...(all ?? []), made])
+          void qc.invalidateQueries({ queryKey: ['loan-setup-types'] }); void qc.invalidateQueries({ queryKey: ['audit-log'] })
+          setCreating(false); setStartPane('coa'); setEditingCode(made.code)
+          onNotice(`${made.name} was created. Now set where it posts, then its deductions.`)
+        }} />
     </>
   )
 }
 
 /** Loan purposes and collateral types: a name each (purposes also belong to a loan class). Unused entries can be deleted. */
+/** What a collateral type is: it decides whether a loan counts as secured and the most it may be of the collateral's value (CDA MC 2024-07). */
+const COLLATERAL_KINDS: { id: CollateralKind; name: string }[] = [
+  { id: 'REAL_ESTATE', name: 'Real estate (loan up to 80% of value)' },
+  { id: 'CHATTEL', name: 'Chattel, vehicle or other property (up to 50%)' },
+  { id: 'DEPOSIT', name: 'Deposit or share capital (hold-out)' },
+  { id: 'OTHER', name: 'Other security' },
+  { id: 'SALARY', name: 'Salary (not security)' },
+  { id: 'NONE', name: 'None (not security)' },
+]
+const kindName = (k: CollateralKind | null) => COLLATERAL_KINDS.find((c) => c.id === k)?.name.replace(/ \(.*\)$/, '') ?? ''
+
 function NamedTab({ kind, noun, lists, onNotice }: { kind: 'purposes' | 'collateral-types'; noun: string; lists: LoanSetupLists | undefined; onNotice: (m: string) => void }) {
   const qc = useQueryClient()
   const { data, error, isLoading } = useQuery({ queryKey: ['loan-setup', kind], queryFn: kind === 'purposes' ? getSetupPurposes : getSetupCollateral })
@@ -349,16 +549,15 @@ function NamedTab({ kind, noun, lists, onNotice }: { kind: 'purposes' | 'collate
   const [deleting, setDeleting] = useState<SetupNamed | null>(null)
   const [name, setName] = useState('')
   const [cls, setCls] = useState<number>(1)
-  const [fail, setFail] = useState<string | null>(null)
+  const [what, setWhat] = useState<CollateralKind | ''>('')
   const [busy, setBusy] = useState(false)
   const [q, setQ] = useState('')
   const className = (id: number | null) => lists?.loanClasses.find((c) => c.id === id)?.name ?? ''
-  const open = (r: SetupNamed | 'new') => { setRow(r); setName(r === 'new' ? '' : r.name); setCls(r === 'new' ? 1 : r.loanClass ?? 1); setFail(null) }
+  const open = (r: SetupNamed | 'new') => { setRow(r); setName(r === 'new' ? '' : r.name); setCls(r === 'new' ? 1 : r.loanClass ?? 1); setWhat(r === 'new' ? '' : r.kind ?? '') }
   const done = (m: string) => { setRow(null); setDeleting(null); onNotice(m); void qc.invalidateQueries({ queryKey: ['loan-setup', kind] }); void qc.invalidateQueries({ queryKey: ['audit-log'] }) }
   const run = async (f: () => Promise<unknown>, message: string) => {
     setBusy(true)
-    setFail(null)
-    try { await f(); done(message) } catch (e) { setFail((e as Error).message) } finally { setBusy(false) }
+    try { await f(); done(message) } catch (e) { notifyError((e as Error).message) } finally { setBusy(false) }
   }
   const rows = (data ?? []).filter((r) => !q.trim() || r.name.toLowerCase().includes(q.trim().toLowerCase()))
   return (
@@ -372,18 +571,18 @@ function NamedTab({ kind, noun, lists, onNotice }: { kind: 'purposes' | 'collate
       <Surface>
         <Box sx={(t) => ({ overflow: 'auto', ...listTable(t) })}>
           <Table size="small" aria-label={noun}>
-            <TableHead><TableRow><TableCell>Name</TableCell>{kind === 'purposes' && <TableCell>Loan class</TableCell>}<TableCell align="right">Used by loans</TableCell><TableCell /></TableRow></TableHead>
+            <TableHead><TableRow><TableCell>Name</TableCell>{kind === 'purposes' ? <TableCell>Loan class</TableCell> : <TableCell>Kind</TableCell>}<TableCell align="right">Used by loans</TableCell><TableCell /></TableRow></TableHead>
             <TableBody>
-              {isLoading && Array.from({ length: 5 }, (_, i) => <TableRow key={i}><TableCell colSpan={4}><Skeleton /></TableCell></TableRow>)}
+              {isLoading && <TableRow><TableCell colSpan={4} sx={{ borderBottom: 0 }}><Loading what="the list" /></TableCell></TableRow>}
               {rows.map((r) => (
                 <TableRow key={r.id} hover>
                   <TableCell sx={{ fontWeight: 500 }}>{r.name}</TableCell>
-                  {kind === 'purposes' && <TableCell>{className(r.loanClass)}</TableCell>}
+                  {kind === 'purposes' ? <TableCell>{className(r.loanClass)}</TableCell> : <TableCell>{kindName(r.kind)}</TableCell>}
                   <TableCell align="right" sx={num}>{r.uses.toLocaleString()}</TableCell>
                   <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
-                    <Button size="small" onClick={() => open(r)}>Rename</Button>
+                    <Button size="small" onClick={() => open(r)}>{kind === 'purposes' ? 'Rename' : 'Change'}</Button>
                     <Tooltip title={r.uses > 0 ? 'Loans use this, so it cannot be deleted' : ''}>
-                      <span><Button size="small" color="error" disabled={r.uses > 0} onClick={() => { setDeleting(r); setFail(null) }}>Delete</Button></span>
+                      <span><Button size="small" color="error" disabled={r.uses > 0} onClick={() => { setDeleting(r) }}>Delete</Button></span>
                     </Tooltip>
                   </TableCell>
                 </TableRow>
@@ -393,11 +592,11 @@ function NamedTab({ kind, noun, lists, onNotice }: { kind: 'purposes' | 'collate
           </Table>
         </Box>
       </Surface>
-      <Typography color="text.secondary" sx={{ fontSize: 12, mt: 1.25, px: 0.5 }}>Entries that loans use can be renamed but not deleted.</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 1.25, px: 0.5 }}>Entries that loans use can be renamed but not deleted.</Typography>
       <ReasonDialog
-        open={row != null} title={row === 'new' ? `Add ${noun}` : `Rename ${noun}`} confirm="Save" busy={busy} error={fail} canSubmit={name.trim() !== ''}
+        open={row != null} title={row === 'new' ? `Add ${noun}` : `${kind === 'purposes' ? 'Rename' : 'Change'} ${noun}`} confirm="Save" busy={busy} error={null} canSubmit={name.trim() !== '' && (kind === 'purposes' || what !== '')}
         onCancel={() => setRow(null)}
-        onConfirm={(reason) => void run(() => saveSetupNamed(kind, row === 'new' || row == null ? null : row.id, { name, loanClass: kind === 'purposes' ? cls : null, reason }), `${name} was saved`)}
+        onConfirm={(reason) => void run(() => saveSetupNamed(kind, row === 'new' || row == null ? null : row.id, { name, loanClass: kind === 'purposes' ? cls : null, reason, kind: kind === 'purposes' || what === '' ? null : what }), `${name} was saved`)}
       >
         <TextField autoFocus required label="Name" value={name} onChange={(e) => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: 45 } }} />
         {kind === 'purposes' && (
@@ -405,9 +604,14 @@ function NamedTab({ kind, noun, lists, onNotice }: { kind: 'purposes' | 'collate
             {lists?.loanClasses.map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
           </TextField>
         )}
+        {kind === 'collateral-types' && (
+          <TextField select required label="Kind" value={what} onChange={(e) => setWhat(e.target.value as CollateralKind)}>
+            {COLLATERAL_KINDS.map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
+          </TextField>
+        )}
       </ReasonDialog>
       <ReasonDialog
-        open={deleting != null} title={`Delete ${deleting?.name ?? ''}?`} intro="This cannot be undone." confirm="Delete" danger busy={busy} error={fail}
+        open={deleting != null} title={`Delete ${deleting?.name ?? ''}?`} intro="This cannot be undone." confirm="Delete" danger busy={busy} error={null}
         onCancel={() => setDeleting(null)} onConfirm={(reason) => deleting && void run(() => deleteSetupNamed(kind, deleting.id, reason), `${deleting.name} was deleted`)}
       />
     </>
@@ -422,13 +626,11 @@ function HoldsTab({ onNotice }: { onNotice: (m: string) => void }) {
   const qc = useQueryClient()
   const { data, error, isLoading } = useQuery({ queryKey: ['hold-setup'], queryFn: getHoldSetup })
   const [ask, setAsk] = useState<{ row: HoldSetupRow; what: 'allow' | 'forbid' | 'default' } | null>(null)
-  const [fail, setFail] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const open = (row: HoldSetupRow, what: 'allow' | 'forbid' | 'default') => { setAsk({ row, what }); setFail(null) }
+  const open = (row: HoldSetupRow, what: 'allow' | 'forbid' | 'default') => { setAsk({ row, what }) }
   const submit = async (reason: string) => {
     if (!ask) return
     setBusy(true)
-    setFail(null)
     try {
       if (ask.what === 'default') await setHoldDefault(ask.row.slc, ask.row.slt, reason)
       else await setHoldable(ask.row.slc, ask.row.slt, ask.what === 'allow', reason)
@@ -438,7 +640,7 @@ function HoldsTab({ onNotice }: { onNotice: (m: string) => void }) {
       void qc.invalidateQueries({ queryKey: ['comaker-accounts'] })
       void qc.invalidateQueries({ queryKey: ['audit-log'] })
     } catch (e) {
-      setFail((e as Error).message)
+      notifyError((e as Error).message)
     } finally {
       setBusy(false)
     }
@@ -455,7 +657,7 @@ function HoldsTab({ onNotice }: { onNotice: (m: string) => void }) {
         Holds already placed on a type stay when it is switched off.
       </AboutNote>
       {error && <Alert severity="error" sx={{ mb: 1.5 }}>{(error as Error).message}</Alert>}
-      {isLoading && <Skeleton variant="rounded" height={180} />}
+      {isLoading && <Loading what="the hold settings" />}
       {groups.map(([group, rows]) => (
         <Box key={group} sx={{ mb: 2.5 }}>
           <SectionLabel>{group}</SectionLabel>
@@ -463,11 +665,11 @@ function HoldsTab({ onNotice }: { onNotice: (m: string) => void }) {
             {rows.map((r, i) => (
               <Box key={`${r.slc}-${r.slt}`} sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 2, px: 2, py: 1.25, borderTop: i ? `0.5px solid ${t.palette.divider}` : 0 })}>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography sx={{ fontSize: 15, fontWeight: 500 }}>{r.name}</Typography>
-                  <Typography color="text.secondary" sx={{ fontSize: 12 }}>{r.holds.toLocaleString()} {r.holds === 1 ? 'hold' : 'holds'} now</Typography>
+                  <Typography variant="h6" component="p" sx={{ fontWeight: 500 }}>{r.name}</Typography>
+                  <Typography variant="body2" color="text.secondary">{r.holds.toLocaleString()} {r.holds === 1 ? 'hold' : 'holds'} now</Typography>
                 </Box>
                 {r.isDefault ? (
-                  <Box sx={(t) => ({ px: 1.25, py: 0.4, borderRadius: '999px', fontSize: 12, fontWeight: 600, color: t.palette.primary.main, bgcolor: t.palette.mode === 'dark' ? 'rgba(10,132,255,0.22)' : 'rgba(0,122,255,0.12)' })}>Suggested first</Box>
+                  <Box sx={(t) => ({ px: 1.25, py: 0.4, borderRadius: '999px', fontSize: 12, fontWeight: 600, color: t.palette.primary.main, bgcolor: alpha(t.palette.primary.main, t.palette.mode === 'dark' ? 0.22 : 0.12) })}>Suggested first</Box>
                 ) : (
                   <Button size="small" disabled={!r.holdable} onClick={() => open(r, 'default')}>Suggest first</Button>
                 )}
@@ -478,7 +680,7 @@ function HoldsTab({ onNotice }: { onNotice: (m: string) => void }) {
         </Box>
       ))}
       <ReasonDialog
-        open={ask != null} busy={busy} error={fail} confirm="Save" onCancel={() => setAsk(null)} onConfirm={(r) => void submit(r)}
+        open={ask != null} busy={busy} error={null} confirm="Save" onCancel={() => setAsk(null)} onConfirm={(r) => void submit(r)}
         title={ask?.what === 'default' ? `Suggest ${ask.row.name} first` : ask?.what === 'allow' ? `Allow holds on ${ask?.row.name}` : `Stop holds on ${ask?.row.name ?? ''}`}
       />
     </>
@@ -498,10 +700,9 @@ type Tab = (typeof TABS)[number]['value']
 export default function LoanSetupPage({ initialTab = 'types', fullHeight = false }: { initialTab?: Tab; fullHeight?: boolean }) {
   const me = useMe()
   const [tab, setTab] = useState<Tab>(initialTab)
-  const [notice, setNotice] = useState<string | null>(null)
   const lists = useQuery({ queryKey: ['loan-setup-lists'], queryFn: getLoanSetupLists, enabled: me.admin, staleTime: 5 * 60_000 })
   return (
-    <Box component="main" sx={(t) => ({ minHeight: fullHeight ? '100dvh' : 'calc(100dvh - 44px)', p: { xs: 2, md: 3 }, background: appBackground(t) })}>
+    <Box component="main" sx={(t) => ({ minHeight: fullHeight ? '100%' : 'calc(100dvh - 44px)', p: { xs: 2, md: 3 }, background: appBackground(t) })}>
       <Box sx={{ maxWidth: 1100, mx: 'auto' }}>
         {!fullHeight && (<PageTitle title="Loan Setup">The loan products and the lists behind the loan application. Each change asks for a reason and is kept in the audit log.</PageTitle>)}
         {!me.admin ? <Alert severity="info">Only administrators can change the loan setup.</Alert> : (
@@ -509,18 +710,17 @@ export default function LoanSetupPage({ initialTab = 'types', fullHeight = false
             <Box sx={{ mb: 2.5 }}><Segmented label="Loan setup sections" value={tab} onChange={setTab} options={[...TABS]} /></Box>
             <Box key={tab} sx={{
               animation: 'loanSetupIn 240ms cubic-bezier(.2,.8,.2,1) both', '@keyframes loanSetupIn': { from: { opacity: 0, transform: 'translateY(5px)' }, to: { opacity: 1, transform: 'none' } },
-              '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+              ...REDUCED_MOTION,
             }}>
-              {tab === 'types' && <TypesTab lists={lists.data} onNotice={setNotice} />}
+              {tab === 'types' && <TypesTab lists={lists.data} onNotice={notify} />}
               {tab === 'amortization' && <AmortizationTab lists={lists.data} />}
-              {tab === 'purposes' && <NamedTab kind="purposes" noun="loan purpose" lists={lists.data} onNotice={setNotice} />}
-              {tab === 'collateral' && <NamedTab kind="collateral-types" noun="collateral type" lists={lists.data} onNotice={setNotice} />}
-              {tab === 'holds' && <HoldsTab onNotice={setNotice} />}
+              {tab === 'purposes' && <NamedTab kind="purposes" noun="loan purpose" lists={lists.data} onNotice={notify} />}
+              {tab === 'collateral' && <NamedTab kind="collateral-types" noun="collateral type" lists={lists.data} onNotice={notify} />}
+              {tab === 'holds' && <HoldsTab onNotice={notify} />}
             </Box>
           </>
         )}
       </Box>
-      <Snackbar open={notice != null} autoHideDuration={4000} onClose={() => setNotice(null)} message={notice} />
     </Box>
   )
 }

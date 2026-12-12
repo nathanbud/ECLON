@@ -43,6 +43,11 @@ class SlControlTest {
     void ready() {
         assumeTrue(db.tableExists(SlControlController.TABLE), "V031 (PostgreSQL) or V068 (MySQL) has not been applied");
         assumeTrue(db.tableExists("ecis_member_request"), "V037 has not been applied");
+        // these tests describe the old system's own account opening (member types Regular Individual and Associate, MBFP 29/5, HABP 29/6, share 31/1 and
+        // 31/3): another cooperative's database sets up its own, so they run only where that setup is
+        List<String> types = jdbc.queryForList("SELECT TRIM(ClientTypeDesc) FROM clienttype WHERE ClientTypeID IN (1, 2) ORDER BY ClientTypeID", String.class);
+        int known = jdbc.queryForObject("SELECT COUNT(*) FROM sltype WHERE SLTypeBR_CODE = 1 AND ((SLTypeSLC_CODE = 29 AND SLTypeSLT_CODE IN (5, 6)) OR (SLTypeSLC_CODE = 31 AND SLTypeSLT_CODE IN (1, 3)))", Integer.class);
+        assumeTrue(types.equals(List.of("Regular Individual", "Associate")) && known == 4, "not the old system's account opening setup");
     }
 
     private static boolean on(SlControlController.Controls c, int slc, int slt, int memberType) {

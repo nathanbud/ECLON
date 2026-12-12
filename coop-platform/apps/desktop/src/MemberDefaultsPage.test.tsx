@@ -11,14 +11,14 @@ let setup: MemberDefaultsSetup
 vi.mock('./api/memberDefaults', async (orig) => ({
   ...(await orig<typeof import('./api/memberDefaults')>()),
   getMemberDefaultsSetup: async () => setup,
-  saveMemberDefaults: (d: number | null, o: number | null, t: number[], r: string) => save(d, o, t, r),
+  saveMemberDefaults: (d: number | null, t: number[], r: string) => save(d, t, r),
 }))
 
 const choice = (code: number, name: string) => ({ code, name, disabled: false })
 const base = (editable: boolean): MemberDefaultsSetup => ({
   editable,
-  applies: { department: null, departmentName: null, office: 1, officeName: 'MAIN OFFICE', types: [choice(1, 'Regular Individual')] },
-  departments: [choice(2, 'MAIN OFFICE')], offices: [choice(1, 'MAIN OFFICE')],
+  applies: { department: null, departmentName: null, types: [choice(1, 'Regular Individual')] },
+  departments: [choice(2, 'MAIN OFFICE')],
   memberTypes: [choice(1, 'Regular Individual'), choice(2, 'Associate')],
 })
 
@@ -36,7 +36,7 @@ describe('Member defaults', () => {
     await userEvent.click(screen.getByLabelText('Associate'))
     await userEvent.type(screen.getByLabelText(/Reason for the change/), 'Our own defaults')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(save).toHaveBeenCalledWith(2, 1, [1, 2], 'Our own defaults')
+    expect(save).toHaveBeenCalledWith(2, [1, 2], 'Our own defaults')
   })
 
   it('is read only for an administrator', async () => {

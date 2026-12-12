@@ -126,7 +126,17 @@ class DividendRunTest {
         assertThrows(ResponseStatusException.class, () -> dividends.approve(v.year(), v.controlNo(), encoder));
         assertEquals("APPROVED", dividends.approve(v.year(), v.controlNo(), approver).status());
         assertThrows(ResponseStatusException.class, () -> dividends.post(v.year(), v.controlNo(), approver));
+        long glBefore = jdbc.queryForObject("SELECT COALESCE(MAX(GLTransID), 0) FROM gltrans", Long.class);
         assertEquals("POSTED", dividends.post(v.year(), v.controlNo(), poster).status());
+        // the voucher as posted (golden snapshot of its format: the posting engine must write the same)
+        Map<String, Object> who = jdbc.queryForMap("SELECT DTENCDBY, DTAPPRVBY, DTPOSTBY FROM transdt WHERE DTTR_BRCODE = 1 AND DTTR_YEAR = ? AND DTTR_MODULE = 6 AND DTTR_CODE = 54 AND DTTR_CTLNO = ? AND DTSEQ_NO = 1",
+            v.year(), v.controlNo());
+        ph.coop.core.accounting.ledger.LedgerSnapshot.assertMatches("dividend", ph.coop.core.accounting.ledger.LedgerSnapshot.batchShape(jdbc, 1, v.year(), 6, 54, v.controlNo(), glBefore,
+            java.util.List.of(ph.coop.core.accounting.ledger.LedgerSnapshot.ph("ctl", v.controlNo(), "tr_ctlno", "dttr_ctlno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("docNo", v.documentNo(), "tr_docno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("encoder", who.values().toArray()[0], "dtencdby"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("approver", who.values().toArray()[1], "dtapprvby"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("poster", who.values().toArray()[2], "dtpostby"))));
         int members = jdbc.queryForObject("SELECT COUNT(*) FROM sldtl WHERE TR_CODE = 54 AND TR_CTLNO = ? AND TR_DATE = ?", Integer.class, v.controlNo(), LocalDate.parse(CUTOFF));
         assertEquals(v.lines() - 1, members);
 

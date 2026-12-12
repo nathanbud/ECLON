@@ -106,6 +106,37 @@ class AccountTypeTest {
         assertEquals(List.of("account.type.disable", "account.type.enable"), actions.subList(actions.size() - 2, actions.size()));
     }
 
+    @Test void aNewTypeNeedsNoReasonAndTheAuditSaysWhatWasDone() {
+        TypeRow made = types.create(22, 1, new Form("SD - No Reason", "SD - No Reason", 22, new BigDecimal("1.00"), new BigDecimal("100"), false, null), me());
+        assertEquals("Added as a copy of type 1", jdbc.queryForObject("SELECT reason FROM ecis_audit_log WHERE action = 'account.type.create' AND entity_id = ?", String.class, "1/22/" + made.code()));
+    }
+
+    @Test void aNewTypeIsAddedWithTheAccountsChosenInTheForm() {
+        Form f = new Form("SD - Form Pick", "SD - Form Pick", 23, new BigDecimal("1.00"), new BigDecimal("100"), false, null);
+        TypeRow made = types.createWithLinks(22, 1, new AccountTypeController.NewType(f, List.of(new AccountTypeController.LinkChoice(11, 15, "2010106"))), me());
+        assertEquals("2010106", types.links(22, made.code(), me()).stream().filter((l) -> l.event() == 11 && l.number() == 15).findFirst().orElseThrow().account());
+        assertEquals("Chosen when the type was added", jdbc.queryForObject("SELECT reason FROM ecis_audit_log WHERE action = 'account.type.link.change' AND entity_id = ?", String.class, "1/22/" + made.code()));
+    }
+
+    @Test void anAccountOfAnotherKindInTheFormIsRefused() {
+        // the whole add is one transaction (@Transactional), so in the application nothing of the type is kept; inside this test's own transaction only the refusal can be seen
+        Form f = new Form("SD - Bad Pick", "SD - Bad Pick", 24, new BigDecimal("1.00"), new BigDecimal("100"), false, null);
+        assertThrows(ResponseStatusException.class, () -> types.createWithLinks(22, 1, new AccountTypeController.NewType(f, List.of(new AccountTypeController.LinkChoice(11, 15, "412"))), me()));
+    }
+
+    @Test void aBlankTypeIsAddedWithItsOwnSettingsAndTheAccountsChosen() {
+        Form f = new Form("SD - Blank Start", "SD - Blank Start", 25, new BigDecimal("0.75"), new BigDecimal("200"), false, null);
+        TypeRow made = types.createBlank(22, new AccountTypeController.NewType(f, List.of(new AccountTypeController.LinkChoice(11, 15, "2010106"))), me());
+        assertEquals(0, new BigDecimal("0.75").compareTo(made.interestRate()));
+        assertEquals(List.of("11/15/2010106"), types.links(22, made.code(), me()).stream().map((l) -> l.event() + "/" + l.number() + "/" + l.account()).toList());
+        assertEquals("Added as a new type, not copied from another", jdbc.queryForObject("SELECT reason FROM ecis_audit_log WHERE action = 'account.type.create' AND entity_id = ?", String.class, "1/22/" + made.code()));
+    }
+
+    @Test void aBlankTypeNeedsABalanceAccount() {
+        Form f = new Form("SD - No Balance", "SD - No Balance", 26, null, null, false, null);
+        assertThrows(ResponseStatusException.class, () -> types.createBlank(22, new AccountTypeController.NewType(f, List.of()), me()));
+    }
+
     @Test void aNewTypeIsACopyWithItsLedgerLinks() {
         TypeRow from = savings(1);
         TypeRow made = types.create(22, 1, new Form("SD - Test Youth", "SD - Test Youth savings", 20, new BigDecimal("2.50"), new BigDecimal("100"), false, "new product"), me());
@@ -137,6 +168,15 @@ class AccountTypeTest {
         var after = types.changeLink(22, 1, new LinkIn(11, 15, "2010106", "separate ledger account"), me());
         assertEquals("2010106", after.stream().filter((l) -> l.event() == 11 && l.number() == 15).findFirst().orElseThrow().account());
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'account.type.link.change' AND entity_id = '1/22/1' AND reason = 'separate ledger account'", Integer.class));
+    }
+
+    @Test void shareCapitalShowsOnlyItsActiveLinkAndTheHiddenOnesFollowIt() {
+        String hidden = "SELECT COUNT(*) FROM glcontrol WHERE GLControlBR_CODE = 1 AND GLControlSLC_CODE = 31 AND GLControlSLT_CODE = 1 AND GLControlSLE_CODE = 11 AND GLControlCTS_NUM IN (16, 17)";
+        assumeTrue(jdbc.queryForObject(hidden, Integer.class) > 0, "share capital type 1 has no old Dormant or Closed link here");
+        assertEquals(List.of(15), types.links(31, 1, me()).stream().filter((l) -> l.event() == 11).map(AccountTypeController.Link::number).toList());
+        assertEquals(List.of(15), types.options(31).statuses().stream().map((o) -> o.id()).toList());
+        types.changeLink(31, 1, new LinkIn(11, 15, "3010102", "one share capital account"), me());
+        assertEquals(List.of("3010102"), jdbc.queryForList("SELECT DISTINCT GLControlACCT_CODE FROM glcontrol WHERE GLControlBR_CODE = 1 AND GLControlSLC_CODE = 31 AND GLControlSLT_CODE = 1 AND GLControlSLE_CODE = 11 ORDER BY 1", String.class));
     }
 
     @Test void loanAndCashTypesAreNotChangedHere() {
@@ -203,11 +243,11 @@ class AccountTypeTest {
         int free = java.util.stream.IntStream.rangeClosed(31, 94).filter((n) -> drawers.stream().noneMatch((d) -> d.event() == 53 && d.number() == n)).findFirst().orElse(-1);
         assumeTrue(free > 0, "every teller drawer number is taken");
         int taken = drawers.stream().filter((d) -> d.event() == 53).findFirst().orElseThrow().number();
-        assertThrows(ResponseStatusException.class, () -> types.addDrawer(new AccountTypeController.DrawerIn(53, taken, "try"), me()));
-        assertThrows(ResponseStatusException.class, () -> types.addDrawer(new AccountTypeController.DrawerIn(53, 15, "try"), me()), "15 is an account status, not a drawer");
-        assertThrows(ResponseStatusException.class, () -> types.addDrawer(new AccountTypeController.DrawerIn(50, free, "try"), me()), "the vault is not a drawer");
-        assertThrows(ResponseStatusException.class, () -> types.addDrawer(new AccountTypeController.DrawerIn(53, free, " "), me()));
-        var after = types.addDrawer(new AccountTypeController.DrawerIn(53, free, "new teller window"), me());
+        assertThrows(ResponseStatusException.class, () -> types.addDrawer(new AccountTypeController.DrawerIn(53, taken, "try", null), me()));
+        assertThrows(ResponseStatusException.class, () -> types.addDrawer(new AccountTypeController.DrawerIn(53, 15, "try", null), me()), "15 is an account status, not a drawer");
+        assertThrows(ResponseStatusException.class, () -> types.addDrawer(new AccountTypeController.DrawerIn(50, free, "try", null), me()), "the vault is not a drawer");
+        assertThrows(ResponseStatusException.class, () -> types.addDrawer(new AccountTypeController.DrawerIn(53, free, " ", null), me()));
+        var after = types.addDrawer(new AccountTypeController.DrawerIn(53, free, "new teller window", null), me());
         assertTrue(after.stream().anyMatch((d) -> d.event() == 53 && d.number() == free && d.account() != null));
         // the cheque and ATM types that keep teller drawers got the same number
         assertEquals(jdbc.queryForObject("SELECT COUNT(DISTINCT GLControlSLT_CODE) FROM glcontrol WHERE GLControlSLC_CODE = 11 AND GLControlSLE_CODE = 53", Integer.class),
@@ -254,6 +294,14 @@ class AccountTypeTest {
         }
         // for type 1 itself, its own link is not counted as another type's
         assertTrue(types.suggestions(22, 11, 15, 1, null, me()).stream().noneMatch((x) -> x.why().contains(savings(1).name().trim() + " ")));
+    }
+
+    @Test void coopsCashClassIsSetUpForTheTellerWindowAndNothingIsAddedTwice() {
+        var setup = types.cashSetup(me());
+        assertTrue(setup.ready(), setup.missing().toString());
+        assertEquals("10001", setup.fixed().get(0).account(), "the vault");
+        var e = assertThrows(ResponseStatusException.class, () -> types.setUpCash(new AccountTypeController.CashSetupIn(java.util.Map.of("1/50", "10001"), "again"), me()));
+        assertTrue(e.getReason().contains("already set up"), e.getReason());
     }
 
     @Test @WithMockUser(username = "tester", roles = "ACCOUNTANT") void onlyAdministratorsMayOpenIt() {

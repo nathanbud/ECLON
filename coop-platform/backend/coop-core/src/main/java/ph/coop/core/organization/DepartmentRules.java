@@ -16,7 +16,6 @@ final class DepartmentRules {
     private DepartmentRules() {}
 
     static final int MAX_NUMBER = 32767;
-    static final int DEFAULT_FOR_MEMBERS = 2;
     static final int MIN_REASON = 3;
 
     record Dept(int id, String name, Integer parent, String tin, String address, boolean disabled) {}
@@ -61,10 +60,11 @@ final class DepartmentRules {
      * @param members members of the department; users users given it; children departments under it
      * @param usedIn  the records of the books that point to it, in words ("ledger entries"), empty when none
      */
-    static List<String> deleteProblems(Dept d, int members, int users, int children, List<String> usedIn, String reason) {
+    static List<String> deleteProblems(Dept d, int members, int users, int children, List<String> usedIn, String reason, Integer defaultForMembers) {
         List<String> out = new ArrayList<>();
-        if (d.id() == DEFAULT_FOR_MEMBERS)
-            out.add(d.name() + " is department " + DEFAULT_FOR_MEMBERS + ", which a new member is given when no department is chosen, so it cannot be deleted. Rename it instead.");
+        if (defaultForMembers != null && d.id() == defaultForMembers)
+            out.add(d.name() + " is the department a new member is given when none is chosen (Settings > Membership > Member defaults), so it cannot be deleted. Choose "
+                + "another there first, or rename this one.");
         List<String> who = new ArrayList<>();
         if (members > 0) who.add(members + (members == 1 ? " member" : " members"));
         if (users > 0) who.add(users + (users == 1 ? " user" : " users"));

@@ -1,5 +1,6 @@
 import { getJson, http, send, errorFrom } from './http'
 import { apiUrl } from './server'
+import { saveDownload } from '../ui/download'
 
 // ---- reports (guide phase 20) ---------------------------------------------------------------------------------------------
 export interface ReportParam { name: string; label: string; type: 'date' | 'number' | 'text'; defaultValue: string }
@@ -41,14 +42,7 @@ export async function uploadDocument(file: File, fields: Record<string, string>,
 }
 /** Fetches the file with the sign-in and hands it to the browser as a download. */
 export async function downloadDocument(id: number, fileName: string): Promise<void> {
-  const res = await http(`/api/documents/${id}/content`)
-  if (!res.ok) return failure(res)
-  const url = URL.createObjectURL(await res.blob())
-  const a = document.createElement('a')
-  a.href = url
-  a.download = fileName
-  a.click()
-  URL.revokeObjectURL(url)
+  await saveDownload(fileName, () => http(`/api/documents/${id}/content`))
 }
 export const removeDocument = (id: number, reason: string) => send<DocInfo>('POST', `/api/documents/${id}/remove`, { reason })
 export const grantDocument = (id: number, username: string) => send<string[]>('POST', `/api/documents/${id}/grants`, { username })
@@ -84,6 +78,16 @@ export async function getBranding(): Promise<Branding> {
   if (!res.ok) throw new Error(await errorFrom(res))
   return res.json()
 }
+// ---- the cooperative's default colour theme (read by everyone, also before signing in; changed by an administrator) ----
+
+export interface Appearance { defaultTheme: string }
+export async function getAppearance(): Promise<Appearance> {
+  const res = await fetch(apiUrl('/api/public/appearance'), { cache: 'no-store' })
+  if (!res.ok) throw new Error(await errorFrom(res))
+  return res.json()
+}
+export const setDefaultTheme = (theme: string) => send<Appearance>('PUT', '/api/admin/appearance', { theme })
+
 export const setBrandingText = (coopName: string, tagline: string) => send<Branding>('PUT', '/api/admin/branding', { coopName, tagline })
 export const removeBrandingLogo = () => send<Branding>('DELETE', '/api/admin/branding/logo')
 export async function uploadBrandingLogo(file: File): Promise<Branding> {

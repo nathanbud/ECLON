@@ -29,7 +29,6 @@ import ph.coop.core.workflow.WorkflowRules.StepDef;
 @Component
 public class WorkflowEngine {
 
-    private static final int BRANCH = 1;
     private static final ObjectMapper JSON = new ObjectMapper();
 
     /** The answer to a module that has just recorded its own approval: finished, or waiting for the named extra step. */
@@ -98,7 +97,7 @@ public class WorkflowEngine {
     public Gate gate(String entityType, String entityId, BigDecimal amount, String requestedBy, String approver) {
         host(entityType);
         List<Object[]> open = jdbc.query("SELECT steps_json, current_step FROM ecis_workflow_instance WHERE branch_code = ? AND entity_type = ? AND entity_id = ? AND status = 'WAITING' FOR UPDATE",
-            (rs, i) -> new Object[] {rs.getString(1), rs.getInt(2)}, BRANCH, entityType, entityId);
+            (rs, i) -> new Object[] {rs.getString(1), rs.getInt(2)}, ph.coop.core.db.HomeBranch.code(), entityType, entityId);
         if (!open.isEmpty()) throw conflict("This has already been approved once and is waiting for " + parse((String) open.get(0)[0]).get((Integer) open.get(0)[1]).name() + ".");
         List<StepDef> all = definitionSteps(entityType, true);
         List<StepDef> needed = WorkflowRules.applicable(all, amount);
@@ -106,7 +105,7 @@ public class WorkflowEngine {
         List<Stored> stored = needed.stream().map((s) -> new Stored(s.no(), s.name(), s.role())).toList();
         long id = db.insertReturningId("""
                 INSERT INTO ecis_workflow_instance (branch_code, entity_type, entity_id, amount, requested_by, steps_json, current_step, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, 'WAITING', ?)
-                """, "id", BRANCH, entityType, entityId, amount, requestedBy, write(stored), Timestamp.valueOf(now()));
+                """, "id", ph.coop.core.db.HomeBranch.code(), entityType, entityId, amount, requestedBy, write(stored), Timestamp.valueOf(now()));
         action(id, 0, "First approval", approver, "APPROVED", null);
         return new Gate(false, stored.get(0).name());
     }
@@ -114,7 +113,7 @@ public class WorkflowEngine {
     /** What the item is waiting for (the step's name), or null when no workflow is holding it. */
     public String waitingFor(String entityType, String entityId) {
         List<Object[]> open = jdbc.query("SELECT steps_json, current_step FROM ecis_workflow_instance WHERE branch_code = ? AND entity_type = ? AND entity_id = ? AND status = 'WAITING'",
-            (rs, i) -> new Object[] {rs.getString(1), rs.getInt(2)}, BRANCH, entityType, entityId);
+            (rs, i) -> new Object[] {rs.getString(1), rs.getInt(2)}, ph.coop.core.db.HomeBranch.code(), entityType, entityId);
         if (open.isEmpty()) return null;
         Stored s = parse((String) open.get(0)[0]).get((Integer) open.get(0)[1]);
         return s.name() + " (" + s.role().toLowerCase().replace('_', ' ') + ")";
@@ -122,7 +121,7 @@ public class WorkflowEngine {
 
     /** The module withdrew or cancelled the item: close whatever was waiting on it. */
     public void cancel(String entityType, String entityId, String by, String note) {
-        List<Long> open = jdbc.queryForList("SELECT id FROM ecis_workflow_instance WHERE branch_code = ? AND entity_type = ? AND entity_id = ? AND status = 'WAITING' FOR UPDATE", Long.class, BRANCH, entityType, entityId);
+        List<Long> open = jdbc.queryForList("SELECT id FROM ecis_workflow_instance WHERE branch_code = ? AND entity_type = ? AND entity_id = ? AND status = 'WAITING' FOR UPDATE", Long.class, ph.coop.core.db.HomeBranch.code(), entityType, entityId);
         for (Long id : open) {
             action(id, -1, "Cancelled", by, "CANCELLED", note);
             jdbc.update("UPDATE ecis_workflow_instance SET status = 'CANCELLED', closed_at = ? WHERE id = ?", Timestamp.valueOf(now()), id);
@@ -140,7 +139,7 @@ public class WorkflowEngine {
 
     private Row waitingRow(String entityType, String entityId, boolean lock) {
         List<Row> rows = jdbc.query("SELECT id, amount, requested_by, steps_json, current_step FROM ecis_workflow_instance WHERE branch_code = ? AND entity_type = ? AND entity_id = ? AND status = 'WAITING'" + (lock ? " FOR UPDATE" : ""),
-            (rs, i) -> new Row(rs.getLong(1), rs.getBigDecimal(2), rs.getString(3), parse(rs.getString(4)), rs.getInt(5)), BRANCH, entityType, entityId);
+            (rs, i) -> new Row(rs.getLong(1), rs.getBigDecimal(2), rs.getString(3), parse(rs.getString(4)), rs.getInt(5)), ph.coop.core.db.HomeBranch.code(), entityType, entityId);
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Nothing is waiting for an extra approval here.");
         return rows.get(0);
     }
@@ -176,7 +175,7 @@ public class WorkflowEngine {
     /** The most recent chain of an item with what happened in it. */
     public Instance instance(String entityType, String entityId) {
         List<Object[]> rows = jdbc.query("SELECT id, amount, requested_by, steps_json, current_step, status FROM ecis_workflow_instance WHERE branch_code = ? AND entity_type = ? AND entity_id = ? ORDER BY id DESC LIMIT 1",
-            (rs, i) -> new Object[] {rs.getLong(1), rs.getBigDecimal(2), rs.getString(3), rs.getString(4), rs.getInt(5), rs.getString(6)}, BRANCH, entityType, entityId);
+            (rs, i) -> new Object[] {rs.getLong(1), rs.getBigDecimal(2), rs.getString(3), rs.getString(4), rs.getInt(5), rs.getString(6)}, ph.coop.core.db.HomeBranch.code(), entityType, entityId);
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No workflow has been started for this.");
         Object[] r = rows.get(0);
         List<Stored> steps = parse((String) r[3]);
@@ -200,14 +199,14 @@ public class WorkflowEngine {
             if (WorkflowRules.segregationProblem(rs.getString(5), earlier, user) != null) return;
             WorkflowHost h = hosts.get(type);
             out.add(new Waiting(id, type, h.label(), eid, h.describe(eid), rs.getBigDecimal(4), rs.getString(5), cur.name(), cur.role(), rs.getTimestamp(8).toLocalDateTime()));
-        }, BRANCH);
+        }, ph.coop.core.db.HomeBranch.code());
         return out;
     }
 
     // ---- configuration ---------------------------------------------------------------------------------------------
 
     private List<StepDef> definitionSteps(String entityType, boolean activeOnly) {
-        List<Long> id = jdbc.queryForList("SELECT id FROM ecis_workflow WHERE branch_code = ? AND entity_type = ?" + (activeOnly ? " AND active = 1" : ""), Long.class, BRANCH, entityType);
+        List<Long> id = jdbc.queryForList("SELECT id FROM ecis_workflow WHERE branch_code = ? AND entity_type = ?" + (activeOnly ? " AND active = 1" : ""), Long.class, ph.coop.core.db.HomeBranch.code(), entityType);
         if (id.isEmpty()) return List.of();
         return jdbc.query("SELECT step_no, name, role, min_amount FROM ecis_workflow_step WHERE workflow_id = ? ORDER BY step_no", (rs, i) -> new StepDef(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getBigDecimal(4)), id.get(0));
     }
@@ -216,7 +215,7 @@ public class WorkflowEngine {
     public List<Definition> definitions() {
         List<Definition> out = new ArrayList<>();
         for (WorkflowHost h : hosts.values()) {
-            List<Boolean> active = jdbc.queryForList("SELECT active FROM ecis_workflow WHERE branch_code = ? AND entity_type = ?", Boolean.class, BRANCH, h.entityType());
+            List<Boolean> active = jdbc.queryForList("SELECT active FROM ecis_workflow WHERE branch_code = ? AND entity_type = ?", Boolean.class, ph.coop.core.db.HomeBranch.code(), h.entityType());
             out.add(new Definition(h.entityType(), h.label(), !active.isEmpty() && active.get(0), definitionSteps(h.entityType(), false).stream().map((s) -> new Step(s.no(), s.name(), s.role(), s.minAmount())).toList()));
         }
         return out;
@@ -230,11 +229,11 @@ public class WorkflowEngine {
         for (Step s : steps == null ? List.<Step>of() : steps) defs.add(new StepDef(++n, s.name() == null ? null : s.name().trim(), s.role(), s.minAmount()));
         List<String> problems = WorkflowRules.definitionProblems(defs);
         if (!problems.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, String.join(" ", problems));
-        List<Long> found = jdbc.queryForList("SELECT id FROM ecis_workflow WHERE branch_code = ? AND entity_type = ? FOR UPDATE", Long.class, BRANCH, entityType);
+        List<Long> found = jdbc.queryForList("SELECT id FROM ecis_workflow WHERE branch_code = ? AND entity_type = ? FOR UPDATE", Long.class, ph.coop.core.db.HomeBranch.code(), entityType);
         Definition before = definitions().stream().filter((d) -> d.entityType().equals(entityType)).findFirst().orElseThrow();
         long id;
         if (found.isEmpty()) {
-            id = db.insertReturningId("INSERT INTO ecis_workflow (branch_code, entity_type, active, updated_by, updated_at) VALUES (?, ?, ?, ?, ?)", "id", BRANCH, entityType, active ? 1 : 0, user, Timestamp.valueOf(now()));
+            id = db.insertReturningId("INSERT INTO ecis_workflow (branch_code, entity_type, active, updated_by, updated_at) VALUES (?, ?, ?, ?, ?)", "id", ph.coop.core.db.HomeBranch.code(), entityType, active ? 1 : 0, user, Timestamp.valueOf(now()));
         } else {
             id = found.get(0);
             jdbc.update("UPDATE ecis_workflow SET active = ?, updated_by = ?, updated_at = ? WHERE id = ?", active ? 1 : 0, user, Timestamp.valueOf(now()), id);
