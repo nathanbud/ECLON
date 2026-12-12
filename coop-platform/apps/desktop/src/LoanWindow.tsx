@@ -4,8 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { FiFileText } from 'react-icons/fi'
 import { getLoanDetail, type LoanDetail as LoanDetailData, type LoanItem } from './api'
 import { Surface } from './appleUi'
-import { appBackground, LIGHT } from './glass'
-import { WindowControls } from './TopBar'
+import WindowFrame from './ui/WindowFrame'
 import LoanProfileDialog from './LoanProfileDialog'
 import { LedgerTable, nextDueIndex, ScheduleTable } from './LoansTab'
 import { useLoanTools } from './loanTools/LoanTools'
@@ -18,8 +17,6 @@ import { LoadingBlock } from './ui/Loading'
 import { SURFACE_RADIUS } from './theme'
 
 const money = (n: number | null | undefined) => moneyOr(n, '—')
-/** Lets the window be moved by dragging the title bar (it has no system title bar). */
-const drag = { 'data-tauri-drag-region': '' }
 /** Stands in for the loan until it has loaded. */
 const PLACEHOLDER = { typeCode: 0, type: null, refNo: 0, status: 0, statusName: '', amount: 0, date: null, terms: 0, termUnit: null, paymentMode: null, interestRate: null, amortization: null,
   firstDue: null, maturity: null, purpose: null, collateral: null, collateralAmount: null, restructured: false, renewals: 0, outstanding: 0, principalPaid: 0, interestPaid: 0,
@@ -115,17 +112,9 @@ export default function LoanWindow() {
   const counts = d ? { paid: d.schedule.filter((s) => s.state === 'PAID').length, late: d.schedule.filter((s) => s.state === 'PAST_DUE').length } : null
   const next = d ? d.schedule[nextDueIndex(d.schedule)] : undefined
   return (
-    <Box component="main" sx={(th) => ({ height: '100dvh', display: 'flex', flexDirection: 'column', gap: 1.5, p: 2, background: appBackground(th), overflow: 'auto' })}>
-        {/* The window's own title bar, like the main window's: its name and the Loan menu (Alt+L) in one row, then the window buttons; drag it to move the window. */}
-        <Box component="nav" aria-label="Title bar" {...drag} sx={(th) => ({
-          mx: -2, mt: -2, pl: 1.5, pr: 0, height: 44, flex: 'none', display: 'flex', alignItems: 'center', gap: 1, borderBottom: 1, borderColor: 'divider',
-          bgcolor: th.palette.mode === 'dark' ? 'rgba(28,28,30,0.72)' : LIGHT.bar, backdropFilter: 'blur(20px)', userSelect: 'none',
-        })}>
-          <Typography {...drag} variant="subtitle2" component="span" sx={{ whiteSpace: 'nowrap', ...tabular }}>{valid ? `Loan #${r}` : 'Loan'}</Typography>
-          {l && <LoanToolsMenu loan={`${l.type ?? `Type ${l.typeCode}`} #${l.refNo}`} onRun={tools.run} />}
-          <Box {...drag} sx={{ flex: 1, alignSelf: 'stretch' }} />
-          <WindowControls />
-        </Box>
+    // the same toolbar as every window of its own (ui/WindowFrame): its name and the Loan menu (Alt+L), then the window buttons
+    <WindowFrame title={valid ? `Loan #${r}` : 'Loan'} tools={l && <LoanToolsMenu loan={`${l.type ?? `Type ${l.typeCode}`} #${l.refNo}`} onRun={tools.run} />}>
+    <Box component="main" sx={{ minHeight: '100%', display: 'flex', flexDirection: 'column', gap: 1.5, p: 2 }}>
       {!valid && <Typography color="error" role="alert">This window was opened without a loan to show. Close it and open the loan again from the member's Loans tab.</Typography>}
       {valid && !l && <LoadingBlock q={query} what="the loan" />}
       {l && d && (
@@ -187,5 +176,6 @@ export default function LoanWindow() {
         </>
       )}
     </Box>
+    </WindowFrame>
   )
 }

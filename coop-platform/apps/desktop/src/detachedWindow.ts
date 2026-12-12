@@ -44,7 +44,7 @@ export function openLoanApplicationWindow(start: Start): boolean {
   if (!inTauri) return window.open(`${window.location.pathname}${hash}`, '_blank', 'popup,width=900,height=760') != null
   import('@tauri-apps/api/webviewWindow').then(({ WebviewWindow }) => {
     const w = new WebviewWindow(`loanapp-${Date.now()}`, {
-      url: `index.html${hash}`, title: 'New loan application', visible: false, width: small ? SEARCH_SIZE.w : FORM_SIZE.w, height: small ? SEARCH_SIZE.h : FORM_SIZE.h, minWidth: 480, minHeight: 400, decorations: true, center: true,
+      url: `index.html${hash}`, title: 'New loan application', visible: false, width: small ? SEARCH_SIZE.w : FORM_SIZE.w, height: small ? SEARCH_SIZE.h : FORM_SIZE.h, minWidth: 480, minHeight: 400, decorations: false, center: true,
     })
     w.once('tauri://error', (e) => console.error('Could not open the loan application window', e))
   })
@@ -57,7 +57,7 @@ export function openLoanSetupWindow(tab: 'types' | 'amortization' = 'types'): bo
   if (!inTauri) return window.open(`${window.location.pathname}${hash}`, '_blank', `popup,width=${SETUP_SIZE.w},height=${SETUP_SIZE.h}`) != null
   import('@tauri-apps/api/webviewWindow').then(({ WebviewWindow }) => {
     const w = new WebviewWindow(`loansetup-${Date.now()}`, {
-      url: `index.html${hash}`, title: 'Loan Setup', visible: false, width: SETUP_SIZE.w, height: SETUP_SIZE.h, minWidth: 760, minHeight: 520, decorations: true, center: true,
+      url: `index.html${hash}`, title: 'Loan Setup', visible: false, width: SETUP_SIZE.w, height: SETUP_SIZE.h, minWidth: 760, minHeight: 520, decorations: false, center: true,
     })
     w.once('tauri://error', (e) => console.error('Could not open the loan setup window', e))
   })
@@ -84,7 +84,7 @@ export function openKycWindow(member: { branchCode: number; clientId: number }):
   if (!inTauri) return window.open(`${window.location.pathname}${hash}`, '_blank', `popup,width=${KYC_SIZE.w},height=${KYC_SIZE.h}`) != null
   import('@tauri-apps/api/webviewWindow').then(({ WebviewWindow }) => {
     const w = new WebviewWindow(`kyc-${Date.now()}`, {
-      url: `index.html${hash}`, title: 'KYC', visible: false, width: KYC_SIZE.w, height: KYC_SIZE.h, minWidth: 560, minHeight: 480, decorations: true, center: true,
+      url: `index.html${hash}`, title: 'KYC', visible: false, width: KYC_SIZE.w, height: KYC_SIZE.h, minWidth: 560, minHeight: 480, decorations: false, center: true,
     })
     w.once('tauri://error', (e) => console.error('Could not open the KYC window', e))
   })
@@ -127,7 +127,7 @@ export function openParWindow(part: ParPart, branchCode: number, asOf: string): 
   if (!inTauri) return window.open(`${window.location.pathname}${hash}`, '_blank', `popup,width=${PAR_SIZE.w},height=${PAR_SIZE.h}`) != null
   import('@tauri-apps/api/webviewWindow').then(({ WebviewWindow }) => {
     const w = new WebviewWindow(`par-${part}-${Date.now()}`, {
-      url: `index.html${hash}`, title, visible: false, width: PAR_SIZE.w, height: PAR_SIZE.h, minWidth: 640, minHeight: 420, decorations: true, center: true,
+      url: `index.html${hash}`, title, visible: false, width: PAR_SIZE.w, height: PAR_SIZE.h, minWidth: 640, minHeight: 420, decorations: false, center: true,
     })
     w.once('tauri://error', (e) => console.error('Could not open the portfolio at risk window', e))
   })

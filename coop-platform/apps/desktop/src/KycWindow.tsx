@@ -22,7 +22,7 @@ export default function KycWindow() {
   useEffect(() => { document.title = name ? `KYC: ${name}` : 'KYC' }, [name])
 
   return (
-    <Box component="main" sx={(t) => ({ minHeight: '100dvh', p: 2, display: 'flex', flexDirection: 'column', gap: 1.5, background: appBackground(t) })}>
+    <Box component="main" sx={(t) => ({ minHeight: '100%', p: 2, display: 'flex', flexDirection: 'column', gap: 1.5, background: appBackground(t) })}>
       {!valid
         ? <Alert severity="error">This window was opened without a member. Close it and open KYC again from the teller window.</Alert>
         : (

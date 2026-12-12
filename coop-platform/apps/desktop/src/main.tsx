@@ -12,6 +12,7 @@ import ParWindow from './reports/ParWindow'
 import CloseOnEscape from './nav/CloseOnEscape'
 import { SessionGate } from './session'
 import UserWindow from './UserWindow'
+import WindowFrame from './ui/WindowFrame'
 import { AppThemeProvider } from './theme'
 import { Notices, noticeMutationCache } from './ui/notices'
 import { DownloadProgress } from './ui/DownloadProgress'
@@ -35,7 +36,7 @@ if (detached) document.documentElement.dataset.win = 'pre'
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <AppThemeProvider>
-          {detached ? <SessionGate>{isUser ? <UserWindow /> : isSetup ? <LoanSetupWindow /> : isLoanView ? <LoanWindow /> : isKyc ? <KycWindow /> : isPar ? <ParWindow /> : <LoanApplicationWindow />}{!isUser && <CloseOnEscape what={isSetup ? 'Loan Setup' : isLoanView ? 'loan' : isKyc ? 'KYC' : isPar ? 'Portfolio at Risk' : 'loan application'} />}</SessionGate> : <App />}
+          {detached ? <SessionGate>{isUser ? <UserWindow /> : isLoanView ? <LoanWindow /> : <WindowFrame>{isSetup ? <LoanSetupWindow /> : isKyc ? <KycWindow /> : isPar ? <ParWindow /> : <LoanApplicationWindow />}</WindowFrame>}{!isUser && <CloseOnEscape what={isSetup ? 'Loan Setup' : isLoanView ? 'loan' : isKyc ? 'KYC' : isPar ? 'Portfolio at Risk' : 'loan application'} />}</SessionGate> : <App />}
           <Notices />
           <DownloadProgress />
         </AppThemeProvider>

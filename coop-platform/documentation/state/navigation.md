@@ -8,3 +8,9 @@ Moved here from CLAUDE.md on 2026-12-02, word for word; CLAUDE.md keeps a short 
 listbox. A window inside the app marks its paper `data-app-window` (the person's window in Settings > Users), so M opens the menu over it (the
 side menu's Drawer sits at `zIndex.modal + 1`). In a window of its own, `menuKeyInDetachedWindow()` (started in `main.tsx`) sends `coop:open-menu`;
 the main window (`serveDetachedWindows`' third callback) un-minimizes, takes the focus and opens its menu.
+
+**One toolbar for every window of its own (2026-12-12).** All detached windows open with `decorations: false` and draw the main title bar's
+toolbar: `ui/WindowFrame` (name from `document.title` or `title`, optional `tools` such as the Loan menu, drag region, `WindowButtons` through
+`useThisWindow`) wraps Loan Setup, KYC, Portfolio at Risk and the loan application in `main.tsx`, and the member's loan window (`LoanWindow`) with
+its Loan menu; the person's account window keeps its own toolbar of the same look. Close (and Alt+F4) asks first while `unsavedWork()` has
+something; Esc still asks through `CloseOnEscape`. Pages inside size to the frame (`100%`, not `100dvh`).

@@ -317,6 +317,7 @@ inside buttons and fields, 18 px in alerts.
 ### Title bar and navigation
 - The title bar (`TopBar`) carries the logo button (opens the side menu, with the waiting count), the business day chip, search (Ctrl+K) and the user.
 - Its look (`titleBar` in `src/titleBar.ts`: 44 px, `{colors.bar}` blurred, `{colors.bar-text}` / `{colors.bar-text-dark}`, hairline) and its flat icon buttons (`flatIcon`) are shared: a window with its own toolbar (the person's window in Settings > Users) uses both, a text menu first (like Member Profile ▾), then flat icon buttons with the shortcut in their tooltip.
+- Every window of its own (loan application, Loan Setup, a member's loan, KYC, Portfolio at Risk) has no system title bar: `ui/WindowFrame` draws the same bar (the window's name, its own menus, a drag area, then `WindowButtons`, the accent-coloured Minimize, Maximize and Close). The person's account window draws it with its record actions.
 - The side menu (`SideNav`) is hidden until the logo or M is pressed; it opens under the title bar and closes on a choice, Esc or a click outside.
 - Esc goes back one screen (`src/nav/back.ts`); H goes home. Both ask first when there is unsaved work.
 

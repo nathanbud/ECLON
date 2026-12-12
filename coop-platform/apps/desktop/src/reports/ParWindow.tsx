@@ -41,7 +41,7 @@ export default function ParWindow() {
   const listHeight = Math.max(240, height - 190)
 
   return (
-    <Box component="main" sx={(t) => ({ minHeight: '100dvh', p: 2, display: 'flex', flexDirection: 'column', gap: 1.5, background: appBackground(t) })}>
+    <Box component="main" sx={(t) => ({ minHeight: '100%', p: 2, display: 'flex', flexDirection: 'column', gap: 1.5, background: appBackground(t) })}>
       {!valid
         ? <Alert severity="error">This window was opened without a part of the report, a branch or a date. Close it and open it again from Reports &gt; Portfolio at Risk.</Alert>
         : (

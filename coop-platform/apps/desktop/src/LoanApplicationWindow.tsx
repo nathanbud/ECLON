@@ -302,7 +302,7 @@ export default function LoanApplicationWindow() {
   }
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100dvh' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       {applicant && (
         <Box sx={{ ...appear, px: 3, pt: 2, display: 'grid', gridTemplateColumns: canChangeMember ? '3fr 1fr' : '1fr', gap: 1.5, alignItems: 'stretch' }}>
           <LoanApplicantCard key={`${applicant.branchCode}-${applicant.clientId}`} id={applicant} />
