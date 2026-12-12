@@ -35,7 +35,7 @@ export const DOMAIN_ORDER: DomainId[] = ['inbox', 'members', 'teller', 'loans', 
 
 /** Who may open a screen. The server checks again on every call; this only decides what a person is shown. */
 export type Who =
-  | 'anyone' | 'admin' | 'superadmin' | 'accountant' | 'books' | 'auditlog' | 'privacy' | 'documents' | 'purchasing' | 'inventory' | 'pos' | 'assets' | 'settings' | 'memberrecords' | 'officer' | 'cic'
+  | 'anyone' | 'admin' | 'superadmin' | 'accountant' | 'bookkeeping' | 'books' | 'auditlog' | 'privacy' | 'documents' | 'purchasing' | 'inventory' | 'pos' | 'assets' | 'settings' | 'memberrecords' | 'officer' | 'cic'
 
 export interface Screen {
   id: string
@@ -63,8 +63,10 @@ export function can(me: Me, who: Who): boolean {
     case 'admin': return me.admin
     case 'superadmin': return role(me, 'SUPERADMIN')
     case 'accountant': return me.admin || role(me, 'ACCOUNTANT')
+    // the entries a bookkeeper encodes (journals, memos, penalty waivers); approving and posting stay with accountants
+    case 'bookkeeping': return me.admin || anyRole(me, ['ACCOUNTANT', 'BOOKKEEPER'])
     // the books read: accountants and administrators, and auditors, who change nothing
-    case 'books': return me.admin || anyRole(me, ['ACCOUNTANT', 'AUDITOR'])
+    case 'books': return me.admin || anyRole(me, ['ACCOUNTANT', 'AUDITOR', 'BOOKKEEPER'])
     case 'auditlog': return me.admin || role(me, 'AUDITOR')
     case 'privacy': return me.admin || role(me, 'DATA_PROTECTION_OFFICER')
     case 'documents': return me.admin || anyRole(me, ['ACCOUNTANT', 'DOCUMENT_CLERK'])
@@ -107,12 +109,12 @@ export const SCREENS: Screen[] = [
   { id: 'acc-yearend', label: 'Year-end close', note: 'Close a finished year into undivided net surplus', domain: 'accounting', icon: <FiLock />, view: 'accounting', tab: 'Year-end close', who: 'books', keywords: 'closing entry close books year end surplus' },
   { id: 'acc-budget', label: 'Budget', note: 'Annual budget per income and expense account, and budget versus actual', domain: 'accounting', icon: <FiTarget />, view: 'accounting', tab: 'Budget', who: 'books', keywords: 'budget budgets plan forecast variance versus actual target' },
   { id: 'acc-opening', label: 'Opening balances', note: 'A new cooperative’s balances on its first day: ledger accounts and each member’s savings and share capital', domain: 'accounting', icon: <FiFilePlus />, view: 'accounting', tab: 'Opening balances', who: 'books', keywords: 'opening balance balances starting start beginning cutover forward first day import trial balance' },
-  { id: 'backoffice', label: 'Back Office', note: 'General journal, debit/credit memos and penalty waivers', domain: 'accounting', icon: <FiEdit />, view: 'backoffice', who: 'accountant', tile: true, keywords: 'back office entries entry journal gj memo dcm debit credit adjustment waiver' },
-  { id: 'acc-journals', label: 'General journal', note: 'General journal entries and their approval', domain: 'accounting', icon: <FiClipboard />, view: 'backoffice', tab: 'General journal', who: 'accountant', keywords: 'journal entry gj post approve' },
-  { id: 'acc-memos', label: 'Debit/credit memos', note: 'Adjustments and transfers between members’ accounts', domain: 'accounting', icon: <FiRepeat />, view: 'backoffice', tab: 'Debit/credit memos', who: 'accountant', keywords: 'memo dcm debit credit transfer adjustment beneficiary' },
+  { id: 'backoffice', label: 'Back Office', note: 'General journal, debit/credit memos and penalty waivers', domain: 'accounting', icon: <FiEdit />, view: 'backoffice', who: 'bookkeeping', tile: true, keywords: 'back office entries entry journal gj memo dcm debit credit adjustment waiver' },
+  { id: 'acc-journals', label: 'General journal', note: 'General journal entries and their approval', domain: 'accounting', icon: <FiClipboard />, view: 'backoffice', tab: 'General journal', who: 'bookkeeping', keywords: 'journal entry gj post approve' },
+  { id: 'acc-memos', label: 'Debit/credit memos', note: 'Adjustments and transfers between members’ accounts', domain: 'accounting', icon: <FiRepeat />, view: 'backoffice', tab: 'Debit/credit memos', who: 'bookkeeping', keywords: 'memo dcm debit credit transfer adjustment beneficiary' },
   { id: 'acc-loan-adjustments', label: 'Loan adjustments', note: 'Correct a loan: a payment’s split, the wrong loan, reclassify, write off', domain: 'accounting', icon: <FiRepeat />, view: 'backoffice', tab: 'Loan adjustments', who: 'accountant', keywords: 'loan adjustment correction reclassify past due write off reallocate wrong loan' },
   { id: 'acc-glsl-adjustments', label: 'GL/SL adjustments', note: 'Controlled exception: a correction that must move a control account by itself', domain: 'accounting', icon: <FiRepeat />, view: 'backoffice', tab: 'GL/SL adjustments', who: 'accountant', keywords: 'gl sl adjustment exception control account difference reconcile variance correction' },
-  { id: 'acc-waivers', label: 'Penalty waivers', note: 'Loan payments where less penalty was charged', domain: 'accounting', icon: <FiPercent />, view: 'backoffice', tab: 'Penalty waivers', who: 'accountant', keywords: 'penalty waiver loan' },
+  { id: 'acc-waivers', label: 'Penalty waivers', note: 'Loan payments where less penalty was charged', domain: 'accounting', icon: <FiPercent />, view: 'backoffice', tab: 'Penalty waivers', who: 'bookkeeping', keywords: 'penalty waiver loan' },
   { id: 'bo-disbursements', label: 'Disbursement vouchers', note: 'Cash and Check Vouchers: make, approve and post', domain: 'accounting', icon: <FiCreditCard />, view: 'backoffice', tab: 'Disbursements', who: 'accountant', keywords: 'disbursement voucher cash voucher check voucher cheque cv ckv payable' },
   { id: 'acc-dividends', label: 'Dividends', note: 'Yearly dividend on share capital and patronage refund', domain: 'accounting', icon: <FiPieChart />, view: 'dividends', who: 'accountant', tile: true, keywords: 'dividend patronage refund share capital year end' },
   { id: 'acc-appropriation', label: 'Net surplus appropriation', note: 'A closed year’s net surplus to the statutory funds, interest on share capital and patronage refund (RA 9520 Article 86)', domain: 'accounting', icon: <FiPieChart />, view: 'dividends', tab: 'Appropriation', who: 'accountant', keywords: 'appropriation net surplus distribution statutory fund reserve fund education training cetf community development optional fund article 86 general assembly' },

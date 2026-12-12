@@ -117,7 +117,7 @@ class FinancialStatementController {
     }
 
     @GetMapping("/balances/status")
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     Map<String, Object> status(@RequestParam int branchCode) {
         List<Integer> built = jdbc.queryForList("SELECT tr_year FROM ecis_gl_year_built WHERE branch_code = ? ORDER BY tr_year", Integer.class, branchCode);
         List<Integer> byUnit = deptBalancesStored()
@@ -159,7 +159,7 @@ class FinancialStatementController {
     // ---- units ----
 
     @GetMapping("/units")
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     List<UnitChoice> unitChoices() {
         return units.all().stream().map((u) -> new UnitChoice(u.id(), u.name(), u.parent(), u.kind(), u.kindName(), u.kindChosen(), u.disabled(), u.children())).toList();
     }
@@ -178,14 +178,14 @@ class FinancialStatementController {
     // ---- statements ----
 
     @GetMapping("/financial-condition")
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     FinancialCondition financialCondition(@RequestParam int branchCode, @RequestParam LocalDate asOf, @RequestParam(required = false) Integer department) {
         Scope s = scope(department);
         return condition(branchCode, asOf, s.unit(), netAsOf(branchCode, asOf, s.depts()));
     }
 
     @GetMapping("/operations")
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     Operations operations(@RequestParam int branchCode, @RequestParam LocalDate from, @RequestParam LocalDate to, @RequestParam(required = false) Integer department) {
         checkRange(from, to);
         Scope s = scope(department);
@@ -198,7 +198,7 @@ class FinancialStatementController {
      * own statement. {@code statement} is {@code financial-condition} (with {@code asOf}) or {@code operations} (with {@code from} and {@code to}).
      */
     @GetMapping("/consolidating")
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     StatementColumns.Consolidating consolidating(@RequestParam int branchCode, @RequestParam String statement, @RequestParam int department,
                                                  @RequestParam(required = false) LocalDate asOf, @RequestParam(required = false) LocalDate from,
                                                  @RequestParam(required = false) LocalDate to) {
@@ -242,7 +242,7 @@ class FinancialStatementController {
      * (by default the same days a year earlier). {@code department} limits both to a unit and everything under it, as the other statements do.
      */
     @GetMapping("/comparative")
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     StatementColumns.Consolidating comparative(@RequestParam int branchCode, @RequestParam String statement, @RequestParam(required = false) Integer department,
                                                @RequestParam(required = false) LocalDate asOf, @RequestParam(required = false) LocalDate priorAsOf,
                                                @RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to,
@@ -287,7 +287,7 @@ class FinancialStatementController {
      * the period's net surplus and goes down when the year-end close moves it into undivided net surplus.
      */
     @GetMapping("/changes-in-equity")
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     ChangesInEquity changesInEquity(@RequestParam int branchCode, @RequestParam LocalDate from, @RequestParam LocalDate to, @RequestParam(required = false) Integer department) {
         checkRange(from, to);
         Scope s = scope(department);
@@ -355,7 +355,7 @@ class FinancialStatementController {
      * (rules in {@link CashFlowRules}). Its activities add up to the change in cash between the day before the period and its last day.
      */
     @GetMapping("/cash-flow")
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     CashFlow cashFlow(@RequestParam int branchCode, @RequestParam LocalDate from, @RequestParam LocalDate to, @RequestParam(required = false) Integer department) {
         checkRange(from, to);
         Scope s = scope(department);
@@ -380,7 +380,7 @@ class FinancialStatementController {
 
     /** Every balance-sheet heading and account with its class, for the classification screen. */
     @GetMapping("/cash-flow/classes")
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     List<CashFlowClass> cashFlowClasses(@RequestParam int branchCode) {
         Map<String, Acct> coa = loadCoa(branchCode);
         Map<String, String> chosen = chosenClasses(branchCode);

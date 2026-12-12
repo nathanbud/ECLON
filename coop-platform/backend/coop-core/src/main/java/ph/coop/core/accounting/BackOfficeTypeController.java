@@ -20,7 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
  */
 @RestController
 @RequestMapping("/api/backoffice/types")
-@PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN')")
+@PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','BOOKKEEPER')")
 class BackOfficeTypeController {
 
     /** The types the Back Office window makes, by module and old type number: the journal writes type 1, the memo type 2, the vouchers 21 and 22. */

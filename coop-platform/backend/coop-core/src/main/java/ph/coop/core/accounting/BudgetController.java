@@ -107,7 +107,7 @@ class BudgetController {
 
     /** Every income and expense posting account with its budget for the year and last year's actual. */
     @GetMapping("/{year}")
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     List<BudgetLine> list(@RequestParam int branchCode, @PathVariable int year) {
         Map<String, BigDecimal> b = budgets(branchCode, year);
         Map<String, BigDecimal> last = actual(branchCode, LocalDate.of(year - 1, 1, 1), LocalDate.of(year - 1, 12, 31));
@@ -151,7 +151,7 @@ class BudgetController {
 
     /** Budget versus actual for a period inside one budget year: the budget spread evenly by month, the actual, and the variance per account. */
     @GetMapping("/{year}/variance")
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     Variance variance(@RequestParam int branchCode, @PathVariable int year, @RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to) {
         LocalDate f = from != null ? from : LocalDate.of(year, 1, 1);
         LocalDate t = to != null ? to : LocalDate.of(year, 12, 31);

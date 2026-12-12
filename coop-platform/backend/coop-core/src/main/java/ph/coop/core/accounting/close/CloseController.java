@@ -79,7 +79,7 @@ class CloseController {
     }
 
     @GetMapping("/status")
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     Status status(@RequestParam int branchCode) {
         Policy policy = new Policy(reviews.monthlyClose(), reviews.dueDays());
         LocalDate today = reviews.today();
@@ -122,7 +122,7 @@ class CloseController {
     }
 
     @GetMapping("/{scope}/{period}")
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     Review review(@RequestParam int branchCode, @PathVariable String scope, @PathVariable String period) {
         String s = scope(scope);
         String p = checkPeriod(s, period);

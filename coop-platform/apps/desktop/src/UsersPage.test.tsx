@@ -14,12 +14,12 @@ const USERS = [
   user('ana', { name: 'ANA DELA CRUZ', level: 'ADMIN' }),
   user('ben', { roles: ['MEMBERSHIP_OFFICER'] }),
   user('cora', { enabled: false }),
-  user('dan', { passwordState: 'NONE', hasPassword: false }),
+  user('dan', { passwordState: 'NONE', hasPassword: false, roles: ['BOOKKEEPER'] }),
 ]
 vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
   listUsers: vi.fn(async () => USERS),
-  listSingleHand: vi.fn(async () => []),
+  listSingleHand: vi.fn(async () => [{ username: 'cora', reason: 'small office', grantedBy: 'ana', grantedAt: '2026-12-01' }]),
   listLockedUsers: vi.fn(async () => [{ username: 'ben' }]),
   setUserEnabled: (...a: unknown[]) => setEnabled(...a),
 }))
@@ -115,7 +115,7 @@ describe('Users', () => {
     show()
     await screen.findByText('Ana Dela Cruz')
     const row = screen.getByRole('row', { name: "Open dan's account setup" })
-    await userEvent.click(within(row).getByRole('button', { name: 'Roles of dan' }))
+    await userEvent.click(within(row).getByRole('button', { name: 'Issue' }))
     expect(screen.queryByRole('dialog', { name: 'Account setup of dan', hidden: true })).not.toBeInTheDocument()
   })
 
@@ -153,7 +153,16 @@ describe('Users', () => {
     expect(within(row('ben')).queryByText('Disabled')).toBeNull()
     // the reason is read out with the switch, not only shown in a hover box the keyboard never reaches
     expect(screen.getByRole('switch', { name: 'Enabled, ana' })).toHaveAccessibleDescription('You cannot switch off your own account')
-    expect(screen.getByRole('switch', { name: 'Membership Officer, ben' })).toHaveAccessibleDescription(/Take the role away/)
+  })
+
+  it('lists the roles of each person and the Loans alone exception as chips, with no switches for them on the list', async () => {
+    show()
+    await screen.findByText('Ana Dela Cruz')
+    const row = (name: string) => screen.getByRole('row', { name: new RegExp(`^Open ${name}'s account setup`) })
+    expect(within(row('ben')).getByText('Membership Officer')).toBeInTheDocument()
+    expect(within(row('dan')).getByText('Bookkeeper')).toBeInTheDocument()
+    expect(within(row('cora')).getByText('Loans alone')).toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: /Membership Officer|Loans alone/ })).toBeNull()
   })
 
   it('shows the reason when the server refuses as a pop-up, not inside the page (which would push the list down)', async () => {

@@ -1,4 +1,4 @@
-import { Autocomplete, Avatar, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel, IconButton, MenuItem, Switch, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Tooltip, Typography, type Theme } from '@mui/material'
+import { Autocomplete, Avatar, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel, IconButton, MenuItem, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Tooltip, Typography, type Theme } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { visuallyHidden } from '@mui/utils'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -14,10 +14,15 @@ import { nameCase } from './ui/format'
 import { notifyError } from './ui/notices'
 import { LoadingBlock } from './ui/Loading'
 import { tileFill } from './theme'
+import { useMe } from './session'
+import UserRolesPanel from './UserRolesPanel'
+import LoansAloneCard from './LoansAloneCard'
+import { roleLabel } from './userRoles'
 
+/** A person's access by the work it is for: who they are, their roles, then the settings of each kind of work, and the per-type rights last. */
 const TABS = [
-  { label: 'General', key: 'general' }, { label: 'Transaction Types', key: 'transaction-types' }, { label: 'Transactions', key: 'transactions' },
-  { label: 'Member', key: 'client' }, { label: 'Loans', key: 'receivables' },
+  { label: 'Profile', key: 'general' }, { label: 'Roles', key: 'roles' }, { label: 'Teller and cash', key: 'transactions' },
+  { label: 'Loans', key: 'receivables' }, { label: 'Members', key: 'client' }, { label: 'Transaction types', key: 'transaction-types' },
 ]
 
 const fmtDate = (s: string) => `${s.slice(5, 7)}/${s.slice(8, 10)}/${s.slice(0, 4)}`
@@ -243,18 +248,17 @@ function TransactionTypesTab({ username }: { username: string }) {
 }
 
 /**
- * A person's account setup, like the iAccs "Setup User Account" window: general settings and permission tabs.
- * Administrators can edit it (Edit, then Save), when editing is on and the account is not their own. The app password
- * and the Membership Officer role, which this app owns, are on the General tab.
+ * Everything a person may do, in one window: Profile (who they are, sign-in, department), Roles, then Teller and cash, Loans, Members and
+ * Transaction types. The settings are edited with Edit, then Save, when editing is on and the account is not their own; roles and the Loans alone
+ * exception change at once with their switch. Every change is in the audit log.
  */
-export default function UserProfileDialog({ user, onClose, onSetPassword, onToggleOfficer, onNotice, busy }: {
+export default function UserProfileDialog({ user, onClose, onSetPassword, onNotice }: {
   user: AdminUser | null
   onClose: () => void
   onSetPassword: (u: AdminUser) => void
-  onToggleOfficer: (u: AdminUser, on: boolean) => void
   onNotice: (message: string) => void
-  busy: boolean
 }) {
+  const me = useMe()
   const qc = useQueryClient()
   const [tab, setTab] = useState(0)
   const [editing, setEditing] = useState(false)
@@ -268,7 +272,7 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onTogg
     queryKey: ['user-profile', username], queryFn: () => getUserProfile(username), enabled: !!user, staleTime: 30_000,
   })
   const profile = profileQ.data
-  const officer = profile?.roles.includes('MEMBERSHIP_OFFICER') ?? false
+  const self = username.toLowerCase() === me.username.toLowerCase()
   const key = TABS[tab].key
   const changes = Object.keys(draft).length + Object.keys(trans).length
 
@@ -352,7 +356,7 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onTogg
             <Box sx={{ display: 'flex', gap: 0.75 }}>
               {editing && <Chip size="small" color="primary" icon={<FiEdit2 />} label="Editing" />}
               <Chip size="small" variant="outlined" color={profile.enabled ? 'success' : 'default'} label={profile.enabled ? 'Enabled' : 'Disabled'} />
-              {officer && <Chip size="small" color="primary" label="Membership Officer" />}
+              {profile.roles.map((r) => <Chip key={r} size="small" color="primary" variant="outlined" label={roleLabel(r)} />)}
             </Box>
           )}
           <Tooltip title="Close"><IconButton aria-label="Close" onClick={requestClose}><FiX /></IconButton></Tooltip>
@@ -379,13 +383,12 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onTogg
                   <Button size="small" variant="outlined" startIcon={<FiLock />} disabled={!profile.enabled} onClick={() => onSetPassword(user)}>
                     {user.passwordState === 'NONE' ? 'Issue temporary password' : 'Reissue temporary password'}
                   </Button>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                    <Typography id="officer-label">Membership Officer</Typography>
-                    <Switch checked={officer} disabled={!profile.enabled || busy} onChange={(_, on) => onToggleOfficer(user, on)} slotProps={{ input: { 'aria-labelledby': 'officer-label' } }} />
-                  </Box>
                 </Box>
               )}
-              {key === 'transaction-types' ? <TransactionTypesTab username={username} /> : <Sections sections={profile.tabs[key] ?? []} />}
+              {key === 'roles'
+                ? <UserRolesPanel key={username} username={username} roles={profile.roles} enabled={profile.enabled} self={self} />
+                : key === 'transaction-types' ? <TransactionTypesTab username={username} /> : <Sections sections={profile.tabs[key] ?? []} />}
+              {key === 'receivables' && <LoansAloneCard username={username} enabled={profile.enabled} self={self} />}
               <Typography variant="body2" sx={{ mt: 2 }} color="text.secondary">
                 Changes saved here are recorded in the audit log.
               </Typography>

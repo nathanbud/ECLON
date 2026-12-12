@@ -143,14 +143,14 @@ class OpeningBalanceController {
     // ---- reading ------------------------------------------------------------------------------------------------
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     List<Summary> list(@RequestParam int branchCode) {
         requireSetUp();
         return jdbc.query(SUMMARY + " WHERE b.branch_code = ? ORDER BY b.id DESC", OpeningBalanceController::summary, branchCode);
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     Detail get(@PathVariable long id) {
         requireSetUp();
         Row r = row(id, false);
@@ -193,7 +193,7 @@ class OpeningBalanceController {
 
     /** The loan and time deposit types that are switched on, for choosing on a loan or time deposit line. */
     @GetMapping("/types")
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     List<OpeningType> types(@RequestParam int branchCode) {
         return jdbc.query("""
                 SELECT t.SLTypeSLC_CODE, t.SLTypeSLT_CODE, t.SLTypeM_DESC, t.SLTypeINT_RATE, t.SLTypeTERMS, t.SLTypeTERM_PERD, p.PaymentModeDesc

@@ -86,16 +86,17 @@ class UserProfileController {
         general.put("Person", List.of(
             t("Last name", "AccessLName"), t("First name", "AccessFName"), t("Middle name", "AccessMName"),
             t("Username", "AccessUserName"), l("Level", "AccessLevel", "level")));
-        general.put("Assignment", List.of(
+        general.put("Sign-in and department", List.of(
+            b("Access disabled", "AccessIsDisabled"), l("Department", "AccessDepartment", "department")));
+        out.put("general", general);
+
+        // Teller and cash: the person's work at the window, their drawer, the business day and their pay-out limits.
+        var transactions = new LinkedHashMap<String, List<Spec>>();
+        transactions.put("Assignment and cash drawer", List.of(
             list("Current assignment", "AccessCurrAssign", "assignment"),
             new Spec("Teller / cashier no.", "AccessTellerNumber", "text", "drawer",
                 "The person's cash drawer: one added in " + ph.coop.core.frontoffice.DrawerSetup.WHERE + " that nobody else holds. Leave it empty for no drawer."),
             b("Head cashier", "AccessIsHeadCashier")));
-        general.put("Access", List.of(
-            b("Access disabled", "AccessIsDisabled"), l("Department", "AccessDepartment", "department")));
-        out.put("general", general);
-
-        var transactions = new LinkedHashMap<String, List<Spec>>();
         // The business day (Front Office > Business Day, BusinessDayController): postings carry the open day's date and wait while none is open.
         transactions.put("Business day", List.of(
             b("Start Day", "AccessStartDay", "Open the branch's business day in the morning. Nothing can be posted until it is open, and everything posted carries its date."),

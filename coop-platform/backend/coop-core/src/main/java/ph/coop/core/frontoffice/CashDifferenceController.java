@@ -188,7 +188,7 @@ class CashDifferenceController {
     // ---- the two accounts ------------------------------------------------------------------------------------------
 
     @GetMapping("/admin/cash-differences/accounts")
-    @PreAuthorize("hasAnyRole('ADMIN','ACCOUNTANT','AUDITOR')")
+    @PreAuthorize("hasAnyRole('ADMIN','ACCOUNTANT','AUDITOR','BOOKKEEPER')")
     Accounts accounts(Authentication auth) {
         int branch = branch(auth);
         String s = setting(CashDifferenceRules.SHORTAGE_ACCOUNT), o = setting(CashDifferenceRules.OVERAGE_ACCOUNT);

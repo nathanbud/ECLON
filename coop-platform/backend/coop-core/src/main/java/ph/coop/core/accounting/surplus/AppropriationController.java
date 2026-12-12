@@ -115,14 +115,14 @@ class AppropriationController {
     // ---- reading ------------------------------------------------------------------------------------------------
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     List<Summary> list(@RequestParam int branchCode) {
         requireSetUp();
         return jdbc.query(SUMMARY + " WHERE a.branch_code = ? ORDER BY a.year DESC, a.id DESC", AppropriationController::summary, branchCode);
     }
 
     @GetMapping("/settings")
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     Settings settings(@RequestParam int branchCode, Authentication auth) {
         Map<String, String> titles = new HashMap<>();
         String src = appropriations.surplusAccount();
@@ -147,7 +147,7 @@ class AppropriationController {
 
     /** Where a year stands, and the lines to start a new appropriation from: the last posted one's funds, else the statutory funds of the dividend settings. */
     @GetMapping("/start")
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     Start start(@RequestParam int branchCode, @RequestParam int year, Authentication auth) {
         requireSetUp();
         BigDecimal net = appropriations.closedSurplus(branchCode, year);
@@ -183,13 +183,13 @@ class AppropriationController {
 
     /** A year's posted appropriation, for the dividend distribution to start from (null inside when none is posted). */
     @GetMapping("/posted")
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     PostedOut posted(@RequestParam int branchCode, @RequestParam int year) {
         return new PostedOut(appropriations.posted(branchCode, year));
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR')")
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     Detail get(@PathVariable long id) {
         requireSetUp();
         Row r = row(id, false);

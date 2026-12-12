@@ -98,11 +98,13 @@ class MemoController {
 
     // ---- reading ------------------------------------------------------------------------------------------------
 
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','BOOKKEEPER')")
     @GetMapping
     List<Summary> list(@RequestParam int branchCode, @RequestParam(required = false) String status) {
         return jdbc.query(SUMMARY + " WHERE m.branch_code = ? AND (CAST(? AS CHAR) IS NULL OR m.status = ?) ORDER BY m.id DESC LIMIT 200", MemoController::summary, branchCode, status, status);
     }
 
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','BOOKKEEPER')")
     @GetMapping("/{id}")
     Detail get(@PathVariable long id) {
         List<Summary> s = jdbc.query(SUMMARY + " WHERE m.id = ?", MemoController::summary, id);
@@ -130,6 +132,7 @@ class MemoController {
     }
 
     /** A member's savings and share capital accounts, for choosing what a memo line is on. */
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','BOOKKEEPER')")
     @GetMapping("/accounts")
     Accounts accounts(@RequestParam int branchCode, @RequestParam int clientId) {
         MemberLedgerPoster.Client c = poster.client(branchCode, clientId);
@@ -149,6 +152,7 @@ class MemoController {
 
     // ---- steps --------------------------------------------------------------------------------------------------
 
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','BOOKKEEPER')") // a bookkeeper encodes; approving and posting stay with accountants
     @PostMapping
     @Transactional
     Summary create(@RequestBody NewMemo in, Authentication auth) {
@@ -162,6 +166,7 @@ class MemoController {
         return get(id).summary();
     }
 
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','BOOKKEEPER')")
     @PostMapping("/{id}/submit")
     @Transactional
     Summary submit(@PathVariable long id, Authentication auth) {
@@ -237,6 +242,7 @@ class MemoController {
     }
 
     /** Withdraws a memo that has not been posted. The maker or an administrator may; the reason is kept. */
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','BOOKKEEPER')")
     @PostMapping("/{id}/cancel")
     @Transactional
     Summary cancel(@PathVariable long id, @RequestBody Reason body, Authentication auth) {

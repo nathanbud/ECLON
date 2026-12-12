@@ -80,7 +80,7 @@ class MyAccessTest {
         var after = access.access(first.fingerprint(), me);
         var dept = after.items().stream().filter((i) -> i.key().equals("AccessDepartment")).findFirst().orElseThrow();
         assertEquals(depts.get(other).trim(), dept.value(), "the department's name, not its number");
-        assertEquals("General · Access", dept.group());
+        assertEquals("Profile · Sign-in and department", dept.group());
     }
 
     private static void assertNotNull(Object o) {

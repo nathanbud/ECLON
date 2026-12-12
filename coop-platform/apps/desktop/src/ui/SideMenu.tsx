@@ -1,4 +1,4 @@
-import { Box, IconButton, ListItemButton, ListItemIcon, ListItemText, Tooltip, alpha } from '@mui/material'
+import { Box, IconButton, ListItem, ListItemButton, ListItemIcon, ListItemText, Tooltip, alpha } from '@mui/material'
 import type { ReactNode } from 'react'
 import { FiChevronsLeft, FiChevronsRight } from 'react-icons/fi'
 import { SURFACE_RADIUS, tileFill, type Tint } from '../theme'
@@ -36,7 +36,8 @@ export function MenuRow({ folded, label, icon, selected, onClick, strong = false
       {!folded && end}
     </ListItemButton>
   )
-  return folded ? <Tooltip title={name} placement="right">{row}</Tooltip> : row
+  // each row is a list item (an <li>), so a menu built from them is a proper list for screen readers
+  return <ListItem disablePadding sx={{ display: 'flex' }}>{folded ? <Tooltip title={name} placement="right">{row}</Tooltip> : row}</ListItem>
 }
 
 /** An area's square, as on the home screen: the area's colour with its icon in white. */

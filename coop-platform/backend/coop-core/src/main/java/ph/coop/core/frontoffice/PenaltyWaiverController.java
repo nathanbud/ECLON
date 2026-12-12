@@ -92,6 +92,7 @@ class PenaltyWaiverController {
 
     // ---- the report ---------------------------------------------------------------------------------------------------------
 
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','BOOKKEEPER')")
     @GetMapping("/report")
     Report report(@RequestParam(required = false) String from, @RequestParam(required = false) String to) {
         LocalDate today = LocalDate.now(clock);
@@ -137,6 +138,7 @@ class PenaltyWaiverController {
     // ---- the waiver journal -------------------------------------------------------------------------------------------------
 
     /** The accounts an accountant may debit: the enabled "penalty waived" detail accounts (4149911 and so on). */
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','BOOKKEEPER')")
     @GetMapping("/expense-accounts")
     List<Expense> expenseAccounts() {
         return jdbc.query("SELECT COAID, COADesc FROM coa WHERE COABR_CODE = 1 AND COAID LIKE '41499%' AND COAacct_tag = 'D' AND COALESCE(COAisdisabled, 0) = 0 AND COAID <> '4149901' ORDER BY COAID",
@@ -187,6 +189,7 @@ class PenaltyWaiverController {
         }
     }
 
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','BOOKKEEPER')")
     @PostMapping("/check")
     Check check(@RequestBody Request req, Authentication auth) {
         Person p = who(auth);
@@ -197,6 +200,7 @@ class PenaltyWaiverController {
         return new Check(d, suggested, approval, problems, problems.isEmpty() && "APPROVED".equals(approval));
     }
 
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','BOOKKEEPER')") // a bookkeeper encodes; approving and posting stay with accountants
     @PostMapping("/ask")
     Map<String, Object> ask(@RequestBody Request req, Authentication auth) {
         Person p = who(auth);
@@ -212,6 +216,7 @@ class PenaltyWaiverController {
     }
 
     /** Waiver requests waiting for a decision, for accountants and administrators other than the one who asked. */
+    @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','BOOKKEEPER')")
     @GetMapping("/pending")
     List<Map<String, Object>> pending(Authentication auth) {
         Person p = who(auth);

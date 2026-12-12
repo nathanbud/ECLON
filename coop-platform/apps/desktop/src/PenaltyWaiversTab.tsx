@@ -1,3 +1,4 @@
+import { useMe } from './session'
 import { Box, Button, MenuItem, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -23,6 +24,9 @@ const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toLocaleDat
  */
 export default function PenaltyWaiversTab() {
   const qc = useQueryClient()
+  // a bookkeeper asks for a waiver; approving and posting it are an accountant's or an administrator's
+  const me = useMe()
+  const reviews = me.admin || me.roles.some((r) => r.replace('ROLE_', '') === 'ACCOUNTANT')
   const [from, setFrom] = useState(daysAgo(90))
   const [to, setTo] = useState(today())
   const report = useQuery({ queryKey: ['penalty-waiver-report', from, to], queryFn: () => getPenaltyWaiverReport(from, to), retry: false })
@@ -73,8 +77,8 @@ export default function PenaltyWaiversTab() {
           {(pending.data ?? []).map((p) => (
             <Box key={p.id} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 0.5 }}>
               <Typography sx={{ flex: 1 }}>{p.requested_by}: {p.description} · <b>{money(p.amount)}</b></Typography>
-              <Button size="small" variant="contained" disabled={decide.isPending} onClick={() => decide.mutate({ id: p.id, approve: true })}>Approve</Button>
-              <Button size="small" disabled={decide.isPending} onClick={() => decide.mutate({ id: p.id, approve: false })}>Reject</Button>
+              {reviews && <Button size="small" variant="contained" disabled={decide.isPending} onClick={() => decide.mutate({ id: p.id, approve: true })}>Approve</Button>}
+              {reviews && <Button size="small" disabled={decide.isPending} onClick={() => decide.mutate({ id: p.id, approve: false })}>Reject</Button>}
             </Box>
           ))}
         </Box>
@@ -133,7 +137,9 @@ export default function PenaltyWaiversTab() {
           {s?.approval === 'PENDING' && <Alert severity="info">Waiting for another accountant or administrator to approve.</Alert>}
           {s?.approval === 'REJECTED' && <Alert severity="error">This was rejected. You can ask again.</Alert>}
           <Box>
-            {s?.approval === 'APPROVED'
+            {s?.approval === 'APPROVED' && !reviews
+              ? <Alert severity="info">Approved. An accountant or administrator posts it.</Alert>
+              : s?.approval === 'APPROVED'
               ? <ConfirmButton variant="contained" disabled={!s.ready || post.isPending} onConfirm={() => post.mutate()} title="Post the penalty waiver?" confirmLabel="Post the waiver"
                   message={<>It waives <b>{money(Number(amount) || 0)}</b> of penalty on loan {loanKey} and charges it to account {account}, dated today. This cannot be edited afterwards.</>}>
                   {post.isPending ? 'Posting…' : 'Post the waiver'}

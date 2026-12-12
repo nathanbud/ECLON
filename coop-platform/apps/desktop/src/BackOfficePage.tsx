@@ -48,6 +48,10 @@ const EXTRAS = [
   { value: GLSL_ADJ, label: 'GL/SL Adjustment', note: 'Controlled exception: a correction that must move a control account by itself' },
   { value: WAIVER, label: 'Penalty Waiver', note: 'Waiver journals for loan payments charged less penalty' },
 ]
+/** Why a bookkeeper's Approve and Post are disabled. */
+const BOOKKEEPER_ONLY = 'Approving and posting are for an accountant. As a bookkeeper you encode entries and send them for review.'
+/** Whether this person approves, posts and reverses entries (administrators and accountants), or only encodes them (bookkeepers). */
+const mayReview = (me: { admin: boolean; roles: string[] }) => me.admin || me.roles.some((r) => r.replace('ROLE_', '') === 'ACCOUNTANT')
 /** The tab name that opens the Disbursement Transactions window (side menu, search). */
 const DISBURSEMENTS_TAB = 'Disbursements'
 /** What the menu, the search and the inbox name, and the choice it opens: the general journal is old type 1, the memo type 2. */
@@ -186,6 +190,8 @@ const formGrid = { display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1
 /** The General Journal Transactions window. */
 function JournalWindow({ initialTab, branchCode, find }: { initialTab?: string; branchCode: number; find: FindControl }) {
   const me = useMe()
+  // a bookkeeper encodes and sends for review; approving, posting, reversing and the loan and GL/SL adjustments are an accountant's
+  const reviews = mayReview(me)
   const [choice, setChoice] = useState<string>(() => BY_TAB[initialTab ?? ''] ?? '1')
   const typesQ = useQuery({ queryKey: ['backoffice-types', 1], queryFn: () => listBackOfficeTypes(1), staleTime: 10 * 60_000, retry: false })
   const types = typesQ.data && typesQ.data.length > 0 ? typesQ.data : FALLBACK
@@ -236,7 +242,7 @@ function JournalWindow({ initialTab, branchCode, find }: { initialTab?: string; 
       )} />
 
       <Box sx={formGrid}>
-        <TypePicker fullWidth types={types} value={choice} onChange={choose} extras={EXTRAS} />
+        <TypePicker fullWidth types={types} value={choice} onChange={choose} extras={reviews ? EXTRAS : EXTRAS.filter((x) => x.value === WAIVER)} />
         {entry && (
           <TextField size="small" label="Control No." value={making ? '' : shown?.reference ?? ''} placeholder={making ? 'Auto-assigned when saved' : 'Open or make an entry'}
             slotProps={{ input: { readOnly: true, startAdornment: <InputAdornment position="start"><FiHash aria-hidden /></InputAdornment> }, inputLabel: { shrink: true } }}
@@ -263,7 +269,7 @@ function JournalWindow({ initialTab, branchCode, find }: { initialTab?: string; 
         <NewEntry key={`${type}${branchCode}-${formKey}`} type={type as TypeId} branchCode={branchCode} onDirty={setDirty} onCancel={cancelNew}
           onSaved={(id) => { setDirty(false); setFormKey((k) => k + 1); void list.refetch().then(() => setOpenId(id)) }} />
       )}
-      {entry && !making && shown && <EntryView type={type as TypeId} entry={shown} user={me.username} admin={me.admin} onChanged={() => void list.refetch()} onOpen={(id) => { void list.refetch().then(() => setOpenId(id)) }} />}
+      {entry && !making && shown && <EntryView type={type as TypeId} entry={shown} user={me.username} admin={me.admin} reviews={reviews} onChanged={() => void list.refetch()} onOpen={(id) => { void list.refetch().then(() => setOpenId(id)) }} />}
       {entry && !making && !shown && <Typography color="text.secondary">Opening the entry…</Typography>}
       {making && (
         <Panel sx={{ mt: 3 }}>
@@ -449,7 +455,7 @@ function NewEntry({ type, branchCode, onDirty, onSaved, onCancel }: { type: Type
 
 // ---- one saved entry ----------------------------------------------------------------------------------------------
 
-function EntryView({ type, entry, user, admin, onChanged, onOpen }: { type: TypeId; entry: Entry; user: string; admin: boolean; onChanged: () => void; onOpen: (id: number) => void }) {
+function EntryView({ type, entry, user, admin, reviews, onChanged, onOpen }: { type: TypeId; entry: Entry; user: string; admin: boolean; reviews: boolean; onChanged: () => void; onOpen: (id: number) => void }) {
   const minimal = useTheme().look !== 'classic' // Minimal and Modern both use plain headings
   const qc = useQueryClient()
   const memo = type === 'DCM'
@@ -522,17 +528,17 @@ function EntryView({ type, entry, user, admin, onChanged, onOpen }: { type: Type
           {memo && ['DRAFT', 'FOR_REVIEW', 'APPROVED'].includes(s) && !asking && (maker || admin) && <Button color="warning" onClick={() => setAsking('cancel')}>Cancel memo</Button>}
           {s === 'DRAFT' && !asking && <Button variant="contained" disabled={step.isPending} onClick={() => step.mutate('submit')}>Send for review</Button>}
           {s === 'FOR_REVIEW' && !asking && (
-            <Gated allowed={!maker} reason={`You made this ${noun}. Someone else has to approve it.`}>
+            <Gated allowed={reviews && !maker} reason={reviews ? `You made this ${noun}. Someone else has to approve it.` : BOOKKEEPER_ONLY}>
               <Button variant="contained" disabled={step.isPending} onClick={() => step.mutate('approve')}>Approve</Button>
             </Gated>
           )}
           {s === 'APPROVED' && !asking && (
-            <Gated allowed={!memo || (!maker && !approver)} reason="You made or approved this memo. A third person has to post it.">
+            <Gated allowed={reviews && (!memo || (!maker && !approver))} reason={reviews ? 'You made or approved this memo. A third person has to post it.' : BOOKKEEPER_ONLY}>
               <ConfirmButton variant="contained" disabled={step.isPending} onConfirm={() => step.mutate('post')} title={`Post ${noun} ${entry.reference}?`}
                 message={<>It writes <b>{money(entry.total)}</b> {memo ? 'to members’ accounts and the ledger' : 'to the general ledger'}, dated {fmtDate(entry.date)}. A posted {noun} cannot be edited; a mistake is corrected with a reversal.</>}>Post</ConfirmButton>
             </Gated>
           )}
-          {s === 'POSTED' && !asking && <Button color="warning" onClick={() => setAsking('reverse')}>Reverse…</Button>}
+          {s === 'POSTED' && !asking && reviews && <Button color="warning" onClick={() => setAsking('reverse')}>Reverse…</Button>}
           {asking && <Button variant="contained" color="warning" disabled={ask.isPending || reason.trim().length < 3} onClick={() => ask.mutate()}>{asking === 'cancel' ? 'Cancel the memo' : 'Make the reversal draft'}</Button>}
         </Stack>
       </Panel>

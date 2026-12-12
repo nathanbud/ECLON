@@ -39,8 +39,8 @@ class MyAccessController {
 
     record MyAccess(String fingerprint, boolean changed, List<Item> items, LastChange lastChange) {}
 
-    private static final Map<String, String> TAB_NAMES = Map.of("general", "General", "transactions", "Transactions",
-        "client", "Member", "receivables", "Loans");
+    private static final Map<String, String> TAB_NAMES = Map.of("general", "Profile", "transactions", "Teller and cash",
+        "client", "Members", "receivables", "Loans");
     /**
      * Every setting of the Users screen counts, switches, limits, choices and dates alike (an assignment or a department changes what a person
      * works on), except who the person is (the Person section: names and username; the level is listed on its own) and these, which are

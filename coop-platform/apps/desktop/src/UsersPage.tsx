@@ -3,7 +3,7 @@ import { Alert } from './ui/Alert'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { FiFilter, FiLock, FiSearch, FiShield, FiUser, FiUserPlus, FiUsers } from 'react-icons/fi'
-import { grantRole, grantSingleHand, listLockedUsers, listSingleHand, listUsers, revokeRole, revokeSingleHand, setUserEnabled, unlockUser, type AdminUser } from './api'
+import { listLockedUsers, listSingleHand, listUsers, setUserEnabled, unlockUser, type AdminUser } from './api'
 import { appBackground, glass } from './glass'
 import { useMe } from './session'
 import PasswordChip from './PasswordChip'
@@ -18,13 +18,11 @@ import { notify, notifyError } from './ui/notices'
 import { LoadingRow } from './ui/Loading'
 import { Explained } from './ui/Explained'
 import { labelOf, USER_LEVEL_WORDS } from './ui/labels'
-import UserRolesDialog from './UserRolesDialog'
+import { roleLabel } from './userRoles'
 import { AreaTile } from './ui/SideMenu'
 import { tint, type Tint } from './theme'
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
-
-const OFFICER = 'MEMBERSHIP_OFFICER'
 
 /** Up to two letters for a person's avatar: the first letters of the first and last words of their name, or of their username. */
 const initials = (u: AdminUser) => {
@@ -37,43 +35,6 @@ const AVATAR_TINTS: Tint[] = ['blue', 'purple', 'teal', 'indigo', 'green', 'oran
 const avatarTint = (name: string) => AVATAR_TINTS[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % AVATAR_TINTS.length]
 const isAdminLevel = (level: string | null) => ['ADMIN', 'SUPERADMIN'].includes((level ?? '').toUpperCase())
 
-/** Lets one person take every step of a loan alone. Needs a reason; it is recorded and can be taken back any time. */
-function AloneDialog({ user, onClose, onDone }: { user: AdminUser | null; onClose: () => void; onDone: (message: string) => void }) {
-  const [reason, setReason] = useState('')
-  const [busy, setBusy] = useState(false)
-  const submit = async () => {
-    if (!user || !reason.trim()) return
-    setBusy(true)
-    try {
-      await grantSingleHand(user.username, reason.trim())
-      onDone(`${user.username} may now do loans alone`)
-    } catch (e) {
-      notifyError(e)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <Dialog open={!!user} onClose={busy ? undefined : onClose} fullWidth maxWidth="sm" aria-labelledby="alone-title"
-      slotProps={{ transition: { onExited: () => setReason('') } }}>
-      <DialogTitle id="alone-title">Let {user?.username} do loans alone</DialogTitle>
-      <form onSubmit={(e) => { e.preventDefault(); void submit() }}>
-        <DialogContent>
-          <DialogContentText sx={{ mb: 2 }}>
-            Normally the person who encodes a loan application, the one who verifies it, the one who approves it and the ones who approve and post its release voucher must be different.
-            This lets <strong>{user?.username}</strong> take every one of those steps alone. They still need the access flag for each step. It is recorded with your name and the reason.
-          </DialogContentText>
-          <TextField label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} fullWidth autoFocus multiline minRows={2} slotProps={{ htmlInput: { maxLength: 500 } }} />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button type="submit" variant="contained" color="warning" disabled={!reason.trim() || busy}>{busy ? 'Saving…' : 'Allow'}</Button>
-        </DialogActions>
-      </form>
-    </Dialog>
-  )
-}
-
 /**
  * A click anywhere on a user's row opens their account setup, except on the row's own controls (a switch, even a disabled one, or a button), which
  * do their own thing; so the cells guard only their controls, not the whole cell.
@@ -82,16 +43,14 @@ function keepToControl(e: MouseEvent) {
   if ((e.target as HTMLElement).closest('button, input, label, a, .MuiSwitch-root')) e.stopPropagation()
 }
 
-/** Administrators: who can sign in, their app passwords, and who is a Membership Officer. */
+/** Administrators: who can sign in, their level and roles at a glance, and their app passwords. Everything else is in the person's window (a click on the row). */
 export default function UsersPage({ onAuditLog }: { onAuditLog?: () => void } = {}) {
   const me = useMe()
   const qc = useQueryClient()
   const [filter, setFilter] = useState('')
   const [target, setTarget] = useState<AdminUser | null>(null)
   const [profile, setProfile] = useState<AdminUser | null>(null)
-  const [rolesOf, setRolesOf] = useState<AdminUser | null>(null)
   const [busyUser, setBusyUser] = useState<string | null>(null)
-  const [alone, setAlone] = useState<AdminUser | null>(null)
   const [adding, setAdding] = useState(false)
 
   const usersQ = useQuery({ queryKey: ['users'], queryFn: listUsers, enabled: me.admin })
@@ -126,26 +85,6 @@ export default function UsersPage({ onAuditLog }: { onAuditLog?: () => void } = 
     return () => window.removeEventListener('keydown', on)
   }, [])
 
-  const toggleOfficer = async (u: AdminUser, on: boolean) => {
-    setBusyUser(u.username)
-    try {
-      if (on) {
-        // granting the role also switches on every permission on the person's Member tab
-        const granted = await grantRole(u.username, OFFICER)
-        const n = granted?.switchedOn?.length ?? 0
-        notify(`${u.username} is now a Membership Officer` + (n ? `, and ${n} Member permission${n === 1 ? ' was' : 's were'} switched on` : ', with every Member permission on'))
-      } else {
-        await revokeRole(u.username, OFFICER)
-        notify(`${u.username} is no longer a Membership Officer. Their Member permissions are unchanged.`)
-      }
-      await Promise.all([qc.invalidateQueries({ queryKey: ['users'] }), qc.invalidateQueries({ queryKey: ['user-profile'] })])
-    } catch (e) {
-      notifyError(e)
-    } finally {
-      setBusyUser(null)
-    }
-  }
-
   // Switching an account off asks first (the person is signed out on their next action); switching it back on does not.
   const [disabling, setDisabling] = useState<AdminUser | null>(null)
   const setEnabled = async (u: AdminUser, on: boolean) => {
@@ -155,20 +94,6 @@ export default function UsersPage({ onAuditLog }: { onAuditLog?: () => void } = 
       await setUserEnabled(u.username, on)
       await Promise.all([qc.invalidateQueries({ queryKey: ['users'] }), qc.invalidateQueries({ queryKey: ['user-profile'] })])
       notify(on ? `${u.username} can sign in again` : `${u.username} is switched off and can no longer sign in`)
-    } catch (e) {
-      notifyError(e)
-    } finally {
-      setBusyUser(null)
-    }
-  }
-
-  const toggleAlone = async (u: AdminUser, on: boolean) => {
-    if (on) { setAlone(u); return }
-    setBusyUser(u.username)
-    try {
-      await revokeSingleHand(u.username)
-      await qc.invalidateQueries({ queryKey: ['single-hand'] })
-      notify(`${u.username} needs other people for loans again`)
     } catch (e) {
       notifyError(e)
     } finally {
@@ -188,8 +113,8 @@ export default function UsersPage({ onAuditLog }: { onAuditLog?: () => void } = 
           <AreaTile color="blue"><FiUsers /></AreaTile>
           <Box sx={{ flex: 1, minWidth: 220 }}>
             <ScreenTitle title="Users">
-              Add a person with New user. Select a person to see their account setup, issue them a temporary password, and choose who is a Membership Officer.
-              Membership Officer gives every permission on their Member tab; Loans alone lets one person take every step of a loan, with a reason on record.
+              Add a person with New user. Select a person to open everything they may do in one window: their profile, roles (such as Membership Officer,
+              Accountant or Bookkeeper), teller and cash, loans (including Loans alone), members and transaction types.
             </ScreenTitle>
             {data && (
               <Typography variant="body2" color="text.secondary">
@@ -223,8 +148,7 @@ export default function UsersPage({ onAuditLog }: { onAuditLog?: () => void } = 
               <Table size="small" aria-label="Users">
                 <TableHead>
                   <TableRow sx={(t) => ({ '& th': { bgcolor: alpha(t.palette.text.primary, 0.035) } })}>
-                    <TableCell>User</TableCell><TableCell>Status</TableCell><TableCell>Level and roles</TableCell>
-                    <TableCell>Password</TableCell><TableCell align="center">Membership Officer</TableCell><TableCell align="center">Loans alone</TableCell>
+                    <TableCell>User</TableCell><TableCell>Status</TableCell><TableCell>Level</TableCell><TableCell>Roles</TableCell><TableCell>Password</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -271,9 +195,14 @@ export default function UsersPage({ onAuditLog }: { onAuditLog?: () => void } = 
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, whiteSpace: 'nowrap' }}>
                             <Box component="span" aria-hidden sx={{ display: 'grid', color: isAdminLevel(u.level) ? 'primary.main' : 'text.secondary' }}>{isAdminLevel(u.level) ? <FiShield /> : <FiUser />}</Box>
                             {labelOf(u.level, USER_LEVEL_WORDS)}
-                            <Button size="small" onClick={() => setRolesOf(u)} aria-label={`Roles of ${u.username}`}>
-                              Roles{u.roles.filter((r) => r !== OFFICER).length > 0 ? ` (${u.roles.filter((r) => r !== OFFICER).length})` : ''}
-                            </Button>
+                          </Box>
+                        </TableCell>
+                        <TableCell>
+                          {/* what the person does, at a glance; they are changed in the person's window */}
+                          <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
+                            {u.roles.map((r) => <Chip key={r} size="small" variant="outlined" label={roleLabel(r)} />)}
+                            {grant && <Chip size="small" color="warning" variant="outlined" label="Loans alone" />}
+                            {u.roles.length === 0 && !grant && <Typography variant="body2" color="text.secondary">—</Typography>}
                           </Box>
                         </TableCell>
                         <TableCell onClick={keepToControl}>
@@ -285,30 +214,11 @@ export default function UsersPage({ onAuditLog }: { onAuditLog?: () => void } = 
                             </Button>
                           </Box>
                         </TableCell>
-                        <TableCell align="center" onClick={keepToControl}>
-                          <Explained id={id('officer')} why={u.roles.includes(OFFICER) ? 'Take the role away (their Member permissions stay as they are)' : 'Make a Membership Officer: also switches on every permission on their Member tab'}>
-                            <Switch
-                              checked={u.roles.includes(OFFICER)} disabled={!u.enabled || busyUser === u.username}
-                              onChange={(_, on) => void toggleOfficer(u, on)}
-                              slotProps={{ input: { 'aria-label': `Membership Officer, ${u.username}`, 'aria-describedby': id('officer') } }}
-                            />
-                          </Explained>
-                        </TableCell>
-                        <TableCell align="center" onClick={keepToControl}>
-                          <Explained id={id('alone')} why={grant ? `Allowed by ${grant.grantedBy}: ${grant.reason}` : self ? 'You cannot allow this for yourself' : ''}>
-                            <Switch
-                              checked={!!grant}
-                              disabled={!u.enabled || busyUser === u.username || self}
-                              onChange={(_, on) => void toggleAlone(u, on)}
-                              slotProps={{ input: { 'aria-label': `Loans alone, ${u.username}`, ...(grant || self ? { 'aria-describedby': id('alone') } : {}) } }}
-                            />
-                          </Explained>
-                        </TableCell>
                       </TableRow>
                     )
                   })}
                   {data && rows.length === 0 && (
-                    <TableRow><TableCell colSpan={6}><Typography sx={{ p: 2, textAlign: 'center' }} color="text.secondary">No users match.</Typography></TableCell></TableRow>
+                    <TableRow><TableCell colSpan={5}><Typography sx={{ p: 2, textAlign: 'center' }} color="text.secondary">No users match.</Typography></TableCell></TableRow>
                   )}
                 </TableBody>
               </Table>
@@ -322,8 +232,7 @@ export default function UsersPage({ onAuditLog }: { onAuditLog?: () => void } = 
         )}
       </Box>
 
-      {rolesOf && <UserRolesDialog user={rolesOf} onClose={() => setRolesOf(null)} onNotice={notify} />}
-      <UserProfileDialog user={profile} onClose={() => setProfile(null)} onSetPassword={setTarget} onToggleOfficer={(u, on) => void toggleOfficer(u, on)} onNotice={notify} busy={busyUser !== null} />
+      <UserProfileDialog user={profile} onClose={() => setProfile(null)} onSetPassword={setTarget} onNotice={notify} />
       <TemporaryPasswordDialog
         user={target} onClose={() => setTarget(null)}
         onIssued={(u) => { notify(`Temporary password issued for ${u.username}`); void qc.invalidateQueries({ queryKey: ['users'] }); void qc.invalidateQueries({ queryKey: ['user-profile'] }) }}
@@ -345,7 +254,6 @@ export default function UsersPage({ onAuditLog }: { onAuditLog?: () => void } = 
           <Button color="error" variant="contained" onClick={() => disabling && void setEnabled(disabling, false)}>Switch off</Button>
         </DialogActions>
       </Dialog>
-      <AloneDialog user={alone} onClose={() => setAlone(null)} onDone={(m) => { setAlone(null); notify(m); void qc.invalidateQueries({ queryKey: ['single-hand'] }) }} />
     </Box>
   )
 }
