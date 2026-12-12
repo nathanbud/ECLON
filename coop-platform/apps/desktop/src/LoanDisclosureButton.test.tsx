@@ -23,7 +23,7 @@ vi.mock('./LoanApplicantCard', () => ({ default: () => null }))
 const app = (waitingForDeductions: boolean, status = 1) => ({
   item: { id: 7, documentNo: 'D7', clientId: 5, clientName: 'Member 5', typeCode: 21, typeName: 'Salary loan', refNo: 9, amount: 5000, terms: 12, status, statusName: 'New',
     encodedByName: 'Ana', date: '2026-11-01', voucherYear: null, voucherControlNo: null, branchCode: 1, waitingForDeductions, approvedOn: null, releaseStatus: null, releasedOn: null },
-  lines: [], totalDeductions: 300, netProceeds: 4700, problems: [], coMakerHolds: [], boardApproval: false, dosri: null, reviews: [], reviewsAvailable: true,
+  lines: [], totalDeductions: 300, netProceeds: 4700, problems: [], coMakerHolds: [], boardApproval: false, dosri: null, reviews: [], reviewsAvailable: true, securities: [], lienNeeded: false, securitiesAvailable: true,
 })
 
 function show() {

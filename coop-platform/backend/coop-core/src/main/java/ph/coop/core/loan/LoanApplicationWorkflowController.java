@@ -37,6 +37,7 @@ public class LoanApplicationWorkflowController {
     private final ph.coop.core.accounting.ledger.Ledger ledger;
     private final LendingChecks lending;
     private final LoanReviews reviews;
+    private final LoanSecurities securities;
 
     private static final int LOAN_CLASS = 12, NEW = 1, VERIFIED = 2, APPROVED = 3, MODULE = 2, VOUCHER = 21, PENDING = 2;
 
@@ -63,7 +64,8 @@ public class LoanApplicationWorkflowController {
      * Article IV); {@code dosri} is the borrower's tag, if any.
      */
     record Detail(Item item, List<Row> lines, BigDecimal totalDeductions, BigDecimal netProceeds, List<String> problems, List<CoMakerHolds.Saved> coMakerHolds,
-                  boolean boardApproval, String dosri, List<LoanReviews.Review> reviews, boolean reviewsAvailable) {}
+                  boolean boardApproval, String dosri, List<LoanReviews.Review> reviews, boolean reviewsAvailable,
+                  List<LoanSecurities.Security> securities, boolean lienNeeded, boolean securitiesAvailable) {}
 
     /** What approving may carry: the board resolution approving a director's or officer's loan. */
     public record ApproveIn(String boardResolution) {}
@@ -101,7 +103,8 @@ public class LoanApplicationWorkflowController {
 
     LoanApplicationWorkflowController(JdbcTemplate jdbc, PlatformTransactionManager txm, Clock clock, Db db, SingleHandGrants single, LoanBook book, CoMakerHolds holds, LoanSteps steps,
                                       FrontOfficeAccess frontOffice, ph.coop.core.businessday.BusinessDay businessDay, ph.coop.core.accounting.ProductRoles roles,
-                                      ph.coop.core.feature.Features features, ph.coop.core.accounting.ledger.Ledger ledger, LendingChecks lending, LoanReviews reviews) {
+                                      ph.coop.core.feature.Features features, ph.coop.core.accounting.ledger.Ledger ledger, LendingChecks lending, LoanReviews reviews, LoanSecurities securities) {
+        this.securities = securities;
         this.ledger = ledger;
         this.lending = lending;
         this.reviews = reviews;
@@ -204,7 +207,30 @@ public class LoanApplicationWorkflowController {
         LendingChecks.Approval a = lendingChecks(s.branch(), p);
         if (a != null) problems.addAll(a.problems());
         return new Detail(release(p.item()), rows(p), p.deductions(), p.net(), problems, holds.forApplication(s.branch(), id),
-            a != null && a.boardApproval(), a == null ? null : a.dosri(), reviews.all(s.branch(), id), reviews.available());
+            a != null && a.boardApproval(), a == null ? null : a.dosri(), reviews.all(s.branch(), id), reviews.available(),
+            securities.all(s.branch(), id), securities.lienNeeded(s.branch(), id), securities.available());
+    }
+
+    /**
+     * Records the mortgage's inscription or the loan's insurance (CDA MC 2024-07), by someone who may verify or approve, until the loan is released.
+     * Audited as loan.application.lien or loan.application.insurance.
+     */
+    @PostMapping("/{id}/securities")
+    public LoanSecurities.Security recordSecurity(@PathVariable long id, @org.springframework.web.bind.annotation.RequestBody LoanSecurities.SecurityIn in, Authentication auth) {
+        Staff s = staff(auth.getName());
+        if (!s.canVerify() && !s.canApprove()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only someone who may verify or approve loan applications records the mortgage inscription and insurance, "
+                + "so nothing was saved. Ask an administrator to give you the step (Settings > Users > a person > Loans).");
+        }
+        return tx.execute((st) -> {
+            Prepared p = prepare(s.branch(), id, true);
+            Item it = release(p.item());
+            boolean open = it.status() == NEW || it.status() == VERIFIED || it.status() == APPROVED;
+            if (!open || "POSTED".equals(it.releaseStatus())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "This loan is already released, disapproved or cancelled, so nothing was saved. Records are made before release.");
+            }
+            return securities.record(s.branch(), id, it.amount(), in, auth.getName());
+        });
     }
 
     /** The credit investigation and counselling recorded on the application, newest first. */

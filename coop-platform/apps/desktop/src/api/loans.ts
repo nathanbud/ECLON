@@ -124,7 +124,9 @@ export interface LoanApplicationDetail { item: LoanApplicationItem; lines: { acc
   /** The borrower is tagged a director or officer: approving takes the board resolution (CDA MC 2024-07). */
   boardApproval: boolean; dosri: string | null
   /** The credit investigation and counselling recorded, newest first; reviewsAvailable is false where the database lacks them. */
-  reviews: LoanReview[]; reviewsAvailable: boolean }
+  reviews: LoanReview[]; reviewsAvailable: boolean
+  /** The mortgage inscription and insurance recorded, newest first; lienNeeded when the collateral is real estate or a chattel. */
+  securities: LoanSecurity[]; lienNeeded: boolean; securitiesAvailable: boolean }
 /** canAdd is 1 · Profiling, canDeduct 2 · Deduction, canRelease 5 · Loan Release (New on the Cash Voucher; missing from an older server). */
 export interface LoanAppPermissions { canAdd: boolean; canVerify: boolean; canApprove: boolean; canDeduct: boolean; canRelease?: boolean }
 /** The signed-in person's loan application flags from the old system (Settings > Users). */
@@ -137,6 +139,13 @@ export interface LoanReview {
 }
 export const recordLoanReview = (id: number, v: { kind: LoanReviewKind; doneOn: string; doneBy: string; recommendation: string | null; recommendedAmount: number | null; findings: string }) =>
   send<LoanReview>('POST', `/api/loan-applications/${id}/reviews`, v)
+export type LoanSecurityKind = 'LIEN' | 'INSURANCE'
+export interface LoanSecurity {
+  id: number; kind: LoanSecurityKind; provider: string; reference: string; doneOn: string; validUntil: string | null; amount: number | null; note: string | null
+  recordedBy: string; recordedAt: string
+}
+export const recordLoanSecurity = (id: number, v: { kind: LoanSecurityKind; provider: string; reference: string; doneOn: string; validUntil: string | null; amount: number | null; note: string | null }) =>
+  send<LoanSecurity>('POST', `/api/loan-applications/${id}/securities`, v)
 export const getLoanApplication = (id: number) => getJson<LoanApplicationDetail>(`/api/loan-applications/${id}`)
 /** A place a loan's net proceeds can go: the member's vouchers payable (savingsType null) or one of their active savings accounts. */
 export interface NetProceedsDestination { key: string; label: string; savingsType: number | null; savingsRef: number | null }

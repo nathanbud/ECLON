@@ -19,6 +19,7 @@ import { Loading } from './ui/Loading'
 import { InfoTip } from './appleUi'
 import { printPdf } from './ui/printPdf'
 import LoanReviewsCard from './LoanReviewsCard'
+import LoanSecuritiesCard from './LoanSecuritiesCard'
 
 
 const STEPS = [{ label: 'Profiling' }, { label: 'Deduction' }, { label: 'Verification' }, { label: 'Approval' }, { label: 'Loan Release' }]
@@ -196,6 +197,11 @@ export default function LoanApplicationWindow() {
     <LoanReviewsCard applicationId={x.item.id} amount={x.item.amount} reviews={x.reviews} available={x.reviewsAvailable}
       canRecord={(status === NEW || status === VERIFIED) && !!(perms.data?.canVerify || perms.data?.canApprove)} onSaved={refresh} />
   )
+  // the mortgage inscription and insurance the release waits for, recordable until the loan is released
+  const securitiesCard = (x: LoanApplicationDetail) => (
+    <LoanSecuritiesCard applicationId={x.item.id} amount={x.item.amount} records={x.securities} lienNeeded={x.lienNeeded} available={x.securitiesAvailable}
+      canRecord={(status === NEW || status === VERIFIED || status === APPROVED) && releaseStatus !== 'POSTED' && !!(perms.data?.canVerify || perms.data?.canApprove)} onSaved={refresh} />
+  )
   const needDetail = (render: (x: LoanApplicationDetail) => ReactNode) => detail.isLoading ? <Loading what="the application" />
     : detail.error ? <Alert severity="info">{(detail.error as Error).message}</Alert> : d ? render(d) : null
 
@@ -249,6 +255,7 @@ export default function LoanApplicationWindow() {
                 helperText={`The borrower is tagged ${x.dosri ?? 'a director or officer'}: their loan is approved by the board (CDA MC 2024-07).`} />
             )}
             {reviewsCard(x)}
+            {securitiesCard(x)}
           </>
         ))}
       </StepPage>
@@ -289,6 +296,7 @@ export default function LoanApplicationWindow() {
             </Table>
           </>
         )}
+        {status === APPROVED && d && securitiesCard(d)}
       </StepPage>
     )
   }

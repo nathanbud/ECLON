@@ -62,8 +62,8 @@ Gaps (nothing in the app checks or produces these yet):
    relative's loan are not checked.
 8. ~~Restructuring~~: built 2026-12-12 (no exception through the policy yet).
 9. **Extension and renewal**: renewal after 50% paid built 2026-12-12; extensions (30% paid, half the period) are not, as the app has no extension.
-10. **Credit investigation, counselling**: built 2026-12-12 (below). **Lien inscription, insurance/LPP**: no step or checkbox records them yet;
-    the investigation report itself is typed findings, not an attached file.
+10. **Credit investigation, counselling, lien inscription, insurance/LPP**: built 2026-12-12 (below). The investigation report is typed findings,
+    not an attached file; the 70% insurance of improvements on real estate is not checked.
 11. **Prepayment fee**: nothing records or discloses one.
 12. **Write-off grounds** (death, insolvency, unknown whereabouts) and a register of written-off loans for collection: not recorded.
 13. **Assets acquired in settlement** (dacion, foreclosure): no module.
@@ -134,3 +134,20 @@ on, the problem says the database is not set up. A Decline recommendation does n
 Screen: `LoanReviewsCard` (the Credit investigation and counselling card on the Verification and Approval steps, Record / Record again, a dialog).
 Tests: `LoanReviewsTest` (both databases: records on the test copy, the refusals on coop), `LoanReviewsCard.test.tsx`. Database tests about other
 things switch both off with `LendingTestPolicies.otherRulesOnly`.
+
+## Lien inscription and insurance before release (built 2026-12-12)
+
+`ecis_loan_security` (V077, insert-only; coop_bgempc_test and coop_bgempc, not coop): kind LIEN (registry, entry number, day inscribed, note) or
+INSURANCE (insurer or Loan Protection Plan, policy or certificate number, cover start and end, amount covered). `LoanSecurities`; recorded through
+`POST /api/loan-applications/{id}/securities` by someone who may verify or approve, while the application is new, verified or approved and its
+voucher not posted; audited `loan.application.lien` / `loan.application.insurance`. The detail carries `securities`, `lienNeeded`,
+`securitiesAvailable`.
+
+The release voucher (`LoanReleaseController.load`, Front Office > Disburse) gets these as problems, which refuse both its approval and its posting,
+while policies `loans.require_lien` and `loans.require_insurance` (Loans, on by default) are on:
+- the inscription, only when the loan's collateral is real estate or a chattel (kind from `CollateralTypeOLDID`) with a value;
+- the newest insurance record in force on the day of release and covering at least the loan amount.
+The voucher is matched to its application by `loanapp.TR_CTLNO` (approved, same year); vouchers of other kinds are untouched. Where the table is
+missing and a switch is on, the problem says the database is not set up.
+Screen: `LoanSecuritiesCard` (Lien and insurance) on the Approval and Loan Release steps. Tests: `LoanSecuritiesTest` (both databases),
+`LoanSecuritiesCard.test.tsx`; release tests on coop switch both off with `LendingTestPolicies.otherRulesOnly`.

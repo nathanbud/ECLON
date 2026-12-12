@@ -5,7 +5,7 @@ import ph.coop.core.config.Policies;
 
 /**
  * For database tests about something other than the CDA limits (inside the test's rolled-back transaction): a loan without collateral is saved with no
- * co-maker, and approval does not wait for a credit investigation or counselling.
+ * co-maker, approval does not wait for a credit investigation or counselling, nor release for a mortgage inscription or insurance.
  */
 public final class LendingTestPolicies {
 
@@ -20,5 +20,7 @@ public final class LendingTestPolicies {
         set(jdbc, Policies.LOAN_UNSECURED_COMAKERS, "0");
         set(jdbc, Policies.LOAN_REQUIRE_CI, "false");
         set(jdbc, Policies.LOAN_REQUIRE_COUNSELLING, "false");
+        set(jdbc, Policies.LOAN_REQUIRE_LIEN, "false");
+        set(jdbc, Policies.LOAN_REQUIRE_INSURANCE, "false");
     }
 }

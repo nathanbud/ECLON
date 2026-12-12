@@ -61,6 +61,7 @@ class LoanReleasePostingTest {
 
     @BeforeEach
     void setUp() {
+        ph.coop.core.loan.LendingTestPolicies.otherRulesOnly(jdbc); // the mortgage inscription and insurance have their own test
         try {
             jdbc.update("UPDATE transdt SET DTPOSTBY = DTPOSTBY WHERE DTTR_YEAR = -1");
         } catch (RuntimeException e) {

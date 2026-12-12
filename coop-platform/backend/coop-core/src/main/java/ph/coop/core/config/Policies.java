@@ -75,6 +75,9 @@ public class Policies {
     /** Approval waits for these records on the application (CDA MC 2024-07 Art. II sec. 4, Art. V sec. 2; LoanReviews). */
     public static final String LOAN_REQUIRE_CI = "loans.require_credit_investigation";
     public static final String LOAN_REQUIRE_COUNSELLING = "loans.require_counselling";
+    /** The release voucher waits for these records (CDA MC 2024-07 Art. II sec. 1 and 4; LoanSecurities). */
+    public static final String LOAN_REQUIRE_LIEN = "loans.require_lien";
+    public static final String LOAN_REQUIRE_INSURANCE = "loans.require_insurance";
     /** Allowance for probable losses on loans (CDA MC 2024-07 Art. V sec. 4): the share of each PAR age's outstanding balance to set aside, keyed by bucket. */
     public static final Map<String, String> APLL_RATES = new LinkedHashMap<>();
     static {
@@ -204,6 +207,12 @@ public class Policies {
         def(LOAN_REQUIRE_COUNSELLING, LOANS, "A loan is approved only after the borrower's counselling is recorded", Kind.SWITCH, "true", null, null, true,
             "Who counselled the borrower, when, and what was discussed, recorded on the Verification or Approval step; Approve waits for it "
                 + "(CDA MC 2024-07, Article V section 2: counselling before release or restructuring)."),
+        def(LOAN_REQUIRE_LIEN, LOANS, "A loan on real estate or a chattel is released only after its mortgage is inscribed", Kind.SWITCH, "true", null, null, true,
+            "The inscription (registry, entry number, day) is recorded on the loan application, and the release voucher waits for it when the loan's collateral is "
+                + "real estate or a chattel (CDA MC 2024-07, Article II section 4: no release before the mortgage is inscribed)."),
+        def(LOAN_REQUIRE_INSURANCE, LOANS, "A loan is released only when insurance or a Loan Protection Plan covers it", Kind.SWITCH, "true", null, null, true,
+            "The insurer, policy or certificate number, amount covered and the days it is in force are recorded on the loan application; the release voucher waits "
+                + "until a record covers the loan amount on the day of release (CDA MC 2024-07, Article II section 1)."),
         def(LOAN_RENEWAL_PAID, LOANS, "Share of a loan paid before it may be renewed (percent)", Kind.PERCENT, "50", "0", "100", true,
             "A renewal (borrower class Renewal) is saved only when the loan it pays off is at least this much paid (CDA MC 2024-07, Article V section 6). 0 switches the check off."),
         apll("1-30", "1 to 30 days"), apll("31-60", "31 to 60 days"), apll("61-90", "61 to 90 days"), apll("91-180", "91 to 180 days"),

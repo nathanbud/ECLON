@@ -51,10 +51,12 @@ class LoanReleaseController {
     private final Clock clock;
     private final SingleHandGrants single;
     private final ph.coop.core.loan.CoMakerHolds coMakerHolds;
+    private final ph.coop.core.loan.LoanSecurities securities;
 
     LoanReleaseController(FrontOfficeAccess access, MemberLedgerPoster poster, JdbcTemplate jdbc, PlatformTransactionManager txm, Clock clock, SingleHandGrants single, ph.coop.core.loan.CoMakerHolds coMakerHolds, ph.coop.core.businessday.BusinessDay businessDay,
-                          ph.coop.core.accounting.ledger.Ledger ledger) {
+                          ph.coop.core.accounting.ledger.Ledger ledger, ph.coop.core.loan.LoanSecurities securities) {
         this.ledger = ledger;
+        this.securities = securities;
 
         this.businessDay = businessDay;
         this.single = single;
@@ -181,6 +183,11 @@ class LoanReleaseController {
         Integer cancelled = jdbc.queryForObject("SELECT COUNT(*) FROM loanapp WHERE BR_CODE = ? AND TR_CODE = ? AND TR_CTLNO = ? AND STATUSID = 5 AND APPRV_DATE >= ? AND APPRV_DATE < ?",
             Integer.class, branch, CODE, ctl, LocalDate.of(year, 1, 1), LocalDate.of(year + 1, 1, 1));
         if (cancelled != null && cancelled > 0 && !"POSTED".equals(v.status())) problems.add("The loan application for this voucher was cancelled, so the voucher cannot be approved or posted.");
+        // CDA MC 2024-07: the mortgage inscribed and the loan insured before the money goes out
+        if (!"POSTED".equals(v.status())) {
+            Long app = securities.applicationOfVoucher(branch, year, ctl, CODE);
+            if (app != null) problems.addAll(securities.missing(branch, app));
+        }
         return new Detail(v, lines, problems);
     }
 
