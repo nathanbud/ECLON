@@ -118,7 +118,9 @@ export async function getDisclosurePdf(applicationId: number): Promise<Blob> {
 
 export interface LoanApplicationItem { id: number; documentNo: string; clientId: number; clientName: string | null; typeCode: number; typeName: string | null; refNo: number; amount: number; terms: number; status: number; statusName: string; encodedByName: string | null; date: string; voucherYear: number | null; voucherControlNo: number | null; branchCode: number; waitingForDeductions: boolean
   /** Approved applications only (missing from an older server): the day approved, where the release voucher stands, and the day it was released. */
-  approvedOn?: string | null; releaseStatus?: 'WAITING FOR APPROVAL' | 'APPROVED' | 'POSTED' | null; releasedOn?: string | null }
+  approvedOn?: string | null; releaseStatus?: 'WAITING FOR APPROVAL' | 'APPROVED' | 'POSTED' | null; releasedOn?: string | null
+  /** Who approved it and the department it was encoded under (missing from an older server). */
+  approvedByName?: string | null; department?: string | null }
 export interface CoMakerHoldSaved { clientId: number; name: string | null; amount: number; slc: number; slt: number; refNo: number; accountType: string | null; placed: boolean }
 export interface LoanApplicationDetail { item: LoanApplicationItem; lines: { account: string | null; description: string; amount: number }[]; totalDeductions: number; netProceeds: number; problems: string[]; coMakerHolds: CoMakerHoldSaved[]
   /** The borrower is tagged a director or officer: approving takes the board resolution (CDA MC 2024-07). */

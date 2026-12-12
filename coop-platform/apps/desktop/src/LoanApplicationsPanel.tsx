@@ -12,9 +12,29 @@ import { LoanStepStatus } from './LoanStepStatus'
 import { NetProceedsChoice } from './LoanNetProceeds'
 import { notifyError } from './ui/notices'
 import { LoadingBlock } from './ui/Loading'
+import { DataGrid } from './ui/DataGrid'
+import type { GridColumn } from './ui/gridRules'
+import { memberNo } from './clients'
 import { APPROVED, isReleased, LOAN_SORTS, releaseWords, sortApplications, type LoanSort } from './loanSteps'
 
 const STALE_DAYS = 60
+
+/** The columns of the old system's list of loan applications (pics/design/loanapplication.png); Terms can be shown from Columns. */
+const COLUMNS: GridColumn<LoanApplicationItem>[] = [
+  { key: 'doc', label: 'Doc No.', value: (r) => r.documentNo, width: 110 },
+  { key: 'date', label: 'Date', type: 'date', value: (r) => r.date, width: 110 },
+  { key: 'member', label: 'Member ID', value: (r) => memberNo({ branchCode: r.branchCode, clientId: r.clientId }), width: 130 },
+  { key: 'name', label: 'Name', value: (r) => r.clientName ?? `Member ${r.clientId}`, width: 220 },
+  { key: 'type', label: 'Loan type', value: (r) => r.typeName ?? `Type ${r.typeCode}`, width: 180 },
+  { key: 'amount', label: 'Amount', type: 'money', value: (r) => r.amount, width: 130 },
+  { key: 'terms', label: 'Terms (months)', type: 'number', value: (r) => r.terms, width: 110, hidden: true },
+  { key: 'status', label: 'Status', value: (r) => releaseWords(r) ?? r.statusName, width: 170,
+    render: (r) => <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><LoanStepStatus application={r} /><Typography variant="body2" noWrap>{r.statusName}</Typography></Box> },
+  { key: 'encoded', label: 'Encoded by', value: (r) => r.encodedByName ?? '', width: 140 },
+  { key: 'approved', label: 'Approved by', value: (r) => r.approvedByName ?? '', width: 140 },
+  { key: 'ctl', label: 'Control No.', value: (r) => (r.voucherControlNo == null ? '' : String(r.voucherControlNo).padStart(8, '0')), width: 110 },
+  { key: 'dept', label: 'Department', value: (r) => r.department ?? '', width: 150 },
+]
 
 /**
  * Loan applications waiting for their deductions, to be verified or approved (Loan Module). Approving creates the release voucher, which is released in
@@ -85,22 +105,16 @@ export function LoanApplicationsPanel({ full, filter = 'all', onShowAll, onFilte
         </TextField>
       </Box>
       {note && <Alert severity="success" sx={{ mb: 1 }} onClose={() => setNote(null)}>{note}</Alert>}
-      {rows.length === 0 && <Typography sx={{ py: 1 }} color="text.secondary">{filter === 'all' ? 'No recent loan applications are waiting.' : `No recent applications in ${step.label}.`}</Typography>}
       {older > 0 && (
         <Box sx={{ py: 0.5 }}>
           <Button size="small" onClick={() => setShowOlder((v) => !v)}>{showOlder ? `Hide ${older} older than ${STALE_DAYS} days` : `Show ${older} older than ${STALE_DAYS} days`}</Button>
         </Box>
       )}
-      {rows.map((r) => (
-        <Box key={r.id} onClick={() => { setOpen(r); setCancelling(false); setDisapproving(false) }} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(r) } }}
-          sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 0.9, borderTop: '1px solid', borderColor: 'divider', cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' }, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2, bgcolor: 'action.hover' } }}>
-          <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography>{r.clientName ?? `Member ${r.clientId}`} · {money(r.amount)}</Typography>
-            <Typography variant="body2" color="text.secondary" noWrap>{r.documentNo} · {r.typeName} · {r.terms} months · {r.date} · encoded by {r.encodedByName ?? '—'}{r.approvedOn ? ` · approved ${r.approvedOn}` : ''}{r.releasedOn ? ` · released ${r.releasedOn}` : ''}</Typography>
-          </Box>
-          <LoanStepStatus application={r} />
-        </Box>
-      ))}
+      <DataGrid rows={rows} columns={COLUMNS} rowKey={(r) => String(r.id)} label="Loan applications waiting" maxHeight={full ? 560 : 220}
+        storageKey="loan-applications-waiting" exportName="Loan applications waiting"
+        onRowClick={(r) => { setOpen(r); setCancelling(false); setDisapproving(false) }}
+        rowLabel={(r) => `Open loan application ${r.documentNo} of ${r.clientName ?? `member ${r.clientId}`}`}
+        emptyText={filter === 'all' ? 'No recent loan applications are waiting.' : `No recent applications in ${step.label}.`} />
       <Dialog open={!!open} onClose={() => setOpen(null)} fullWidth maxWidth="md">
         <DialogTitle>Loan application {a?.documentNo}</DialogTitle>
         <DialogContent>
