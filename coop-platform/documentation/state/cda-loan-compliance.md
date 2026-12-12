@@ -53,16 +53,17 @@ In line:
 
 Gaps (nothing in the app checks or produces these yet):
 1. ~~No disclosure statement~~: built 2026-12-12 (below).
-2. **Rate cap**: a loan type accepts any rate up to 100% a year; no check against 3% a month (36% a year) including fees.
-3. **Term**: no 5-year limit or warning (up to 600 months accepted if the type allows it).
-4. **Co-makers**: the type's minimum (`SLTypeMINCOMKR`) is stored but not enforced; no rule that an unsecured loan has one; the spouse is not
-   refused; directors and committee members are not refused as co-makers.
-5. **Collateral limits**: no loan-to-value check (80% real estate, 50% chattel).
-6. **Single-borrower limit**: no 10% / 15% of net worth check.
-7. **DOSRI**: no board-approval step for directors' and officers' loans; a DOSRI loan can be written off.
-8. **Restructuring**: not limited to once; not checked that interest due is paid first.
-9. **Extension and renewal**: no 50%/30%-paid or half-period rules.
-10. **Credit investigation, counselling, lien inscription, insurance/LPP**: no step or checkbox records them before approval or release.
+2. ~~Rate cap~~: built 2026-12-12 (Lending limits, below).
+3. ~~Term~~: built 2026-12-12.
+4. ~~Co-makers~~: built 2026-12-12.
+5. ~~Collateral limits~~: built 2026-12-12 (vehicles, quedans, government securities and hold-outs have no separate limit yet).
+6. ~~Single-borrower limit~~: 10% built 2026-12-12; the 15% with immediate family is not (no family links between members are kept).
+7. ~~DOSRI~~: board resolution at approval and no write-off built 2026-12-12; the "no better terms than others" rule and a director not voting on a
+   relative's loan are not checked.
+8. ~~Restructuring~~: built 2026-12-12 (no exception through the policy yet).
+9. **Extension and renewal**: renewal after 50% paid built 2026-12-12; extensions (30% paid, half the period) are not, as the app has no extension.
+10. **Credit investigation, counselling**: built 2026-12-12 (below). **Lien inscription, insurance/LPP**: no step or checkbox records them yet;
+    the investigation report itself is typed findings, not an attached file.
 11. **Prepayment fee**: nothing records or discloses one.
 12. **Write-off grounds** (death, insolvency, unknown whereabouts) and a register of written-off loans for collection: not recorded.
 13. **Assets acquired in settlement** (dacion, foreclosure): no module.
@@ -86,3 +87,50 @@ after the old system's statement `pics/disclosureagreement.pdf`). Written to `ec
 - The amortization printout's "Effective" is now the same rate on interest alone (12% diminishing prints 12.00%, was 6.06%).
 - Tests: `TruthInLendingTest`, `LoanDisclosureTest` (database; skipped where no application has deductions and a schedule), `AmortizationSchedulePrintTest`,
   `LoanDisclosureButton.test.tsx`. The PDF's layout has not been looked at on screen or paper.
+
+## Lending limits (built 2026-12-12)
+
+Rules in `LendingRules` (pure, `LendingRulesTest`), read from the database in `LendingChecks` (`LendingChecksTest`, rolled back). The limits are
+policies under Loans (Settings > System > Policies, a second administrator for changes), starting at the circular's figures; 0 switches one off:
+`loans.max_monthly_rate` 3, `loans.max_term_months` 60, `loans.unsecured_min_comakers` 1, `loans.ltv_real_estate` 80, `loans.ltv_chattel` 50,
+`loans.single_borrower_percent` 10, `loans.renewal_min_paid_percent` 50.
+
+- **Saving an application** (Profiling, `LoanApplicationController.create`), refused with the reason:
+  - a term over the limit without collateral;
+  - fewer co-makers than the loan type's minimum (`SLTypeMINCOMKR`, now enforced), or than the policy for a loan without collateral;
+  - a co-maker who is the borrower's spouse (the spouse's name on either member's profile matched to the other's name, ignoring case, spaces and
+    punctuation), or who is tagged Directors or Officers (or a tag naming a committee);
+  - a loan above the share of the collateral's value for real estate or chattels.
+  "Secured" means a collateral type other than None or Salary, with a value. The kind comes from `collateraltype.CollateralTypeOLDID` (R, P real
+  estate; C, V, A, E chattel; S, I, X, H, T deposits; N none; L salary; anything else other). Loan Setup > Collateral shows and sets each type's kind
+  (required for a new one).
+- **Pay-offs** (with the Deduction step, after the pay-off amounts are checked): a Renewal only once the loan it pays off is at least the policy's
+  share paid; a Restructured loan only if the loan it replaces was never restructured (`LoanRESTRUCT`) and the pay-off covers its interest due.
+- **Before approval** (shown as the application's problems on Verification and Approval, which keep Approve greyed out, and refused again by
+  `approve`): the effective rate a month from the disclosure figures (`LoanDisclosures`, shared with the statement) above the ceiling; what the member
+  owes on loans (principal of current, past-due and restructured loans, less what this one pays off) plus this loan above the policy's share of net
+  worth. Net worth: chart types 3, 4 and 5 summed from `gltrans` to today (type 98 rows and the closing's rows on the period surplus account left
+  out, as the Statement of Financial Condition does), kept for the day per branch (about 3 s on coop's history).
+- **Directors and officers**: a borrower tagged Directors or Officers (`client.DOSRITag`) is approved only with the board resolution's reference,
+  typed on the Approval step and kept in the audit entry `loan.application.approve`.
+- **Loan types**: a yearly rate above twelve times the monthly ceiling is refused in Loan Setup.
+- **Write-off**: a DOSRI-tagged member's loan (any tag) is refused (`LoanAdjustmentRules`).
+
+Unconfirmed with the cooperative: whether Salary collateral should count as security; whether Staff and Related Interests should also need the
+board (only Directors and Officers do now); the co-maker policy for loans fully covered by the member's own deposits.
+
+## Credit investigation and counselling (built 2026-12-12)
+
+`ecis_loan_review` (V076, insert-only; applied to coop_bgempc_test and coop_bgempc, not coop): kind CREDIT_INVESTIGATION or COUNSELLING, done on,
+done by (a name: the investigator need not be a user), findings (10 to 2,000 characters), and for an investigation its recommendation (approve,
+approve a lower amount with that amount, decline). Every record is kept; the newest of a kind is shown. `LoanReviews`, endpoints
+`GET|POST /api/loan-applications/{id}/reviews` on `LoanApplicationWorkflowController`: recorded by someone who may verify or approve, only while the
+application is new or verified; audited `loan.application.credit_investigation` / `loan.application.counselling`. The application's detail carries
+`reviews` and `reviewsAvailable`.
+
+Approval waits for both while the policies `loans.require_credit_investigation` and `loans.require_counselling` (Loans, on by default) are on: the
+missing record is one of the application's problems (Approve greyed out) and `approve` refuses it. Where the table is missing (coop) and a switch is
+on, the problem says the database is not set up. A Decline recommendation does not block approval (the approver decides); it is shown on the card.
+Screen: `LoanReviewsCard` (the Credit investigation and counselling card on the Verification and Approval steps, Record / Record again, a dialog).
+Tests: `LoanReviewsTest` (both databases: records on the test copy, the refusals on coop), `LoanReviewsCard.test.tsx`. Database tests about other
+things switch both off with `LendingTestPolicies.otherRulesOnly`.

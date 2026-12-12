@@ -101,9 +101,40 @@ public class LoanSetupController {
 
     public record Lists(List<Option> termUnits, List<Option> paymentModes, List<Option> amortizations, List<Option> loanClasses) {}
 
-    public record NamedRow(int id, String name, Integer loanClass, long uses) {}
+    /** {@code kind}: for a collateral type, what it is (COLLATERAL_KINDS), which decides the limits on a loan it secures; null for a purpose. */
+    public record NamedRow(int id, String name, Integer loanClass, long uses, String kind) {
+        public NamedRow(int id, String name, Integer loanClass, long uses) { this(id, name, loanClass, uses, null); }
+    }
 
-    public record Named(String name, Integer loanClass, String reason) {}
+    /** A collateral type's kind and the one-letter code the old system stored it as (collateraltype.CollateralTypeOLDID). */
+    static final Map<String, String> COLLATERAL_KINDS = new java.util.LinkedHashMap<>();
+    static {
+        COLLATERAL_KINDS.put("NONE", "N");
+        COLLATERAL_KINDS.put("REAL_ESTATE", "R");
+        COLLATERAL_KINDS.put("CHATTEL", "C");
+        COLLATERAL_KINDS.put("DEPOSIT", "X");
+        COLLATERAL_KINDS.put("SALARY", "L");
+        COLLATERAL_KINDS.put("OTHER", "O");
+    }
+
+    /** The kind a stored code stands for; a type made before kinds were kept counts as Other. */
+    static String collateralKind(String code) {
+        String c = code == null ? "" : code.trim().toUpperCase(java.util.Locale.ENGLISH);
+        if (c.equals("N")) return "NONE";
+        if (c.equals("L")) return "SALARY";
+        return switch (LendingRules.CollateralKind.of(c)) { case REAL_ESTATE -> "REAL_ESTATE"; case CHATTEL -> "CHATTEL"; case DEPOSIT -> "DEPOSIT"; case OTHER -> "OTHER"; };
+    }
+
+    private String collateralCode(Named in) {
+        String k = in.kind() == null ? "" : in.kind().trim();
+        String code = COLLATERAL_KINDS.get(k);
+        if (code == null) throw bad("Choose what kind of collateral this is (real estate, chattel, deposit, salary, other or none): the loan limits depend on it. Nothing was saved.");
+        return code;
+    }
+
+    public record Named(String name, Integer loanClass, String reason, String kind) {
+        public Named(String name, Integer loanClass, String reason) { this(name, loanClass, reason, null); }
+    }
 
 
     private int branch(Authentication auth) {
@@ -205,6 +236,8 @@ public class LoanSetupController {
         checkRef("paymentmode", "PaymentModeID", f.interestMode(), "interest payment mode");
         checkRef("amortype", "AmorTypeID", f.amortization(), "amortization");
         percent(f.interestRate(), "interest rate");
+        String overCap = LendingRules.typeRate(f.interestRate(), ph.coop.core.config.Policies.decimalNow(ph.coop.core.config.Policies.LOAN_MAX_MONTHLY_RATE));
+        if (overCap != null) throw bad(overCap + " Nothing was saved.");
         percent(f.penaltyRate(), "penalty rate");
         percent(f.serviceFeeRate(), "service fee rate");
         if (f.minCoMakers() != null && (f.minCoMakers() < 0 || f.minCoMakers() > 20)) throw bad("The minimum number of co-makers is 0 to 20.");
@@ -681,8 +714,9 @@ public class LoanSetupController {
     @GetMapping("/collateral-types")
     public List<NamedRow> collateralTypes() {
         return jdbc.query("""
-            SELECT c.CollateralTypeID, c.CollateralTypeDesc, (SELECT COUNT(*) FROM loan l WHERE l.LoanCOLLTYPE = c.CollateralTypeID) FROM collateraltype c ORDER BY c.CollateralTypeID""",
-            (rs, i) -> new NamedRow(rs.getInt(1), rs.getString(2), null, rs.getLong(3)));
+            SELECT c.CollateralTypeID, c.CollateralTypeDesc, (SELECT COUNT(*) FROM loan l WHERE l.LoanCOLLTYPE = c.CollateralTypeID), c.CollateralTypeOLDID FROM collateraltype c
+            ORDER BY c.CollateralTypeID""",
+            (rs, i) -> new NamedRow(rs.getInt(1), rs.getString(2), null, rs.getLong(3), collateralKind(rs.getString(4))));
     }
 
     private String description(Named in) {
@@ -733,10 +767,11 @@ public class LoanSetupController {
         String name = description(in);
         String why = reason(in.reason());
         if (jdbc.queryForObject("SELECT COUNT(*) FROM collateraltype WHERE LOWER(CollateralTypeDesc) = ?", Integer.class, name.toLowerCase()) > 0) throw bad("There is already a collateral type called " + name + ".");
-        // OLDID is the one-letter code of the old system; a new entry has none
-        int id = (int) db.insertReturningId("INSERT INTO collateraltype (CollateralTypeDesc, CollateralTypeOLDID) VALUES (?, '')", "CollateralTypeID", name);
-        audit(auth, "loan.collateral.create", "collateral_type", String.valueOf(id), null, Map.of("name", name), why);
-        return new NamedRow(id, name, null, 0);
+        // OLDID is the one-letter code of the old system, which says what kind of collateral it is
+        String code = collateralCode(in);
+        int id = (int) db.insertReturningId("INSERT INTO collateraltype (CollateralTypeDesc, CollateralTypeOLDID) VALUES (?, ?)", "CollateralTypeID", name, code);
+        audit(auth, "loan.collateral.create", "collateral_type", String.valueOf(id), null, Map.of("name", name, "kind", in.kind()), why);
+        return new NamedRow(id, name, null, 0, in.kind());
     }
 
     @PutMapping("/collateral-types/{id}")
@@ -744,10 +779,12 @@ public class LoanSetupController {
     public NamedRow renameCollateralType(@PathVariable int id, @RequestBody Named in, Authentication auth) {
         String name = description(in);
         String why = reason(in.reason());
-        Map<String, Object> before = one("SELECT CollateralTypeDesc FROM collateraltype WHERE CollateralTypeID = ?", id, "No such collateral type.");
+        Map<String, Object> before = one("SELECT CollateralTypeDesc, CollateralTypeOLDID FROM collateraltype WHERE CollateralTypeID = ?", id, "No such collateral type.");
+        String code = in.kind() == null ? (String) before.get("CollateralTypeOLDID") : collateralCode(in);
         if (jdbc.queryForObject("SELECT COUNT(*) FROM collateraltype WHERE LOWER(CollateralTypeDesc) = ? AND CollateralTypeID <> ?", Integer.class, name.toLowerCase(), id) > 0) throw bad("There is already a collateral type called " + name + ".");
-        jdbc.update("UPDATE collateraltype SET CollateralTypeDesc = ? WHERE CollateralTypeID = ?", name, id);
-        audit(auth, "loan.collateral.update", "collateral_type", String.valueOf(id), Map.of("name", before.get("CollateralTypeDesc")), Map.of("name", name), why);
+        jdbc.update("UPDATE collateraltype SET CollateralTypeDesc = ?, CollateralTypeOLDID = ? WHERE CollateralTypeID = ?", name, code, id);
+        audit(auth, "loan.collateral.update", "collateral_type", String.valueOf(id), Map.of("name", before.get("CollateralTypeDesc"), "kind", collateralKind((String) before.get("CollateralTypeOLDID"))),
+            Map.of("name", name, "kind", collateralKind(code)), why);
         return collateralTypes().stream().filter((p) -> p.id() == id).findFirst().orElseThrow();
     }
 

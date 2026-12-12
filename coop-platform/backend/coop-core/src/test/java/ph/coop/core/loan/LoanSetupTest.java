@@ -221,7 +221,11 @@ class LoanSetupTest {
         assertEquals("ZZ Purpose 2", setup.renamePurpose(p.id(), new LoanSetupController.Named("ZZ Purpose 2", null, "typo"), me()).name());
         setup.deletePurpose(p.id(), "not needed", me());
         assertTrue(setup.purposes().stream().noneMatch((x) -> x.id() == p.id()));
-        var c = setup.addCollateralType(new LoanSetupController.Named("ZZ Collateral", null, "new"), me());
+        assertThrows(ResponseStatusException.class, () -> setup.addCollateralType(new LoanSetupController.Named("ZZ Collateral", null, "new"), me()), "its kind is required");
+        var c = setup.addCollateralType(new LoanSetupController.Named("ZZ Collateral", null, "new", "CHATTEL"), me());
+        assertEquals("C", jdbc.queryForObject("SELECT CollateralTypeOLDID FROM collateraltype WHERE CollateralTypeID = ?", String.class, c.id()));
+        assertEquals("REAL_ESTATE", setup.renameCollateralType(c.id(), new LoanSetupController.Named("ZZ Collateral", null, "kind", "REAL_ESTATE"), me()).kind());
+        assertEquals("REAL_ESTATE", setup.renameCollateralType(c.id(), new LoanSetupController.Named("ZZ Land", null, "name only"), me()).kind(), "a rename keeps the kind");
         setup.deleteCollateralType(c.id(), "not needed", me());
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'loan.purpose.delete'", Integer.class));
         assertThrows(ResponseStatusException.class, () -> setup.addPurpose(new LoanSetupController.Named("Business Capital", 1, "dup"), me()));

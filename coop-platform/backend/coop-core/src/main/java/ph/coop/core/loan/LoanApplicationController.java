@@ -92,9 +92,11 @@ public class LoanApplicationController {
     private final AmortizationSchedulePrint amortizationPrint;
 
     private final ph.coop.core.accounting.ProductRoles roles;
+    private final LendingChecks lending;
 
     LoanApplicationController(JdbcTemplate jdbc, PlatformTransactionManager txm, Clock clock, LoanBook book, CoMakerHolds holds, LoanSteps steps, AmortizationSchedulePrint amortizationPrint,
-                              ph.coop.core.accounting.ProductRoles roles) {
+                              ph.coop.core.accounting.ProductRoles roles, LendingChecks lending) {
+        this.lending = lending;
         this.roles = roles;
         this.amortizationPrint = amortizationPrint;
         this.steps = steps;
@@ -205,7 +207,7 @@ public class LoanApplicationController {
         return tx.execute((st) -> {
             jdbc.queryForList("SELECT ID FROM loanapp WHERE BR_CODE = ? AND ID = ? FOR UPDATE", Long.class, branchCode, appId);
             List<Map<String, Object>> app = jdbc.queryForList("""
-                    SELECT a.SLT_CODE, a.REF_NO, a.STATUSID, l.LoanPAMT FROM loanapp a
+                    SELECT a.SLT_CODE, a.REF_NO, a.STATUSID, l.LoanPAMT, l.LoanMCLASS FROM loanapp a
                     JOIN loan l ON l.LoanBR_CODE = a.BR_CODE AND l.LoanSLC_CODE = a.SLC_CODE AND l.LoanSLT_CODE = a.SLT_CODE AND l.LoanREF_NO = a.REF_NO
                     WHERE a.BR_CODE = ? AND a.ID = ? AND a.CLIENTID = ?
                     """, branchCode, appId, clientId);
@@ -216,6 +218,8 @@ public class LoanApplicationController {
             int typeCode = num(a, "SLT_CODE"), ref = num(a, "REF_NO");
             BigDecimal amount = (BigDecimal) a.get("LoanPAMT");
             DeductionPlan plan = plan(branchCode, clientId, typeCode, ref, appId, deductionTemplate(branchCode, typeCode), in == null ? null : in.deductions(), in == null ? null : in.payoffs());
+            Object mclass = a.get("LoanMCLASS");
+            lending.onPayoffs(branchCode, clientId, mclass == null ? null : ((Number) mclass).intValue(), in == null ? null : in.payoffs());
             if (plan.total().compareTo(amount) >= 0) throw bad("The deductions (" + plan.total().toPlainString() + ") must be less than the loan amount.");
             for (Object[] row : plan.rows()) {
                 jdbc.update("""
@@ -263,6 +267,8 @@ public class LoanApplicationController {
         BigDecimal rate = planned.rate();
         LocalDate today = planned.release();
         List<LoanSchedule.Row> schedule = planned.rows();
+        // CDA MC 2024-07: the term, co-makers and collateral value, then what a renewal or restructuring pays off
+        lending.onApplication(branchCode, clientId, in.typeCode(), in.amount(), planned.termMonths(), in.collateralType(), in.collateralAmount(), in.coMakers());
 
         return tx.execute((st) -> {
             // the old system opens the member's vouchers-payable account (osl, status 15, amount 0.00) with their first application
@@ -273,6 +279,7 @@ public class LoanApplicationController {
 
             List<Map<String, Object>> template = deductionTemplate(branchCode, in.typeCode());
             DeductionPlan plan = plan(branchCode, clientId, in.typeCode(), ref, appId, template, in.deductions(), in.payoffs());
+            lending.onPayoffs(branchCode, clientId, in.borrowerClass(), in.payoffs());
             List<Object[]> deducRows = plan.rows();
             BigDecimal total = plan.total();
             Payoff firstPaid = plan.firstPaid();

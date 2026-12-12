@@ -64,6 +64,17 @@ public class Policies {
     public static final String VOUCHER_LOOKBACK_DAYS = "vouchers.payout_lookback_days";
     public static final String LOAN_RELEASE_WAIT_DAYS = "loans.release_wait_days";
     public static final String LOAN_RELEASED_SHOWN_DAYS = "loans.released_shown_days";
+    /** The limits of CDA MC 2024-07 on a loan (LendingRules); 0 switches one off. */
+    public static final String LOAN_MAX_MONTHLY_RATE = "loans.max_monthly_rate";
+    public static final String LOAN_MAX_TERM_MONTHS = "loans.max_term_months";
+    public static final String LOAN_UNSECURED_COMAKERS = "loans.unsecured_min_comakers";
+    public static final String LOAN_LTV_REAL_ESTATE = "loans.ltv_real_estate";
+    public static final String LOAN_LTV_CHATTEL = "loans.ltv_chattel";
+    public static final String LOAN_SINGLE_BORROWER = "loans.single_borrower_percent";
+    public static final String LOAN_RENEWAL_PAID = "loans.renewal_min_paid_percent";
+    /** Approval waits for these records on the application (CDA MC 2024-07 Art. II sec. 4, Art. V sec. 2; LoanReviews). */
+    public static final String LOAN_REQUIRE_CI = "loans.require_credit_investigation";
+    public static final String LOAN_REQUIRE_COUNSELLING = "loans.require_counselling";
     /** Allowance for probable losses on loans (CDA MC 2024-07 Art. V sec. 4): the share of each PAR age's outstanding balance to set aside, keyed by bucket. */
     public static final Map<String, String> APLL_RATES = new LinkedHashMap<>();
     static {
@@ -172,6 +183,29 @@ public class Policies {
             "An approved application stays on the Loan Module's list this long while its release is not posted."),
         def(LOAN_RELEASED_SHOWN_DAYS, LOANS, "Released loans stay listed (days)", Kind.NUMBER, "30", "0", "3650", false,
             "A released application stays on the Loan Module's list this long after its release."),
+        def(LOAN_MAX_MONTHLY_RATE, LOANS, "Highest effective rate a month, interest and charges (percent)", Kind.PERCENT, "3", "0", "100", true,
+            "A loan whose effective rate (interest and the charges taken from it, as its disclosure statement works out) is above this cannot be approved, and a loan type's "
+                + "yearly rate may not pass twelve times it (CDA MC 2024-07, Article II section 7: not more than 3% a month). 0 switches the check off."),
+        def(LOAN_MAX_TERM_MONTHS, LOANS, "Longest term of a loan without collateral (months)", Kind.NUMBER, "60", "0", "600", true,
+            "A longer loan is saved only when it has collateral (CDA MC 2024-07, Article III section 2: at most five years unless adequately secured). 0 switches the check off."),
+        def(LOAN_UNSECURED_COMAKERS, LOANS, "Co-makers a loan without collateral needs", Kind.NUMBER, "1", "0", "10", true,
+            "A loan without collateral is saved only with at least this many co-makers, who are members and not the borrower's spouse (CDA MC 2024-07, Article II section 9). "
+                + "A loan type may ask for more."),
+        def(LOAN_LTV_REAL_ESTATE, LOANS, "Most a loan may be of its real estate collateral's value (percent)", Kind.PERCENT, "80", "0", "100", true,
+            "CDA MC 2024-07, Article II section 8: at most 80% of the appraised value. 0 switches the check off."),
+        def(LOAN_LTV_CHATTEL, LOANS, "Most a loan may be of its chattel collateral's value (percent)", Kind.PERCENT, "50", "0", "100", true,
+            "Chattels, vehicles, appliances and other personal property (CDA MC 2024-07, Article II section 8: at most 50% of the fair market value). 0 switches the check off."),
+        def(LOAN_SINGLE_BORROWER, LOANS, "Most one member may owe on loans, of the cooperative's net worth (percent)", Kind.PERCENT, "10", "0", "100", true,
+            "A loan that would take what the member owes on loans above this share of the cooperative's net worth (its equity and this year's surplus) cannot be approved "
+                + "(CDA MC 2024-07, Article III section 1: 10% for one member). 0 switches the check off."),
+        def(LOAN_REQUIRE_CI, LOANS, "A loan is approved only after its credit investigation is recorded", Kind.SWITCH, "true", null, null, true,
+            "The credit investigation (who did it, when, what they found and recommend) is recorded on the application's Verification or Approval step, "
+                + "and Approve waits for it (CDA MC 2024-07, Article II section 4: no approval without a prior credit investigation)."),
+        def(LOAN_REQUIRE_COUNSELLING, LOANS, "A loan is approved only after the borrower's counselling is recorded", Kind.SWITCH, "true", null, null, true,
+            "Who counselled the borrower, when, and what was discussed, recorded on the Verification or Approval step; Approve waits for it "
+                + "(CDA MC 2024-07, Article V section 2: counselling before release or restructuring)."),
+        def(LOAN_RENEWAL_PAID, LOANS, "Share of a loan paid before it may be renewed (percent)", Kind.PERCENT, "50", "0", "100", true,
+            "A renewal (borrower class Renewal) is saved only when the loan it pays off is at least this much paid (CDA MC 2024-07, Article V section 6). 0 switches the check off."),
         apll("1-30", "1 to 30 days"), apll("31-60", "31 to 60 days"), apll("61-90", "61 to 90 days"), apll("91-180", "91 to 180 days"),
         apll("181-365", "181 to 365 days"), apll("OVER-365", "over 365 days"),
         def(MEMBER_MIN_AGE, MEMBERS, "Youngest age to register a member", Kind.NUMBER, "18", "0", "120", false,

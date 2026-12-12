@@ -72,6 +72,7 @@ class LoanWorkflowTest {
     @BeforeEach
     void setUp() {
         assumeTrue(db.canInsertInto("loanapp", "loan", "amortsched", "loandeduc", "comaker", "slmastersum") && db.tableExists("ecis_single_hand"), "V016 or V017 has not been applied");
+        ph.coop.core.loan.LendingTestPolicies.otherRulesOnly(jdbc);
         try {
             jdbc.update("UPDATE loanapp SET STATUSID = STATUSID WHERE ID = -1");
             jdbc.update("UPDATE transdt SET DTPOSTBY = DTPOSTBY WHERE DTTR_YEAR = -1");

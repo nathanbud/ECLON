@@ -35,6 +35,8 @@ import ph.coop.core.frontoffice.FrontOfficeAccess;
 public class LoanApplicationWorkflowController {
 
     private final ph.coop.core.accounting.ledger.Ledger ledger;
+    private final LendingChecks lending;
+    private final LoanReviews reviews;
 
     private static final int LOAN_CLASS = 12, NEW = 1, VERIFIED = 2, APPROVED = 3, MODULE = 2, VOUCHER = 21, PENDING = 2;
 
@@ -56,7 +58,15 @@ public class LoanApplicationWorkflowController {
 
     record Row(String account, String description, BigDecimal amount) {}
 
-    record Detail(Item item, List<Row> lines, BigDecimal totalDeductions, BigDecimal netProceeds, List<String> problems, List<CoMakerHolds.Saved> coMakerHolds) {}
+    /**
+     * {@code boardApproval}: the borrower is tagged a director or officer (DOSRI), so approving takes the board resolution's reference (CDA MC 2024-07
+     * Article IV); {@code dosri} is the borrower's tag, if any.
+     */
+    record Detail(Item item, List<Row> lines, BigDecimal totalDeductions, BigDecimal netProceeds, List<String> problems, List<CoMakerHolds.Saved> coMakerHolds,
+                  boolean boardApproval, String dosri, List<LoanReviews.Review> reviews, boolean reviewsAvailable) {}
+
+    /** What approving may carry: the board resolution approving a director's or officer's loan. */
+    public record ApproveIn(String boardResolution) {}
 
     public record Approved(long applicationId, int year, long voucherControlNo, String voucherDocumentNo) {}
 
@@ -91,8 +101,10 @@ public class LoanApplicationWorkflowController {
 
     LoanApplicationWorkflowController(JdbcTemplate jdbc, PlatformTransactionManager txm, Clock clock, Db db, SingleHandGrants single, LoanBook book, CoMakerHolds holds, LoanSteps steps,
                                       FrontOfficeAccess frontOffice, ph.coop.core.businessday.BusinessDay businessDay, ph.coop.core.accounting.ProductRoles roles,
-                                      ph.coop.core.feature.Features features, ph.coop.core.accounting.ledger.Ledger ledger) {
+                                      ph.coop.core.feature.Features features, ph.coop.core.accounting.ledger.Ledger ledger, LendingChecks lending, LoanReviews reviews) {
         this.ledger = ledger;
+        this.lending = lending;
+        this.reviews = reviews;
         this.roles = roles;
         this.features = features;
 
@@ -188,7 +200,51 @@ public class LoanApplicationWorkflowController {
         Staff s = staff(auth.getName());
         if (!s.anyStep()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You may not work on loan applications.");
         Prepared p = prepare(s.branch(), id, false);
-        return new Detail(release(p.item()), rows(p), p.deductions(), p.net(), p.problems(), holds.forApplication(s.branch(), id));
+        List<String> problems = new ArrayList<>(p.problems());
+        LendingChecks.Approval a = lendingChecks(s.branch(), p);
+        if (a != null) problems.addAll(a.problems());
+        return new Detail(release(p.item()), rows(p), p.deductions(), p.net(), problems, holds.forApplication(s.branch(), id),
+            a != null && a.boardApproval(), a == null ? null : a.dosri(), reviews.all(s.branch(), id), reviews.available());
+    }
+
+    /** The credit investigation and counselling recorded on the application, newest first. */
+    @GetMapping("/{id}/reviews")
+    List<LoanReviews.Review> reviews(@PathVariable long id, Authentication auth) {
+        Staff s = staff(auth.getName());
+        if (!s.anyStep()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You may not work on loan applications, so nothing is shown. "
+            + "Ask an administrator to give you a loan step (Settings > Users > a person > Loans).");
+        prepare(s.branch(), id, false);
+        return reviews.all(s.branch(), id);
+    }
+
+    /**
+     * Records the credit investigation or the borrower's counselling (CDA MC 2024-07), by someone who may verify or approve, while the application is
+     * still to be approved. Audited as loan.application.credit_investigation or loan.application.counselling.
+     */
+    @PostMapping("/{id}/reviews")
+    public LoanReviews.Review recordReview(@PathVariable long id, @org.springframework.web.bind.annotation.RequestBody LoanReviews.ReviewIn in, Authentication auth) {
+        Staff s = staff(auth.getName());
+        if (!s.canVerify() && !s.canApprove()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only someone who may verify or approve loan applications records the credit investigation and counselling, "
+                + "so nothing was saved. Ask an administrator to give you the step (Settings > Users > a person > Loans).");
+        }
+        return tx.execute((st) -> {
+            Prepared p = prepare(s.branch(), id, true);
+            if (p.item().status() != NEW && p.item().status() != VERIFIED) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "This application is no longer waiting for approval, so nothing was saved. Records are made before approval.");
+            }
+            return reviews.record(s.branch(), id, p.item().amount(), in, auth.getName());
+        });
+    }
+
+    /** The CDA limits checked before approval, for an application still to be approved whose deductions are saved; null otherwise. */
+    private LendingChecks.Approval lendingChecks(int branch, Prepared p) {
+        Item it = p.item();
+        if ((it.status() != NEW && it.status() != VERIFIED) || it.waitingForDeductions()) return null;
+        LendingChecks.Approval a = lending.beforeApproval(branch, it.id(), it.clientId(), it.amount());
+        List<String> problems = new ArrayList<>(reviews.missing(branch, it.id()));
+        problems.addAll(a.problems());
+        return new LendingChecks.Approval(problems, a.boardApproval(), a.dosri());
     }
 
     @PostMapping("/{id}/verify")
@@ -206,8 +262,12 @@ public class LoanApplicationWorkflowController {
         });
     }
 
+    public Approved approve(long id, Authentication auth) {
+        return approve(id, null, auth);
+    }
+
     @PostMapping("/{id}/approve")
-    public Approved approve(@PathVariable long id, Authentication auth) {
+    public Approved approve(@PathVariable long id, @org.springframework.web.bind.annotation.RequestBody(required = false) ApproveIn in, Authentication auth) {
         Staff s = staff(auth.getName());
         if (!s.canApprove()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You may not approve loan applications.");
         return tx.execute((st) -> {
@@ -215,6 +275,16 @@ public class LoanApplicationWorkflowController {
             if (p.item().status() != NEW && p.item().status() != VERIFIED) throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a new or verified application can be approved.");
             if (p.item().waitingForDeductions()) throw new ResponseStatusException(HttpStatus.CONFLICT, "This application is waiting for its deductions. Someone who may do the Deduction step fills them in first.");
             if (!p.problems().isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, String.join(" ", p.problems()));
+            LendingChecks.Approval limits = lendingChecks(s.branch(), p);
+            if (limits != null && !limits.problems().isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, String.join(" ", limits.problems()) + " The application was not approved.");
+            }
+            String resolution = in == null || in.boardResolution() == null ? "" : in.boardResolution().trim();
+            if (limits != null && limits.boardApproval() && resolution.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The borrower is tagged " + limits.dosri() + ", and a director's or officer's loan is approved by the board "
+                    + "(CDA MC 2024-07). Type the board resolution's number and date, then approve. The application was not approved.");
+            }
+            if (resolution.length() > 200) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The board resolution's reference is up to 200 characters. Shorten it, then approve.");
             if (!single.has(auth.getName())) {
                 if (p.encoder() == s.id()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You encoded this application, so someone else must approve it.");
                 List<String> verifiers = jdbc.queryForList("SELECT username FROM ecis_audit_log WHERE action = 'loan.application.verify' AND entity_id = ? ORDER BY at DESC LIMIT 1", String.class, s.branch() + "/" + id);
@@ -232,7 +302,8 @@ public class LoanApplicationWorkflowController {
             String docNo = written.documentNo();
             jdbc.update("UPDATE loanapp SET STATUSID = ?, APPRV_DATE = ?, APPRVBY = ?, TR_CTLNO = ? WHERE BR_CODE = ? AND ID = ? AND STATUSID IN (?, ?)",
                 APPROVED, day.toString(), s.id(), ctl, s.branch(), id, NEW, VERIFIED);
-            audit(auth, "loan.application.approve", s.branch(), id, "voucher " + year + "/" + ctl + " amount " + p.item().amount().toPlainString());
+            audit(auth, "loan.application.approve", s.branch(), id, "voucher " + year + "/" + ctl + " amount " + p.item().amount().toPlainString()
+                + (resolution.isEmpty() ? "" : "; board resolution " + resolution));
             return new Approved(id, year, ctl, docNo);
         });
     }

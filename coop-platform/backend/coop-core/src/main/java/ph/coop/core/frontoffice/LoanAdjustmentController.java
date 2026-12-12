@@ -386,7 +386,9 @@ class LoanAdjustmentController {
                 sums[e == 11 ? 0 : e == 23 ? 1 : 2] = rs.getBigDecimal(2);
             }, branch, loan.clientId(), loan.typeCode(), loan.refNo());
         // interest and penalty paid are credits: their sum is negative
-        return new Facts((Integer) row.get(0)[0], (BigDecimal) row.get(0)[1], sums[0], sums[1].negate(), sums[2].negate());
+        List<String> dosri = jdbc.queryForList("SELECT t.desc1 FROM client c JOIN dosritag t ON t.id = c.DOSRITag WHERE c.ClientIDBrCode = ? AND c.ClientID = ?", String.class,
+            branch, loan.clientId());
+        return new Facts((Integer) row.get(0)[0], (BigDecimal) row.get(0)[1], sums[0], sums[1].negate(), sums[2].negate(), dosri.isEmpty() ? null : dosri.get(0));
     }
 
     private void lockLoans(Row r) {

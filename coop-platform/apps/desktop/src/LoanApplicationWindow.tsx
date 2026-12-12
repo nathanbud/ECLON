@@ -18,6 +18,7 @@ import { notifyError } from './ui/notices'
 import { Loading } from './ui/Loading'
 import { InfoTip } from './appleUi'
 import { printPdf } from './ui/printPdf'
+import LoanReviewsCard from './LoanReviewsCard'
 
 
 const STEPS = [{ label: 'Profiling' }, { label: 'Deduction' }, { label: 'Verification' }, { label: 'Approval' }, { label: 'Loan Release' }]
@@ -125,6 +126,7 @@ export default function LoanApplicationWindow() {
   const [picked, setPicked] = useState<{ branchCode: number; clientId: number } | null>(null)
   const [ending, setEnding] = useState<'cancel' | 'disapprove' | null>(null)
   const [reason, setReason] = useState('')
+  const [resolution, setResolution] = useState('')
   const close = () => { void closeThisWindow() }
 
   // Asked again every 30 seconds (and when the window regains focus) until the loan is released, so a release posted in Front Office shows here
@@ -161,7 +163,7 @@ export default function LoanApplicationWindow() {
   const done = () => { setViewStep(null); setEnding(null); setReason(''); refresh() }
   const fail = (e: unknown) => notifyError((e as Error).message)
   const verify = useMutation({ meta: { done: 'Application verified.' }, mutationFn: () => verifyLoanApplication(appId!), onSuccess: done, onError: fail })
-  const approve = useMutation({ meta: { done: 'Application approved.' }, mutationFn: () => approveLoanApplication(appId!), onSuccess: done, onError: fail })
+  const approve = useMutation({ meta: { done: 'Application approved.' }, mutationFn: () => approveLoanApplication(appId!, d?.boardApproval ? resolution.trim() : undefined), onSuccess: done, onError: fail })
   const end = useMutation({
     mutationFn: () => (ending === 'cancel' ? cancelLoanApplication : disapproveLoanApplication)(appId!, reason.trim()),
     onSuccess: done, onError: fail,
@@ -189,6 +191,11 @@ export default function LoanApplicationWindow() {
     </>
   )
   const problems = d?.problems.map((p) => <Alert key={p} severity="warning" sx={{ mb: 1 }}>{p}</Alert>)
+  // the credit investigation and counselling, recorded by someone who may verify or approve while the application waits for approval
+  const reviewsCard = (x: LoanApplicationDetail) => (
+    <LoanReviewsCard applicationId={x.item.id} amount={x.item.amount} reviews={x.reviews} available={x.reviewsAvailable}
+      canRecord={(status === NEW || status === VERIFIED) && !!(perms.data?.canVerify || perms.data?.canApprove)} onSaved={refresh} />
+  )
   const needDetail = (render: (x: LoanApplicationDetail) => ReactNode) => detail.isLoading ? <Loading what="the application" />
     : detail.error ? <Alert severity="info">{(detail.error as Error).message}</Alert> : d ? render(d) : null
 
@@ -201,7 +208,7 @@ export default function LoanApplicationWindow() {
         actions={<>{endRow}{disclosure}{status === NEW && !waiting && <Button variant="contained" disabled={busy} onClick={() => verify.mutate()}>Verify</Button>}
           {status != null && status !== NEW && !stopped && <Chip color="success" variant="outlined" label="Verified" />}</>}>
         {waiting && <Alert severity="info" sx={{ mb: 1 }}>The deductions are not in yet, so this application cannot be verified.</Alert>}
-        {needDetail((x) => <><Summary d={x} />{problems}<Lines d={x} /></>)}
+        {needDetail((x) => <><Summary d={x} />{problems}<Lines d={x} />{reviewsCard(x)}</>)}
       </StepPage>
     )
   } else if (viewing === 1 && waiting) {
@@ -230,12 +237,18 @@ export default function LoanApplicationWindow() {
   } else if (viewing === 3) {
     page = (
       <StepPage title="Approval" hint="Approving creates the release voucher. The encoder cannot approve, and the verifier cannot approve unless an administrator allowed it."
-        actions={<>{endRow}{disclosure}{(status === NEW || status === VERIFIED) && !waiting && <Button variant="contained" disabled={busy || !!d?.problems.length} onClick={() => approve.mutate()}>Approve</Button>}
+        actions={<>{endRow}{disclosure}{(status === NEW || status === VERIFIED) && !waiting && <Button variant="contained" disabled={busy || !!d?.problems.length || (!!d?.boardApproval && !resolution.trim())} onClick={() => approve.mutate()}>Approve</Button>}
           {status === APPROVED && <Chip color="success" variant="outlined" label="Approved" />}</>}>
         {needDetail((x) => (
           <>
             <Summary d={x} />{problems}
             <Typography sx={cell}>Net proceeds <strong>{money(x.netProceeds)}</strong> after deductions of {money(x.totalDeductions)}</Typography>
+            {x.boardApproval && (status === NEW || status === VERIFIED) && (
+              <TextField required label="Board resolution approving it" value={resolution} onChange={(e) => setResolution(e.target.value)} sx={{ mt: 1.5, maxWidth: 420 }} fullWidth
+                placeholder="No. and date, e.g. BR 2026-14, 5 Dec 2026" slotProps={{ htmlInput: { maxLength: 200 } }}
+                helperText={`The borrower is tagged ${x.dosri ?? 'a director or officer'}: their loan is approved by the board (CDA MC 2024-07).`} />
+            )}
+            {reviewsCard(x)}
           </>
         ))}
       </StepPage>

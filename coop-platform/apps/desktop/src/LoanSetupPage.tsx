@@ -5,7 +5,7 @@ import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { FiChevronRight, FiPlus } from 'react-icons/fi'
 import {
   addNetProceedsLine, createLoanType, deleteSetupNamed, getHoldSetup, setHoldable, setHoldDefault, addLoanTypeLink, changeLoanTypeLink, getLoanSetupLists, getLoanSetupTypes, getLoanTypeAccounts, removeLoanTypeLink, getSetupCollateral, getSetupPurposes, saveSetupNamed, updateLoanType,
-  type HoldSetupRow, type WiredAccount, type LoanSetupForm, type LoanSetupLists, type LoanSetupType, type SetupNamed,
+  type HoldSetupRow, type WiredAccount, type LoanSetupForm, type LoanSetupLists, type LoanSetupType, type SetupNamed, type CollateralKind,
 } from './api'
 import AmortizationTab from './AmortizationTab'
 import LoanDeductions from './LoanDeductions'
@@ -531,6 +531,17 @@ function TypesTab({ lists, onNotice }: { lists: LoanSetupLists | undefined; onNo
 }
 
 /** Loan purposes and collateral types: a name each (purposes also belong to a loan class). Unused entries can be deleted. */
+/** What a collateral type is: it decides whether a loan counts as secured and the most it may be of the collateral's value (CDA MC 2024-07). */
+const COLLATERAL_KINDS: { id: CollateralKind; name: string }[] = [
+  { id: 'REAL_ESTATE', name: 'Real estate (loan up to 80% of value)' },
+  { id: 'CHATTEL', name: 'Chattel, vehicle or other property (up to 50%)' },
+  { id: 'DEPOSIT', name: 'Deposit or share capital (hold-out)' },
+  { id: 'OTHER', name: 'Other security' },
+  { id: 'SALARY', name: 'Salary (not security)' },
+  { id: 'NONE', name: 'None (not security)' },
+]
+const kindName = (k: CollateralKind | null) => COLLATERAL_KINDS.find((c) => c.id === k)?.name.replace(/ \(.*\)$/, '') ?? ''
+
 function NamedTab({ kind, noun, lists, onNotice }: { kind: 'purposes' | 'collateral-types'; noun: string; lists: LoanSetupLists | undefined; onNotice: (m: string) => void }) {
   const qc = useQueryClient()
   const { data, error, isLoading } = useQuery({ queryKey: ['loan-setup', kind], queryFn: kind === 'purposes' ? getSetupPurposes : getSetupCollateral })
@@ -538,10 +549,11 @@ function NamedTab({ kind, noun, lists, onNotice }: { kind: 'purposes' | 'collate
   const [deleting, setDeleting] = useState<SetupNamed | null>(null)
   const [name, setName] = useState('')
   const [cls, setCls] = useState<number>(1)
+  const [what, setWhat] = useState<CollateralKind | ''>('')
   const [busy, setBusy] = useState(false)
   const [q, setQ] = useState('')
   const className = (id: number | null) => lists?.loanClasses.find((c) => c.id === id)?.name ?? ''
-  const open = (r: SetupNamed | 'new') => { setRow(r); setName(r === 'new' ? '' : r.name); setCls(r === 'new' ? 1 : r.loanClass ?? 1) }
+  const open = (r: SetupNamed | 'new') => { setRow(r); setName(r === 'new' ? '' : r.name); setCls(r === 'new' ? 1 : r.loanClass ?? 1); setWhat(r === 'new' ? '' : r.kind ?? '') }
   const done = (m: string) => { setRow(null); setDeleting(null); onNotice(m); void qc.invalidateQueries({ queryKey: ['loan-setup', kind] }); void qc.invalidateQueries({ queryKey: ['audit-log'] }) }
   const run = async (f: () => Promise<unknown>, message: string) => {
     setBusy(true)
@@ -559,16 +571,16 @@ function NamedTab({ kind, noun, lists, onNotice }: { kind: 'purposes' | 'collate
       <Surface>
         <Box sx={(t) => ({ overflow: 'auto', ...listTable(t) })}>
           <Table size="small" aria-label={noun}>
-            <TableHead><TableRow><TableCell>Name</TableCell>{kind === 'purposes' && <TableCell>Loan class</TableCell>}<TableCell align="right">Used by loans</TableCell><TableCell /></TableRow></TableHead>
+            <TableHead><TableRow><TableCell>Name</TableCell>{kind === 'purposes' ? <TableCell>Loan class</TableCell> : <TableCell>Kind</TableCell>}<TableCell align="right">Used by loans</TableCell><TableCell /></TableRow></TableHead>
             <TableBody>
               {isLoading && <TableRow><TableCell colSpan={4} sx={{ borderBottom: 0 }}><Loading what="the list" /></TableCell></TableRow>}
               {rows.map((r) => (
                 <TableRow key={r.id} hover>
                   <TableCell sx={{ fontWeight: 500 }}>{r.name}</TableCell>
-                  {kind === 'purposes' && <TableCell>{className(r.loanClass)}</TableCell>}
+                  {kind === 'purposes' ? <TableCell>{className(r.loanClass)}</TableCell> : <TableCell>{kindName(r.kind)}</TableCell>}
                   <TableCell align="right" sx={num}>{r.uses.toLocaleString()}</TableCell>
                   <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
-                    <Button size="small" onClick={() => open(r)}>Rename</Button>
+                    <Button size="small" onClick={() => open(r)}>{kind === 'purposes' ? 'Rename' : 'Change'}</Button>
                     <Tooltip title={r.uses > 0 ? 'Loans use this, so it cannot be deleted' : ''}>
                       <span><Button size="small" color="error" disabled={r.uses > 0} onClick={() => { setDeleting(r) }}>Delete</Button></span>
                     </Tooltip>
@@ -582,14 +594,19 @@ function NamedTab({ kind, noun, lists, onNotice }: { kind: 'purposes' | 'collate
       </Surface>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 1.25, px: 0.5 }}>Entries that loans use can be renamed but not deleted.</Typography>
       <ReasonDialog
-        open={row != null} title={row === 'new' ? `Add ${noun}` : `Rename ${noun}`} confirm="Save" busy={busy} error={null} canSubmit={name.trim() !== ''}
+        open={row != null} title={row === 'new' ? `Add ${noun}` : `${kind === 'purposes' ? 'Rename' : 'Change'} ${noun}`} confirm="Save" busy={busy} error={null} canSubmit={name.trim() !== '' && (kind === 'purposes' || what !== '')}
         onCancel={() => setRow(null)}
-        onConfirm={(reason) => void run(() => saveSetupNamed(kind, row === 'new' || row == null ? null : row.id, { name, loanClass: kind === 'purposes' ? cls : null, reason }), `${name} was saved`)}
+        onConfirm={(reason) => void run(() => saveSetupNamed(kind, row === 'new' || row == null ? null : row.id, { name, loanClass: kind === 'purposes' ? cls : null, reason, kind: kind === 'purposes' || what === '' ? null : what }), `${name} was saved`)}
       >
         <TextField autoFocus required label="Name" value={name} onChange={(e) => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: 45 } }} />
         {kind === 'purposes' && (
           <TextField select label="Loan class" value={cls} onChange={(e) => setCls(Number(e.target.value))}>
             {lists?.loanClasses.map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
+          </TextField>
+        )}
+        {kind === 'collateral-types' && (
+          <TextField select required label="Kind" value={what} onChange={(e) => setWhat(e.target.value as CollateralKind)}>
+            {COLLATERAL_KINDS.map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
           </TextField>
         )}
       </ReasonDialog>

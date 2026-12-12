@@ -120,7 +120,7 @@ Not built: partial withdrawal of principal that keeps a certificate running.
 
 Built (see [loans….md](state/loans-phase-10-read-only-so-far.md) and [loan-posting-map.md](loan-posting-map.md)):
 - Loans, ledger, arrears, Loan Profile, interest and penalty worksheet (PDF and Excel).
-- Loan Module: application in steps (Profiling, Deduction, Verification, Approval, Release), each step its own right; step tracker, filters and sorting; amortization schedule print; Truth in Lending disclosure statement (see [cda-loan-compliance.md](state/cda-loan-compliance.md)).
+- Loan Module: application in steps (Profiling, Deduction, Verification, Approval, Release), each step its own right; step tracker, filters and sorting; amortization schedule print; Truth in Lending disclosure statement (see [cda-loan-compliance.md](state/cda-loan-compliance.md)).; CDA MC 2024-07 lending limits (rate, term, co-makers, collateral value, single borrower, renewal, restructuring, DOSRI); credit investigation and counselling recorded before approval ([note](state/cda-loan-compliance.md))
 - Pay-off of earlier loans, renewal and restructuring; co-maker amounts and holds.
 - Release voucher approve and post (three different people); release status followed in the list.
 - Loan payments in cash or cheque with interest first and a suggested penalty (other figures need a supervisor); penalty waiver journals.

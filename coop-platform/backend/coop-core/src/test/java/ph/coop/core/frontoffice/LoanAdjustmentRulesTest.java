@@ -49,6 +49,9 @@ class LoanAdjustmentRulesTest {
         assertTrue(LoanAdjustmentRules.requestProblems(new Request(Kind.REALLOCATE, A, Part.INTEREST, Part.PRINCIPAL, null, null, n("1"), null, "short")).get(0).contains("10 characters"));
         assertTrue(LoanAdjustmentRules.loanProblems(new Request(Kind.WRITE_OFF, A, null, null, null, null, n("1"), "BR", WHY), f).get(0).contains("past-due"));
         assertTrue(LoanAdjustmentRules.loanProblems(new Request(Kind.RECLASSIFY, A, null, null, null, 11, null, null, WHY), f).get(0).contains("already current"));
+        // a DOSRI loan is never written off (CDA MC 2024-07), even past due
+        Map<String, Facts> dosri = Map.of(A.key(), new Facts(14, new BigDecimal("10000"), new BigDecimal("5000"), BigDecimal.ZERO, BigDecimal.ZERO, "Officers"));
+        assertTrue(LoanAdjustmentRules.loanProblems(new Request(Kind.WRITE_OFF, A, null, null, null, null, n("1"), "BR", WHY), dosri).stream().anyMatch((p) -> p.contains("may never be written off")));
         // more penalty undone than was paid; principal paid beyond what is owed
         assertTrue(LoanAdjustmentRules.effectProblems(List.of(new Line(A, 41, 99, null, n("60")), new Line(A, 11, 11, null, n("-60"))), f).get(0).contains("penalty paid"));
         assertTrue(LoanAdjustmentRules.effectProblems(List.of(new Line(A, 23, 99, null, n("1")), new Line(A, 11, 11, null, n("-5001"))), f).get(0).contains("below zero"));

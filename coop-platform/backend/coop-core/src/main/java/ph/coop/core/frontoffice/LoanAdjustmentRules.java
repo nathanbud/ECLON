@@ -62,7 +62,12 @@ final class LoanAdjustmentRules {
     }
 
     /** What the loan's ledger says now: its status, the amount released, the principal outstanding and the interest and penalty paid. */
-    record Facts(int status, BigDecimal released, BigDecimal outstanding, BigDecimal interestPaid, BigDecimal penaltyPaid) {}
+    /** {@code dosri}: the borrower's DOSRI tag (director, officer, staff, related interest), or null. */
+    record Facts(int status, BigDecimal released, BigDecimal outstanding, BigDecimal interestPaid, BigDecimal penaltyPaid, String dosri) {
+        Facts(int status, BigDecimal released, BigDecimal outstanding, BigDecimal interestPaid, BigDecimal penaltyPaid) {
+            this(status, released, outstanding, interestPaid, penaltyPaid, null);
+        }
+    }
 
     /** One line to post: on a loan's part (loan and part set) or on a ledger account only; + debit, - credit; the account is found later where null. */
     record Line(Loan loan, int event, int cts, String account, BigDecimal amount) {}
@@ -146,6 +151,8 @@ final class LoanAdjustmentRules {
         }
         if (r.kind() == Kind.WRITE_OFF && f.status() != PAST_DUE && f.status() != LITIGATION)
             out.add("Only a past-due loan or one in litigation is written off; this one is " + statusWords(f.status()) + ". Reclassify it first if it is past due.");
+        if (r.kind() == Kind.WRITE_OFF && f.dosri() != null && !f.dosri().isBlank())
+            out.add("The borrower is tagged " + f.dosri() + " (DOSRI), and a DOSRI loan may never be written off (CDA MC 2024-07). Keep collecting it, or take it to litigation.");
         return out;
     }
 
