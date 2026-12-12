@@ -140,6 +140,16 @@ class LoanWorkflowTest {
         assertTrue(e.getReason().contains("approved the loan application"));
         releases.approve(a.year(), a.voucherControlNo(), verifier);
         releases.post(a.year(), a.voucherControlNo(), approver);
+        // the application now shows who did each step, oldest first, and each voucher line's account title from the chart
+        var d = workflow.detail(c.applicationId(), approver);
+        assertEquals(List.of("Encoded", "Verified", "Approved", "Release voucher approved", "Released (posted)"),
+            d.history().stream().map(ph.coop.core.loan.LoanApplicationWorkflowController.Step::step).filter((x) -> !x.equals("Deductions")).toList());
+        assertTrue(d.history().stream().allMatch((h) -> h.by() != null && h.at() != null));
+        for (var l : d.lines()) {
+            if (l.account() == null) continue;
+            List<String> t = jdbc.queryForList("SELECT COADesc FROM coa WHERE COABR_CODE = 1 AND COAID = ?", String.class, l.account());
+            assertEquals(t.isEmpty() ? null : t.get(0), l.title(), "title of " + l.account());
+        }
         assertEquals(1, jdbc.queryForObject("SELECT MIN(DTUPD_TAG) FROM transdt WHERE DTTR_BRCODE = 1 AND DTTR_YEAR = ? AND DTTR_MODULE = 2 AND DTTR_CODE = 21 AND DTTR_CTLNO = ?", Integer.class, a.year(), a.voucherControlNo()));
     }
 

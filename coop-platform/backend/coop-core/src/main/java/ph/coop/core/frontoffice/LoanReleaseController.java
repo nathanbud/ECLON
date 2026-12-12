@@ -38,7 +38,8 @@ class LoanReleaseController {
     record Voucher(int branchCode, int year, long controlNo, String documentNo, String date, int clientId, String explanation,
                    BigDecimal loanAmount, int encodedBy, Integer approvedBy, String status, String encodedByName, String approvedByName, String clientName) {}
 
-    record Line(int seq, String account, Integer slc, Integer slt, Integer refNo, Integer event, Integer cts, BigDecimal amount, int dept) {}
+    /** A voucher line; {@code title} is the account's name in the chart (coa.COADesc). */
+    record Line(int seq, String account, Integer slc, Integer slt, Integer refNo, Integer event, Integer cts, BigDecimal amount, int dept, String title) {}
 
     record Detail(Voucher voucher, List<Line> lines, List<String> problems) {}
 
@@ -164,7 +165,12 @@ class LoanReleaseController {
                 SELECT DTSEQ_NO, DTACCT_CODE, DTSLC_CODE, DTSLT_CODE, DTREF_NO, DTSLE_CODE, DTCTS_NUM, DTAMT, COALESCE(DTDEPT, 0)
                 FROM transdt WHERE DTTR_BRCODE = ? AND DTTR_YEAR = ? AND DTTR_MODULE = ? AND DTTR_CODE = ? AND DTTR_CTLNO = ? ORDER BY DTSEQ_NO
                 """ + (lock ? " FOR UPDATE" : ""), (rs, i) -> new Line(rs.getInt(1), rs.getString(2), (Integer) rs.getObject(3), (Integer) rs.getObject(4), (Integer) rs.getObject(5),
-                    (Integer) rs.getObject(6), (Integer) rs.getObject(7), rs.getBigDecimal(8), rs.getInt(9)), branch, year, MODULE, CODE, ctl);
+                    (Integer) rs.getObject(6), (Integer) rs.getObject(7), rs.getBigDecimal(8), rs.getInt(9), null), branch, year, MODULE, CODE, ctl);
+        // the account titles, read apart so the lines' lock above stays on transdt alone
+        java.util.Map<String, String> titles = new java.util.HashMap<>();
+        lines = lines.stream().map((l) -> l.account() == null ? l : new Line(l.seq(), l.account(), l.slc(), l.slt(), l.refNo(), l.event(), l.cts(), l.amount(), l.dept(),
+            titles.computeIfAbsent(l.account(), (acct) -> jdbc.queryForList("SELECT COADesc FROM coa WHERE COABR_CODE = ? AND COAID = ?", String.class, branch, acct)
+                .stream().findFirst().orElse(null)))).toList();
         Voucher v = named(found.get(0));
         List<String> problems = new ArrayList<>();
         if ("POSTED".equals(v.status())) {

@@ -1,4 +1,5 @@
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { AccountWithTitle } from './ui/AccountWithTitle'
 import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -130,6 +131,8 @@ export function LoanApplicationsPanel({ full, filter = 'all', onShowAll, onFilte
                   ['Terms', `${a.terms} months`],
                   ['Loan ref', String(a.refNo)],
                   ['Status', a.statusName],
+                  ['Encoded by', a.encodedByName ?? '—'],
+                  ['Approved by', a.approvedByName ?? '—'],
                 ].map(([k, v]) => (
                   <Box key={k} sx={{ minWidth: 0 }}>
                     <Typography component="dt" variant="caption" color="text.secondary">{k}</Typography>
@@ -149,13 +152,27 @@ export function LoanApplicationsPanel({ full, filter = 'all', onShowAll, onFilte
               <TableBody>
                 {detail.data?.lines.map((l, i) => (
                   <TableRow key={i}>
-                    <TableCell>{l.description}</TableCell><TableCell>{l.account ?? '—'}</TableCell>
+                    <TableCell>{l.description}</TableCell>
+                    <TableCell><AccountWithTitle account={l.account} title={l.title} /></TableCell>
                     <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>{l.amount > 0 ? money(l.amount) : ''}</TableCell>
                     <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>{l.amount < 0 ? money(-l.amount) : ''}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
+            </Box>
+          )}
+          {!!detail.data?.history?.length && (
+            <Box component="section" aria-label="History" sx={{ border: '1px solid', borderColor: 'divider', borderRadius: `${SURFACE_RADIUS}px`, mt: 1.5, overflow: 'hidden' }}>
+              <Typography variant="overline" color="text.secondary" sx={{ display: 'block', px: 1.5, pt: 0.75 }}>History</Typography>
+              <Table size="small" aria-label="Who did each step">
+                <TableHead><TableRow><TableCell>Step</TableCell><TableCell>By</TableCell><TableCell>When</TableCell></TableRow></TableHead>
+                <TableBody>
+                  {detail.data.history.map((h, i) => (
+                    <TableRow key={i}><TableCell>{h.step}</TableCell><TableCell>{h.by ?? '—'}</TableCell><TableCell sx={{ fontVariantNumeric: 'tabular-nums' }}>{h.at ?? '—'}</TableCell></TableRow>
+                  ))}
+                </TableBody>
+              </Table>
             </Box>
           )}
           {a && releaseWords(a) && <Alert severity={isReleased(a) ? 'success' : 'info'} sx={{ mt: 1.5 }}>{releaseWords(a)}.</Alert>}

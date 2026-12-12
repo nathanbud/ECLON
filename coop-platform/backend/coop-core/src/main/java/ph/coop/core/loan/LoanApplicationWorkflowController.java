@@ -57,15 +57,33 @@ public class LoanApplicationWorkflowController {
     }
 
 
-    record Row(String account, String description, BigDecimal amount) {}
+    /** A voucher line; {@code title} is the account's name in the chart (coa.COADesc), null when the line has no account yet. */
+    public record Row(String account, String title, String description, BigDecimal amount) {}
+
+    /** One step done on the application or its release voucher, from the audit log: what, who (their name, else the user name), when. */
+    public record Step(String step, String by, String at) {}
+
+    /** The audit actions shown as the application's history, with their words. */
+    private static final Map<String, String> STEP_WORDS = Map.ofEntries(
+        Map.entry("loan.application.create", "Encoded"),
+        Map.entry("loan.application.deduction", "Deductions"),
+        Map.entry("loan.application.counselling", "Counselling"),
+        Map.entry("loan.application.verify", "Verified"),
+        Map.entry("loan.application.approve", "Approved"),
+        Map.entry("loan.application.disapprove", "Disapproved"),
+        Map.entry("loan.application.cancel", "Cancelled"),
+        Map.entry("loan.application.lien", "Lien recorded"),
+        Map.entry("loan.application.insurance", "Insurance recorded"),
+        Map.entry("loan.release.approve", "Release voucher approved"),
+        Map.entry("loan.release.post", "Released (posted)"));
 
     /**
      * {@code boardApproval}: the borrower is tagged a director or officer (DOSRI), so approving takes the board resolution's reference (CDA MC 2024-07
      * Article IV); {@code dosri} is the borrower's tag, if any.
      */
-    record Detail(Item item, List<Row> lines, BigDecimal totalDeductions, BigDecimal netProceeds, List<String> problems, List<CoMakerHolds.Saved> coMakerHolds,
+    public record Detail(Item item, List<Row> lines, BigDecimal totalDeductions, BigDecimal netProceeds, List<String> problems, List<CoMakerHolds.Saved> coMakerHolds,
                   boolean boardApproval, String dosri, List<LoanReviews.Review> reviews, boolean reviewsAvailable,
-                  List<LoanSecurities.Security> securities, boolean lienNeeded, boolean securitiesAvailable) {}
+                  List<LoanSecurities.Security> securities, boolean lienNeeded, boolean securitiesAvailable, List<Step> history) {}
 
     /** What approving may carry: the board resolution approving a director's or officer's loan. */
     public record ApproveIn(String boardResolution) {}
@@ -201,7 +219,7 @@ public class LoanApplicationWorkflowController {
     }
 
     @GetMapping("/{id}")
-    Detail detail(@PathVariable long id, Authentication auth) {
+    public Detail detail(@PathVariable long id, Authentication auth) {
         Staff s = staff(auth.getName());
         if (!s.anyStep()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You may not work on loan applications.");
         Prepared p = prepare(s.branch(), id, false);
@@ -210,7 +228,33 @@ public class LoanApplicationWorkflowController {
         if (a != null) problems.addAll(a.problems());
         return new Detail(release(p.item()), rows(p), p.deductions(), p.net(), problems, holds.forApplication(s.branch(), id),
             a != null && a.boardApproval(), a == null ? null : a.dosri(), reviews.all(s.branch(), id), reviews.available(),
-            securities.all(s.branch(), id), securities.lienNeeded(s.branch(), id), securities.available());
+            securities.all(s.branch(), id), securities.lienNeeded(s.branch(), id), securities.available(), history(p.item()));
+    }
+
+    /**
+     * Who did what, oldest first: the audit rows of the application and of its release voucher. An application saved before its encoding was
+     * audited starts with the encoder and date kept on loanapp. Read only.
+     */
+    private List<Step> history(Item it) {
+        String voucher = it.voucherYear() == null || it.voucherControlNo() == null ? "-"
+            : it.branchCode() + "/" + it.voucherYear() + "/" + MODULE + "/" + VOUCHER + "/" + it.voucherControlNo();
+        List<Step> out = new ArrayList<>(jdbc.query("""
+                SELECT g.action, g.username,
+                       (SELECT CONCAT_WS(' ', e.AccessFName, e.AccessLName) FROM access e WHERE e.AccessBR_CODE = ? AND e.AccessUserName = g.username),
+                       g.at
+                FROM ecis_audit_log g
+                WHERE (g.entity = 'loanapp' AND g.entity_id = ?) OR (g.entity = 'transsum' AND g.entity_id = ?)
+                ORDER BY g.at, g.id
+                """, (rs, i) -> {
+                    String words = STEP_WORDS.get(rs.getString(1));
+                    String name = rs.getString(3);
+                    java.sql.Timestamp at = rs.getTimestamp(4);
+                    return words == null ? null : new Step(words, name == null || name.isBlank() ? rs.getString(2) : name,
+                        at == null ? null : at.toLocalDateTime().withNano(0).toString().replace('T', ' '));
+                }, it.branchCode(), it.branchCode() + "/" + it.id(), voucher));
+        out.removeIf(java.util.Objects::isNull);
+        if (out.stream().noneMatch((x) -> x.step().equals("Encoded"))) out.add(0, new Step("Encoded", it.encodedByName(), it.date()));
+        return out;
     }
 
     /**
@@ -391,7 +435,12 @@ public class LoanApplicationWorkflowController {
 
     private List<Row> rows(Prepared p) {
         List<Row> out = new ArrayList<>();
-        for (VLine l : p.lines()) out.add(new Row(l.account(), l.description(), l.amount()));
+        Map<String, String> titles = new java.util.HashMap<>();
+        for (VLine l : p.lines()) {
+            String title = l.account() == null ? null : titles.computeIfAbsent(l.account(), (acct) -> jdbc.queryForList(
+                "SELECT COADesc FROM coa WHERE COABR_CODE = ? AND COAID = ?", String.class, p.item().branchCode(), acct).stream().findFirst().orElse(null));
+            out.add(new Row(l.account(), title, l.description(), l.amount()));
+        }
         return out;
     }
 

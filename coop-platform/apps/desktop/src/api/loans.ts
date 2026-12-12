@@ -61,7 +61,9 @@ export interface LoanReleaseVoucher {
   branchCode: number; year: number; controlNo: number; documentNo: string; date: string; clientId: number; explanation: string; loanAmount: number
   encodedBy: number; approvedBy: number | null; status: 'WAITING FOR APPROVAL' | 'APPROVED' | 'POSTED'; encodedByName: string | null; approvedByName: string | null; clientName: string | null
 }
-export interface LoanReleaseLine { seq: number; account: string; slc: number | null; slt: number | null; refNo: number | null; event: number | null; cts: number | null; amount: number; dept: number }
+export interface LoanReleaseLine { seq: number; account: string; slc: number | null; slt: number | null; refNo: number | null; event: number | null; cts: number | null; amount: number; dept: number
+  /** The account's title in the chart (missing from an older server). */
+  title?: string | null }
 export interface LoanReleaseDetail { voucher: LoanReleaseVoucher; lines: LoanReleaseLine[]; problems: string[] }
 export const getLoanReleases = () => getJson<LoanReleaseVoucher[]>('/api/front-office/loan-releases/pending')
 export const getLoanRelease = (year: number, ctl: number) => getJson<LoanReleaseDetail>(`/api/front-office/loan-releases/${year}/${ctl}`)
@@ -122,13 +124,17 @@ export interface LoanApplicationItem { id: number; documentNo: string; clientId:
   /** Who approved it and the department it was encoded under (missing from an older server). */
   approvedByName?: string | null; department?: string | null }
 export interface CoMakerHoldSaved { clientId: number; name: string | null; amount: number; slc: number; slt: number; refNo: number; accountType: string | null; placed: boolean }
-export interface LoanApplicationDetail { item: LoanApplicationItem; lines: { account: string | null; description: string; amount: number }[]; totalDeductions: number; netProceeds: number; problems: string[]; coMakerHolds: CoMakerHoldSaved[]
+/** One step done on an application or its release voucher (audit log): what, who, when. */
+export interface LoanAppStep { step: string; by: string | null; at: string | null }
+export interface LoanApplicationDetail { item: LoanApplicationItem; lines: { account: string | null; title?: string | null; description: string; amount: number }[]; totalDeductions: number; netProceeds: number; problems: string[]; coMakerHolds: CoMakerHoldSaved[]
   /** The borrower is tagged a director or officer: approving takes the board resolution (CDA MC 2024-07). */
   boardApproval: boolean; dosri: string | null
   /** The credit investigation and counselling recorded, newest first; reviewsAvailable is false where the database lacks them. */
   reviews: LoanReview[]; reviewsAvailable: boolean
   /** The mortgage inscription and insurance recorded, newest first; lienNeeded when the collateral is real estate or a chattel. */
-  securities: LoanSecurity[]; lienNeeded: boolean; securitiesAvailable: boolean }
+  securities: LoanSecurity[]; lienNeeded: boolean; securitiesAvailable: boolean
+  /** Who did each step, oldest first (missing from an older server). */
+  history?: LoanAppStep[] }
 /** canAdd is 1 · Profiling, canDeduct 2 · Deduction, canRelease 5 · Loan Release (New on the Cash Voucher; missing from an older server). */
 export interface LoanAppPermissions { canAdd: boolean; canVerify: boolean; canApprove: boolean; canDeduct: boolean; canRelease?: boolean }
 /** The signed-in person's loan application flags from the old system (Settings > Users). */

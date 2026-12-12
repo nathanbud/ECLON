@@ -1,4 +1,5 @@
 import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
+import { AccountWithTitle } from './ui/AccountWithTitle'
 import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -58,7 +59,7 @@ export function LoanReleasePanel() {
               <TableBody>
                 {detail.data?.lines.map((l) => (
                   <TableRow key={l.seq}>
-                    <TableCell>{l.account}</TableCell>
+                    <TableCell><AccountWithTitle account={l.account} title={l.title} /></TableCell>
                     <TableCell>{l.slc ? `${l.slc}/${l.slt}/${l.refNo} (event ${l.event})` : '—'}</TableCell>
                     <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>{l.amount > 0 ? money(l.amount) : ''}</TableCell>
                     <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>{l.amount < 0 ? money(-l.amount) : ''}</TableCell>

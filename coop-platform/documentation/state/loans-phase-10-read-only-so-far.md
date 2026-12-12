@@ -41,3 +41,9 @@ and `department` (`dept.DeptDesc` by loanapp.DEPT).
 The application opened from that grid (2026-12-12, owner's request): its facts (Member, Loan type, Amount, Terms, Loan ref, Status, beside the step
 chip) sit in a panel with a thin `divider` border, and the release voucher preview in the same border; the buttons are push buttons (Close, Open step
 by step, Verify outlined; Approve or Do the deductions contained), with Cancel application and Disapprove outlined in red on the left, apart from the rest.
+The opened application also shows Encoded by and Approved by among its facts, each voucher line's account title beside its number
+(`ui/AccountWithTitle`; also in the step-by-step window's preview and release voucher, and in Front Office > Disbursements), and a History table: who
+did each step and when (`Detail.history`, from `ecis_audit_log` rows of the application, `loanapp` `br/id`, and of its release voucher, `transsum`
+`br/year/2/21/ctl`: Encoded, Deductions, Counselling, Verified, Approved, Disapproved, Cancelled, Lien and Insurance recorded, Release voucher approved,
+Released (posted)); an application saved before encoding was audited starts with loanapp's encoder and date. Titles come from `coa.COADesc`
+(`Row.title`, `LoanReleaseController.Line.title`). Checked in `LoanWorkflowTest.fullChainWithThreePeople`.

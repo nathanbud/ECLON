@@ -13,7 +13,7 @@ vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
   getLoanAppPermissions: () => perms(),
   getLoanApplications: () => waiting(),
-  getLoanApplication: async () => ({ item: ((await waiting()) as unknown[])[0], lines: [{ account: '1-21-1', description: 'Loan principal', amount: 100000 }, { account: '1-11-1', description: 'Cash', amount: -100000 }], totalDeductions: 0, netProceeds: 100000, problems: [], boardApproval: false, dosri: null, reviews: [], reviewsAvailable: true, securities: [], lienNeeded: false, securitiesAvailable: true }),
+  getLoanApplication: async () => ({ item: ((await waiting()) as unknown[])[0], lines: [{ account: '1-21-1', title: 'Loans receivable', description: 'Loan principal', amount: 100000 }, { account: '1-11-1', title: null, description: 'Cash', amount: -100000 }], totalDeductions: 0, netProceeds: 100000, problems: [], boardApproval: false, dosri: null, reviews: [], reviewsAvailable: true, securities: [], lienNeeded: false, securitiesAvailable: true, history: [{ step: 'Encoded', by: 'Jb Ferrer', at: '2099-04-24 09:15:00' }, { step: 'Verified', by: 'Ana Cruz', at: '2099-04-24 10:02:00' }] }),
   getNetProceedsTo: () => Promise.resolve(null),
 }))
 vi.mock('./session', () => ({ useMe: () => ({ username: 'clerk', name: 'Clerk', roles: [], canEdit: false, canApprove: false, admin: false, mustChangePassword: false, branchCode: 1 }) }))
@@ -130,6 +130,14 @@ describe('Loan Module', () => {
     for (const [k, v] of [['Member', 'Osting, Samson M.'], ['Loan type', 'Salary loan'], ['Amount', '100,000.00'], ['Terms', '12 months'], ['Loan ref', '4'], ['Status', 'New']]) {
       expect(within(facts).getByText(k).nextElementSibling).toHaveTextContent(v)
     }
+    expect(within(facts).getByText('Encoded by').nextElementSibling).toHaveTextContent('Jb Ferrer')
+    expect(within(facts).getByText('Approved by').nextElementSibling).toHaveTextContent('—')
+    const voucher = within(dialog).getByRole('table', { name: 'Release voucher preview' })
+    expect(within(voucher).getByRole('row', { name: /Loan principal/ })).toHaveTextContent('1-21-1 · Loans receivable')
+    expect(within(voucher).getByRole('row', { name: /Cash/ })).not.toHaveTextContent('·')
+    const history = await within(dialog).findByRole('table', { name: 'Who did each step' })
+    expect(within(history).getByRole('row', { name: /Verified/ })).toHaveTextContent('Ana Cruz')
+    expect(within(history).getByRole('row', { name: /Verified/ })).toHaveTextContent('2099-04-24 10:02:00')
     for (const name of ['Close', 'Open step by step', 'Verify']) expect(within(dialog).getByRole('button', { name })).toHaveClass('MuiButton-outlined')
     expect(within(dialog).getByRole('button', { name: 'Approve' })).toHaveClass('MuiButton-contained')
     for (const name of ['Cancel application', 'Disapprove']) expect(within(dialog).getByRole('button', { name })).toHaveClass('MuiButton-outlined', 'MuiButton-colorError')

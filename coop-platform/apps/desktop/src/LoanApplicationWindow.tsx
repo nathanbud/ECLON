@@ -1,4 +1,5 @@
 import { Box, Button, Chip, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { AccountWithTitle } from './ui/AccountWithTitle'
 import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -34,7 +35,7 @@ function Lines({ d }: { d: LoanApplicationDetail }) {
       <TableBody>
         {d.lines.map((l, i) => (
           <TableRow key={i}>
-            <TableCell>{l.description}</TableCell><TableCell>{l.account ?? '—'}</TableCell>
+            <TableCell>{l.description}</TableCell><TableCell><AccountWithTitle account={l.account} title={l.title} /></TableCell>
             <TableCell align="right" sx={cell}>{l.amount > 0 ? money(l.amount) : ''}</TableCell>
             <TableCell align="right" sx={cell}>{l.amount < 0 ? money(-l.amount) : ''}</TableCell>
           </TableRow>
@@ -287,7 +288,7 @@ export default function LoanApplicationWindow() {
               <TableBody>
                 {voucher.data?.lines.map((l) => (
                   <TableRow key={l.seq}>
-                    <TableCell>{l.account}</TableCell><TableCell>{l.slc ? `${l.slc}/${l.slt}/${l.refNo} (event ${l.event})` : '—'}</TableCell>
+                    <TableCell><AccountWithTitle account={l.account} title={l.title} /></TableCell><TableCell>{l.slc ? `${l.slc}/${l.slt}/${l.refNo} (event ${l.event})` : '—'}</TableCell>
                     <TableCell align="right" sx={cell}>{l.amount > 0 ? money(l.amount) : ''}</TableCell>
                     <TableCell align="right" sx={cell}>{l.amount < 0 ? money(-l.amount) : ''}</TableCell>
                   </TableRow>
