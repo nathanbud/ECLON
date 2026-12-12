@@ -66,6 +66,16 @@ export function WindowControls() {
   }, [])
 
   if (!inTauri) return null
+  return <WindowButtons maximized={maximized} onMinimize={() => win?.minimize()} onMaximize={() => win?.toggleMaximize()} onClose={() => win?.close()} />
+}
+
+/**
+ * Minimize, Maximize (or Restore) and Close on a panel in the person's accent colour, at the right end of a title bar. The app's own window uses it,
+ * and so do windows inside the app that copy the title bar (the person's window in Settings > Users), with their own actions.
+ */
+export function WindowButtons({ maximized, onMinimize, onMaximize, onClose, label = 'Window' }: {
+  maximized: boolean; onMinimize: () => void; onMaximize: () => void; onClose: () => void; label?: string
+}) {
   // The panel takes the colour theme in use (the accent), with the icons in the accent's own text colour, so it follows the person's choice.
   const panel = (t: Theme) => t.palette.primary.main
   const ink = (t: Theme) => t.palette.primary.contrastText
@@ -89,7 +99,7 @@ export function WindowControls() {
   // The three sit on that panel at the right end of the bar. Its left edge is an S-shaped curve (drawn as an SVG in the same colour),
   // wider at the top and sweeping in to the bottom, so the panel meets the sign-out button with a bend instead of a hard line.
   return (
-    <Box role="group" aria-label="Window" sx={(t) => ({
+    <Box role="group" aria-label={label} sx={(t) => ({
       position: 'relative', display: 'flex', alignItems: 'center', height: 44, flexShrink: 0, gap: '2px', ml: '30px', pl: 0.25, pr: 0.75,
       bgcolor: panel(t),
     })}>
@@ -97,9 +107,9 @@ export function WindowControls() {
         sx={(t) => ({ position: 'absolute', top: 0, left: -27, width: 28, height: '100%', color: panel(t), pointerEvents: 'none' })}>
         <path d="M0 0 H28 V44 H18 C8 44 10 0 0 0 Z" fill="currentColor" />
       </Box>
-      {btn('Minimize', () => win?.minimize(), <VscChromeMinimize />)}
-      {btn(maximized ? 'Restore' : 'Maximize', () => win?.toggleMaximize(), maximized ? <VscChromeRestore /> : <VscChromeMaximize />)}
-      {btn('Close', () => win?.close(), <VscChromeClose />, true)}
+      {btn('Minimize', onMinimize, <VscChromeMinimize />)}
+      {btn(maximized ? 'Restore' : 'Maximize', onMaximize, maximized ? <VscChromeRestore /> : <VscChromeMaximize />)}
+      {btn('Close', onClose, <VscChromeClose />, true)}
     </Box>
   )
 }

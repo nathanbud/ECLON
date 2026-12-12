@@ -3,6 +3,7 @@ import { visuallyHidden } from '@mui/utils'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { FiCheck, FiChevronDown, FiLock, FiMinus, FiX } from 'react-icons/fi'
+import { VscChromeRestore } from 'react-icons/vsc'
 import {
   getUserProfile, saveUserProfile, saveUserTransactionTypes,
   type AdminUser, type UserField, type UserSection,
@@ -21,6 +22,8 @@ import { roleLabel } from './userRoles'
 import { ACTIONS, mod } from './profile/ClientMenu'
 import { RADIUS } from './theme'
 import { flatIcon, titleBar } from './titleBar'
+import { WindowButtons } from './TopBar'
+import { useLeaveGuard } from './leaveGuard'
 
 /** A person's access by the work it is for: who they are, their roles, then the settings of each kind of work, and the per-type rights last. */
 const TABS = [
@@ -201,6 +204,8 @@ function Sections({ sections }: { sections: UserSection[] }) {
   )
 }
 
+const TITLE_BAR_H = 44
+
 /** The record actions of the person's window, as in the member profile: Edit, Save and Cancel with their shortcuts. */
 const RECORD_ACTIONS = ACTIONS.filter((a) => ['Edit', 'Save', 'Cancel'].includes(a.label))
 
@@ -251,6 +256,9 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
   const [trans, setTransDraft] = useState<Edit['trans']>({})
   const [saving, setSaving] = useState(false)
   const [discarding, setDiscarding] = useState<null | 'cancel' | 'close'>(null)
+  // Minimized: the window steps aside to a small bar at the foot of the screen, keeping its edits; maximized: it fills the screen.
+  const [minimized, setMinimized] = useState(false)
+  const [maximized, setMaximized] = useState(false)
 
   const username = user?.username ?? ''
   const profileQ = useQuery({
@@ -279,7 +287,9 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
 
   const leave = () => { setEditing(false); setDraft({}); setTransDraft({}); setDiscarding(null) }
   const cancel = () => (changes > 0 ? setDiscarding('cancel') : leave())
-  const requestClose = () => { if (editing && changes > 0) setDiscarding('close'); else { leave(); onClose() } }
+  // closing from a minimized window: the dialog has already gone, so it is put back as new here
+  const shut = () => { if (minimized) { setTab(0); setMaximized(false) } setMinimized(false) }
+  const requestClose = () => { if (editing && changes > 0) setDiscarding('close'); else { leave(); shut(); onClose() } }
 
   const save = async () => {
     if (!user || changes === 0) return
@@ -301,6 +311,8 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
     }
   }
 
+  // leaving the Users screen from the title bar (Home, the menu, search) asks first while changes are not saved
+  useLeaveGuard(user && editing && changes > 0 ? `${changes} change${changes === 1 ? '' : 's'} to ${username} not saved.` : null)
   const editReason = profile && !profile.canEdit ? profile.editNote ?? 'This account cannot be edited.' : null
   // the record actions, each only while it can run (Ctrl/Cmd+E, Ctrl/Cmd+S, Esc), as in the member profile
   const runs: Record<string, (() => void) | undefined> = {
@@ -321,14 +333,16 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
   return (
     <EditCtx.Provider value={{ editing, draft, set, trans, setTrans }}>
       <Dialog
-        open={!!user} onClose={(_, reason) => { if (reason === 'escapeKeyDown' && editing) { if (!saving) cancel() } else requestClose() }} fullWidth maxWidth="xl" aria-labelledby="user-profile-title"
+        open={!!user && !minimized} fullScreen={maximized} disableEnforceFocus onClose={(_, reason) => { if (reason === 'escapeKeyDown' && editing) { if (!saving) cancel() } else requestClose() }} fullWidth maxWidth="xl" aria-labelledby="user-profile-title"
         slotProps={{
-          transition: { onExited: () => { setTab(0); leave() } },
-          paper: { sx: (t: Theme) => ({ ...glass(t, { elevated: true }), height: '94vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }) },
+          transition: { onExited: () => { if (!minimized) { setTab(0); leave(); setMaximized(false) } } },
+          // below the app's title bar, which stays in view and in use: logo and menu, Home, search, business day, clock, the person, window buttons
+          root: { sx: { top: TITLE_BAR_H } },
+          paper: { sx: (t: Theme) => ({ ...glass(t, { elevated: true }), height: maximized ? '100%' : '94vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }) },
         }}
       >
         {/* Toolbar, like the app's title bar: the Account menu, then its record actions as buttons with their shortcuts, and Close */}
-        <Box role="toolbar" aria-label="Account actions" sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 0.5, pl: 1.25, pr: 0.75, flexShrink: 0, ...titleBar(t) })}>
+        <Box role="toolbar" aria-label="Account actions" sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 0.5, pl: 1.25, pr: 0, flexShrink: 0, ...titleBar(t) })}>
           <AccountMenu runs={runs} note={editReason} />
           {RECORD_ACTIONS.map((a) => (
             <Tooltip key={a.label} title={`${a.label} (${a.shortcut})`}>
@@ -344,7 +358,7 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
               {editing ? (saving ? 'Saving…' : changes === 0 ? 'Editing. No changes yet.' : `Editing. ${changes} change${changes === 1 ? '' : 's'} not saved.`) : editReason}
             </Typography>
           )}
-          <Tooltip title="Close"><IconButton size="small" sx={flatIcon} aria-label="Close" onClick={requestClose}><FiX /></IconButton></Tooltip>
+          <WindowButtons label="This window" maximized={maximized} onMinimize={() => setMinimized(true)} onMaximize={() => setMaximized((m) => !m)} onClose={requestClose} />
         </Box>
 
         {/* Header */}
@@ -403,12 +417,24 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
         </DialogContent>
       </Dialog>
 
+      {user && minimized && (
+        <Box role="region" aria-label={`${username}, minimized`} sx={(t) => ({
+          position: 'fixed', left: 16, bottom: 16, zIndex: t.zIndex.modal - 1, display: 'flex', alignItems: 'center', gap: 1, pl: 1.5, pr: 0.5, py: 0.5,
+          ...glass(t, { elevated: true }),
+        })}>
+          <Typography variant="subtitle2" component="p" noWrap sx={{ maxWidth: 260 }}>{profile?.name ? nameCase(profile.name) : username}</Typography>
+          {editing && changes > 0 && <Chip size="small" color="warning" variant="outlined" label={`${changes} not saved`} />}
+          <Tooltip title="Restore"><IconButton size="small" sx={flatIcon} aria-label={`Restore ${username}`} onClick={() => setMinimized(false)}><VscChromeRestore /></IconButton></Tooltip>
+          <Tooltip title="Close"><IconButton size="small" sx={flatIcon} aria-label={`Close ${username}`} onClick={requestClose}><FiX /></IconButton></Tooltip>
+        </Box>
+      )}
+
       <Dialog open={discarding !== null} onClose={() => setDiscarding(null)} aria-labelledby="discard-user-title">
         <DialogTitle id="discard-user-title">Discard changes?</DialogTitle>
         <DialogContent><DialogContentText>{changes} change{changes === 1 ? '' : 's'} will be lost.</DialogContentText></DialogContent>
         <DialogActions>
           <Button onClick={() => setDiscarding(null)} autoFocus>Keep editing</Button>
-          <Button color="error" onClick={() => { const closing = discarding === 'close'; leave(); if (closing) onClose() }}>Discard</Button>
+          <Button color="error" onClick={() => { const closing = discarding === 'close'; leave(); if (closing) { shut(); onClose() } }}>Discard</Button>
         </DialogActions>
       </Dialog>
     </EditCtx.Provider>

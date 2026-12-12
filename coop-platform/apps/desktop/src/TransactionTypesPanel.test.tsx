@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AdminUser, TransactionPermissions, UserProfile } from './api'
 import { AppThemeProvider } from './theme'
 import { Notices } from './ui/notices'
 import UserProfileDialog from './UserProfileDialog'
+import { unsavedWork } from './leaveGuard'
 
 const PROFILE = { username: 'ben', name: 'Ben Reyes', enabled: true, hasPassword: true, roles: [], canEdit: true, editNote: null, tabs: {} } as unknown as UserProfile
 const row = (code: number, name: string, group: string, find: boolean, made: boolean, usedIn: string | null = null) =>
@@ -110,6 +111,23 @@ describe('Transaction types', () => {
     await userEvent.click(within(bar).getByRole('button', { name: 'Save' }))
     expect(saved).toEqual([[{ code: 21, column: 'CAN_FIND', allowed: true }]])
     expect(within(bar).getByRole('button', { name: 'Edit' })).toBeEnabled()
+  })
+
+  it('minimizes to a bar keeping its edits, and maximizes', async () => {
+    await open()
+    const win = screen.getByRole('group', { name: 'This window' })
+    await userEvent.click(within(win).getByRole('button', { name: 'Maximize' }))
+    expect(within(screen.getByRole('group', { name: 'This window' })).getByRole('button', { name: 'Restore' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('switch', { name: 'Find, Cash Voucher' }))
+    await userEvent.click(within(screen.getByRole('group', { name: 'This window' })).getByRole('button', { name: 'Minimize' }))
+    const bar = await screen.findByRole('region', { name: 'ben, minimized' })
+    expect(within(bar).getByText('1 not saved')).toBeInTheDocument()
+    // Home, the menu and search in the app's title bar (still in view above the window) ask first
+    expect(unsavedWork()).toBe('1 change to ben not saved.')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await userEvent.click(within(bar).getByRole('button', { name: 'Restore ben' }))
+    expect(await screen.findByRole('switch', { name: 'Find, Cash Voucher' })).toBeChecked()
+    expect(screen.queryByRole('region', { name: 'ben, minimized' })).toBeNull()
   })
 
   it('takes rights away from one row through its menu', async () => {
