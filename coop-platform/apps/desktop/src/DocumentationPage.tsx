@@ -15,7 +15,7 @@ const SHORTCUTS: { area: string; rows: [string, string][] }[] = [
   {
     area: 'Everywhere',
     rows: [
-      ['M', 'Open or close the menu of screens (the logo at the top left does the same). Esc, or choosing a screen, closes it. Like H, it does nothing while you type or have a dialog open.'],
+      ['M', 'Open or close the menu of screens (the logo at the top left does the same). Esc, or choosing a screen, closes it. It also works over a window inside the app (a person’s window in Settings > Users), and in a window of its own (loan application, Loan Setup, a loan, KYC, Portfolio at Risk) it brings the main window forward with the menu open. It does nothing while you type or have a pop-up open.'],
       ['H', 'Go to the main dashboard. Does nothing while you type, hold Ctrl, Cmd, Alt or Shift, or have a dialog or menu open. Asks first if there is unsaved work.'],
       [`${MOD}K`, 'Jump to the search box in the title bar.'],
       ['Esc', 'Close what is open on top (a window, a menu, a list); with nothing open, go back to the previous screen, or from a member’s profile back to the one before or to the search. While you type in a field, the first Esc leaves the field and the next one goes back. On a screen where Esc has its own job (cancelling an edit or a draft) it does that instead. Asks first if there is unsaved work. In the separate loan application and Loan Setup windows it asks whether to close the window (Enter closes it, Esc again stays).'],

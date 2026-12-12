@@ -1,4 +1,5 @@
 import { adoptCredentials, currentCredentials } from './api'
+import { MENU_BLOCKERS, menuKey } from './nav/menuKey'
 
 const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
@@ -7,6 +8,7 @@ const SESSION = 'coop:session'
 const SAVED = 'coop:loanapp-saved'
 const CLOSE_ALL = 'coop:close-detached'
 const KYC_SAVED = 'coop:kyc-saved'
+const OPEN_MENU = 'coop:open-menu'
 
 export const LOAN_APP_ROUTE = '#/loan-application'
 export const LOAN_SETUP_ROUTE = '#/loan-setup'
@@ -112,12 +114,13 @@ export function announceKycSaved() {
 }
 
 /** In the main window: gives the sign-in to detached windows that ask for it, and closes them when the person signs out. */
-export async function serveDetachedWindows(onSaved: () => void, onKycSaved: () => void = () => {}): Promise<() => void> {
+export async function serveDetachedWindows(onSaved: () => void, onKycSaved: () => void = () => {}, onMenu: () => void = () => {}): Promise<() => void> {
   if (!inTauri) {
     const chs: BroadcastChannel[] = []
     try {
       const a = new BroadcastChannel(SAVED); a.onmessage = onSaved; chs.push(a)
       const k = new BroadcastChannel(KYC_SAVED); k.onmessage = onKycSaved; chs.push(k)
+      const m = new BroadcastChannel(OPEN_MENU); m.onmessage = () => { window.focus(); onMenu() }; chs.push(m)
     } catch { /* not supported */ }
     return () => chs.forEach((c) => c.close())
   }
@@ -126,6 +129,14 @@ export async function serveDetachedWindows(onSaved: () => void, onKycSaved: () =
     listen(NEED_SESSION, () => { const token = currentCredentials(); if (token) emit(SESSION, token) }),
     listen(SAVED, onSaved),
     listen(KYC_SAVED, onKycSaved),
+    // M in a window of its own: the main window comes forward with its menu of screens open
+    listen(OPEN_MENU, async () => {
+      const { getCurrentWindow } = await import('@tauri-apps/api/window')
+      const w = getCurrentWindow()
+      if (await w.isMinimized()) await w.unminimize()
+      await w.setFocus()
+      onMenu()
+    }),
   ])
   const signedOut = () => { emit(CLOSE_ALL) }
   window.addEventListener('coop:signed-out', signedOut)
@@ -141,6 +152,21 @@ export async function adoptSessionFromMainWindow(): Promise<void> {
     const timer = setTimeout(resolve, 2000) // no main window answered: the normal sign-in screen shows
     void listen<string>(SESSION, (e) => { adoptCredentials(e.payload); clearTimeout(timer); resolve() }).then(() => emit(NEED_SESSION))
   })
+}
+
+/**
+ * In a window of its own (loan application, Loan Setup, a loan, KYC, Portfolio at Risk): M brings the main window forward with its menu of screens
+ * open, by the same rules as in the main window (nav/menuKey.ts: not while typing, with a modifier key, or with a pop-up open in this window).
+ */
+export function menuKeyInDetachedWindow(): () => void {
+  const on = (e: KeyboardEvent) => {
+    if (menuKey(e, false, () => !!document.querySelector(MENU_BLOCKERS)) !== 'toggle') return
+    e.preventDefault()
+    if (!inTauri) { try { new BroadcastChannel(OPEN_MENU).postMessage(1) } catch { /* not supported */ } return }
+    void import('@tauri-apps/api/event').then(({ emit }) => emit(OPEN_MENU))
+  }
+  window.addEventListener('keydown', on)
+  return () => window.removeEventListener('keydown', on)
 }
 
 /** Tells the main window that the detached form saved an application, so its lists refresh. */

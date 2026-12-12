@@ -3,7 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { installArrowNavigation } from './arrowNavigation'
-import { adoptSessionFromMainWindow, KYC_ROUTE, LOAN_APP_ROUTE, LOAN_SETUP_ROUTE, LOAN_VIEW_ROUTE, PAR_ROUTE, revealThisWindow } from './detachedWindow'
+import { adoptSessionFromMainWindow, KYC_ROUTE, menuKeyInDetachedWindow, LOAN_APP_ROUTE, LOAN_SETUP_ROUTE, LOAN_VIEW_ROUTE, PAR_ROUTE, revealThisWindow } from './detachedWindow'
 import KycWindow from './KycWindow'
 import LoanApplicationWindow from './LoanApplicationWindow'
 import LoanSetupWindow from './LoanSetupWindow'
@@ -28,6 +28,7 @@ if (detached) document.documentElement.dataset.win = 'pre'
 
 // A detached form window starts without a sign-in, so it asks the main window for it before showing anything.
 ;(detached ? adoptSessionFromMainWindow() : Promise.resolve()).then(() => {
+  if (detached) menuKeyInDetachedWindow()
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>

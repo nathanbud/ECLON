@@ -361,7 +361,8 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
           transition: { onExited: () => { if (!minimized) { setTab(0); leave(); setMaximized(false) } } },
           // below the app's title bar, which stays in view and in use: logo and menu, Home, search, business day, clock, the person, window buttons
           root: { sx: { top: TITLE_BAR_H } },
-          paper: { sx: (t: Theme) => ({ ...glass(t, { elevated: true }), height: maximized ? '100%' : '94vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }) },
+          // a window inside the app: M still opens the menu of screens over it (nav/menuKey.ts)
+          paper: { ...({ 'data-app-window': true } as object), sx: (t: Theme) => ({ ...glass(t, { elevated: true }), height: maximized ? '100%' : '94vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }) },
         }}
       >
         {/* Toolbar, like the app's title bar: the Account menu, then its record actions as buttons with their shortcuts, and Close */}

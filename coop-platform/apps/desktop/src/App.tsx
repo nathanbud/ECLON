@@ -56,7 +56,7 @@ import KycReviewPage from './KycReviewPage'
 import { TABS } from './profile/constants'
 import SideNav from './nav/SideNav'
 import { listenForEscape, pushed } from './nav/back'
-import { menuKey } from './nav/menuKey'
+import { MENU_BLOCKERS, menuKey } from './nav/menuKey'
 import { SessionGate, useMe } from './session'
 import { OverridePopup } from './Overrides'
 import { ToolbarSlotProvider } from './toolbarSlot'
@@ -79,9 +79,11 @@ function Signed() {
   const [place, setPlace] = useState<Place>({ view: 'home' })
   const { view, tab } = place
   // A loan application saved in its own window refreshes the lists here.
+  const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => {
     const stop = serveDetachedWindows(() => { qc.invalidateQueries({ queryKey: ['member-loans'] }); qc.invalidateQueries({ queryKey: ['loan-applications'] }); qc.invalidateQueries({ queryKey: ['loan-releases'] }) },
-      () => { qc.invalidateQueries({ queryKey: ['kyc'] }); qc.invalidateQueries({ queryKey: ['kyc-review'] }) })
+      () => { qc.invalidateQueries({ queryKey: ['kyc'] }); qc.invalidateQueries({ queryKey: ['kyc-review'] }) },
+      () => setMenuOpen(true))
     return () => { void stop.then((f) => f()) }
   }, [qc])
   // The open client lives here so the app-wide search can open a profile from any screen.
@@ -90,7 +92,6 @@ function Signed() {
   const [cameFromSettings, setCameFromSettings] = useState(false)
   const [leaving, setLeaving] = useState<(() => void) | null>(null)
   // The menu of screens is hidden until the logo (or M) opens it.
-  const [menuOpen, setMenuOpen] = useState(false)
   const [leavingText, setLeavingText] = useState('')
   // The screens left behind, newest last; Esc goes back through them.
   const history = useRef<Visit[]>([])
@@ -141,7 +142,7 @@ function Signed() {
   // M opens and closes the menu of screens (the logo does the same). Rules in nav/menuKey.ts: ignored while typing or with a modifier key held; opening also waits for any open dialog.
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (menuKey(e, menuRef.current, () => !!document.querySelector('[role="dialog"], [role="listbox"]')) === 'toggle') setMenuOpen((o) => !o)
+      if (menuKey(e, menuRef.current, () => !!document.querySelector(MENU_BLOCKERS)) === 'toggle') setMenuOpen((o) => !o)
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)

@@ -128,7 +128,8 @@ export default function SideNav({ view, tab, onNavigate, open, onClose }: { view
     <Drawer
       open={open} onClose={onClose} anchor="left"
       // The title bar stays usable (the logo closes the menu again, and the window can still be dragged and closed), so the panel and the dimmed screen start below it.
-      sx={{ top: BAR }}
+      // above a window inside the app (the person's window in Settings > Users), which M can open the menu over
+      sx={(t) => ({ top: BAR, zIndex: t.zIndex.modal + 1 })}
       // The menu is not a trap: the logo that opened it must still work while it is open.
       ModalProps={{ disableEnforceFocus: true, disableScrollLock: true }}
       slotProps={{

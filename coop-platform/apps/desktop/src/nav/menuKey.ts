@@ -4,6 +4,12 @@
  * so it never interrupts work. While the menu is open it always closes it: the menu itself is a dialog (MUI's Drawer panel has role="dialog"),
  * so the dialog check would otherwise keep it from ever closing with M.
  */
+/**
+ * What stops M from opening the menu: a pop-up or an open list. A window inside the app (a dialog marked `data-app-window`, such as the person's window
+ * in Settings > Users) does not: the menu opens over it, as over any screen.
+ */
+export const MENU_BLOCKERS = '[role="dialog"]:not([data-app-window]), [role="listbox"]'
+
 export function menuKey(
   e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean; target: EventTarget | null },
   menuOpen: boolean,
