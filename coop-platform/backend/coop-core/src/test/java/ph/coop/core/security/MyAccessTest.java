@@ -45,7 +45,8 @@ class MyAccessTest {
         assertEquals("No", flag.value());
         assertEquals("Loans · Loan process", flag.group());
         assertEquals("1 · Profiling", flag.label());
-        assertTrue(first.items().stream().anyMatch((i) -> i.key().startsWith("TRANS:")) || first.items().size() > 50, "transaction rights are listed too");
+        int rows = jdbc.queryForObject("SELECT COUNT(*) FROM access_trans x JOIN access a ON x.BR_CODE = a.AccessBR_CODE AND x.USERID = a.AccessID WHERE a.AccessUserName = ?", Integer.class, name);
+        assertEquals(rows * UserProfileController.TRANSACTION_COLUMNS.size(), first.items().stream().filter((i) -> i.key().startsWith("TRANS:")).count(), "transaction rights are listed too");
 
         var same = access.access(first.fingerprint(), me);
         assertNull(same.items(), "nothing changed: only the fingerprint comes back");

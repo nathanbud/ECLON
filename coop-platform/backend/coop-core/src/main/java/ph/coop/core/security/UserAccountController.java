@@ -215,7 +215,8 @@ class UserAccountController {
             if (templateBranch == null || templateBranch != branch) row.keySet().removeIf((k) -> k.equalsIgnoreCase("AccessPOSLocation"));
         }
         // the column defaults to store location 1, which a database without store locations refuses; every existing user has none
-        if (row.keySet().stream().noneMatch((k) -> k.equalsIgnoreCase("AccessPOSLocation"))) put(row, "AccessPOSLocation", null);
+        // (V075 dropped the column where the old program's columns were cleaned out)
+        if (row.keySet().stream().noneMatch((k) -> k.equalsIgnoreCase("AccessPOSLocation")) && db.columnExists("access", "AccessPOSLocation")) put(row, "AccessPOSLocation", null);
         put(row, "AccessUserName", username);
         put(row, "AccessFName", in.firstName().trim());
         put(row, "AccessMName", in.middleName() == null || in.middleName().isBlank() ? null : in.middleName().trim());
@@ -232,12 +233,8 @@ class UserAccountController {
         List<String> roles = new java.util.ArrayList<>();
         if (templateId != null) {
             rights = jdbc.update("""
-                    INSERT INTO access_trans (br_code, userid, tr_code, can_find, can_new, can_edit, can_edit_entry, can_delete, can_tag_approved, can_post, can_reverse, can_cancel,
-                      can_backdate, can_futuredate, can_post_auto, can_post_partialpay, can_post_overpay, can_post_uncleareddep, can_post_with_hold_dep, can_post_resultsnegative,
-                      can_see_other_users_trans, can_backdate_closedbooks)
-                    SELECT ?, ?, tr_code, can_find, can_new, can_edit, can_edit_entry, can_delete, can_tag_approved, can_post, can_reverse, can_cancel,
-                      can_backdate, can_futuredate, can_post_auto, can_post_partialpay, can_post_overpay, can_post_uncleareddep, can_post_with_hold_dep, can_post_resultsnegative,
-                      can_see_other_users_trans, can_backdate_closedbooks
+                    INSERT INTO access_trans (br_code, userid, tr_code, can_find, can_new)
+                    SELECT ?, ?, tr_code, can_find, can_new
                     FROM access_trans WHERE userid = ? AND br_code = ?
                     """, branch, accessId, templateId, templateBranch == null ? branch : templateBranch);
             for (String r : jdbc.queryForList("SELECT role FROM ecis_user_role WHERE username = ? ORDER BY role", String.class, copiedFrom)) {

@@ -80,8 +80,8 @@ class UserProfileController {
     private static Map<String, LinkedHashMap<String, List<Spec>>> tabs() {
         var out = new LinkedHashMap<String, LinkedHashMap<String, List<Spec>>>();
 
-        // Only what this application reads. The old system's other columns on `access` stay in the table untouched but are not shown:
-        // nothing here would act on them (UserSettingsFieldsTest lists them).
+        // Only what this application reads. The old system's other columns were dropped from coop_bgempc and its test copy (V075); where a
+        // database still has them they stay untouched (UserSettingsFieldsTest lists some).
         var general = new LinkedHashMap<String, List<Spec>>();
         general.put("Person", List.of(
             t("Last name", "AccessLName"), t("First name", "AccessFName"), t("Middle name", "AccessMName"),
@@ -192,11 +192,6 @@ class UserProfileController {
     /** The rights on a transaction type this application reads (FrontOfficeAccess): Find to see them, New to make them. */
     static final List<String> TRANSACTION_COLUMNS = List.of("CAN_FIND", "CAN_NEW");
     static final List<String> TRANSACTION_LABELS = List.of("Find", "New");
-    /** Every right column of access_trans, all set to 0 when a person's row for a type is first made; the old system's others are never shown. */
-    static final List<String> STORED_TRANSACTION_COLUMNS = List.of(
-        "CAN_FIND", "CAN_NEW", "CAN_EDIT", "CAN_EDIT_ENTRY", "CAN_DELETE", "CAN_TAG_APPROVED", "CAN_POST", "CAN_REVERSE", "CAN_CANCEL",
-        "CAN_BACKDATE", "CAN_FUTUREDATE", "CAN_POST_AUTO", "CAN_POST_PARTIALPAY", "CAN_POST_OVERPAY", "CAN_POST_UNCLEAREDDEP",
-        "CAN_POST_WITH_HOLD_DEP", "CAN_POST_RESULTSNEGATIVE", "CAN_SEE_OTHER_USERS_TRANS", "CAN_BACKDATE_CLOSEDBOOKS");
 
     /** What this person may do with each type of transaction. */
     @GetMapping("/transaction-types")
@@ -403,8 +398,8 @@ class UserProfileController {
                     // never set for this person: start the type with nothing allowed, then give what was ticked
                     Integer known = jdbc.queryForObject("SELECT COUNT(*) FROM transtype WHERE TransTypeID = ?", Integer.class, c.code());
                     if (known == null || known == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction type " + c.code() + " is not in this cooperative's list of types. Nothing was saved. Reload the page and choose again.");
-                    jdbc.update("INSERT INTO access_trans (BR_CODE, USERID, TR_CODE, " + String.join(", ", STORED_TRANSACTION_COLUMNS) + ") VALUES (?, ?, ?"
-                        + ", 0".repeat(STORED_TRANSACTION_COLUMNS.size()) + ")", branch, userId, c.code());
+                    jdbc.update("INSERT INTO access_trans (BR_CODE, USERID, TR_CODE, " + String.join(", ", TRANSACTION_COLUMNS) + ") VALUES (?, ?, ?"
+                        + ", 0".repeat(TRANSACTION_COLUMNS.size()) + ")", branch, userId, c.code());
                     now = List.of(0);
                 }
                 int next = c.allowed() ? 1 : 0;

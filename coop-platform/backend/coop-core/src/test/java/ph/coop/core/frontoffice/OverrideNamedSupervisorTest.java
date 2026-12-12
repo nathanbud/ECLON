@@ -47,8 +47,9 @@ class OverrideNamedSupervisorTest {
 
     /** A user of branch 1 that lives only inside this test's transaction, for a database without a suitable one (the small test copy). */
     private String temporaryUser(String name, boolean headCashier) {
-        db.insertReturningId("INSERT INTO access (AccessPOSLocation, AccessUserName, AccessFName, AccessLName, AccessLevel, AccessBR_CODE, AccessIsDisabled, AccessStartDay, AccessEndDay, AccessIsHeadCashier)"
-            + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", "AccessID", null, name, "Itest", name, "USER", 1, 0, 0, 0, headCashier ? 1 : 0);
+        boolean pos = db.columnExists("access", "AccessPOSLocation"); // the old point-of-sale column, dropped by V075 where it was cleaned out
+        db.insertReturningId("INSERT INTO access (" + (pos ? "AccessPOSLocation, " : "") + "AccessUserName, AccessFName, AccessLName, AccessLevel, AccessBR_CODE, AccessIsDisabled, AccessStartDay, AccessEndDay, AccessIsHeadCashier)"
+            + " VALUES (" + (pos ? "NULL, " : "") + "?, ?, ?, ?, ?, ?, ?, ?, ?)", "AccessID", name, "Itest", name, "USER", 1, 0, 0, 0, headCashier ? 1 : 0);
         return name;
     }
 

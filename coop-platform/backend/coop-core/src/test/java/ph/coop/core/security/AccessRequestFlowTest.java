@@ -34,8 +34,10 @@ class AccessRequestFlowTest {
     @Autowired Db db;
 
     private void user(String name, String level) {
-        db.insertReturningId("INSERT INTO access (AccessPOSLocation, AccessUserName, AccessFName, AccessLName, AccessLevel, AccessBR_CODE, AccessIsDisabled, AccessStartDay, AccessEndDay, AccessIsHeadCashier, AccessTellerNumber, AccessCurrAssign)"
-            + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", "AccessID", null, name, "Itest", name, level, 1, 0, 0, 0, 0, 0, "Clerk");
+        // the old point-of-sale column (dropped by V075 where it was cleaned out) defaults to a store location that does not exist
+        boolean pos = db.columnExists("access", "AccessPOSLocation");
+        db.insertReturningId("INSERT INTO access (" + (pos ? "AccessPOSLocation, " : "") + "AccessUserName, AccessFName, AccessLName, AccessLevel, AccessBR_CODE, AccessIsDisabled, AccessStartDay, AccessEndDay, AccessIsHeadCashier, AccessTellerNumber, AccessCurrAssign)"
+            + " VALUES (" + (pos ? "NULL, " : "") + "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", "AccessID", name, "Itest", name, level, 1, 0, 0, 0, 0, 0, "Clerk");
     }
 
     private static Authentication as(String name, String role) {
@@ -64,7 +66,7 @@ class AccessRequestFlowTest {
         var approved = requests.decide(asked.id(), new AccessRequestController.Decision(true, "ok", null, null), admin);
         assertEquals("APPROVED", approved.status());
         assertEquals(1, canNew("itest_req"));
-        assertEquals(0, jdbc.queryForObject("SELECT x.CAN_POST FROM access_trans x JOIN access a ON x.BR_CODE = a.AccessBR_CODE AND x.USERID = a.AccessID WHERE a.AccessUserName = 'itest_req' AND x.TR_CODE = 10", Integer.class), "nothing but New");
+        assertEquals(0, jdbc.queryForObject("SELECT x.CAN_FIND FROM access_trans x JOIN access a ON x.BR_CODE = a.AccessBR_CODE AND x.USERID = a.AccessID WHERE a.AccessUserName = 'itest_req' AND x.TR_CODE = 10", Integer.class), "nothing but New");
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'TRANS:10:CAN_NEW' AND entity_id = 'itest_req'", Integer.class));
 
         var drawer = requests.ask(new AccessRequestController.Request("DRAWER", null, "I am the new teller"), teller);

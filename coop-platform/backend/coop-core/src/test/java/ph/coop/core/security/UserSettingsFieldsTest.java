@@ -29,9 +29,8 @@ class UserSettingsFieldsTest {
     }
 
     @Test
-    void transactionTypesShowFindAndNewButNewRowsFillEveryColumn() {
+    void transactionTypesAreFindAndNew() {
         assertEquals(List.of("CAN_FIND", "CAN_NEW"), UserProfileController.TRANSACTION_COLUMNS);
         assertEquals(UserProfileController.TRANSACTION_COLUMNS.size(), UserProfileController.TRANSACTION_LABELS.size());
-        assertEquals(19, UserProfileController.STORED_TRANSACTION_COLUMNS.size());
     }
 }

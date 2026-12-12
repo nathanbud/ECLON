@@ -84,7 +84,7 @@ class UserProfileEditTest {
         assertFalse(listed.allowed().get(1), "New starts off");
         profiles.editTransactionTypes(person, new UserProfileController.TransEditRequest(List.of(new UserProfileController.TransChange(code, "CAN_NEW", true))), tester);
         assertEquals(1, jdbc.queryForObject("SELECT CAN_NEW FROM access_trans x JOIN access a ON x.BR_CODE = a.AccessBR_CODE AND x.USERID = a.AccessID WHERE a.AccessUserName = ? AND x.TR_CODE = ?", Integer.class, person, code));
-        assertEquals(0, jdbc.queryForObject("SELECT CAN_POST FROM access_trans x JOIN access a ON x.BR_CODE = a.AccessBR_CODE AND x.USERID = a.AccessID WHERE a.AccessUserName = ? AND x.TR_CODE = ?", Integer.class, person, code));
+        assertEquals(0, jdbc.queryForObject("SELECT CAN_FIND FROM access_trans x JOIN access a ON x.BR_CODE = a.AccessBR_CODE AND x.USERID = a.AccessID WHERE a.AccessUserName = ? AND x.TR_CODE = ?", Integer.class, person, code));
     }
 
     @Autowired UserAccountController accounts;
