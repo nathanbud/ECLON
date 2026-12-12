@@ -1,7 +1,7 @@
-import { Box, Button, ButtonBase, Divider, Link, List, ListSubheader, Stack, TextField, Typography, alpha, type Theme } from '@mui/material'
+import { Box, Button, ButtonBase, Chip, Divider, Link, List, ListSubheader, TextField, Typography, alpha, type Theme } from '@mui/material'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
-import { FiBarChart2, FiChevronRight, FiPieChart } from 'react-icons/fi'
+import { useMemo, useState, type ReactNode } from 'react'
+import { FiArrowLeft, FiBarChart2, FiChevronRight, FiClock, FiPieChart, FiPlay, FiPrinter } from 'react-icons/fi'
 import { listReports, logExport, runReport, type ReportColumn, type ReportResult } from './api'
 import type { View } from './Dashboard'
 import { appBackground, glass } from './glass'
@@ -10,6 +10,7 @@ import ReceivablesAging from './reports/ReceivablesAging'
 import SlReconciliation from './reports/SlReconciliation'
 import PortfolioAtRisk from './reports/PortfolioAtRisk'
 import { AGING, byGroup, catalog, CATEGORIES, filterCatalog, OWN, PAR, RECONCILIATION, type Category, type Entry } from './reports/catalog'
+import { recentReports, rememberReport } from './reports/recent'
 import { notifyError } from './ui/notices'
 import { DataGrid } from './ui/DataGrid'
 import type { GridColumn } from './ui/gridRules'
@@ -37,24 +38,46 @@ function ResultTable({ r }: { r: ReportResult }) {
   )
 }
 
-/** A server report: the form its parameters make, Run and Print, then the table. */
+/** A card on the report's page, with a small heading. */
+function Card({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
+  return (
+    <Box component="section" aria-label={title} className={className} sx={(t) => ({ ...glass(t), p: 2 })}>
+      <Typography variant="overline" component="h2" color="text.secondary" sx={{ display: 'block', mb: 1 }}>{title}</Typography>
+      {children}
+    </Box>
+  )
+}
+
+/** A server report: a Choices card with the form its parameters make (Enter runs it), then a Result card with the table. */
 function ServerReport({ entry }: { entry: Entry }) {
   const info = entry.info!
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(info.params.map((p) => [p.name, p.defaultValue])))
   const run = useMutation({ mutationFn: () => runReport(info.id, values), onError: notifyError })
+  const rows = run.data?.table.rows.length ?? 0
   return (
     <>
-      <ScreenTitle title={info.title} sx={{ mb: 1.5 }}>{info.description}</ScreenTitle>
-      <Stack direction="row" spacing={1.5} sx={{ mb: 1.5, flexWrap: 'wrap', rowGap: 1.5, alignItems: 'flex-start' }} className="no-print">
-        {info.params.map((p) => (
-          <TextField key={p.name} size="small" label={p.label} type={p.type === 'date' ? 'date' : 'text'} value={values[p.name] ?? ''} onChange={(e) => setValues({ ...values, [p.name]: e.target.value })}
-            slotProps={p.type === 'date' ? { inputLabel: { shrink: true } } : undefined} sx={{ width: p.type === 'date' ? 170 : 220 }} />
-        ))}
-        <Button variant="contained" sx={{ mt: 0.25 }} disabled={run.isPending} onClick={() => { run.mutate() }}>Run</Button>
-        {run.data && <Button sx={{ mt: 0.25 }} onClick={() => window.print()}>Print</Button>}
-      </Stack>
-      {run.isPending && <><Loading what="the report" /><Typography variant="body2" sx={{ mt: 1 }} color="text.secondary">Loan reports read the whole loan ledger and can take 10 to 30 seconds.</Typography></>}
-      {run.data && <ResultTable r={run.data} />}
+      <Card title="Choices" className="no-print">
+        <Box component="form" onSubmit={(e) => { e.preventDefault(); if (!run.isPending) run.mutate() }}
+          sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', rowGap: 1.5, alignItems: 'flex-start' }}>
+          {info.params.map((p) => (
+            <TextField key={p.name} size="small" label={p.label} type={p.type === 'date' ? 'date' : 'text'} value={values[p.name] ?? ''} onChange={(e) => setValues({ ...values, [p.name]: e.target.value })}
+              slotProps={p.type === 'date' ? { inputLabel: { shrink: true } } : undefined} sx={{ width: p.type === 'date' ? 170 : 220 }} />
+          ))}
+          {info.params.length === 0 && <Typography variant="body2" color="text.secondary" sx={{ alignSelf: 'center' }}>This report has no choices: it shows the figures as they are now.</Typography>}
+          <Button type="submit" variant="contained" startIcon={<FiPlay />} disabled={run.isPending}>{run.data ? 'Run again' : 'Run'}</Button>
+          {run.data && <Button startIcon={<FiPrinter />} onClick={() => window.print()}>Print</Button>}
+        </Box>
+      </Card>
+      <Card title={run.data ? `Result · ${rows} ${rows === 1 ? 'row' : 'rows'}` : 'Result'}>
+        {run.isPending && <><Loading what="the report" /><Typography variant="body2" sx={{ mt: 1 }} color="text.secondary">Loan reports read the whole loan ledger and can take 10 to 30 seconds.</Typography></>}
+        {!run.isPending && !run.data && (
+          <Box role="status" sx={{ py: 3, textAlign: 'center' }}>
+            <Typography variant="subtitle2" component="p">Not run yet</Typography>
+            <Typography variant="body2" color="text.secondary">{info.params.length ? 'Check the choices above and press Run (or Enter).' : 'Press Run to see the figures.'}</Typography>
+          </Box>
+        )}
+        {run.data && !run.isPending && <ResultTable r={run.data} />}
+      </Card>
     </>
   )
 }
@@ -121,8 +144,8 @@ function ReportCard({ e, onOpen }: { e: Entry; onOpen: () => void }) {
  */
 export default function ReportsPage({ onOpen, initialTab }: { onOpen: (v: View) => void; initialTab?: string | null }) {
   const me = useMe()
-  // the reports with a screen of their own read the books: accountants, administrators and auditors
-  const books = me.admin || me.roles.some((r) => ['ACCOUNTANT', 'AUDITOR'].includes(r.replace('ROLE_', '')))
+  // the reports with a screen of their own read the books: accountants, bookkeepers, administrators and auditors
+  const books = me.admin || me.roles.some((r) => ['ACCOUNTANT', 'AUDITOR', 'BOOKKEEPER'].includes(r.replace('ROLE_', '')))
   const list = useQuery({ queryKey: ['reports'], queryFn: listReports })
   const entries = useMemo(() => catalog(list.data ?? [], books), [list.data, books])
   const [sel, setSel] = useState<string | null>(books && initialTab && OWN.includes(initialTab) ? initialTab : null)
@@ -130,7 +153,11 @@ export default function ReportsPage({ onOpen, initialTab }: { onOpen: (v: View) 
   const [category, setCategory] = useState<Category | 'all'>('all')
   const shown = useMemo(() => filterCatalog(entries, query, category), [entries, query, category])
   const picked = entries.find((e) => e.id === sel) ?? null
-  const pick = (id: string) => { setSel(id); setQuery(''); setCategory('all') }
+  const [recent, setRecent] = useState<string[]>(() => recentReports(me.username))
+  const pick = (id: string) => { setSel(id); setQuery(''); setCategory('all'); setRecent(rememberReport(me.username, id)) }
+  const recentEntries = recent.map((id) => entries.find((e) => e.id === id)).filter((e): e is Entry => !!e)
+  const browsing = !query.trim() && category === 'all'
+  const categoryOf = (c: Category) => CATEGORIES.find((x) => x.id === c)?.label ?? c
   const [folded, toggleFold] = useFoldedMenu('reports.menu.folded')
 
   return (
@@ -163,55 +190,94 @@ export default function ReportsPage({ onOpen, initialTab }: { onOpen: (v: View) 
           )}
         </Box>
 
-        <Box sx={(t) => ({ ...glass(t), p: 2.5, minHeight: 420, minWidth: 0 })}>
+        <Box sx={{ minWidth: 0, display: 'grid', gap: 2 }}>
+          <Box component="nav" aria-label="Where you are" className="no-print" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, color: 'text.secondary', px: 0.5, flexWrap: 'wrap' }}>
+            {picked
+              ? <Link component="button" variant="body2" onClick={() => setSel(null)}>Reports</Link>
+              : <Typography variant="body2" component="span">Reports</Typography>}
+            <FiChevronRight aria-hidden />
+            {picked && <><Typography variant="body2" component="span">{picked.group}</Typography><FiChevronRight aria-hidden /></>}
+            <Typography variant="body2" component="span" color="text.primary" sx={{ fontWeight: 600 }} aria-current="page">{picked ? picked.title : 'All reports'}</Typography>
+          </Box>
+
           {picked ? (
             <>
-              <Box component="nav" aria-label="Where you are" className="no-print" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1.5, color: 'text.secondary' }}>
-                <Link component="button" variant="body2" onClick={() => setSel(null)}>Reports</Link>
-                <FiChevronRight aria-hidden />
-                <Typography variant="body2" component="span" color="text.secondary" aria-current="page">{picked.title}</Typography>
-              </Box>
-              {picked.id === AGING && <ReceivablesAging />}
-              {picked.id === PAR && <PortfolioAtRisk />}
-              {picked.id === RECONCILIATION && <SlReconciliation />}
-              {picked.info && <ServerReport key={picked.id} entry={picked} />}
+              {picked.info && (
+                <Box sx={(t) => ({ ...glass(t), p: 2.5, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' })}>
+                  <AreaTile color="indigo">{picked.icon}</AreaTile>
+                  <Box sx={{ flex: 1, minWidth: 220 }}>
+                    <ScreenTitle title={picked.title}>{picked.info.description}</ScreenTitle>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.5, flexWrap: 'wrap' }}>
+                      <Typography variant="body2" color="text.secondary">{picked.note}</Typography>
+                      <Chip size="small" variant="outlined" label={categoryOf(picked.category)} />
+                    </Box>
+                  </Box>
+                  <Button className="no-print" startIcon={<FiArrowLeft />} onClick={() => setSel(null)}>Back to reports</Button>
+                </Box>
+              )}
+              {picked.info
+                ? <ServerReport key={picked.id} entry={picked} />
+                : (
+                  <Box sx={(t) => ({ ...glass(t), p: 2.5, minWidth: 0 })}>
+                    {picked.id === AGING && <ReceivablesAging />}
+                    {picked.id === PAR && <PortfolioAtRisk />}
+                    {picked.id === RECONCILIATION && <SlReconciliation />}
+                  </Box>
+                )}
             </>
           ) : (
             <>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2.5, flexWrap: 'wrap' }}>
+              <Box sx={(t) => ({ ...glass(t), p: 2.5, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' })}>
                 <AreaTile color="indigo"><FiBarChart2 /></AreaTile>
                 <Box sx={{ flex: 1, minWidth: 200 }}>
                   <ScreenTitle title="Reports">
                     The reports your roles allow, by group. Search or pick a category to narrow the list, then open a report: it asks for its dates or
-                    choices, shows the table and saves it as Excel or CSV. Every run is written to the audit log.
+                    choices, shows the table and saves it as Excel or CSV. Every run is written to the audit log. Press \ to fold the report list.
                   </ScreenTitle>
                   <Typography variant="body2" color="text.secondary">{entries.length} {entries.length === 1 ? 'report' : 'reports'} open to you</Typography>
                 </Box>
                 <Drawing />
               </Box>
-              <Box className="no-print" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', mb: 2 }}>
+
+              <Box className="no-print" sx={(t) => ({ ...glass(t), p: 1.5, display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' })}>
                 <Box sx={{ flex: '1 1 260px', '& .MuiTextField-root': { width: '100%' } }}>
                   <SearchField value={query} onChange={setQuery} placeholder="Search reports" />
                 </Box>
                 <Segmented label="Category" value={category} onChange={setCategory} options={CATEGORIES.map((c) => ({ value: c.id, label: c.label }))} />
               </Box>
-              <LoadingBlock q={list} what="the reports" />
-              {list.isSuccess && entries.length === 0 && <Typography color="text.secondary">No reports are open to your roles.</Typography>}
-              {entries.length > 0 && shown.length === 0 && (
-                <Box role="status" sx={{ py: 4, textAlign: 'center' }}>
-                  <Typography variant="subtitle2" component="p">No report matches</Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Try other words, or another category.</Typography>
-                  <Button onClick={() => { setQuery(''); setCategory('all') }}>Show all reports</Button>
-                </Box>
-              )}
-              {byGroup(shown).map(([g, items]) => (
-                <Box key={g} component="section" aria-label={g} sx={{ mb: 2.5 }}>
-                  <Typography variant="overline" component="h2" color="text.secondary" sx={{ display: 'block', mb: 0.75 }}>{g}</Typography>
-                  <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 1.25 }}>
-                    {items.map((e) => <ReportCard key={e.id} e={e} onOpen={() => pick(e.id)} />)}
+
+              <Box sx={(t) => ({ ...glass(t), p: 2.5, minHeight: 300 })}>
+                <LoadingBlock q={list} what="the reports" />
+                {list.isSuccess && entries.length === 0 && <Typography color="text.secondary">No reports are open to your roles.</Typography>}
+                {entries.length > 0 && shown.length === 0 && (
+                  <Box role="status" sx={{ py: 4, textAlign: 'center' }}>
+                    <Typography variant="subtitle2" component="p">No report matches</Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Try other words, or another category.</Typography>
+                    <Button onClick={() => { setQuery(''); setCategory('all') }}>Show all reports</Button>
                   </Box>
-                </Box>
-              ))}
+                )}
+                {browsing && recentEntries.length > 0 && (
+                  <Box component="section" aria-label="Recently opened" sx={{ mb: 2.5 }}>
+                    <Typography variant="overline" component="h2" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.75 }}><FiClock aria-hidden />Recently opened</Typography>
+                    <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 1.25 }}>
+                      {recentEntries.map((e) => <ReportCard key={e.id} e={e} onOpen={() => pick(e.id)} />)}
+                    </Box>
+                  </Box>
+                )}
+                {!browsing && shown.length > 0 && (
+                  <Typography variant="body2" color="text.secondary" role="status" sx={{ mb: 1.5 }}>
+                    {shown.length} of {entries.length} {entries.length === 1 ? 'report' : 'reports'}
+                  </Typography>
+                )}
+                {byGroup(shown).map(([g, items]) => (
+                  <Box key={g} component="section" aria-label={g} sx={{ mb: 2.5, '&:last-of-type': { mb: 0 } }}>
+                    <Typography variant="overline" component="h2" color="text.secondary" sx={{ display: 'block', mb: 0.75 }}>{g}</Typography>
+                    <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 1.25 }}>
+                      {items.map((e) => <ReportCard key={e.id} e={e} onOpen={() => pick(e.id)} />)}
+                    </Box>
+                  </Box>
+                ))}
+              </Box>
             </>
           )}
         </Box>

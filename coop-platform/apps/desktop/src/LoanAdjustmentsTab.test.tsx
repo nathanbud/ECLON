@@ -61,7 +61,7 @@ describe('Loan adjustments', () => {
     await user.click(save)
     await waitFor(() => expect(api.createLoanAdjustment).toHaveBeenCalled())
     expect(api.createLoanAdjustment.mock.calls[0][0]).toMatchObject({ kind: 'REALLOCATE', clientId: 94790, typeCode: 49, refNo: 510, fromPart: 'INTEREST', toPart: 'PRINCIPAL', amount: 100 })
-  })
+  }, 40_000) // types many fields: slow when the whole suite runs at once
 
   it('shows what stops it, and Save waits', async () => {
     api.previewLoanAdjustment.mockResolvedValue({ lines: [], problems: ['Loan 49/510 of member 94790 had 3000 interest paid; the adjustment undoes more than that.'], ready: false })

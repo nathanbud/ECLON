@@ -87,6 +87,40 @@ describe('Reports', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Reports' })).toBeInTheDocument()
   })
 
+  it('lays an opened report out as its header, a Choices card that Enter runs, and a Result card with the row count', async () => {
+    run.mockResolvedValue({ info: REPORTS[0], table: { columns: [{ key: 'type', label: 'Loan type', type: 'text' }], rows: [['Regular'], ['Salary']], totals: null, note: null }, ranAt: '2026-12-11T09:00:00', ranBy: 'acct' })
+    show()
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Loan portfolio and outstanding balance' }))
+    const trail = screen.getByRole('navigation', { name: 'Where you are' })
+    expect(trail).toHaveTextContent('Reports')
+    expect(trail).toHaveTextContent('Loans')
+    expect(within(screen.getByRole('region', { name: 'Result' })).getByRole('status')).toHaveTextContent('Not run yet')
+    await userEvent.type(screen.getByLabelText('As of'), '{Enter}')
+    expect(run).toHaveBeenCalledWith('loan-portfolio', { asOf: '2026-12-11' })
+    expect(await screen.findByRole('region', { name: 'Result · 2 rows' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Run again' })).toBeInTheDocument()
+  })
+
+  it('keeps the reports opened last at the top of the list, for this person on this computer', async () => {
+    show()
+    await screen.findByRole('button', { name: 'Open Daily sales' })
+    expect(screen.queryByRole('region', { name: 'Recently opened' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Open Daily sales' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Back to reports' }))
+    const recent = screen.getByRole('region', { name: 'Recently opened' })
+    expect(within(recent).getByRole('button', { name: 'Open Daily sales' })).toBeInTheDocument()
+    // hidden while searching, where it would only repeat a match
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search reports' }), 'sales')
+    expect(screen.queryByRole('region', { name: 'Recently opened' })).toBeNull()
+    expect(localStorage.getItem('reports.recent.acct')).toBe('["daily-sales"]')
+  })
+
+  it('shows a bookkeeper the reports that read the books', async () => {
+    me = { username: 'bk', name: 'Bookkeeper', roles: ['ROLE_BOOKKEEPER'], admin: false, branchCode: 1 }
+    show()
+    expect(await within(menu()).findByRole('button', { name: 'SL reconciliation' })).toBeInTheDocument()
+  })
+
   it('opens a report with a screen of its own from the menu, and straight from a link', async () => {
     show()
     await userEvent.click(within(menu()).getByRole('button', { name: 'SL reconciliation' }))
