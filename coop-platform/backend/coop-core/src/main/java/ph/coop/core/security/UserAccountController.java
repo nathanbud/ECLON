@@ -277,16 +277,13 @@ class UserAccountController {
 
     static final String OFFICER = "MEMBERSHIP_OFFICER";
 
-    /** On the Member tab but a preference, not a permission (whether the old system asks for a member ID first), so granting the role leaves it alone. */
-    static final Set<String> NOT_SWITCHED_ON_WITH_OFFICER = Set.of("AccessIsClientIDDefaultPrompt");
-
     /**
      * The permission switches of the Member tab (Settings > Users > a person > Member), read from the tab itself so the two never drift apart:
-     * every on/off setting there except {@link #NOT_SWITCHED_ON_WITH_OFFICER}. Amounts, the member types list and the own member number are not switches and are left as they are.
+     * every on/off setting there.
      */
     static List<UserProfileController.Spec> memberTabSwitches() {
         return UserProfileController.TABS.get("client").values().stream().flatMap(List::stream)
-            .filter((s) -> s.kind().equals("bool") && !NOT_SWITCHED_ON_WITH_OFFICER.contains(s.column())).toList();
+            .filter((s) -> s.kind().equals("bool")).toList();
     }
 
     /** switchedOn: the Member tab permissions this grant switched on, by their label (empty when they were all on already, or for another role). */

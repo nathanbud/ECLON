@@ -33,7 +33,9 @@ export function accessChanges(before: AccessItem[], after: AccessItem[]): Access
       out.changed.push({ text: `${name(n).text}: ${w.value} → ${n.value}`, where: n.group })
     }
   }
-  for (const w of before) if (!now.has(w.key) && yes(w)) out.removed.push(name(w))
+  // Only a role leaves the list when taken away; any other item that disappears was dropped from the Users screen by an update of the app,
+  // and the person's access did not change.
+  for (const w of before) if (!now.has(w.key) && w.key.startsWith('role:') && yes(w)) out.removed.push(name(w))
   return out
 }
 

@@ -63,9 +63,9 @@ class UserProfileEditTest {
         assertEquals(null, stored("AccessTellerNumber"));
     }
 
-    /** The longest column names: their audit action (UPDATE:<column>) once overflowed the 40 characters the audit log held, and the save failed. */
+    /** The longest column names still shown: their audit action (UPDATE:<column>) once overflowed the 40 characters the audit log held, and the save failed. */
     @Test void savesTheSettingsWithTheLongestNames() {
-        for (String column : List.of("AccessCanEditClientSourcesOfIncome", "AccessCanOverrideModifyCheckStatusRemarks")) {
+        for (String column : List.of("AccessCanApproveLoanApplication", "AccessCanVerifyLoanApplication")) {
             String was = stored(column);
             String to = "1".equals(was == null ? null : was.trim()) ? "0" : "1";
             profiles.edit(person, new UserProfileController.EditRequest(Map.of(column, new UserProfileController.Change(was, to))), tester);
@@ -91,16 +91,14 @@ class UserProfileEditTest {
 
     @Test void grantingMembershipOfficerSwitchesOnEveryMemberPermission() {
         List<String> cols = UserAccountController.memberTabSwitches().stream().map(UserProfileController.Spec::column).toList();
-        assertTrue(cols.contains("AccessCanEditClient") && cols.contains("AccessCanApproveClient") && cols.contains("AccessCanEditClientSourcesOfIncome") && cols.contains("AccessCanModifyHold"));
-        assertFalse(cols.contains("AccessIsClientIDDefaultPrompt"), "a preference, not a permission");
+        assertEquals(List.of("AccessCanEditClient", "AccessCanEditClientImages"), cols);
         jdbc.update("DELETE FROM ecis_user_role WHERE username = ? AND role = 'MEMBERSHIP_OFFICER'", person);
-        jdbc.update("UPDATE access SET " + String.join(", ", cols.stream().map((c) -> c + " = 0").toList()) + ", AccessIsClientIDDefaultPrompt = 0 WHERE AccessUserName = ?", person);
+        jdbc.update("UPDATE access SET " + String.join(", ", cols.stream().map((c) -> c + " = 0").toList()) + " WHERE AccessUserName = ?", person);
 
         var granted = accounts.grant(person, "MEMBERSHIP_OFFICER", tester);
 
         assertEquals(cols.size(), granted.switchedOn().size());
         for (String c : cols) assertEquals("1", stored(c).trim(), c);
-        assertEquals("0", stored("AccessIsClientIDDefaultPrompt").trim());
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_user_role WHERE username = ? AND role = 'MEMBERSHIP_OFFICER'", Integer.class, person));
         assertEquals(cols.size(), jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE entity_id = ? AND action LIKE 'UPDATE:%' AND reason = 'Switched on with the Membership Officer role'", Integer.class, person));
 

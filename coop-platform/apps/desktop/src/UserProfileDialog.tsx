@@ -17,8 +17,7 @@ import { tileFill } from './theme'
 
 const TABS = [
   { label: 'General', key: 'general' }, { label: 'Transaction Types', key: 'transaction-types' }, { label: 'Transactions', key: 'transactions' },
-  { label: 'POS / Priority Queue', key: 'pos' }, { label: 'Member', key: 'client' }, { label: 'Receivables', key: 'receivables' },
-  { label: 'Deposits', key: 'deposits' }, { label: 'Others', key: 'others' },
+  { label: 'Member', key: 'client' }, { label: 'Loans', key: 'receivables' },
 ]
 
 const fmtDate = (s: string) => `${s.slice(5, 7)}/${s.slice(8, 10)}/${s.slice(0, 4)}`

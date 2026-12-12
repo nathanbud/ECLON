@@ -72,7 +72,6 @@ class UserProfileController {
     static final String LOAN_RELEASE = "LoanRelease";
     /** The loan release voucher is a Cash Voucher (transaction type 21): approving and posting it needs New on that type. */
     static final int CASH_VOUCHER = 21;
-    private static final String OLD_ONLY = "Used by the old system only; this application does not read it.";
 
     private static Spec list(String label, String col, String lookup) { return new Spec(label, col, "list", lookup); }
 
@@ -81,65 +80,35 @@ class UserProfileController {
     private static Map<String, LinkedHashMap<String, List<Spec>>> tabs() {
         var out = new LinkedHashMap<String, LinkedHashMap<String, List<Spec>>>();
 
+        // Only what this application reads. The old system's other columns on `access` stay in the table untouched but are not shown:
+        // nothing here would act on them (UserSettingsFieldsTest lists them).
         var general = new LinkedHashMap<String, List<Spec>>();
         general.put("Person", List.of(
-            t("Last name", "AccessLName"), t("First name", "AccessFName"), t("Middle name", "AccessMName"), t("Suffix", "AccessSName"),
-            t("SMS number", "AccessSMSNumber"), t("Username", "AccessUserName"), l("Level", "AccessLevel", "level")));
+            t("Last name", "AccessLName"), t("First name", "AccessFName"), t("Middle name", "AccessMName"),
+            t("Username", "AccessUserName"), l("Level", "AccessLevel", "level")));
         general.put("Assignment", List.of(
             list("Current assignment", "AccessCurrAssign", "assignment"),
             new Spec("Teller / cashier no.", "AccessTellerNumber", "text", "drawer",
                 "The person's cash drawer: one added in " + ph.coop.core.frontoffice.DrawerSetup.WHERE + " that nobody else holds. Leave it empty for no drawer."),
-            b("Head cashier", "AccessIsHeadCashier"), t("Passbook initial", "AccessPassbookInitial")));
+            b("Head cashier", "AccessIsHeadCashier")));
         general.put("Access", List.of(
-            b("Access disabled", "AccessIsDisabled"), b("Can access consolidated data", "AccessCanAccessConso"), d("Access expiry date", "AccessExpiryDate"),
-            n("Max number of logins", "AccessMaxLogins"), n("Password expires in (days)", "AccessExpiresInDays"), d("Password last changed", "AccessLastChangePassDate"),
-            n("Max connection time-out (seconds)", "AccessConnTimeOut"), l("Restrict licence to department", "AccessRestrictLicenseDept", "department"),
-            l("Department", "AccessDepartment", "department"), b("Can choose department", "AccessCanChooseDepartment"),
-            b("Login needs a one-time code", "AccessRequireLoginOTP")));
+            b("Access disabled", "AccessIsDisabled"), l("Department", "AccessDepartment", "department")));
         out.put("general", general);
 
         var transactions = new LinkedHashMap<String, List<Spec>>();
-        transactions.put("Posting", List.of(
-            b("Can reverse", "AccessCanReverse"), b("Post partial payments", "AccessCanPostPartialPayment"), b("Post with hold", "AccessCanPostWithHold"),
-            b("Post over-payments", "AccessCanPostOverPayment"), b("Post uncleared", "AccessCanPostUncleared"), b("Tag approved", "AccessTagApproved"),
-            b("Override non-cash payment", "AccessCanOverrideNonCashPayment"), b("Grant rebate", "AccessCanGrantRebate")));
-        transactions.put("Dating and encoding", List.of(
-            b("Back-date front office", "AccessCanBackDateFO"), b("Back-date back office", "AccessCanBackDateBO"), b("Future-date back office", "AccessCanFutureDateBO"),
-            b("Encode PDC (front office)", "AccessCanEncodePDCFO"), b("Encode PDC", "AccessCanEncodePDC_FO"), b("Encode COCI (front office)", "AccessCanEncodeCOCI_FO"),
-            b("View front office cash and COCI", "AccessCanViewFOCashCOCI")));
         // The business day (Front Office > Business Day, BusinessDayController): postings carry the open day's date and wait while none is open.
         transactions.put("Business day", List.of(
             b("Start Day", "AccessStartDay", "Open the branch's business day in the morning. Nothing can be posted until it is open, and everything posted carries its date."),
             b("End Day", "AccessEndDay", "Close the business day once every drawer is counted, hand-offs are settled and the day balances, or close it anyway with a reason.")));
-        transactions.put("Areas and limits", List.of(
-            b("Front office", "AccessCanAccessFrontOffice"), b("Back office", "AccessCanAccessBackOffice"),
-            m("Disbursement limit", "AccessDisbursementLimit"), m("Disbursement limit (other)", "AccessDisbLimit"), m("Max withdrawal", "AccessMaxWithdrawal")));
+        transactions.put("Front office and limits", List.of(
+            b("Front office", "AccessCanAccessFrontOffice", "Open Front Office > Teller and work at the window."),
+            m("Disbursement limit", "AccessDisbursementLimit"), m("Max withdrawal", "AccessMaxWithdrawal")));
         out.put("transactions", transactions);
 
-        var pos = new LinkedHashMap<String, List<Spec>>();
-        pos.put("Point of sale", List.of(
-            b("Can use POS", "AccessCanAccessPOS"), t("POS location", "AccessPOSLocation"), t("Priority queue", "AccessPriorityObjName"),
-            t("Operation type", "AccessPOS_OperationType"), t("Item store tag", "AccessRestrictItemStoreTag")));
-        pos.put("Permissions", List.of(
-            b("View item cost", "AccessCanViewItemCost"), b("Edit price on receiving", "AccessCanEditPriceRR"), b("Edit average cost", "AccessCanEditAverageCost"),
-            b("Change POS location", "AccessCanChangePOSLocation"), b("Remove punched item", "AccessCanRemovePunchedItemPOS"),
-            b("Override sales return", "AccessCanOverrideSalesReturn"), b("Override discount", "AccessCanOverrideDiscount"), b("Use duplicate barcode", "AccessCanUseDuplicateBarcode")));
-        out.put("pos", pos);
-
         var client = new LinkedHashMap<String, List<Spec>>();
-        client.put("Clients", List.of(
-            b("Add new member", "AccessCanAddNewClient"), b("Edit member", "AccessCanEditClient"), b("Delete member", "AccessCanDeleteClient"),
-            b("Edit member name", "AccessCanEditClientName"), b("Edit member images", "AccessCanEditClientImages"), b("View closed members", "AccessCanViewClosedClients"),
-            b("Close member", "AccessCanCloseClient"), b("Approve member", "AccessCanApproveClient"), b("Edit member department", "AccessCanEditClientDept"),
-            b("Transact for members with a warning", "AccessCanTransactClientWARNING"), b("Transact for closed members", "AccessCanTransactClosedClient"),
-            b("Ask for member ID by default", "AccessIsClientIDDefaultPrompt")));
-        client.put("Member details", List.of(
-            b("Edit email address", "AccessCanEditClientEmailAddress"),
-            b("Edit sources of income", "AccessCanEditClientSourcesOfIncome"), m("Max sources of income", "AccessMaxClientSourcesOfIncome"),
-            b("Edit credit limit", "AccessCanEditClientCreditLimit"), m("Max credit limit", "AccessMaxClientCreditLimit")));
-        client.put("Approval and holds", List.of(
-            list("Can approve member types", "AccessCanApproveClientType", "clientType"), b("Add hold", "AccessCanAddHold"),
-            b("Delete hold", "AccessCanDeleteHold"), b("Modify hold", "AccessCanModifyHold"), n("Own member no.", "AccessClientID")));
+        client.put("Members", List.of(
+            b("Edit member", "AccessCanEditClient", "Change a member's profile (sent for approval unless they are a Membership Officer)."),
+            b("Edit member images", "AccessCanEditClientImages", "Take or replace a member's photo and signature; needs Edit member too.")));
         out.put("client", client);
 
         var receivables = new LinkedHashMap<String, List<Spec>>();
@@ -155,40 +124,7 @@ class UserProfileController {
                 "Approve or disapprove an application; approving makes its release voucher. Not one they encoded or verified."),
             note("5 · Loan Release", LOAN_RELEASE,
                 "Approve and post the release voucher. This is the New right on Cash Voucher in the Transaction Types tab; the person who approved the application may not release it.")));
-        receivables.put("Loan setup (old system)", List.of(
-            b("Create loan setup", "AccessCanCreateLoanSetup", OLD_ONLY + " Here, loan types are changed by administrators in Settings > Products > Loan products."),
-            b("Edit loan setup", "AccessCanEditLoanSetup", OLD_ONLY), b("Batch edit loan setups", "AccessCanBatchEditLoanSetups", OLD_ONLY)));
-        receivables.put("Loan applications (old system)", List.of(
-            b("Edit loan application", "AccessCanEditLoanApplication", OLD_ONLY), b("Delete loan application", "AccessCanDeleteLoanApplication", OLD_ONLY),
-            b("Release loan", "AccessCanReleaseLoan", OLD_ONLY + " Here, the release is the Cash Voucher right (see 5 · Loan Release)."),
-            b("Must use loan wizard", "AccessMustUseLoanWizard", OLD_ONLY)));
-        receivables.put("Statements", List.of(
-            b("Generate statement of account", "AccessCanGenerateSOA"), b("Batch generate statements", "AccessCanBatchGenerateSOA"), b("Export or print statements", "AccessCanExportPrintSOA")));
         out.put("receivables", receivables);
-
-        var deposits = new LinkedHashMap<String, List<Spec>>();
-        deposits.put("New accounts", List.of(
-            b("Create savings deposit", "AccessCanCreateNewSD"), b("Create time deposit", "AccessCanCreateNewTD"),
-            b("Create share capital", "AccessCanCreateNewSC"), b("Create IDP", "AccessCanCreateNewIDP"), b("Batch process deposits", "AccessCanBatchProcessDeposits")));
-        deposits.put("Limits", List.of(
-            m("Deposit balance limit", "AccessDepBalLimit"), m("Share capital balance limit", "AccessDepBalLimitSC"), m("Time deposit balance limit", "AccessDepBalLimitTD")));
-        deposits.put("Checkbooks", List.of(
-            b("Add checkbook", "AccessCanAddCheckBook"), b("Edit checkbook", "AccessCanEditCheckBook"), b("Delete checkbook", "AccessCanDeleteCheckBook"),
-            b("Approve checkbook", "AccessCanApproveCheckBook"), b("Release checkbook", "AccessCanReleaseCheckBook"),
-            b("Change check status remarks", "AccessCanModifyCheckStatusRemarks"), b("Override check status remarks", "AccessCanOverrideModifyCheckStatusRemarks")));
-        out.put("deposits", deposits);
-
-        var others = new LinkedHashMap<String, List<Spec>>();
-        others.put("Reports", List.of(
-            b("Export reports", "AccessCanExportReport"), b("Generate financial statements", "AccessCanGenerateFS"),
-            b("Generate other front office reports", "AccessCanGenOtherFORep"), b("Reports without restriction", "AccessCanGenRepNoRestrict"), b("View activity logs", "AccessCanViewActvtLogs")));
-        others.put("Messaging", List.of(
-            b("Batch generate SMS", "AccessCanBatchGenerateSMS"), b("Approve SMS", "AccessCanApproveSMS"), b("Send SMS", "AccessCanSendSMS")));
-        others.put("System", List.of(
-            b("View subsidiary ledger", "AccessCanAccessSLView"), b("Open ATM gateway", "AccessCanOpenATMGW"), t("ATM terminal", "AccessATMTerminalID"),
-            b("Run request server", "AccessCanRunRequestServer"), b("Terminate users", "AccessCanTerminateUser"), b("Do DCM", "AccessCanDoDCM"),
-            b("Register attendance without fingerprint", "AccessCanRegAttendanceNoFP")));
-        out.put("others", others);
         return out;
     }
 
@@ -253,14 +189,14 @@ class UserProfileController {
 
     record Row(int code, String name, List<Boolean> allowed) {}
 
-    static final List<String> TRANSACTION_COLUMNS = List.of(
+    /** The rights on a transaction type this application reads (FrontOfficeAccess): Find to see them, New to make them. */
+    static final List<String> TRANSACTION_COLUMNS = List.of("CAN_FIND", "CAN_NEW");
+    static final List<String> TRANSACTION_LABELS = List.of("Find", "New");
+    /** Every right column of access_trans, all set to 0 when a person's row for a type is first made; the old system's others are never shown. */
+    static final List<String> STORED_TRANSACTION_COLUMNS = List.of(
         "CAN_FIND", "CAN_NEW", "CAN_EDIT", "CAN_EDIT_ENTRY", "CAN_DELETE", "CAN_TAG_APPROVED", "CAN_POST", "CAN_REVERSE", "CAN_CANCEL",
         "CAN_BACKDATE", "CAN_FUTUREDATE", "CAN_POST_AUTO", "CAN_POST_PARTIALPAY", "CAN_POST_OVERPAY", "CAN_POST_UNCLEAREDDEP",
         "CAN_POST_WITH_HOLD_DEP", "CAN_POST_RESULTSNEGATIVE", "CAN_SEE_OTHER_USERS_TRANS", "CAN_BACKDATE_CLOSEDBOOKS");
-    static final List<String> TRANSACTION_LABELS = List.of(
-        "Find", "New", "Edit", "Edit entry", "Delete", "Tag approved", "Post", "Reverse", "Cancel",
-        "Back-date", "Future-date", "Post automatically", "Post partial payment", "Post over-payment", "Post uncleared deposit",
-        "Post with hold", "Post if result is negative", "See others' transactions", "Back-date closed books");
 
     /** What this person may do with each type of transaction. */
     @GetMapping("/transaction-types")
@@ -467,8 +403,8 @@ class UserProfileController {
                     // never set for this person: start the type with nothing allowed, then give what was ticked
                     Integer known = jdbc.queryForObject("SELECT COUNT(*) FROM transtype WHERE TransTypeID = ?", Integer.class, c.code());
                     if (known == null || known == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction type " + c.code() + " is not in this cooperative's list of types. Nothing was saved. Reload the page and choose again.");
-                    jdbc.update("INSERT INTO access_trans (BR_CODE, USERID, TR_CODE, " + String.join(", ", TRANSACTION_COLUMNS) + ") VALUES (?, ?, ?"
-                        + ", 0".repeat(TRANSACTION_COLUMNS.size()) + ")", branch, userId, c.code());
+                    jdbc.update("INSERT INTO access_trans (BR_CODE, USERID, TR_CODE, " + String.join(", ", STORED_TRANSACTION_COLUMNS) + ") VALUES (?, ?, ?"
+                        + ", 0".repeat(STORED_TRANSACTION_COLUMNS.size()) + ")", branch, userId, c.code());
                     now = List.of(0);
                 }
                 int next = c.allowed() ? 1 : 0;

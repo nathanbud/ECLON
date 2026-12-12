@@ -162,7 +162,7 @@ class AccessRequestController {
         int code = r.trCode();
         List<Integer> now = jdbc.query("SELECT CAN_NEW FROM access_trans WHERE BR_CODE = ? AND USERID = ? AND TR_CODE = ? FOR UPDATE", (rs, i) -> rs.getInt(1), ids[0], ids[1], code);
         if (now.isEmpty()) {
-            List<String> cols = UserProfileController.TRANSACTION_COLUMNS;
+            List<String> cols = UserProfileController.STORED_TRANSACTION_COLUMNS;
             jdbc.update("INSERT INTO access_trans (BR_CODE, USERID, TR_CODE, " + String.join(", ", cols) + ") VALUES (?, ?, ?" + ", 0".repeat(cols.size()) + ")", ids[0], ids[1], code);
         }
         if (now.isEmpty() || now.get(0) != 1) {

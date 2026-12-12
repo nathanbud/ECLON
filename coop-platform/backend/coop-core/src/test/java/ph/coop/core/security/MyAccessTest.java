@@ -43,7 +43,7 @@ class MyAccessTest {
         assertFalse(first.changed());
         var flag = first.items().stream().filter((i) -> i.key().equals("AccessCanAddLoanApplication")).findFirst().orElseThrow();
         assertEquals("No", flag.value());
-        assertEquals("Receivables · Loan process", flag.group());
+        assertEquals("Loans · Loan process", flag.group());
         assertEquals("1 · Profiling", flag.label());
         assertTrue(first.items().stream().anyMatch((i) -> i.key().startsWith("TRANS:")) || first.items().size() > 50, "transaction rights are listed too");
 
