@@ -60,3 +60,5 @@ so the logo and menu, Home, search, business day, clock, the person and the app'
 leaving with unsaved changes. Its toolbar ends with `WindowButtons` (from `TopBar`, the accent-coloured panel the app's own Minimize/Maximize/Close
 use): Minimize hides the window to a bar at the foot of the screen (name, changes not saved, Restore, Close; edits kept), Maximize fills the space
 under the title bar, Close as before.
+**Colour in the window's toolbar (2026-12-12).** Before the window buttons, a swatch of the colour in use opens the side menu's colour choice
+(`ui/ColourChoice.tsx`, moved out of `nav/SideNav.tsx` and used by both: a swatch per accent, the default marked, administrators can make it everyone's default).

@@ -1,4 +1,4 @@
-import { Autocomplete, Avatar, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Divider, FormControlLabel, ListItemIcon, ListItemText, Menu, IconButton, MenuItem, Tab, Tabs, TextField, Tooltip, Typography, type Theme } from '@mui/material'
+import { Autocomplete, Avatar, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Divider, FormControlLabel, ListItemIcon, ListItemText, Menu, Popover, IconButton, MenuItem, Tab, Tabs, TextField, Tooltip, Typography, type Theme } from '@mui/material'
 import { visuallyHidden } from '@mui/utils'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
@@ -24,6 +24,9 @@ import { RADIUS } from './theme'
 import { flatIcon, titleBar } from './titleBar'
 import { WindowButtons } from './TopBar'
 import { useLeaveGuard } from './leaveGuard'
+import { ColourChoice } from './ui/ColourChoice'
+import { accentOf } from './accents'
+import { useThemeMode } from './theme'
 
 /** A person's access by the work it is for: who they are, their roles, then the settings of each kind of work, and the per-type rights last. */
 const TABS = [
@@ -209,6 +212,26 @@ const TITLE_BAR_H = 44
 /** The record actions of the person's window, as in the member profile: Edit, Save and Cancel with their shortcuts. */
 const RECORD_ACTIONS = ACTIONS.filter((a) => ['Edit', 'Save', 'Cancel'].includes(a.label))
 
+/** The colour theme, as at the foot of the side menu: a swatch of the colour in use, opening the same choice. */
+function ColourButton() {
+  const { accent, resolved } = useThemeMode()
+  const [at, setAt] = useState<HTMLElement | null>(null)
+  const a = accentOf(accent)
+  return (
+    <>
+      <Tooltip title={`Colour: ${a.label}`}>
+        <IconButton size="small" sx={flatIcon} aria-label={`Colour, ${a.label}`} aria-haspopup="dialog" aria-expanded={!!at} onClick={(e) => setAt(e.currentTarget)}>
+          <Box aria-hidden sx={{ width: 14, height: 14, borderRadius: '50%', bgcolor: resolved === 'dark' ? a.dark : a.light, boxShadow: (t) => `inset 0 0 0 1px ${t.palette.divider}` }} />
+        </IconButton>
+      </Tooltip>
+      <Popover open={!!at} anchorEl={at} onClose={() => setAt(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        slotProps={{ paper: { sx: { p: 1, pt: 0, minWidth: 260, mt: 0.5, borderRadius: `${RADIUS}px` } } }}>
+        <ColourChoice />
+      </Popover>
+    </>
+  )
+}
+
 /**
  * The "Account" menu in the window's header, like the member profile's "Member Profile" menu: Edit, Save and Cancel, each with its shortcut, disabled
  * while it cannot run, and why editing is not possible under them.
@@ -358,6 +381,7 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
               {editing ? (saving ? 'Saving…' : changes === 0 ? 'Editing. No changes yet.' : `Editing. ${changes} change${changes === 1 ? '' : 's'} not saved.`) : editReason}
             </Typography>
           )}
+          <ColourButton />
           <WindowButtons label="This window" maximized={maximized} onMinimize={() => setMinimized(true)} onMaximize={() => setMaximized((m) => !m)} onClose={requestClose} />
         </Box>
 
