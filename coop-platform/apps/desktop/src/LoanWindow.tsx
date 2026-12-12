@@ -131,7 +131,7 @@ export default function LoanWindow() {
       {l && d && (
         <>
           <Box component="header" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flexWrap: 'wrap', flex: 'none' }}>
-            <Box aria-hidden sx={(th) => ({ width: 36, height: 36, display: 'grid', placeItems: 'center', borderRadius: `${SURFACE_RADIUS}px`, color: th.palette.primary.main, bgcolor: alpha(th.palette.primary.main, 0.12), fontSize: 18 })}><FiFileText /></Box>
+            <Box aria-hidden sx={(th) => ({ width: 36, height: 36, display: 'grid', placeItems: 'center', borderRadius: `${SURFACE_RADIUS}px`, color: th.palette.primary.main, bgcolor: alpha(th.palette.primary.main, 0.12), fontSize: 17 })}><FiFileText /></Box>
             <Box sx={{ flex: 1, minWidth: 200 }}>
               <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
                 <Typography variant="h4" component="h1">{l.type ?? `Type ${l.typeCode}`}</Typography>

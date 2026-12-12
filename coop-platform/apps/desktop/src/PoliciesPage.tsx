@@ -211,7 +211,7 @@ export default function PoliciesPage() {
             </Box>
             {lastChange && (
               <Box sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 1, borderRadius: 1, border: 1, borderColor: 'divider', bgcolor: alpha(t.palette.background.paper, 0.6) })}>
-                <Box component="span" aria-hidden sx={{ color: 'primary.main', fontSize: 18, display: 'grid' }}><FiCalendar /></Box>
+                <Box component="span" aria-hidden sx={{ color: 'primary.main', fontSize: 17, display: 'grid' }}><FiCalendar /></Box>
                 <Box>
                   <Typography variant="caption" color="text.secondary" component="p">Last changed</Typography>
                   <Typography variant="body2" component="p">{when(lastChange.updatedAt!)}{lastChange.updatedBy ? ` by ${lastChange.updatedBy}` : ''}</Typography>
@@ -276,7 +276,7 @@ export default function PoliciesPage() {
                             <Box component="li" key={p.key} sx={{ display: 'grid', gridTemplateColumns: COLUMNS, alignItems: 'center', columnGap: 1.5, rowGap: 0.5, px: 1, py: 1,
                               borderTop: 1, borderColor: 'divider', '&:first-of-type': { borderTop: 0 } }}>
                               <Box sx={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: 1 }}>
-                                <Box aria-hidden sx={(t) => ({ flex: '0 0 auto', width: 26, height: 26, borderRadius: 1, display: 'grid', placeItems: 'center', fontSize: 14,
+                                <Box aria-hidden sx={(t) => ({ flex: '0 0 auto', width: 26, height: 26, borderRadius: 1, display: 'grid', placeItems: 'center', fontSize: 13,
                                   color: 'primary.main', bgcolor: alpha(t.palette.primary.main, 0.09) })}>{kindIcon(p.kind)}</Box>
                                 <Typography variant="body1" sx={{ minWidth: 0 }}>{p.label}</Typography>
                                 <InfoTip label={`About ${p.label}`}>{p.help}</InfoTip>

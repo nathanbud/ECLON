@@ -51,7 +51,7 @@ export function Checklist({ branchCode, scope, period, canEdit }: { branchCode: 
               const pending = i.status === 'OPEN' || i.status === 'ATTENTION'
               return (
                 <Box key={i.key} role="listitem" sx={(t) => ({ display: 'flex', gap: 1.25, alignItems: 'flex-start', px: 1.75, py: 1.25, borderTop: n === 0 ? 0 : `1px solid ${t.palette.divider}` })}>
-                  <Box aria-hidden sx={{ color: s.color, fontSize: 16, mt: '2px' }}>{s.icon}</Box>
+                  <Box aria-hidden sx={{ color: s.color, fontSize: 15, mt: '2px' }}>{s.icon}</Box>
                   <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Typography variant="subtitle2" component="p">{i.label}</Typography>
                     <Typography variant="body2" color="text.secondary">{i.help}</Typography>
