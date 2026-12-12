@@ -286,11 +286,21 @@ class UserAccountController {
     /** switchedOn: the Member tab permissions this grant switched on, by their label (empty when they were all on already, or for another role). */
     record Granted(String role, List<String> switchedOn) {}
 
+    /**
+     * Nobody changes their own roles, whatever the role: roles keep duties apart (a purchaser and the purchase approver, a bookkeeper and the
+     * accountant), so another administrator gives or takes them, and the audit log shows who. The screen greys the switches out too; this is the rule.
+     */
+    private static void refuseOwnRoles(Authentication auth, String name, String what) {
+        if (name.equalsIgnoreCase(auth.getName()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot " + what + " a role on your own account, so nothing was saved. Ask another administrator to change your roles.");
+    }
+
     @PutMapping("/admin/users/{username}/roles/{role}")
     @PreAuthorize("hasRole('ADMIN')")
     Granted grant(@PathVariable String username, @PathVariable String role, Authentication auth) {
         String r = checkRole(role);
         String name = canonicalName(username);
+        refuseOwnRoles(auth, name, "give yourself");
         // The role and the permissions that come with it are written together: if either fails, neither stays.
         return tx.execute((status) -> {
             List<String> switchedOn = r.equals(OFFICER) ? switchOnMemberPermissions(auth.getName(), name) : List.of();
@@ -355,6 +365,7 @@ class UserAccountController {
     void revoke(@PathVariable String username, @PathVariable String role, Authentication auth) {
         String r = checkRole(role);
         String name = canonicalName(username);
+        refuseOwnRoles(auth, name, "take away from yourself");
         jdbc.update("DELETE FROM ecis_user_role WHERE username = ? AND role = ?", name, r);
         audit(auth.getName(), "ROLE_REVOKED", name, r);
     }

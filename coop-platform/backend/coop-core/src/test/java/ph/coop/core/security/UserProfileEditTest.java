@@ -115,6 +115,22 @@ class UserProfileEditTest {
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_user_role WHERE username = 'tester' AND role = 'MEMBERSHIP_OFFICER'", Integer.class));
     }
 
+    @Test void nobodyGivesThemselvesOrTakesAwayAnyRole() {
+        jdbc.update("DELETE FROM ecis_user_role WHERE username = 'tester'");
+        jdbc.update("INSERT INTO ecis_user_role (username, role, granted_by, granted_at) VALUES ('tester', 'AUDITOR', 'someone', NOW())");
+        for (String role : List.of("ACCOUNTANT", "BOOKKEEPER", "PURCHASE_APPROVER")) {
+            var e = assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> accounts.grant("tester", role, tester), role);
+            assertEquals(403, e.getStatusCode().value());
+            assertTrue(e.getReason().contains("your own account") && e.getReason().contains("nothing was saved"), e.getReason());
+        }
+        // any spelling of their own name
+        assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> accounts.grant("TESTER", "ACCOUNTANT", tester));
+        var e = assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> accounts.revoke("tester", "AUDITOR", tester));
+        assertTrue(e.getReason().contains("take away from yourself"), e.getReason());
+        assertEquals(List.of("AUDITOR"), jdbc.queryForList("SELECT role FROM ecis_user_role WHERE username = 'tester'", String.class), "nothing changed");
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE entity_id = 'tester' AND action IN ('ROLE_GRANTED', 'ROLE_REVOKED') AND username = 'tester'", Integer.class));
+    }
+
     @Test void otherRolesTouchNoPermission() {
         jdbc.update("DELETE FROM ecis_user_role WHERE username = ? AND role = 'ACCOUNTANT'", person);
         String was = stored("AccessCanEditClient");
