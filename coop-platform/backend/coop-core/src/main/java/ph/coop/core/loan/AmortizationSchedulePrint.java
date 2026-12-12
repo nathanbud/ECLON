@@ -76,12 +76,17 @@ public class AmortizationSchedulePrint {
     }
 
     /**
-     * The yearly rate the member pays on the amount borrowed, as the old printout shows it ("Effective"): the total interest over the principal and the
-     * years of the term (12 % a year on a diminishing balance over 10 years comes to about 6.06 %).
+     * The yearly rate the payments on this schedule cost on the amount borrowed: the rate at which they are worth the principal at release (see
+     * {@link TruthInLending}), on interest alone, since the charges taken at release are known only once the deductions are in (they are on the Disclosure
+     * Statement). The old printout divided the total interest by the principal and the years, which on a diminishing balance comes to about half the rate
+     * (12 % over 10 years printed 6.06 %) and understated the cost.
      */
-    static BigDecimal effectiveRate(BigDecimal totalInterest, BigDecimal principal, int termMonths) {
-        if (principal.signum() <= 0 || termMonths <= 0) return BigDecimal.ZERO.setScale(2);
-        return totalInterest.multiply(BigDecimal.valueOf(1200)).divide(principal.multiply(BigDecimal.valueOf(termMonths)), 2, RoundingMode.HALF_UP);
+    static BigDecimal effectiveRate(List<Line> lines, BigDecimal principal) {
+        if (principal.signum() <= 0 || lines.isEmpty()) return BigDecimal.ZERO.setScale(2);
+        LocalDate release = lines.get(0).date();
+        List<TruthInLending.Payment> due = lines.stream().filter((l) -> l.total().signum() > 0).map((l) -> new TruthInLending.Payment(l.date(), l.principal(), l.interest())).toList();
+        Double monthly = TruthInLending.monthlyRate(principal, release, due);
+        return monthly == null ? BigDecimal.ZERO.setScale(2) : BigDecimal.valueOf(monthly * 1200).setScale(2, RoundingMode.HALF_UP);
     }
 
     Sheet sheet(int branch, int clientId, int typeCode, Map<String, Object> type, Integer purpose, BigDecimal amount, LoanApplicationController.Planned planned,
@@ -101,7 +106,6 @@ public class AmortizationSchedulePrint {
         String typeName = str(type.get("SLTypeM_DESC"));
         String unit = desc("SELECT TermDesc FROM term WHERE TermID = ?", planned.unit());
         List<Line> lines = lines(planned.rows());
-        BigDecimal interest = lines.stream().map(Line::interest).reduce(BigDecimal.ZERO, BigDecimal::add);
         Object penalty = type.get("SLTypePEN_RATE");
         LocalDate first = planned.rows().size() > 1 ? planned.rows().get(1).dueDate() : null;
         return new Sheet(coopName(str(o.get("ACRONYM"))), str(o.get("BranchesDesc")), str(o.get("Address")), str(o.get("TIN")),
@@ -110,7 +114,7 @@ public class AmortizationSchedulePrint {
             officer.isBlank() ? "n/a" : officer, refNo == null ? "New" : "Applied", str(c.get("GeoDesc")), amount,
             desc("SELECT PaymentModeDesc FROM paymentmode WHERE PaymentModeID = ?", planned.paymentMode()),
             BigDecimal.valueOf(planned.terms()).setScale(2) + " " + (unit.isBlank() ? (planned.unit() == YEARS ? "Years" : "Months") : unit),
-            planned.rate(), effectiveRate(interest, amount, planned.termMonths()),
+            planned.rate(), effectiveRate(lines, amount),
             desc("SELECT AmorTypeDesc FROM amortype WHERE AmorTypeID = ?", type.get("SLTypeAMORTYPE")),
             desc("SELECT PaymentModeDesc FROM paymentmode WHERE PaymentModeID = ?", type.get("SLTypeIPMT_MODE")),
             penalty == null ? null : (BigDecimal) penalty, desc("SELECT PaymentModeDesc FROM paymentmode WHERE PaymentModeID = ?", type.get("SLTypePEN_MODE")),
@@ -190,7 +194,8 @@ public class AmortizationSchedulePrint {
         return r;
     }
 
-    private String coopName(String acronym) {
+    /** The cooperative's name for printed documents: the report header, else the branding, else the configured name, else the office acronym. */
+    String coopName(String acronym) {
         for (String sql : new String[] {"SELECT coop_name FROM coopsystem_report_header LIMIT 1", "SELECT coop_name FROM ecis_branding LIMIT 1"}) {
             try {
                 String n = desc(sql);

@@ -3,7 +3,7 @@ import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import {
-  approveLoanApplication, cancelLoanApplication, disapproveLoanApplication, getLoanApplication, getLoanRelease, verifyLoanApplication,
+  approveLoanApplication, cancelLoanApplication, disapproveLoanApplication, getDisclosurePdf, getLoanApplication, getLoanRelease, verifyLoanApplication,
   type LoanApplicationDetail, getLoanAppPermissions, getLoanAppTemplate, saveLoanDeductions,
 } from './api'
 import { announceLoanApplicationSaved, closeThisWindow, FORM_SIZE, resizeThisWindow, SEARCH_SIZE } from './detachedWindow'
@@ -17,6 +17,7 @@ import LoanDeductionFields, { deductionInput, type DeductionAmounts, type Payoff
 import { notifyError } from './ui/notices'
 import { Loading } from './ui/Loading'
 import { InfoTip } from './appleUi'
+import { printPdf } from './ui/printPdf'
 
 
 const STEPS = [{ label: 'Profiling' }, { label: 'Deduction' }, { label: 'Verification' }, { label: 'Approval' }, { label: 'Loan Release' }]
@@ -166,6 +167,15 @@ export default function LoanApplicationWindow() {
     onSuccess: done, onError: fail,
   })
   const busy = verify.isPending || approve.isPending || end.isPending
+  // The Truth in Lending disclosure, for the member to read and sign before release: only once the deductions (the charges and net proceeds) are known.
+  const disclose = useMutation({
+    mutationFn: () => getDisclosurePdf(appId!).then((f) => printPdf(f, `disclosure-statement-${appId}.pdf`)),
+    onError: notifyError,
+    meta: { done: (how: unknown) => (how === 'saved' ? 'The disclosure statement was saved as a PDF; open it to print.' : 'The disclosure statement is ready to print.') },
+  })
+  const disclosure = appId != null && !waiting && !stopped && (
+    <Button disabled={disclose.isPending} onClick={() => disclose.mutate()}>{disclose.isPending ? 'Preparing…' : 'Disclosure statement'}</Button>
+  )
 
   const canEnd = status === NEW || status === VERIFIED || status === APPROVED
   const endRow = canEnd && (
@@ -188,7 +198,7 @@ export default function LoanApplicationWindow() {
   } else if (viewing === 2) {
     page = (
       <StepPage title="Verification" hint="Check the application, the member's record and documents, and the figures from the Deduction step."
-        actions={<>{endRow}{status === NEW && !waiting && <Button variant="contained" disabled={busy} onClick={() => verify.mutate()}>Verify</Button>}
+        actions={<>{endRow}{disclosure}{status === NEW && !waiting && <Button variant="contained" disabled={busy} onClick={() => verify.mutate()}>Verify</Button>}
           {status != null && status !== NEW && !stopped && <Chip color="success" variant="outlined" label="Verified" />}</>}>
         {waiting && <Alert severity="info" sx={{ mb: 1 }}>The deductions are not in yet, so this application cannot be verified.</Alert>}
         {needDetail((x) => <><Summary d={x} />{problems}<Lines d={x} /></>)}
@@ -207,7 +217,7 @@ export default function LoanApplicationWindow() {
   } else if (viewing === 1) {
     page = (
       <StepPage title="Deduction" hint="Fees, share capital and pay-offs come out of the proceeds. This is the net the member receives."
-        actions={<>{endRow}{!stopped && <Chip color="success" variant="outlined" label="Deductions done" />}</>}>
+        actions={<>{endRow}{disclosure}{!stopped && <Chip color="success" variant="outlined" label="Deductions done" />}</>}>
         {needDetail((x) => (
           <>
             <Summary d={x} />{problems}<Lines d={x} />
@@ -220,7 +230,7 @@ export default function LoanApplicationWindow() {
   } else if (viewing === 3) {
     page = (
       <StepPage title="Approval" hint="Approving creates the release voucher. The encoder cannot approve, and the verifier cannot approve unless an administrator allowed it."
-        actions={<>{endRow}{(status === NEW || status === VERIFIED) && !waiting && <Button variant="contained" disabled={busy || !!d?.problems.length} onClick={() => approve.mutate()}>Approve</Button>}
+        actions={<>{endRow}{disclosure}{(status === NEW || status === VERIFIED) && !waiting && <Button variant="contained" disabled={busy || !!d?.problems.length} onClick={() => approve.mutate()}>Approve</Button>}
           {status === APPROVED && <Chip color="success" variant="outlined" label="Approved" />}</>}>
         {needDetail((x) => (
           <>
@@ -234,7 +244,7 @@ export default function LoanApplicationWindow() {
     const v = voucher.data?.voucher
     page = (
       <StepPage title="Loan Release" hint="The money is released in Front Office > Disburse (Loan releases waiting) by the people allowed to release it: the voucher is approved by one person and posted by another."
-        actions={<>{endRow}
+        actions={<>{endRow}{disclosure}
           {releaseStatus === 'WAITING FOR APPROVAL' && <Chip color="warning" variant="outlined" label="Waiting for release in Front Office" />}
           {releaseStatus === 'APPROVED' && <Chip color="warning" variant="outlined" label="Approved, waiting to be posted in Front Office" />}
           {releaseStatus === 'POSTED' && <Chip color="success" label={d?.item.releasedOn ? `Released on ${d.item.releasedOn}` : 'Released'} />}</>}>

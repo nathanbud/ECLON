@@ -380,6 +380,14 @@ public class LoanApplicationWorkflowController {
         return n.isEmpty() || n.get(0) == null ? "" : n.get(0).toUpperCase();
     }
 
+    /** The branch of a person who may work on loan applications (any step); refused otherwise. For the documents printed from an application. */
+    int workBranch(String username) {
+        Staff s = staff(username);
+        if (!s.anyStep()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You may not work on loan applications, so nothing was printed. "
+            + "Ask an administrator to give you a loan step (Settings > Users > a person > Loans).");
+        return s.branch();
+    }
+
     private Staff staff(String username) {
         List<Staff> r = jdbc.query("SELECT AccessID, AccessBR_CODE, COALESCE(AccessCanAddLoanApplication, 0), COALESCE(AccessCanVerifyLoanApplication, 0), COALESCE(AccessCanApproveLoanApplication, 0), "
                 + steps.deductionFlagSql("") + " FROM access WHERE AccessUserName = ? AND COALESCE(AccessIsDisabled, 0) = 0 LIMIT 1",

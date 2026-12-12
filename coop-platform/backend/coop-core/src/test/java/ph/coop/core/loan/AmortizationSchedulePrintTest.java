@@ -45,7 +45,8 @@ class AmortizationSchedulePrintTest {
         line(s.get(120), "2036-04-24", "8.50", "833.73", "0.00");
         BigDecimal interest = s.stream().map(AmortizationSchedulePrint.Line::interest).reduce(BigDecimal.ZERO, BigDecimal::add);
         assertEquals(new BigDecimal("60556.39"), interest);
-        assertEquals(new BigDecimal("6.06"), AmortizationSchedulePrint.effectiveRate(interest, new BigDecimal("100000.00"), 120));
+        // what the payments cost on the amount borrowed: the 12 % itself on a diminishing balance (the old printout showed 6.06 %, half of it)
+        assertEquals(new BigDecimal("12.00"), AmortizationSchedulePrint.effectiveRate(s, new BigDecimal("100000.00")));
     }
 
     @Test

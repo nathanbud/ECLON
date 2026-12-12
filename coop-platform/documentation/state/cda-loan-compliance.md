@@ -52,9 +52,7 @@ In line:
   and schedule printed; collateral required where the type says so; co-maker must be a member and not the borrower; CIC submission.
 
 Gaps (nothing in the app checks or produces these yet):
-1. **No disclosure statement**: the amortization printout shows no finance charges, no net proceeds and no finance charge as a % of the loan.
-   Its "Effective" rate is total interest ÷ principal ÷ years (12% diminishing over 10 years prints as 6.06%), which understates the cost and
-   leaves fees out: not the true effective cost MC 2024-07 Art. II sec. 2 asks for.
+1. ~~No disclosure statement~~: built 2026-12-12 (below).
 2. **Rate cap**: a loan type accepts any rate up to 100% a year; no check against 3% a month (36% a year) including fees.
 3. **Term**: no 5-year limit or warning (up to 600 months accepted if the type allows it).
 4. **Co-makers**: the type's minimum (`SLTypeMINCOMKR`) is stored but not enforced; no rule that an unsecured loan has one; the spouse is not
@@ -68,3 +66,23 @@ Gaps (nothing in the app checks or produces these yet):
 11. **Prepayment fee**: nothing records or discloses one.
 12. **Write-off grounds** (death, insolvency, unknown whereabouts) and a register of written-off loans for collection: not recorded.
 13. **Assets acquired in settlement** (dacion, foreclosure): no module.
+
+## Disclosure statement (built 2026-12-12)
+
+`GET /api/loan-applications/{id}/disclosure/pdf` (`LoanDisclosureController`; anyone with a loan application step, `LoanApplicationWorkflowController.workBranch`),
+refused (409) while the application waits for its deductions. Built from what the application saved: `loan` (amount, `LoanINT_RATE`, term, payment mode),
+`amortsched` (first row = release) and `loandeduc`. Figures in `TruthInLending` (pure), PDF in `DisclosureStatementPdf` (OpenPDF, letter, one page, laid out
+after the old system's statement `pics/disclosureagreement.pdf`). Written to `ecis_data_export` and audited `loan.application.disclosure.print`.
+
+- **Finance charge or not** (`TruthInLending.kind`): not a charge when the money stays the member's or pays an old debt: classes 22 savings, 24 time deposit,
+  31 share capital, 29 only for the member's own vouchers-payable type (Product roles); pay-offs of loans (12, another loan or this loan's principal),
+  13 receivables, 25 investment plan. Everything else is a charge: this loan's own lines (service fee, advance interest), chart accounts (insurance, fees),
+  other payables and funds (26, 29 others: mutual assistance, registry fees). The old system's `ISINCLUDEEFFECTIVEINTRATE` flag is not used: it counts share
+  capital and savings as charges and leaves some advance interest out (its sample prints 4.12% effective on an 8% loan with 4,323 of fees).
+- **Effective rate**: the monthly rate at which the scheduled payments (principal + interest), discounted over days / (365/12) from release, equal what is
+  received for the credit (loan less finance charges deducted); shown per month (against the 3% a month ceiling) and per year (x 12). Bisection, -99% to 100%.
+- **Not confirmed**: whether funds such as mutual assistance or hospitalization funds should count as finance charges for each cooperative (counted now,
+  as charges incidental to the credit); a loan type that takes interest in advance and also schedules interest would count both.
+- The amortization printout's "Effective" is now the same rate on interest alone (12% diminishing prints 12.00%, was 6.06%).
+- Tests: `TruthInLendingTest`, `LoanDisclosureTest` (database; skipped where no application has deductions and a schedule), `AmortizationSchedulePrintTest`,
+  `LoanDisclosureButton.test.tsx`. The PDF's layout has not been looked at on screen or paper.
