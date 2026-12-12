@@ -7,6 +7,7 @@ import { openLoanApplicationWindow } from './detachedWindow'
 import { money } from './FoTransactionForm'
 import { Segmented } from './appleUi'
 import { glass } from './glass'
+import { SURFACE_RADIUS } from './theme'
 import { FILTERS, type LoanFilter } from './LoanMenu'
 import { LoanStepStatus } from './LoanStepStatus'
 import { NetProceedsChoice } from './LoanNetProceeds'
@@ -119,14 +120,30 @@ export function LoanApplicationsPanel({ full, filter = 'all', onShowAll, onFilte
         <DialogTitle>Loan application {a?.documentNo}</DialogTitle>
         <DialogContent>
           {a && (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1, flexWrap: 'wrap' }}>
-              <Typography sx={{ flex: 1, minWidth: 240 }} color="text.secondary">{a.clientName ?? `Member ${a.clientId}`} · {a.typeName} · {money(a.amount)} over {a.terms} months · loan ref {a.refNo} · {a.statusName}</Typography>
+            <Box component="section" aria-label="About this application"
+              sx={{ border: '1px solid', borderColor: 'divider', borderRadius: `${SURFACE_RADIUS}px`, px: 1.5, py: 1.25, mb: 1.5, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+              <Box component="dl" sx={{ m: 0, flex: 1, minWidth: 280, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', columnGap: 2, rowGap: 1 }}>
+                {[
+                  ['Member', a.clientName ?? `Member ${a.clientId}`],
+                  ['Loan type', a.typeName ?? `Type ${a.typeCode}`],
+                  ['Amount', money(a.amount)],
+                  ['Terms', `${a.terms} months`],
+                  ['Loan ref', String(a.refNo)],
+                  ['Status', a.statusName],
+                ].map(([k, v]) => (
+                  <Box key={k} sx={{ minWidth: 0 }}>
+                    <Typography component="dt" variant="caption" color="text.secondary">{k}</Typography>
+                    <Typography component="dd" variant="subtitle2" sx={{ m: 0, fontVariantNumeric: 'tabular-nums' }} noWrap>{v}</Typography>
+                  </Box>
+                ))}
+              </Box>
               <LoanStepStatus application={a} />
             </Box>
           )}
           {a && <NetProceedsChoice applicationId={a.id} />}
           {detail.data?.problems.map((p) => <Alert key={p} severity="warning" sx={{ mb: 1 }}>{p}</Alert>)}
           {detail.isLoading || detail.isError ? <LoadingBlock q={detail} what="the release voucher preview" /> : (
+            <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: `${SURFACE_RADIUS}px`, overflow: 'hidden' }}>
             <Table size="small" aria-label="Release voucher preview">
               <TableHead><TableRow><TableCell>Line</TableCell><TableCell>Account</TableCell><TableCell align="right">Debit</TableCell><TableCell align="right">Credit</TableCell></TableRow></TableHead>
               <TableBody>
@@ -139,6 +156,7 @@ export function LoanApplicationsPanel({ full, filter = 'all', onShowAll, onFilte
                 ))}
               </TableBody>
             </Table>
+            </Box>
           )}
           {a && releaseWords(a) && <Alert severity={isReleased(a) ? 'success' : 'info'} sx={{ mt: 1.5 }}>{releaseWords(a)}.</Alert>}
           {a?.waitingForDeductions && <Alert severity="info" sx={{ mt: 1.5 }}>This application waits for its deductions. It can be verified once someone who may do the Deduction step fills them in.</Alert>}
@@ -150,17 +168,18 @@ export function LoanApplicationsPanel({ full, filter = 'all', onShowAll, onFilte
               : 'This is the voucher approval will create. You cannot verify or approve an application you encoded, and the verifier cannot approve it.'}
           </Typography>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setOpen(null)}>Close</Button>
-          {a && <Button onClick={() => { if (openLoanApplicationWindow({ applicationId: a.id })) setOpen(null) }}>Open step by step</Button>}
-          {a && !isReleased(a) && !cancelling && !disapproving && <Button color="error" disabled={busy} onClick={() => setCancelling(true)}>Cancel application</Button>}
-          {a && !disapproving && !cancelling && (a.status === 1 || a.status === 2) && <Button color="error" disabled={busy} onClick={() => setDisapproving(true)}>Disapprove</Button>}
-          {a && disapproving && <Button color="error" variant="outlined" disabled={busy || !reason.trim()} onClick={() => disapprove.mutate(a)}>Confirm disapprove</Button>}
-          {a && cancelling && <Button color="error" variant="outlined" disabled={busy || !reason.trim()} onClick={() => cancel.mutate(a)}>Confirm cancel</Button>}
+        <DialogActions sx={{ px: 3, pb: 2, gap: 1, flexWrap: 'wrap', '& > :not(style) ~ :not(style)': { ml: 0 } }}>
+          {a && !isReleased(a) && !cancelling && !disapproving && <Button variant="outlined" color="error" disabled={busy} onClick={() => setCancelling(true)}>Cancel application</Button>}
+          {a && !disapproving && !cancelling && (a.status === 1 || a.status === 2) && <Button variant="outlined" color="error" disabled={busy} onClick={() => setDisapproving(true)}>Disapprove</Button>}
+          {a && disapproving && <Button variant="contained" color="error" disabled={busy || !reason.trim()} onClick={() => disapprove.mutate(a)}>Confirm disapprove</Button>}
+          {a && cancelling && <Button variant="contained" color="error" disabled={busy || !reason.trim()} onClick={() => cancel.mutate(a)}>Confirm cancel</Button>}
+          <Box sx={{ flex: 1 }} />
+          <Button variant="outlined" onClick={() => setOpen(null)}>Close</Button>
+          {a && <Button variant="outlined" onClick={() => { if (openLoanApplicationWindow({ applicationId: a.id })) setOpen(null) }}>Open step by step</Button>}
           {a?.waitingForDeductions && perms.data?.canDeduct && (
             <Button variant="contained" onClick={() => { if (openLoanApplicationWindow({ branchCode: a.branchCode, clientId: a.clientId, applicationId: a.id })) setOpen(null) }}>Do the deductions</Button>
           )}
-          {a?.status === 1 && !a.waitingForDeductions && <Button disabled={busy} onClick={() => verify.mutate(a)}>Verify</Button>}
+          {a?.status === 1 && !a.waitingForDeductions && <Button variant="outlined" disabled={busy} onClick={() => verify.mutate(a)}>Verify</Button>}
           {a && (a.status === 1 || a.status === 2) && !a.waitingForDeductions && <Button variant="contained" disabled={busy || !!detail.data?.problems.length} onClick={() => approve.mutate(a)}>Approve</Button>}
         </DialogActions>
       </Dialog>

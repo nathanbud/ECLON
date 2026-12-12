@@ -13,6 +13,8 @@ vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
   getLoanAppPermissions: () => perms(),
   getLoanApplications: () => waiting(),
+  getLoanApplication: async () => ({ item: ((await waiting()) as unknown[])[0], lines: [{ account: '1-21-1', description: 'Loan principal', amount: 100000 }, { account: '1-11-1', description: 'Cash', amount: -100000 }], totalDeductions: 0, netProceeds: 100000, problems: [], boardApproval: false, dosri: null, reviews: [], reviewsAvailable: true, securities: [], lienNeeded: false, securitiesAvailable: true }),
+  getNetProceedsTo: () => Promise.resolve(null),
 }))
 vi.mock('./session', () => ({ useMe: () => ({ username: 'clerk', name: 'Clerk', roles: [], canEdit: false, canApprove: false, admin: false, mustChangePassword: false, branchCode: 1 }) }))
 vi.mock('./toolbarSlot', () => ({ ToolbarPortal: ({ children }: { children: React.ReactNode }) => <div data-testid="title-bar">{children}</div> }))
@@ -116,6 +118,23 @@ describe('Loan Module', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Search Loan applications waiting' }), 'Reyes')
     expect(within(grid).queryByRole('row', { name: /of Osting/ })).toBeNull()
     expect(within(grid).getByRole('row', { name: /of Reyes, Ben$/ })).toBeInTheDocument()
+  })
+
+  it('opens an application with its facts in a bordered panel and push buttons, the destructive ones apart', async () => {
+    perms.mockResolvedValue({ canAdd: true, canDeduct: true, canVerify: true, canApprove: true })
+    waiting.mockImplementation(() => Promise.resolve([{ id: 9, documentNo: 'D9', clientId: 9, clientName: 'Osting, Samson M.', typeCode: 21, typeName: 'Salary loan', refNo: 4, amount: 100000, terms: 12, status: 1, statusName: 'New', encodedByName: 'Jb Ferrer', date: '2099-04-24', voucherYear: null, voucherControlNo: null, branchCode: 1, waitingForDeductions: false }]))
+    show()
+    await userEvent.click(await screen.findByRole('row', { name: /of Osting, Samson M\.$/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Loan application D9' })
+    const facts = within(dialog).getByRole('region', { name: 'About this application' })
+    for (const [k, v] of [['Member', 'Osting, Samson M.'], ['Loan type', 'Salary loan'], ['Amount', '100,000.00'], ['Terms', '12 months'], ['Loan ref', '4'], ['Status', 'New']]) {
+      expect(within(facts).getByText(k).nextElementSibling).toHaveTextContent(v)
+    }
+    for (const name of ['Close', 'Open step by step', 'Verify']) expect(within(dialog).getByRole('button', { name })).toHaveClass('MuiButton-outlined')
+    expect(within(dialog).getByRole('button', { name: 'Approve' })).toHaveClass('MuiButton-contained')
+    for (const name of ['Cancel application', 'Disapprove']) expect(within(dialog).getByRole('button', { name })).toHaveClass('MuiButton-outlined', 'MuiButton-colorError')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Disapprove' }))
+    expect(within(dialog).getByRole('button', { name: 'Confirm disapprove' })).toBeDisabled()
   })
 
   it('says so when the person has none of the steps', async () => {

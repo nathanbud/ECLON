@@ -38,3 +38,6 @@ See `documentation/loan-posting-map.md`.
 Terms (hidden), Status (step chip and status), Encoded by, Approved by, Control No. (the release voucher's, once approved), Department. The step
 buttons, Sort by and "older than 60 days" stay above it; a row opens the application as before. The list item gains `approvedByName` (loanapp.APPRVBY)
 and `department` (`dept.DeptDesc` by loanapp.DEPT).
+The application opened from that grid (2026-12-12, owner's request): its facts (Member, Loan type, Amount, Terms, Loan ref, Status, beside the step
+chip) sit in a panel with a thin `divider` border, and the release voucher preview in the same border; the buttons are push buttons (Close, Open step
+by step, Verify outlined; Approve or Do the deductions contained), with Cancel application and Disapprove outlined in red on the left, apart from the rest.
