@@ -91,7 +91,7 @@ class VoucherPayableReports implements Provider, ph.coop.core.connection.OnConne
                 List<String> parts = new ArrayList<>();
                 byBucket.forEach((b, t) -> { if (t[0].signum() > 0) parts.add(b + ": " + t[0].toPlainString() + " (" + t[1].toPlainString() + ")"); });
                 String note = rows.isEmpty() ? "Nothing is waiting to be collected" + (min > 0 ? " for " + min + " days or more" : "") + " as of " + asOf + "."
-                    : String.join(" · ", parts) + ". Pay-outs clear the oldest vouchers first, so a member waits since the oldest one not yet paid. Pay out at Front Office > Disburse > Pay out vouchers payable.";
+                    : String.join(" · ", parts) + ". Pay-outs clear the oldest vouchers first, so a member waits since the oldest one not yet paid. Pay out at Front Office > Disbursements > Pay out vouchers payable.";
                 return new Table(columns, rows, row(null, "Total", null, total, null, null, null), note);
             }));
     }

@@ -36,7 +36,7 @@ function Granted({ yes }: { yes: boolean | undefined }) {
 
 /**
  * Loan Module: where a loan application is started and goes through its steps, Profiling, Deduction, Verification and Approval. Releasing the
- * money is not done here: the release voucher is approved and posted, and the cash paid out, in Front Office > Disburse, by the people with the
+ * money is not done here: the release voucher is approved and posted, and the cash paid out, in Front Office > Disbursements, by the people with the
  * Cash Voucher right (Settings > Users > Transaction Types).
  */
 export default function LoanModulePage() {
@@ -101,7 +101,7 @@ export default function LoanModulePage() {
             sx={{ border: 1, borderColor: p?.canRelease ? 'success.main' : 'divider', borderStyle: 'dashed', borderRadius: `${SURFACE_RADIUS - 2}px`, p: 1.25, display: 'flex', flexDirection: 'column' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, flex: 1 }}>
               <Typography variant="subtitle2" component="p">5 · Loan Release</Typography>
-              <InfoTip label="About Loan Release">In Front Office &gt; Disburse, by those allowed to release money (the Cash Voucher right).</InfoTip>
+              <InfoTip label="About Loan Release">In Front Office &gt; Disbursements, by those allowed to release money (the Cash Voucher right).</InfoTip>
             </Box>
             <Granted yes={p?.canRelease} />
           </Box>

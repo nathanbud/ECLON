@@ -263,7 +263,7 @@ export default function LoanApplicationWindow() {
   } else if (viewing === 4) {
     const v = voucher.data?.voucher
     page = (
-      <StepPage title="Loan Release" hint="The money is released in Front Office > Disburse (Loan releases waiting) by the people allowed to release it: the voucher is approved by one person and posted by another."
+      <StepPage title="Loan Release" hint="The money is released in Front Office > Disbursements (Loan releases waiting) by the people allowed to release it: the voucher is approved by one person and posted by another."
         actions={<>{endRow}{disclosure}
           {releaseStatus === 'WAITING FOR APPROVAL' && <Chip color="warning" variant="outlined" label="Waiting for release in Front Office" />}
           {releaseStatus === 'APPROVED' && <Chip color="warning" variant="outlined" label="Approved, waiting to be posted in Front Office" />}

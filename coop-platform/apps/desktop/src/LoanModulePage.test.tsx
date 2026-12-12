@@ -31,9 +31,9 @@ describe('Loan Module', () => {
     const steps = screen.getByRole('list', { name: 'Loan steps' })
     for (const s of ['1 · Profiling', '2 · Deduction', '3 · Verification', '4 · Approval', '5 · Loan Release']) expect(steps).toHaveTextContent(s)
     // what each step is sits behind its ⓘ, not on the card
-    expect(steps).not.toHaveTextContent('In Front Office > Disburse')
+    expect(steps).not.toHaveTextContent('In Front Office > Disbursements')
     await userEvent.hover(within(steps).getByRole('button', { name: 'About Loan Release' }))
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('In Front Office > Disburse')
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('In Front Office > Disbursements')
     expect(await screen.findByText('Loan applications waiting')).toBeInTheDocument()
   })
 

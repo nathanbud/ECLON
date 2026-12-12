@@ -143,7 +143,7 @@ INSURANCE (insurer or Loan Protection Plan, policy or certificate number, cover 
 voucher not posted; audited `loan.application.lien` / `loan.application.insurance`. The detail carries `securities`, `lienNeeded`,
 `securitiesAvailable`.
 
-The release voucher (`LoanReleaseController.load`, Front Office > Disburse) gets these as problems, which refuse both its approval and its posting,
+The release voucher (`LoanReleaseController.load`, Front Office > Disbursements) gets these as problems, which refuse both its approval and its posting,
 while policies `loans.require_lien` and `loans.require_insurance` (Loans, on by default) are on:
 - the inscription, only when the loan's collateral is real estate or a chattel (kind from `CollateralTypeOLDID`) with a value;
 - the newest insurance record in force on the day of release and covering at least the loan amount.

@@ -20,7 +20,7 @@ import ph.coop.core.db.Db;
 /**
  * What a loan needs before its money is released (ecis_loan_security, V077; CDA MC 2024-07 Article II sections 1 and 4): the inscription of its real
  * estate or chattel mortgage, and insurance or a Loan Protection Plan covering it. Insert-only; the newest record of a kind counts. The release
- * voucher (Front Office > Disburse) is refused until they are recorded, while their policies are on.
+ * voucher (Front Office > Disbursements) is refused until they are recorded, while their policies are on.
  */
 @Component
 public class LoanSecurities {

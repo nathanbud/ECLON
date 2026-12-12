@@ -18,7 +18,7 @@ const STALE_DAYS = 60
 
 /**
  * Loan applications waiting for their deductions, to be verified or approved (Loan Module). Approving creates the release voucher, which is released in
- * Front Office > Disburse, "Loan releases waiting".
+ * Front Office > Disbursements, "Loan releases waiting".
  * The server decides who may do which: the encoder cannot verify or approve their own application, the verifier cannot approve it, unless a
  * system administrator has let that person work alone.
  */
@@ -52,7 +52,7 @@ export function LoanApplicationsPanel({ full, filter = 'all', onShowAll, onFilte
   })
   const approve = useMutation({
     mutationFn: (a: LoanApplicationItem) => approveLoanApplication(a.id),
-    onSuccess: (r) => { setOpen(null); setNote(`Approved. Release voucher ${r.voucherDocumentNo} was created; the money is released in Front Office > Disburse, Loan releases waiting.`); refresh() },
+    onSuccess: (r) => { setOpen(null); setNote(`Approved. Release voucher ${r.voucherDocumentNo} was created; the money is released in Front Office > Disbursements, Loan releases waiting.`); refresh() },
     onError: (e) => notifyError((e as Error).message),
   })
 
@@ -132,7 +132,7 @@ export function LoanApplicationsPanel({ full, filter = 'all', onShowAll, onFilte
           {cancelling && <TextField label="Reason for cancelling" value={reason} onChange={(e) => setReason(e.target.value)} fullWidth size="small" sx={{ mt: 1.5 }} autoFocus />}
           <Typography variant="body2" sx={{ mt: 1 }} color="text.secondary">
             {a?.status === APPROVED
-              ? 'This is the release voucher. The money is released in Front Office > Disburse, Loan releases waiting: the voucher is approved by one person and posted by another.'
+              ? 'This is the release voucher. The money is released in Front Office > Disbursements, Loan releases waiting: the voucher is approved by one person and posted by another.'
               : 'This is the voucher approval will create. You cannot verify or approve an application you encoded, and the verifier cannot approve it.'}
           </Typography>
         </DialogContent>

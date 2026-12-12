@@ -5,7 +5,7 @@ import { notifyError } from './ui/notices'
 
 /**
  * Net proceeds go to: where a loan's net proceeds are credited when its release is posted. Vouchers payable means the member collects them at the window
- * (Front Office > Disburse > Pay out vouchers payable), the old system's only way; one of the member's active savings accounts means they are credited
+ * (Front Office > Disbursements > Pay out vouchers payable), the old system's only way; one of the member's active savings accounts means they are credited
  * straight there and nothing is handed over. Changeable until the application is approved, which builds the release voucher; the preview below follows.
  */
 export function NetProceedsChoice({ applicationId }: { applicationId: number }) {
@@ -36,7 +36,7 @@ export function NetProceedsChoice({ applicationId }: { applicationId: number }) 
       <Typography variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 240, mt: 0.5 }}>
         {toSavings
           ? 'Credited to this savings account when the release is posted; no cash is handed over.'
-          : 'The member collects them in cash at the window (Front Office > Disburse > Pay out vouchers payable).'}
+          : 'The member collects them in cash at the window (Front Office > Disbursements > Pay out vouchers payable).'}
         {!d.changeable ? ' Set when the application was approved.' : d.options.length === 1 ? ' The member has no active savings account to send them to.' : ''}
       </Typography>
     </Box>

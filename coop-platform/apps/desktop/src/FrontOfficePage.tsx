@@ -50,9 +50,11 @@ type Shown =
 /** The window's many tabs, grouped by what the teller is doing: one row of areas, and a second row of kinds only when an area has several. */
 const GROUPS: { key: string; label: string; tabs: string[] }[] = [
   { key: 'members', label: 'Teller', tabs: ['accounts'] },
+  // loan releases, waiting cash and check vouchers, and vouchers payable paid out: its own area beside the Teller (owner's choice 2026-12-12)
+  { key: 'disburse', label: 'Disbursements', tabs: ['disburse'] },
   { key: 'passbook', label: 'Passbook', tabs: ['passbook'] },
   { key: 'summary', label: 'Summary', tabs: ['summary'] },
-  { key: 'cash', label: 'Cash', tabs: ['receipt', 'disburse', 'encashment', 'otc', 'handover', 'bank'] },
+  { key: 'cash', label: 'Cash', tabs: ['receipt', 'encashment', 'otc', 'handover', 'bank'] },
   { key: 'sales', label: 'Sales', tabs: ['sales', 'salesReturn'] },
   { key: 'td', label: 'Time Deposits', tabs: ['tdmaturity', 'tdaccrual'] },
 ]

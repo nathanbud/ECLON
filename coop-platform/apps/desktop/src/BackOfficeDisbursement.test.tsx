@@ -29,7 +29,7 @@ vi.mock('./api', async (orig) => ({
   listJournals: vi.fn(async () => []),
   listBackOfficeTypes: vi.fn(async (module: number) => module === 2
     ? [
-        { id: 20, name: 'Loan Voucher', code: 'LV', entries: 2146, lastUsed: '2026-04-24', entry: null, madeElsewhere: 'Made by the Loan Module when a loan application is approved; released on Front Office > Disburse.' },
+        { id: 20, name: 'Loan Voucher', code: 'LV', entries: 2146, lastUsed: '2026-04-24', entry: null, madeElsewhere: 'Made by the Loan Module when a loan application is approved; released on Front Office > Disbursements.' },
         { id: 21, name: 'Cash Voucher', code: 'CV', entries: 39884, lastUsed: '2026-04-24', entry: 'CV', madeElsewhere: null },
         { id: 22, name: 'Check Voucher', code: 'CKV', entries: 1153, lastUsed: '2026-04-20', entry: 'CKV', madeElsewhere: null },
         { id: 25, name: 'Encashment', code: 'ENC', entries: 0, lastUsed: null, entry: null, madeElsewhere: null },
