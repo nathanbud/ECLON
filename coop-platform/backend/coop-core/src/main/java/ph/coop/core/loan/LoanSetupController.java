@@ -634,13 +634,16 @@ public class LoanSetupController {
         return find(branch, code);
     }
 
-    /** The old system's net proceeds row, as every type of the first cooperative has it: behaviour 6, order 99, credited to the member's vouchers payable. */
+    /**
+     * The old system's net proceeds row: behaviour 6, order 99, credited to the member's vouchers payable. No deduction group: groups are each cooperative's
+     * own list (loandeducgroup, empty in a new one), so a fixed number refused the insert (2026-12-12, coop_bgempc).
+     */
     private void addNetProceeds(int branch, int code, int vouchersPayable) {
         Map<String, Object> d = new LinkedHashMap<>();
         d.put("BR_CODE", branch); d.put("SLC_CODE", LOAN_CLASS); d.put("SLT_CODE", code);
         d.put("DESCR", "Net proceeds"); d.put("FORMULA", "1");
         d.put("DSLC_CODE", ProductRoles.PAYABLE_CLASS); d.put("DSLT_CODE", vouchersPayable); d.put("DSLE_CODE", 11);
-        d.put("SLBEHAVIOR", LoanDeductionRules.BEHAVIOR_NET); d.put("ISAUTOLOAD", 1); d.put("DEDUCGROUP", 3); d.put("DEDUCORDER", LoanDeductionRules.NET_ORDER);
+        d.put("SLBEHAVIOR", LoanDeductionRules.BEHAVIOR_NET); d.put("ISAUTOLOAD", 1); d.put("DEDUCORDER", LoanDeductionRules.NET_ORDER);
         d.put("ISTRANSITORYDEDUCITEM", 0); d.put("ISHIDEPRINTING", 0); d.put("ISINCLUDEEFFECTIVEINTRATE", 1);
         insert("loansldeduc", d);
     }
