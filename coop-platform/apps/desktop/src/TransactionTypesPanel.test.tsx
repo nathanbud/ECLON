@@ -72,7 +72,7 @@ describe('Transaction types', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Bulk actions · 2' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'Give Find and New' }))
     expect(within(table).getByRole('switch', { name: 'New, ATM Type 02' })).toBeChecked()
-    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await userEvent.click(within(screen.getByRole('toolbar', { name: 'Account actions' })).getByRole('button', { name: 'Save' }))
     expect(saved).toHaveLength(1)
     expect(saved[0]).toEqual(expect.arrayContaining([
       { code: 21, column: 'CAN_FIND', allowed: true },
@@ -87,9 +87,9 @@ describe('Transaction types', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Account' }))
     expect(screen.getByRole('menuitem', { name: /Save/ })).toHaveAttribute('aria-disabled', 'true')
     await userEvent.click(screen.getByRole('menuitem', { name: /Edit/ }))
-    expect(screen.getByText(/^Editing\. No changes yet\./)).toBeInTheDocument()
+    expect(within(screen.getByRole('toolbar', { name: 'Account actions' })).getByRole('status')).toHaveTextContent('Editing. No changes yet.')
     await userEvent.click(screen.getByRole('switch', { name: 'New, Cash Voucher' }))
-    expect(screen.getByText(/^Editing\. 1 change ready\./)).toBeInTheDocument()
+    expect(within(screen.getByRole('toolbar', { name: 'Account actions' })).getByRole('status')).toHaveTextContent('Editing. 1 change not saved.')
     await userEvent.keyboard('{Control>}s{/Control}')
     expect(saved).toEqual([[{ code: 21, column: 'CAN_NEW', allowed: true }]])
     await userEvent.click(screen.getByRole('button', { name: 'Account' }))
@@ -97,6 +97,19 @@ describe('Transaction types', () => {
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByText(/^Editing\./)).toBeNull()
     expect(screen.getByRole('dialog', { name: /Ben Reyes/ })).toBeInTheDocument()
+  })
+
+  it('has a toolbar with Edit, Save and Cancel, each only while it can run', async () => {
+    await open()
+    const bar = screen.getByRole('toolbar', { name: 'Account actions' })
+    expect(within(bar).getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(within(bar).getByRole('button', { name: 'Cancel' })).toBeDisabled()
+    await userEvent.click(within(bar).getByRole('button', { name: 'Edit' }))
+    expect(within(bar).getByRole('button', { name: 'Edit' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('switch', { name: 'Find, Cash Voucher' }))
+    await userEvent.click(within(bar).getByRole('button', { name: 'Save' }))
+    expect(saved).toEqual([[{ code: 21, column: 'CAN_FIND', allowed: true }]])
+    expect(within(bar).getByRole('button', { name: 'Edit' })).toBeEnabled()
   })
 
   it('takes rights away from one row through its menu', async () => {

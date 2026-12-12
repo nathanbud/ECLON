@@ -19,8 +19,8 @@ import TransactionTypesPanel from './TransactionTypesPanel'
 import LoansAloneCard from './LoansAloneCard'
 import { roleLabel } from './userRoles'
 import { ACTIONS, mod } from './profile/ClientMenu'
-import { EditBar } from './profile/Changes'
 import { RADIUS } from './theme'
+import { flatIcon, titleBar } from './titleBar'
 
 /** A person's access by the work it is for: who they are, their roles, then the settings of each kind of work, and the per-type rights last. */
 const TABS = [
@@ -214,7 +214,7 @@ function AccountMenu({ runs, note }: { runs: Record<string, (() => void) | undef
   return (
     <>
       <Button onClick={(e) => setAnchor(e.currentTarget)} endIcon={<FiChevronDown />} aria-haspopup="menu" aria-expanded={!!anchor}
-        sx={{ color: 'inherit', fontWeight: 400, px: 0.75, minWidth: 0, borderRadius: `${RADIUS}px`, '& .MuiButton-endIcon': { ml: 0.25 }, '&:hover': { bgcolor: 'action.hover' } }}>
+        sx={{ color: 'inherit', fontWeight: 400, px: 0.75, py: 0.25, minWidth: 0, borderRadius: `${RADIUS}px`, '& .MuiButton-endIcon': { ml: 0.25 }, '&:hover': { bgcolor: 'action.hover' } }}>
         Account
       </Button>
       <Menu anchorEl={anchor} open={!!anchor} onClose={close} slotProps={{ paper: { sx: { borderRadius: `${RADIUS}px`, minWidth: 240, mt: 0.5 } } }}>
@@ -327,6 +327,26 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
           paper: { sx: (t: Theme) => ({ ...glass(t, { elevated: true }), height: '94vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }) },
         }}
       >
+        {/* Toolbar, like the app's title bar: the Account menu, then its record actions as buttons with their shortcuts, and Close */}
+        <Box role="toolbar" aria-label="Account actions" sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 0.5, pl: 1.25, pr: 0.75, flexShrink: 0, ...titleBar(t) })}>
+          <AccountMenu runs={runs} note={editReason} />
+          {RECORD_ACTIONS.map((a) => (
+            <Tooltip key={a.label} title={`${a.label} (${a.shortcut})`}>
+              <span>
+                <IconButton size="small" sx={flatIcon} aria-label={a.label} disabled={!runs[a.label]} onClick={() => runs[a.label]?.()}
+                  aria-keyshortcuts={a.label === 'Cancel' ? 'Escape' : `Control+${a.label[0]}`}>{a.icon}</IconButton>
+              </span>
+            </Tooltip>
+          ))}
+          <Box sx={{ flex: 1 }} />
+          {(editing || editReason) && (
+            <Typography variant="body2" role="status" noWrap sx={{ maxWidth: 360, opacity: 0.8 }}>
+              {editing ? (saving ? 'Saving…' : changes === 0 ? 'Editing. No changes yet.' : `Editing. ${changes} change${changes === 1 ? '' : 's'} not saved.`) : editReason}
+            </Typography>
+          )}
+          <Tooltip title="Close"><IconButton size="small" sx={flatIcon} aria-label="Close" onClick={requestClose}><FiX /></IconButton></Tooltip>
+        </Box>
+
         {/* Header */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2.5, py: 1.25 }}>
           <Avatar variant="rounded" sx={{ width: 40, height: 40, typography: 'h6', color: '#fff', bgcolor: tileFill.indigo }}>
@@ -335,14 +355,12 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography id="user-profile-title" variant="h5" component="h2" noWrap>{profile?.name ? nameCase(profile.name) : username} <Typography component="span" sx={{ fontWeight: 400 }} color="text.secondary">{username}</Typography></Typography>
           </Box>
-          <AccountMenu runs={runs} note={editReason} />
           {profile && (
             <Box sx={{ display: 'flex', gap: 0.75 }}>
               <Chip size="small" variant="outlined" color={profile.enabled ? 'success' : 'default'} label={profile.enabled ? 'Enabled' : 'Disabled'} />
               {profile.roles.map((r) => <Chip key={r} size="small" color="primary" variant="outlined" label={roleLabel(r)} />)}
             </Box>
           )}
-          <Tooltip title="Close"><IconButton aria-label="Close" onClick={requestClose}><FiX /></IconButton></Tooltip>
         </Box>
 
         <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" aria-label="Account setup sections"
@@ -352,7 +370,6 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
 
         <DialogContent sx={{ flex: 1, p: 1.5 }}>
           <LoadingBlock q={profileQ} what="the account setup" />
-          {editing && <EditBar changes={changes} saving={saving} direct onSave={() => { void save() }} onCancel={cancel} />}
           {profile && user && (
             <>
               {key === 'general' && (

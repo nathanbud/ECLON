@@ -36,6 +36,8 @@ colors:
   field: "rgba(250,252,251,0.7)"
   panel: "rgba(250,252,251,0.62)"
   bar: "rgba(245,248,246,0.8)"
+  bar-text: "#4D4D4D"
+  bar-text-dark: "#CCCCCC"
   wash-mint: "#DDEDE2"
   wash-sage: "#E8EEE6"
   modern-canvas: "#F2F2F7"
@@ -314,6 +316,7 @@ inside buttons and fields, 18 px in alerts.
 
 ### Title bar and navigation
 - The title bar (`TopBar`) carries the logo button (opens the side menu, with the waiting count), the business day chip, search (Ctrl+K) and the user.
+- Its look (`titleBar` in `src/titleBar.ts`: 44 px, `{colors.bar}` blurred, `{colors.bar-text}` / `{colors.bar-text-dark}`, hairline) and its flat icon buttons (`flatIcon`) are shared: a window with its own toolbar (the person's window in Settings > Users) uses both, a text menu first (like Member Profile ▾), then flat icon buttons with the shortcut in their tooltip.
 - The side menu (`SideNav`) is hidden until the logo or M is pressed; it opens under the title bar and closes on a choice, Esc or a click outside.
 - Esc goes back one screen (`src/nav/back.ts`); H goes home. Both ask first when there is unsaved work.
 

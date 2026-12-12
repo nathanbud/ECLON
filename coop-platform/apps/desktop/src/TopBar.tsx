@@ -1,4 +1,4 @@
-import { LIGHT } from './glass'
+import { flatIcon, titleBar } from './titleBar'
 import { Badge, Box, IconButton, Tooltip, Typography, alpha, type Theme } from '@mui/material'
 import { useEffect, useState } from 'react'
 import { FiChevronRight, FiHome, FiPower } from 'react-icons/fi'
@@ -18,9 +18,8 @@ import { nameCase } from './ui/format'
 const drag = { 'data-tauri-drag-region': '' }
 
 // Toolbar icons are flat and square-cornered, like a code editor's title bar.
-const flatIcon = { flexShrink: 0, borderRadius: `${RADIUS}px`, p: 0.5, fontSize: 15, color: 'inherit', opacity: 0.8, '&:hover': { opacity: 1 }, '&.Mui-disabled': { opacity: 0.4, color: 'inherit' } } as const
-
 const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+
 
 export function Logo() {
   // The dashboard's bento motif: four rounded squares in the module colours.
@@ -113,12 +112,8 @@ export default function TopBar({ title, onHome, onNavigate, onOpenClient, onMenu
   const waiting = useInboxCount()
   return (
     <Box component="header" {...drag} sx={(t) => ({
-      position: 'sticky', top: 0, zIndex: 10, display: 'grid', alignItems: 'center', gap: 1.5, pl: 1.75, pr: 0, height: 44,
-      gridTemplateColumns: 'minmax(0, 1fr) minmax(160px, 340px) minmax(0, 1fr)',
-      userSelect: 'none', color: t.palette.mode === 'dark' ? '#CCCCCC' : '#4D4D4D',
-      backdropFilter: 'saturate(180%) blur(20px)',
-      backgroundColor: t.palette.mode === 'dark' ? 'rgba(28,28,30,0.72)' : LIGHT.bar,
-      borderBottom: `1px solid ${t.palette.divider}`,
+      position: 'sticky', top: 0, zIndex: 10, display: 'grid', alignItems: 'center', gap: 1.5, pl: 1.75, pr: 0,
+      gridTemplateColumns: 'minmax(0, 1fr) minmax(160px, 340px) minmax(0, 1fr)', ...titleBar(t),
     })}>
       {/* Left: brand, then the current screen (or its menu), level with the window controls like a native title bar. */}
       <Box {...drag} sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>

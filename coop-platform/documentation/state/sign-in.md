@@ -52,3 +52,6 @@ the picture was not built (the window keeps its tabs).
 profile's Member Profile menu (`ACTIONS` from `profile/ClientMenu`: Ctrl/Cmd+E, Ctrl/Cmd+S, Esc; disabled while they cannot run; why editing is not
 possible under them), and while editing the member profile's `EditBar` sits under the tabs (changes counted, Cancel, Save changes). Esc while editing
 cancels (asking first if there are changes) instead of closing the window. The Transaction types tab has no Save button of its own.
+**Window toolbar (2026-12-12).** Across the top of the person's window, a toolbar with the main title bar's look (`titleBar`/`flatIcon` in
+`src/titleBar.ts`, shared with `TopBar`): Account ▾, then Edit, Save and Cancel as flat icon buttons (shortcut in the tooltip), the editing status
+on the right ("Editing. 2 changes not saved."), and Close. It replaces the editing bar under the tabs.
