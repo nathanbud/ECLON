@@ -36,6 +36,7 @@ class LoanAdjustmentFlowTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired ph.coop.core.db.Db db;
     @Autowired ph.coop.core.businessday.BusinessDay businessDay;
+    @Autowired DayEndJobs dayEndJobs;
 
     private String maker, approver, poster;
     private final int branch = 1;
@@ -179,5 +180,70 @@ class LoanAdjustmentFlowTest {
             "Uncollectible after demand (itest)"));
         assertFalse(preview.ready());
         assertTrue(preview.problems().stream().anyMatch((p) -> p.contains("past-due")), String.join(" ", preview.problems()));
+    }
+
+    private void policy(String key, String value) {
+        jdbc.update("DELETE FROM ecis_setting WHERE setting_key = ?", key);
+        jdbc.update("INSERT INTO ecis_setting (setting_key, setting_value, updated_by, updated_at) VALUES (?, ?, 'test', CURRENT_TIMESTAMP)", key, value);
+    }
+
+    /** The day's aging of the test loan alone, as End Day's aging step would leave it. */
+    private void aged(LocalDate day, int daysPastDue, String pastDuePrincipal) {
+        jdbc.update("DELETE FROM ecis_loan_aging WHERE branch_code = 1 AND business_date = ?", java.sql.Date.valueOf(day));
+        jdbc.update("""
+                INSERT INTO ecis_loan_aging (branch_code, business_date, client_id, slt_code, ref_no, outstanding, past_due_principal, days_past_due, past_due_since, interest_due, penalty, bucket)
+                VALUES (1, ?, ?, ?, ?, ?, ?, ?, NULL, 0, NULL, ?)
+                """, java.sql.Date.valueOf(day), client, type, ref, sum(11), new BigDecimal(pastDuePrincipal), daysPastDue, daysPastDue == 0 ? "CURRENT" : "31-60");
+    }
+
+    @Test
+    void endDayMovesAnOverdueLoanToPastDueAndACaughtUpOneBackToCurrent() {
+        assumeTrue(db.tableExists("ecis_loan_aging") && db.tableExists("ecis_setting"), "End Day's tables are not set up");
+        LocalDate day = businessDay.postingDate(branch);
+        BigDecimal principal = sum(11);
+        Authentication cashier = as(poster, "ROLE_HEAD_CASHIER"); // End Day is often run by a head cashier, not an accountant
+
+        policy(ph.coop.core.config.Policies.LOAN_AUTO_PAST_DUE, "false");
+        policy(ph.coop.core.config.Policies.LOAN_AUTO_CURRENT, "false");
+        aged(day, 45, "100.00");
+        assertTrue(dayEndJobs.loanStatus(branch, day, cashier).startsWith("Off"));
+        assertEquals(11, status());
+
+        policy(ph.coop.core.config.Policies.LOAN_AUTO_PAST_DUE, "true");
+        policy(ph.coop.core.config.Policies.LOAN_PAST_DUE_DAYS, "60");
+        assertTrue(dayEndJobs.loanStatus(branch, day, cashier).startsWith("0 moved to past due"), "45 days is within 60");
+        assertEquals(11, status());
+
+        policy(ph.coop.core.config.Policies.LOAN_PAST_DUE_DAYS, "30");
+        String result = dayEndJobs.loanStatus(branch, day, cashier);
+        assertTrue(result.startsWith("1 moved to past due"), result);
+        assertEquals(12, status());
+        assertEquals(0, principal.compareTo(sum(11)), "the principal owed does not change");
+        Map<String, Object> made = jdbc.queryForMap("SELECT id, created_by, approved_by, posted_by, status, reason FROM ecis_loan_adjustment WHERE client_id = ? AND type_code = ? AND ref_no = ? ORDER BY id DESC LIMIT 1",
+            client, type, ref);
+        assertEquals("SYSTEM", made.get("created_by"));
+        assertEquals("SYSTEM", made.get("approved_by"));
+        assertEquals(poster, made.get("posted_by"));
+        assertEquals("POSTED", made.get("status"));
+        assertTrue(((String) made.get("reason")).contains("overdue 45 days"), (String) made.get("reason"));
+        result = dayEndJobs.loanStatus(branch, day, cashier);
+        assertTrue(result.startsWith("0 moved to past due") && result.contains(", 0 back to current"), "run again, nothing moves twice: " + result);
+
+        // caught up: back to current only once that switch is on
+        aged(day, 0, "0");
+        result = dayEndJobs.loanStatus(branch, day, cashier);
+        assertTrue(result.startsWith("0 moved to past due") && result.contains(", 0 back to current"), result);
+        assertEquals(12, status());
+        policy(ph.coop.core.config.Policies.LOAN_AUTO_CURRENT, "true");
+        result = dayEndJobs.loanStatus(branch, day, cashier);
+        assertTrue(result.contains("1 back to current"), result);
+        assertEquals(11, status());
+
+        // an automatic move is undone like any other: Reverse, by three people
+        long back = ((Number) jdbc.queryForObject("SELECT MAX(id) FROM ecis_loan_adjustment WHERE client_id = ? AND type_code = ? AND ref_no = ? AND created_by = 'SYSTEM'",
+            Long.class, client, type, ref)).longValue();
+        long rev = adjustments.reverse(back, new LoanAdjustmentController.Reason("Returned to current too early (itest)"), as(maker)).id();
+        approvedAndPosted(rev);
+        assertEquals(12, status());
     }
 }

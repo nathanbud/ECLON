@@ -42,3 +42,16 @@ against the ledger as it is; posting locks the loans and rebuilds the lines. Pos
 reversal, write-off of a current loan refused), `LoanAdjustmentsTab.test.tsx`.
 
 **Supporting document required** (2026-12-06): `submit` refuses (409) a draft with no ACTIVE `ecis_document` of kind `LOAN_ADJUSTMENT` whose entity id is the adjustment's reference (a reversal is exempt). The detail view shows `DocumentsPanel` for it; `DocumentRules` knows the kind (retention 10 years). Tested in `LoanAdjustmentFlowTest` and `LoanAdjustmentsTab.test.tsx`.
+
+**Automatic reclassification at End Day (2026-12-12, owner's choice).** A new End Day step, `loan_status` ("Loans moved to past due or back to
+current", after `loan_aging`, redone at End Day), reads the day's `ecis_loan_aging` for loans with status 11 or 12 and applies
+`LoanAdjustmentRules.automaticStatus`: current and `days_past_due` over policy `loans.past_due_days` (NUMBER, start 30, 1 to 365) goes to past due
+when `loans.auto_past_due` is on; past due with `days_past_due` 0 and no principal past due goes back to current when `loans.auto_current` is on. Both
+switches start off and need a second administrator; the day count must be confirmed against the CDA's rules before switching on. In litigation (13) and
+restructured (14) are never moved by it. Each move is `LoanAdjustmentController.autoReclassify`: built and checked like any RECLASSIFY, kept as a loan
+adjustment with `created_by` and `approved_by` SYSTEM, posted under the person running End Day (all three people on the journal are that person; the
+explanation says it was automatic), audit `LOAN_ADJUSTMENT_AUTO`; Reverse undoes one through the usual three people. It is allowed for any signed-in
+person (method `@PreAuthorize`), since End Day is often run by a head cashier. A loan that cannot be moved (its status's receivable not linked, a closed
+period) is left as it is and listed; the step is then FAILED with the reasons, which does not stop End Day. Checked in
+`LoanAdjustmentRulesTest.endDayMovesOnlyBetweenCurrentAndPastDueByThePolicy` and
+`LoanAdjustmentFlowTest.endDayMovesAnOverdueLoanToPastDueAndACaughtUpOneBackToCurrent`.

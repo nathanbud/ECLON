@@ -47,6 +47,16 @@ final class LoanAdjustmentRules {
 
     static final int CURRENT = 11, PAST_DUE = 12, LITIGATION = 13, RESTRUCTURED = 14, OTHER = 99;
 
+    /**
+     * Where End Day moves a loan by itself, or null to leave it: a current loan overdue longer than {@code pastDueDays} to past due (when
+     * {@code autoPastDue}); a past-due loan with nothing overdue back to current (when {@code autoCurrent}). In litigation and restructured are never moved.
+     */
+    static Integer automaticStatus(int status, int daysPastDue, BigDecimal pastDuePrincipal, boolean autoPastDue, int pastDueDays, boolean autoCurrent) {
+        if (status == CURRENT && autoPastDue && pastDueDays > 0 && daysPastDue > pastDueDays) return PAST_DUE;
+        if (status == PAST_DUE && autoCurrent && daysPastDue <= 0 && (pastDuePrincipal == null || pastDuePrincipal.signum() <= 0)) return CURRENT;
+        return null;
+    }
+
     static String statusWords(int s) {
         return switch (s) {
             case CURRENT -> "current";

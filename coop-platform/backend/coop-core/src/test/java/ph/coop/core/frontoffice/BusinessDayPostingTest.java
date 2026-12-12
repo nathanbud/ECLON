@@ -146,7 +146,7 @@ class BusinessDayPostingTest {
         savings.deposit(deposit("100.00"), as(teller));
         var state = days.runJobs(admin);
         assumeTrue(state.available(), "no end-of-day tables in this database");
-        assertEquals(5, state.steps().size());
+        assertEquals(6, state.steps().size());
         assertTrue(state.steps().stream().allMatch((s) -> "DONE".equals(s.status())), state.steps().toString());
         var balances = state.steps().stream().filter((s) -> s.key().equals("balances")).findFirst().orElseThrow();
         assertTrue(balances.result().contains("savings"), balances.result());

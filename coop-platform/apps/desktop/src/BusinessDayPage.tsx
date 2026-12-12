@@ -32,7 +32,7 @@ const CHECK_ICONS: Record<string, ReactNode> = {
   vouchers: <FiFileText />, uncollected: <FiClock />, differences: <FiAlertCircle />,
 }
 const JOB_ICONS: Record<string, ReactNode> = {
-  balances: <FiBarChart2 />, loan_aging: <FiPercent />, maturities: <FiClock />, accruals: <FiTrendingUp />, cheques: <FiCreditCard />,
+  balances: <FiBarChart2 />, loan_aging: <FiPercent />, loan_status: <FiRepeat />, maturities: <FiClock />, accruals: <FiTrendingUp />, cheques: <FiCreditCard />,
 }
 
 /** A page of a desk calendar for a date: the weekday on top, the day large, the month and year under it. */

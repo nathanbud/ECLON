@@ -246,6 +246,14 @@ class LoanAdjustmentController {
             lines = b.lines();
             if (r.kind() == Kind.RECLASSIFY) fromStatus = facts.get(r.request().loan().key()).status();
         }
+        Ledger.Posted p = write(r, lines, fromStatus, maker, approver, posting, auth.getName());
+        audit(auth, "LOAN_ADJUSTMENT_POST", id, "APPROVED", "POSTED", "journal " + p.documentNo() + ", " + lines.size() + " lines");
+        return get(id).summary();
+    }
+
+    /** Writes an approved adjustment to the ledger, keeps its lines, moves the loan's status, and marks it posted; one transaction with the caller's. */
+    private Ledger.Posted write(Row r, List<Line> lines, Integer fromStatus, Person maker, Person approver, Person posting, String postedBy) {
+        long id = r.id();
         LocalDate day = businessDay.postingDate(r.branch());
         List<Voucher.Line> vl = new ArrayList<>();
         for (Line l : lines) {
@@ -254,7 +262,7 @@ class LoanAdjustmentController {
                 l.loan() == null ? null : new Voucher.Member(l.loan().clientId(), LOANS, l.loan().typeCode(), l.loan().refNo(), l.event(), l.cts())));
         }
         String explanation = r.reference() + " " + r.kind().words.toUpperCase() + " - " + r.request().reason().trim();
-        Ledger.Posted p = ledger.write(new Voucher("loan-adjustment-" + id, auth.getName(), r.branch(), 1, 1, day, explanation, Voucher.Style.GENERAL_JOURNAL,
+        Ledger.Posted p = ledger.write(new Voucher("loan-adjustment-" + id, postedBy, r.branch(), 1, 1, day, explanation, Voucher.Style.GENERAL_JOURNAL,
             new Voucher.People(maker.id(), approver.id(), posting.id()), vl, null));
         int no = 1;
         for (int i = 0; i < lines.size(); i++) {
@@ -271,10 +279,42 @@ class LoanAdjustmentController {
             if (original.kind() == Kind.RECLASSIFY && original.fromStatus() != null) setStatus(r.branch(), original.request().loan(), original.fromStatus(), posting.id());
         }
         int n = jdbc.update("UPDATE " + TABLE + " SET status = 'POSTED', posted_by = ?, posted_at = ?, tr_year = ?, tr_ctlno = ?, from_status = ? WHERE id = ? AND status = 'APPROVED'",
-            auth.getName(), Timestamp.valueOf(LocalDateTime.now(clock)), p.year(), p.controlNo(), fromStatus, id);
+            postedBy, Timestamp.valueOf(LocalDateTime.now(clock)), p.year(), p.controlNo(), fromStatus, id);
         if (n != 1) throw conflict("The loan adjustment changed while you were posting it. Nothing was posted; reload it.");
-        audit(auth, "LOAN_ADJUSTMENT_POST", id, "APPROVED", "POSTED", "journal " + p.documentNo() + ", " + lines.size() + " lines");
-        return get(id).summary();
+        return p;
+    }
+
+    /** What End Day did with one loan: moved (its reference), or why not. */
+    public record AutoMove(int clientId, int typeCode, int refNo, int fromStatus, int toStatus, String reference, String problem) {}
+
+    /** The maker and approver recorded on an automatic reclassification: the rule in Policies made it, not a person. */
+    static final String SYSTEM = "SYSTEM";
+
+    /**
+     * End Day's automatic reclassification of one loan (policies {@link Policies#LOAN_AUTO_PAST_DUE} and {@link Policies#LOAN_AUTO_CURRENT}): built and
+     * checked like any reclassification, recorded as a loan adjustment made and approved by SYSTEM and posted under the person running End Day, so it
+     * shows in Back Office > Loan Adjustment and is undone with Reverse. A loan that cannot be moved (its status's receivable not linked, the period closed)
+     * is left as it is, with the reason; nothing is saved for it.
+     */
+    @Transactional
+    @PreAuthorize("isAuthenticated()") // End Day calls it for whoever runs End Day; the rule in Policies decides, not the person's role
+    public AutoMove autoReclassify(int branch, int clientId, int typeCode, int refNo, int toStatus, String why, Authentication auth) {
+        requireSetUp();
+        Loan loan = new Loan(clientId, typeCode, refNo);
+        jdbc.queryForList("SELECT LoanREF_NO FROM loan WHERE LoanBR_CODE = ? AND ClientIDLoan = ? AND LoanSLC_CODE = 12 AND LoanSLT_CODE = ? AND LoanREF_NO = ? FOR UPDATE",
+            Integer.class, branch, clientId, typeCode, refNo);
+        Request q = new Request(Kind.RECLASSIFY, loan, null, null, null, toStatus, null, null, why);
+        Facts f = facts(branch, loan);
+        int from = f == null ? 0 : f.status();
+        Built b = build(branch, q);
+        if (!b.problems().isEmpty()) return new AutoMove(clientId, typeCode, refNo, from, toStatus, null, String.join(" ", b.problems()));
+        Person posting = legacyPerson(auth.getName(), "person running End Day");
+        long id = insert(branch, q, SYSTEM, null);
+        jdbc.update("UPDATE " + TABLE + " SET status = 'APPROVED', approved_by = ?, approved_at = ? WHERE id = ?", SYSTEM, Timestamp.valueOf(LocalDateTime.now(clock)), id);
+        Row r = row(id, true);
+        Ledger.Posted p = write(r, b.lines(), from, posting, posting, posting, auth.getName());
+        audit(auth, "LOAN_ADJUSTMENT_AUTO", id, LoanAdjustmentRules.statusWords(from), LoanAdjustmentRules.statusWords(toStatus), why + " (journal " + p.documentNo() + ")");
+        return new AutoMove(clientId, typeCode, refNo, from, toStatus, r.reference(), null);
     }
 
     @PostMapping("/{id}/cancel")

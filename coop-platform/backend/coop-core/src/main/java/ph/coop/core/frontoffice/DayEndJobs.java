@@ -58,12 +58,13 @@ public class DayEndJobs {
     static {
         STEPS.put("balances", "Balance snapshot");
         STEPS.put("loan_aging", "Loan aging and penalties");
+        STEPS.put("loan_status", "Loans moved to past due or back to current");
         STEPS.put("maturities", "Time deposit maturities");
         STEPS.put("accruals", "Interest accruals due");
         STEPS.put("cheques", "Cheques past their clearing day");
     }
     /** Steps that read the day as it is now, so they are done again at End Day even when done before. */
-    private static final java.util.Set<String> REDONE = java.util.Set.of("balances", "loan_aging", "maturities", "cheques");
+    private static final java.util.Set<String> REDONE = java.util.Set.of("balances", "loan_aging", "loan_status", "maturities", "cheques");
 
     /** The ledger classes kept in the balance snapshot; a loan (12) is a debit balance, the others credit balances. */
     private static final List<Integer> CLASSES = List.of(12, 22, 24, 29, 31);
@@ -77,6 +78,10 @@ public class DayEndJobs {
     private final TimeDepositAccrualController tdAccruals;
     private final SavingsInterestController savingsInterest;
     private final TransactionTemplate tx;
+    @org.springframework.beans.factory.annotation.Autowired
+    private LoanAdjustmentController adjustments;
+    @org.springframework.beans.factory.annotation.Autowired
+    private ph.coop.core.config.Policies policies;
 
     DayEndJobs(JdbcTemplate jdbc, Db db, Clock clock, DrawerBalances balances, LoanAging aging, TimeDepositMaturityController maturities,
                TimeDepositAccrualController tdAccruals, SavingsInterestController savingsInterest, PlatformTransactionManager txm) {
@@ -131,6 +136,7 @@ public class DayEndJobs {
                 result = switch (key) {
                     case "balances" -> balances(branch, day);
                     case "loan_aging" -> loanAging(branch, day);
+                    case "loan_status" -> loanStatus(branch, day, auth);
                     case "maturities" -> maturities(auth);
                     case "accruals" -> accruals(branch, day, auth);
                     case "cheques" -> cheques(branch, day);
@@ -250,6 +256,56 @@ public class DayEndJobs {
     }
 
     /** The interest runs whose period ended in the 31 days up to the day, encoded where they are not yet. */
+    /**
+     * Moves loans between current and past due by the rule in Policies (Loans), from the day's aging: a current loan overdue longer than
+     * loans.past_due_days to past due (loans.auto_past_due), a past-due one with nothing overdue back to current (loans.auto_current). Each move is its
+     * own automatic loan reclassification ({@link LoanAdjustmentController#autoReclassify}); one that cannot be made is listed with why and does not stop the rest.
+     */
+    String loanStatus(int branch, LocalDate day, Authentication auth) {
+        boolean toPastDue = policies.on(ph.coop.core.config.Policies.LOAN_AUTO_PAST_DUE), toCurrent = policies.on(ph.coop.core.config.Policies.LOAN_AUTO_CURRENT);
+        if (!toPastDue && !toCurrent) return "Off: loans are reclassified by hand (Settings > System > Policies, Loans, switches it on).";
+        int days = policies.number(ph.coop.core.config.Policies.LOAN_PAST_DUE_DAYS);
+        record Aged(int client, int type, int ref, int daysPastDue, BigDecimal pastDuePrincipal, BigDecimal outstanding, int status) {}
+        List<Aged> aged = jdbc.query("""
+                SELECT a.client_id, a.slt_code, a.ref_no, a.days_past_due, a.past_due_principal, a.outstanding, l.LoanSTATUS
+                FROM ecis_loan_aging a
+                JOIN loan l ON l.LoanBR_CODE = a.branch_code AND l.ClientIDLoan = a.client_id AND l.LoanSLC_CODE = 12 AND l.LoanSLT_CODE = a.slt_code AND l.LoanREF_NO = a.ref_no
+                WHERE a.branch_code = ? AND a.business_date = ? AND l.LoanSTATUS IN (11, 12)
+                ORDER BY a.client_id, a.slt_code, a.ref_no
+                """, (rs, i) -> new Aged(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getBigDecimal(5), rs.getBigDecimal(6), rs.getInt(7)),
+            branch, java.sql.Date.valueOf(day));
+        int pastDue = 0, current = 0;
+        BigDecimal pastDueAmt = BigDecimal.ZERO, currentAmt = BigDecimal.ZERO;
+        List<String> notMoved = new ArrayList<>();
+        for (Aged a : aged) {
+            Integer to = LoanAdjustmentRules.automaticStatus(a.status(), a.daysPastDue(), a.pastDuePrincipal(), toPastDue, days, toCurrent);
+            if (to == null) continue;
+            String why = to == LoanAdjustmentRules.PAST_DUE
+                ? "Automatic at End Day " + day + ": overdue " + a.daysPastDue() + " days, longer than the " + days + " days of the policy"
+                : "Automatic at End Day " + day + ": caught up, nothing overdue";
+            String problem;
+            try {
+                problem = adjustments.autoReclassify(branch, a.client(), a.type(), a.ref(), to, why, auth).problem();
+            } catch (RuntimeException e) {
+                problem = e instanceof ResponseStatusException r && r.getReason() != null ? r.getReason() : String.valueOf(e.getMessage());
+            }
+            if (problem != null) {
+                notMoved.add("member " + a.client() + " loan " + a.type() + "/" + a.ref() + ": " + problem);
+            } else if (to == LoanAdjustmentRules.PAST_DUE) {
+                pastDue++;
+                pastDueAmt = pastDueAmt.add(a.outstanding());
+            } else {
+                current++;
+                currentAmt = currentAmt.add(a.outstanding());
+            }
+        }
+        String done = pastDue + " moved to past due (" + peso(pastDueAmt) + "), " + current + " back to current (" + peso(currentAmt) + ")"
+            + " (Back Office > Loan Adjustment, made by SYSTEM).";
+        if (notMoved.isEmpty()) return done;
+        throw new IllegalStateException(done + " " + notMoved.size() + " not moved, nothing saved for them: " + String.join("; ", notMoved.subList(0, Math.min(5, notMoved.size())))
+            + (notMoved.size() > 5 ? "; and " + (notMoved.size() - 5) + " more." : "."));
+    }
+
     String accruals(int branch, LocalDate day, Authentication auth) {
         List<String> notes = new ArrayList<>();
         LocalDate monthEnd = day.withDayOfMonth(day.lengthOfMonth()).equals(day) ? day : day.withDayOfMonth(1).minusDays(1);

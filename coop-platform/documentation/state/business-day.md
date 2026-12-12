@@ -72,6 +72,7 @@ Nothing can be posted while no day is open.
      The first snapshot sums the whole ledger once (about 50 s on the full data); later ones add the days since the last (under a second).
   2. **loan_aging**: every open loan (statuses 11, 12, 14) aged on the day by `LoanAging`, with the rules the payment window quotes by: owed, principal past due and since when,
      interest due, the penalty by the formula where the penalty mode is 4 (empty elsewhere), and the bucket (`ecis_loan_aging`). About 30 s on the full data.
+  2b. **loan_status** (after the aging, redone at End Day): moves loans between current and past due by policy (`loans.auto_past_due`, `loans.past_due_days`, `loans.auto_current`, all off to start); see loan-adjustments.md.
   3. **maturities**: time deposits matured and still holding money, counted (they are paid out or renewed on TD Maturities).
   4. **accruals**: interest runs whose period ended in the last 31 days and are not encoded yet (time deposit Lock In each month end, Short Term on 31 December,
      savings each quarter end) are encoded to wait for approval, as when run by hand; one that cannot be made yet is noted and tried at the next End Day. Done once per day.

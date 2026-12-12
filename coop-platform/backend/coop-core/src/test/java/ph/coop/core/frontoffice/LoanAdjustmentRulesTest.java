@@ -63,4 +63,23 @@ class LoanAdjustmentRulesTest {
         assertNotNull(LoanAdjustmentRules.separation("ana", "ben", "ben"));
         assertNull(LoanAdjustmentRules.separation("ana", "ben", "cy"));
     }
+
+    @org.junit.jupiter.api.Test
+    void endDayMovesOnlyBetweenCurrentAndPastDueByThePolicy() {
+        java.math.BigDecimal none = java.math.BigDecimal.ZERO, some = new java.math.BigDecimal("100.00");
+        // current, overdue longer than the days: past due; at the days or less, or with the switch off: stays
+        org.junit.jupiter.api.Assertions.assertEquals(12, LoanAdjustmentRules.automaticStatus(11, 31, some, true, 30, false));
+        org.junit.jupiter.api.Assertions.assertNull(LoanAdjustmentRules.automaticStatus(11, 30, some, true, 30, false));
+        org.junit.jupiter.api.Assertions.assertNull(LoanAdjustmentRules.automaticStatus(11, 90, some, false, 30, true));
+        // past due, caught up: current only with its switch on, and only with nothing overdue at all
+        org.junit.jupiter.api.Assertions.assertEquals(11, LoanAdjustmentRules.automaticStatus(12, 0, none, false, 30, true));
+        org.junit.jupiter.api.Assertions.assertNull(LoanAdjustmentRules.automaticStatus(12, 0, none, true, 30, false));
+        org.junit.jupiter.api.Assertions.assertNull(LoanAdjustmentRules.automaticStatus(12, 5, some, true, 30, true));
+        org.junit.jupiter.api.Assertions.assertNull(LoanAdjustmentRules.automaticStatus(12, 0, some, true, 30, true));
+        // in litigation and restructured are never moved by End Day
+        for (int status : new int[] {13, 14}) {
+            org.junit.jupiter.api.Assertions.assertNull(LoanAdjustmentRules.automaticStatus(status, 400, some, true, 30, true));
+            org.junit.jupiter.api.Assertions.assertNull(LoanAdjustmentRules.automaticStatus(status, 0, none, true, 30, true));
+        }
+    }
 }

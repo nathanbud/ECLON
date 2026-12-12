@@ -79,6 +79,11 @@ public class Policies {
     public static final String LOAN_REQUIRE_LIEN = "loans.require_lien";
     public static final String LOAN_PREPAYMENT_TERMS = "loans.prepayment_terms";
     public static final String LOAN_REQUIRE_INSURANCE = "loans.require_insurance";
+    /** End Day moves a current loan to past due once it is overdue longer than {@link #LOAN_PAST_DUE_DAYS} (posted as an automatic reclassification). */
+    public static final String LOAN_AUTO_PAST_DUE = "loans.auto_past_due";
+    public static final String LOAN_PAST_DUE_DAYS = "loans.past_due_days";
+    /** End Day moves a past-due loan back to current once nothing on it is overdue. */
+    public static final String LOAN_AUTO_CURRENT = "loans.auto_current";
     /** Allowance for probable losses on loans (CDA MC 2024-07 Art. V sec. 4): the share of each PAR age's outstanding balance to set aside, keyed by bucket. */
     public static final Map<String, String> APLL_RATES = new LinkedHashMap<>();
     static {
@@ -214,6 +219,15 @@ public class Policies {
         def(LOAN_REQUIRE_INSURANCE, LOANS, "A loan is released only when insurance or a Loan Protection Plan covers it", Kind.SWITCH, "true", null, null, true,
             "The insurer, policy or certificate number, amount covered and the days it is in force are recorded on the loan application; the release voucher waits "
                 + "until a record covers the loan amount on the day of release (CDA MC 2024-07, Article II section 1)."),
+        def(LOAN_AUTO_PAST_DUE, LOANS, "End Day moves an overdue current loan to past due", Kind.SWITCH, "false", null, null, true,
+            "At End Day, a current loan overdue longer than the days below has its principal moved to the Past Due receivable of its loan type, posted as an "
+                + "automatic loan reclassification (Back Office > Loan Adjustment, made by SYSTEM; Reverse undoes one). Loans in litigation or restructured are never moved."),
+        def(LOAN_PAST_DUE_DAYS, LOANS, "A loan is past due when overdue longer than (days)", Kind.NUMBER, "30", "1", "365", true,
+            "Counted from the oldest amortization left unpaid (End Day's loan aging). Confirm the number with the accountant against the CDA's rules before "
+                + "switching the move on."),
+        def(LOAN_AUTO_CURRENT, LOANS, "End Day returns a past-due loan to current once it is caught up", Kind.SWITCH, "false", null, null, true,
+            "At End Day, a past-due loan with nothing overdue (no unpaid amortization, no principal past due) moves back to the Current receivable, posted as an "
+                + "automatic loan reclassification. Restructured loans and loans in litigation stay where they are."),
         def(LOAN_PREPAYMENT_TERMS, LOANS, "Paying ahead, as the disclosure statement says it", Kind.TEXT,
             "May be paid ahead in full or in part at any time, with no prepayment fee.", null, null, true,
             "Printed as item 8 of the Truth in Lending disclosure statement. A member may always pay ahead; any fee for it must be reasonable and stated here "
