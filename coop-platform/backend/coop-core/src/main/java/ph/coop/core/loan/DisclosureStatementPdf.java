@@ -43,6 +43,11 @@ final class DisclosureStatementPdf {
         ITALIC = new Font(Font.HELVETICA, 8, Font.ITALIC);
 
     static byte[] pdf(Header h, Disclosure d, String generatedBy, LocalDateTime printedAt) {
+        return pdf(h, d, "May be paid ahead in full or in part at any time, with no prepayment fee.", generatedBy, printedAt);
+    }
+
+    /** {@code prepayment}: what paying ahead costs, item 8 (policy loans.prepayment_terms). */
+    static byte[] pdf(Header h, Disclosure d, String prepayment, String generatedBy, LocalDateTime printedAt) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         Document doc = new Document(PageSize.LETTER, 54, 54, 40, 40);
         PdfWriter.getInstance(doc, out);
@@ -88,6 +93,12 @@ final class DisclosureStatementPdf {
             d.effectiveMonthly() == null ? "Cannot be worked out" : d.effectiveMonthly().toPlainString() + " % a month", true);
         if (d.effectiveYearly() != null) sub(t, "     (" + d.effectiveYearly().toPlainString() + " % a year)", "");
         doc.add(t);
+
+        doc.add(space(4));
+        Paragraph prepay = new Paragraph();
+        prepay.add(new com.lowagie.text.Chunk("8.  PREPAYMENT:  ", BOLD));
+        prepay.add(new com.lowagie.text.Chunk(prepayment, BODY));
+        doc.add(prepay);
 
         doc.add(space(6));
         Paragraph why = new Paragraph("The effective interest rate is higher than the contractual rate of " + rate(d.contractualRate())

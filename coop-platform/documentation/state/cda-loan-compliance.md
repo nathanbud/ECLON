@@ -64,7 +64,7 @@ Gaps (nothing in the app checks or produces these yet):
 9. **Extension and renewal**: renewal after 50% paid built 2026-12-12; extensions (30% paid, half the period) are not, as the app has no extension.
 10. **Credit investigation, counselling, lien inscription, insurance/LPP**: built 2026-12-12 (below). The investigation report is typed findings,
     not an attached file; the 70% insurance of improvements on real estate is not checked.
-11. **Prepayment fee**: nothing records or discloses one.
+11. ~~Prepayment fee~~: the cooperative charges none (owner, 2026-12-12); the disclosure statement says so as item 8, from policy `loans.prepayment_terms` (text, up to 80 characters, changed by a second administrator). No fee is computed anywhere.
 12. **Write-off grounds** (death, insolvency, unknown whereabouts) and a register of written-off loans for collection: not recorded.
 13. **Assets acquired in settlement** (dacion, foreclosure): no module.
 

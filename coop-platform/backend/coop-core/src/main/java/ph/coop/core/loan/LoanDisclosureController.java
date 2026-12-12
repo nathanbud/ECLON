@@ -30,7 +30,10 @@ class LoanDisclosureController {
     private final LoanDisclosures disclosures;
     private final Clock clock;
 
-    LoanDisclosureController(JdbcTemplate jdbc, LoanApplicationWorkflowController workflow, LoanDisclosures disclosures, Clock clock) {
+    private final ph.coop.core.config.Policies policies;
+
+    LoanDisclosureController(JdbcTemplate jdbc, LoanApplicationWorkflowController workflow, LoanDisclosures disclosures, Clock clock, ph.coop.core.config.Policies policies) {
+        this.policies = policies;
         this.jdbc = jdbc;
         this.workflow = workflow;
         this.disclosures = disclosures;
@@ -45,7 +48,7 @@ class LoanDisclosureController {
         int branch = workflow.workBranch(auth.getName());
         Statement st = statement(branch, id);
         LocalDateTime now = LocalDateTime.now(clock);
-        byte[] pdf = DisclosureStatementPdf.pdf(st.header(), st.disclosure(), auth.getName(), now);
+        byte[] pdf = DisclosureStatementPdf.pdf(st.header(), st.disclosure(), policies.value(ph.coop.core.config.Policies.LOAN_PREPAYMENT_TERMS), auth.getName(), now);
         String subject = "loan application " + st.header().loanNo() + " of member " + branch + "-" + st.clientId();
         jdbc.update("INSERT INTO ecis_data_export (at, username, export_type, subject, row_count, purpose) VALUES (?, ?, 'REPORT', ?, ?, ?)",
             Timestamp.valueOf(now), auth.getName(), subject, 1, "Disclosure statement (pdf)");

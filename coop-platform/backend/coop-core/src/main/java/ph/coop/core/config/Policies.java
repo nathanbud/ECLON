@@ -77,6 +77,7 @@ public class Policies {
     public static final String LOAN_REQUIRE_COUNSELLING = "loans.require_counselling";
     /** The release voucher waits for these records (CDA MC 2024-07 Art. II sec. 1 and 4; LoanSecurities). */
     public static final String LOAN_REQUIRE_LIEN = "loans.require_lien";
+    public static final String LOAN_PREPAYMENT_TERMS = "loans.prepayment_terms";
     public static final String LOAN_REQUIRE_INSURANCE = "loans.require_insurance";
     /** Allowance for probable losses on loans (CDA MC 2024-07 Art. V sec. 4): the share of each PAR age's outstanding balance to set aside, keyed by bucket. */
     public static final Map<String, String> APLL_RATES = new LinkedHashMap<>();
@@ -213,6 +214,10 @@ public class Policies {
         def(LOAN_REQUIRE_INSURANCE, LOANS, "A loan is released only when insurance or a Loan Protection Plan covers it", Kind.SWITCH, "true", null, null, true,
             "The insurer, policy or certificate number, amount covered and the days it is in force are recorded on the loan application; the release voucher waits "
                 + "until a record covers the loan amount on the day of release (CDA MC 2024-07, Article II section 1)."),
+        def(LOAN_PREPAYMENT_TERMS, LOANS, "Paying ahead, as the disclosure statement says it", Kind.TEXT,
+            "May be paid ahead in full or in part at any time, with no prepayment fee.", null, null, true,
+            "Printed as item 8 of the Truth in Lending disclosure statement. A member may always pay ahead; any fee for it must be reasonable and stated here "
+                + "before the member signs (CDA MC 2024-07, Article II section 7). Change it only if the cooperative charges for paying ahead."),
         def(LOAN_RENEWAL_PAID, LOANS, "Share of a loan paid before it may be renewed (percent)", Kind.PERCENT, "50", "0", "100", true,
             "A renewal (borrower class Renewal) is saved only when the loan it pays off is at least this much paid (CDA MC 2024-07, Article V section 6). 0 switches the check off."),
         apll("1-30", "1 to 30 days"), apll("31-60", "31 to 60 days"), apll("61-90", "61 to 90 days"), apll("91-180", "91 to 180 days"),

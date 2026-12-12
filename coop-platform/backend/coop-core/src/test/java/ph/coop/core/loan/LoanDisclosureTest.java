@@ -24,7 +24,7 @@ class LoanDisclosureTest {
     @Autowired LoanDisclosureController disclosure;
     @Autowired JdbcTemplate jdbc;
 
-    @Test void theStatementAgreesWithTheSavedApplicationAndPrints() {
+    @Test void theStatementAgreesWithTheSavedApplicationAndPrints() throws java.io.IOException {
         List<Map<String, Object>> apps = jdbc.queryForList("""
                 SELECT a.BR_CODE, a.ID, l.LoanPAMT FROM loanapp a
                 JOIN loan l ON l.LoanBR_CODE = a.BR_CODE AND l.LoanSLC_CODE = 12 AND l.LoanSLT_CODE = a.SLT_CODE AND l.LoanREF_NO = a.REF_NO
@@ -48,6 +48,12 @@ class LoanDisclosureTest {
 
         byte[] pdf = DisclosureStatementPdf.pdf(st.header(), d, "tester", LocalDateTime.of(2026, 12, 12, 10, 0));
         assertTrue(pdf.length > 1000 && new String(pdf, 0, 4).equals("%PDF"));
+        // item 8, paying ahead, from the policy; the statement stays on one page
+        byte[] own = DisclosureStatementPdf.pdf(st.header(), d, "No fee for paying ahead.", "tester", LocalDateTime.of(2026, 12, 12, 10, 0));
+        com.lowagie.text.pdf.PdfReader reader = new com.lowagie.text.pdf.PdfReader(own);
+        assertTrue(reader.getNumberOfPages() == 1, "one page");
+        String text = new com.lowagie.text.pdf.parser.PdfTextExtractor(reader).getTextFromPage(1);
+        assertTrue(text.contains("PREPAYMENT") && text.contains("No fee for paying ahead."), text);
     }
 
     @Test void anApplicationThatIsNotThereIsRefused() {
