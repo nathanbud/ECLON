@@ -122,6 +122,20 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
     return () => mq.removeEventListener('change', on)
   }, [])
 
+  // Another window of the app (a loan application, Loan Setup, a person's account…) changed the colour, light or dark, or the look: follow it, so every
+  // open window looks the same. Windows share this computer's saved choices, and the browser tells the others when one of them is changed.
+  useEffect(() => {
+    const on = (e: StorageEvent) => {
+      if (e.storageArea !== localStorage) return
+      if (e.key === KEY) setModeState(readStored())
+      else if (e.key === LOOK_KEY) setLookState(readLook())
+      else if (e.key === DEFAULT_KEY) setOrgAccentState(readAccent(DEFAULT_KEY) ?? DEFAULT_ACCENT)
+      else if (user && e.key === personalKey(user)) setPersonalState(readAccent(personalKey(user)))
+    }
+    window.addEventListener('storage', on)
+    return () => window.removeEventListener('storage', on)
+  }, [user])
+
   const resolved = mode === 'system' ? (systemDark ? 'dark' : 'light') : mode
   const setMode = (m: ThemeMode) => {
     setModeState(m)
