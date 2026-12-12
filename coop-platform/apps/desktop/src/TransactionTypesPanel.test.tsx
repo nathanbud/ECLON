@@ -130,14 +130,6 @@ describe('Transaction types', () => {
     expect(screen.queryByRole('region', { name: 'ben, minimized' })).toBeNull()
   })
 
-  it('offers the colour choice of the side menu from the toolbar', async () => {
-    await open()
-    const bar = screen.getByRole('toolbar', { name: 'Account actions' })
-    await userEvent.click(within(bar).getByRole('button', { name: /^Colour, / }))
-    const colours = await screen.findByRole('radiogroup', { name: 'Colour' })
-    expect(within(colours).getAllByRole('radio').length).toBeGreaterThan(1)
-  })
-
   it('takes rights away from one row through its menu', async () => {
     const table = await open()
     await userEvent.click(within(table).getByRole('button', { name: 'More for Cash Receipt' }))

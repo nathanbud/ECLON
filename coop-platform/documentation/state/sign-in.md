@@ -68,3 +68,4 @@ does the in-app window show. `UserWindow` loads the person from the Users list a
 toolbar is the drag region, `WindowButtons` act on the window through `useThisWindow` in `thisWindow.ts`, Esc cancels an edit or closes, asking
 first with unsaved changes, also for Alt+F4 through `coop:close-requested`). Saving or issuing a temporary password announces `coop:users-saved`; the
 main window refreshes its Users list. The sign-in comes from the main window, so signing out there closes it.
+**Colour removed from the window's toolbar (2026-12-12, owner's choice).** The colour choice is only at the foot of the side menu (`ui/ColourChoice.tsx`).
