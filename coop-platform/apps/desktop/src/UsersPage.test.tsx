@@ -27,6 +27,10 @@ const setEnabled = vi.fn(async (..._: unknown[]) => ({ changed: 1 }))
 vi.mock('./session', () => ({ useMe: () => ({ username: 'ana', name: 'ANA DELA CRUZ', roles: [], canEdit: true, canApprove: false, admin: true, mustChangePassword: false, branchCode: 1 }) }))
 vi.mock('./toolbarSlot', () => ({ ToolbarPortal: ({ children }: { children: React.ReactNode }) => <div data-testid="title-bar">{children}</div> }))
 vi.mock('./NewUserDialog', () => ({ default: ({ open }: { open: boolean }) => (open ? <div role="dialog" aria-label="New user window" /> : null) }))
+// a window of its own cannot open here unless a test says so; the account then opens inside the app
+let ownWindow = false
+const opened: string[] = []
+vi.mock('./detachedWindow', async (orig) => ({ ...(await orig<typeof import('./detachedWindow')>()), openUserWindow: (u: string) => { opened.push(u); return ownWindow } }))
 vi.mock('./UserProfileDialog', () => ({ default: ({ user }: { user: AdminUser | null }) => (user ? <div role="dialog" aria-label={`Account setup of ${user.username}`} /> : null) }))
 
 function show(onAuditLog = vi.fn()) {
@@ -36,7 +40,7 @@ function show(onAuditLog = vi.fn()) {
 const listed = () => within(screen.getByRole('table', { name: 'Users' })).queryAllByRole('row').slice(1).map((r) => r.querySelector('p')?.textContent)
 
 describe('Users', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => { vi.clearAllMocks(); ownWindow = false; opened.length = 0 })
 
   it('shows each name with every word capitalised', async () => {
     show()
@@ -109,6 +113,14 @@ describe('Users', () => {
     // the Level and Password cells, beside their buttons
     await userEvent.click(cells[2])
     expect(screen.getByRole('dialog', { name: 'Account setup of ben' })).toBeInTheDocument()
+  })
+
+  it('opens the account in a window of its own when it can, like a loan application', async () => {
+    ownWindow = true
+    show()
+    await userEvent.click(await screen.findByRole('row', { name: "Open ben's account setup" }))
+    expect(opened).toEqual(['ben'])
+    expect(screen.queryByRole('dialog', { name: 'Account setup of ben' })).toBeNull()
   })
 
   it('does not open the account setup when a switch or button on the row is used', async () => {

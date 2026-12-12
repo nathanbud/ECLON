@@ -8,7 +8,8 @@
     "loansetup-*",
     "loanview-*",
     "kyc-*",
-    "par-*"
+    "par-*",
+    "user-*"
   ],
   "permissions": [
     "core:default",

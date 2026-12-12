@@ -62,3 +62,9 @@ use): Minimize hides the window to a bar at the foot of the screen (name, change
 under the title bar, Close as before.
 **Colour in the window's toolbar (2026-12-12).** Before the window buttons, a swatch of the colour in use opens the side menu's colour choice
 (`ui/ColourChoice.tsx`, moved out of `nav/SideNav.tsx` and used by both: a swatch per accent, the default marked, administrators can make it everyone's default).
+**A window of its own (2026-12-12).** Clicking a person in Settings > Users opens `openUserWindow(username)` (`detachedWindow.ts`, route
+`#/user?u=`, label `user-*` in `src-tauri/capabilities/default.json`, no system title bar), like the loan application; only if it cannot open
+does the in-app window show. `UserWindow` loads the person from the Users list and renders `UserProfileDialog` with `own` (fills the window,
+toolbar is the drag region, `WindowButtons` act on the window through `useThisWindow` in `thisWindow.ts`, Esc cancels an edit or closes, asking
+first with unsaved changes, also for Alt+F4 through `coop:close-requested`). Saving or issuing a temporary password announces `coop:users-saved`; the
+main window refreshes its Users list. The sign-in comes from the main window, so signing out there closes it.

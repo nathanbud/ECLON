@@ -9,6 +9,7 @@ import { useMe } from './session'
 import PasswordChip from './PasswordChip'
 import TemporaryPasswordDialog from './TemporaryPasswordDialog'
 import UserProfileDialog from './UserProfileDialog'
+import { openUserWindow } from './detachedWindow'
 import NewUserDialog from './NewUserDialog'
 import { ToolbarPortal } from './toolbarSlot'
 import { nameCase } from './ui/format'
@@ -50,6 +51,8 @@ export default function UsersPage({ onAuditLog }: { onAuditLog?: () => void } = 
   const [filter, setFilter] = useState('')
   const [target, setTarget] = useState<AdminUser | null>(null)
   const [profile, setProfile] = useState<AdminUser | null>(null)
+  // a person's account opens in a window of its own, like a loan application; inside the app when that window cannot be opened
+  const openAccount = (u: AdminUser) => { if (!openUserWindow(u.username)) setProfile(u) }
   const [busyUser, setBusyUser] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
 
@@ -160,7 +163,7 @@ export default function UsersPage({ onAuditLog }: { onAuditLog?: () => void } = 
                     return (
                       <TableRow
                         key={u.username} hover tabIndex={0} sx={{ cursor: 'pointer' }}
-                        onClick={() => setProfile(u)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) setProfile(u) }}
+                        onClick={() => openAccount(u)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openAccount(u) }}
                         aria-label={`Open ${u.username}'s account setup`}
                       >
                         <TableCell>

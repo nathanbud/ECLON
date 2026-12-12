@@ -8,7 +8,7 @@ import {
   getUserProfile, saveUserProfile, saveUserTransactionTypes,
   type AdminUser, type UserField, type UserSection,
 } from './api'
-import { glass } from './glass'
+import { appBackground, glass } from './glass'
 import PasswordChip from './PasswordChip'
 import { nameCase } from './ui/format'
 import { notifyError } from './ui/notices'
@@ -208,6 +208,8 @@ function Sections({ sections }: { sections: UserSection[] }) {
 }
 
 const TITLE_BAR_H = 44
+/** Lets a window of its own be moved by dragging its toolbar (it has no system title bar). */
+const DRAG = { 'data-tauri-drag-region': '' }
 
 /** The record actions of the person's window, as in the member profile: Edit, Save and Cancel with their shortcuts. */
 const RECORD_ACTIONS = ACTIONS.filter((a) => ['Edit', 'Save', 'Cancel'].includes(a.label))
@@ -265,11 +267,13 @@ function AccountMenu({ runs, note }: { runs: Record<string, (() => void) | undef
  * Transaction types. The settings are edited with Edit, then Save, when editing is on and the account is not their own; roles and the Loans alone
  * exception change at once with their switch. Every change is in the audit log.
  */
-export default function UserProfileDialog({ user, onClose, onSetPassword, onNotice }: {
+export default function UserProfileDialog({ user, onClose, onSetPassword, onNotice, own }: {
   user: AdminUser | null
   onClose: () => void
   onSetPassword: (u: AdminUser) => void
   onNotice: (message: string) => void
+  /** In a window of its own (UserWindow): fills it, its toolbar moves the window, and its window buttons act on that window. */
+  own?: { maximized: boolean; onMinimize: () => void; onMaximize: () => void }
 }) {
   const me = useMe()
   const qc = useQueryClient()
@@ -344,6 +348,19 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
     Cancel: editing && !saving ? cancel : undefined,
   }
   useEffect(() => {
+    if (!own || !user || discarding) return
+    const on = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return
+      e.preventDefault()
+      if (editing) { if (!saving) cancel() } else requestClose()
+    }
+    // the system asks to close the window (Alt+F4) while changes are not saved: ask here first (detachedWindow.revealThisWindow)
+    const asked = () => requestClose()
+    window.addEventListener('keydown', on)
+    window.addEventListener('coop:close-requested', asked)
+    return () => { window.removeEventListener('keydown', on); window.removeEventListener('coop:close-requested', asked) }
+  })
+  useEffect(() => {
     if (!user || discarding) return
     const on = (e: KeyboardEvent) => {
       const a = RECORD_ACTIONS.find((x) => x.label !== 'Cancel' && x.match(e))
@@ -353,20 +370,10 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
     return () => window.removeEventListener('keydown', on)
   })
 
-  return (
-    <EditCtx.Provider value={{ editing, draft, set, trans, setTrans }}>
-      <Dialog
-        open={!!user && !minimized} fullScreen={maximized} disableEnforceFocus onClose={(_, reason) => { if (reason === 'escapeKeyDown' && editing) { if (!saving) cancel() } else requestClose() }} fullWidth maxWidth="xl" aria-labelledby="user-profile-title"
-        slotProps={{
-          transition: { onExited: () => { if (!minimized) { setTab(0); leave(); setMaximized(false) } } },
-          // below the app's title bar, which stays in view and in use: logo and menu, Home, search, business day, clock, the person, window buttons
-          root: { sx: { top: TITLE_BAR_H } },
-          // a window inside the app: M still opens the menu of screens over it (nav/menuKey.ts)
-          paper: { ...({ 'data-app-window': true } as object), sx: (t: Theme) => ({ ...glass(t, { elevated: true }), height: maximized ? '100%' : '94vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }) },
-        }}
-      >
+  const body = (
+    <>
         {/* Toolbar, like the app's title bar: the Account menu, then its record actions as buttons with their shortcuts, and Close */}
-        <Box role="toolbar" aria-label="Account actions" sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 0.5, pl: 1.25, pr: 0, flexShrink: 0, ...titleBar(t) })}>
+        <Box role="toolbar" aria-label="Account actions" {...(own ? DRAG : {})} sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 0.5, pl: 1.25, pr: 0, flexShrink: 0, ...titleBar(t) })}>
           <AccountMenu runs={runs} note={editReason} />
           {RECORD_ACTIONS.map((a) => (
             <Tooltip key={a.label} title={`${a.label} (${a.shortcut})`}>
@@ -376,14 +383,16 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
               </span>
             </Tooltip>
           ))}
-          <Box sx={{ flex: 1 }} />
+          <Box {...(own ? DRAG : {})} sx={{ flex: 1, alignSelf: 'stretch' }} />
           {(editing || editReason) && (
             <Typography variant="body2" role="status" noWrap sx={{ maxWidth: 360, opacity: 0.8 }}>
               {editing ? (saving ? 'Saving…' : changes === 0 ? 'Editing. No changes yet.' : `Editing. ${changes} change${changes === 1 ? '' : 's'} not saved.`) : editReason}
             </Typography>
           )}
           <ColourButton />
-          <WindowButtons label="This window" maximized={maximized} onMinimize={() => setMinimized(true)} onMaximize={() => setMaximized((m) => !m)} onClose={requestClose} />
+          {own
+            ? <WindowButtons maximized={own.maximized} onMinimize={own.onMinimize} onMaximize={own.onMaximize} onClose={requestClose} />
+            : <WindowButtons label="This window" maximized={maximized} onMinimize={() => setMinimized(true)} onMaximize={() => setMaximized((m) => !m)} onClose={requestClose} />}
         </Box>
 
         {/* Header */}
@@ -407,7 +416,7 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
           {TABS.map((t) => <Tab key={t.key} label={t.label} />)}
         </Tabs>
 
-        <DialogContent sx={{ flex: 1, p: 1.5 }}>
+        <DialogContent sx={{ flex: 1, p: 1.5, minHeight: 0, overflow: 'auto' }}>
           <LoadingBlock q={profileQ} what="the account setup" />
           {profile && user && (
             <>
@@ -440,7 +449,29 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
             </>
           )}
         </DialogContent>
+    </>
+  )
+
+  return (
+    <EditCtx.Provider value={{ editing, draft, set, trans, setTrans }}>
+      {own ? (
+        <Box component="main" aria-labelledby="user-profile-title" sx={(t) => ({ height: '100dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: appBackground(t) })}>
+          {body}
+        </Box>
+      ) : (
+      <Dialog
+        open={!!user && !minimized} fullScreen={maximized} disableEnforceFocus onClose={(_, reason) => { if (reason === 'escapeKeyDown' && editing) { if (!saving) cancel() } else requestClose() }} fullWidth maxWidth="xl" aria-labelledby="user-profile-title"
+        slotProps={{
+          transition: { onExited: () => { if (!minimized) { setTab(0); leave(); setMaximized(false) } } },
+          // below the app's title bar, which stays in view and in use: logo and menu, Home, search, business day, clock, the person, window buttons
+          root: { sx: { top: TITLE_BAR_H } },
+          // a window inside the app: M still opens the menu of screens over it (nav/menuKey.ts)
+          paper: { ...({ 'data-app-window': true } as object), sx: (t: Theme) => ({ ...glass(t, { elevated: true }), height: maximized ? '100%' : '94vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }) },
+        }}
+      >
+        {body}
       </Dialog>
+      )}
 
       {user && minimized && (
         <Box role="region" aria-label={`${username}, minimized`} sx={(t) => ({

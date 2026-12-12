@@ -83,7 +83,8 @@ function Signed() {
   useEffect(() => {
     const stop = serveDetachedWindows(() => { qc.invalidateQueries({ queryKey: ['member-loans'] }); qc.invalidateQueries({ queryKey: ['loan-applications'] }); qc.invalidateQueries({ queryKey: ['loan-releases'] }) },
       () => { qc.invalidateQueries({ queryKey: ['kyc'] }); qc.invalidateQueries({ queryKey: ['kyc-review'] }) },
-      () => setMenuOpen(true))
+      () => setMenuOpen(true),
+      () => { qc.invalidateQueries({ queryKey: ['users'] }); qc.invalidateQueries({ queryKey: ['user-profile'] }); qc.invalidateQueries({ queryKey: ['user-transaction-types'] }) })
     return () => { void stop.then((f) => f()) }
   }, [qc])
   // The open client lives here so the app-wide search can open a profile from any screen.
