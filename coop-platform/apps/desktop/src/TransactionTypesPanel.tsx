@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from 'react'
 import {
   FiArrowDownLeft, FiArrowUpRight, FiBook, FiBriefcase, FiCheck, FiChevronDown, FiChevronLeft, FiChevronRight, FiCreditCard, FiFilter, FiGlobe, FiGrid, FiInfo,
-  FiMoreHorizontal, FiPercent, FiPieChart, FiRepeat, FiRotateCcw, FiSave, FiSearch,
+  FiMoreHorizontal, FiPercent, FiPieChart, FiRepeat, FiRotateCcw, FiSearch,
 } from 'react-icons/fi'
 import { getUserTransactionTypes, type TransactionPermissions } from './api'
 import { InfoTip } from './appleUi'
@@ -45,17 +45,13 @@ const GIVE_WORDS: Record<Give, string> = { both: 'Give Find and New', find: 'Giv
 /**
  * Settings > Users, a person's Transaction types tab (pics/design/transtype.png): what they may look up (Find) and make (New) of each type of
  * transaction, with search, a filter, bulk changes to the ticked rows, and where this application uses each type. Changes are kept with the window's
- * other edits (`change`) and saved together, audited.
+ * other edits (`change`) and saved together from the window's editing bar or Account menu, audited.
  */
-export default function TransactionTypesPanel({ username, changes, change, onSave, saving, pending }: {
+export default function TransactionTypesPanel({ username, changes, change }: {
   username: string
   /** Unsaved changes, keyed "code|column". */
   changes: Record<string, { allowed: boolean }>
   change: (code: number, column: string, from: boolean, allowed: boolean) => void
-  onSave: () => void
-  saving: boolean
-  /** How many changes in the whole window wait to be saved. */
-  pending: number
 }) {
   const q = useQuery({ queryKey: ['user-transaction-types', username], queryFn: () => getUserTransactionTypes(username), staleTime: 60_000 })
   const [search, setSearch] = useState('')
@@ -164,7 +160,6 @@ export default function TransactionTypesPanel({ username, changes, change, onSav
         </Menu>
         <Box sx={{ flex: 1 }} />
         {!live && <Typography variant="body2" color="text.secondary" role="status">{why}</Typography>}
-        {live && <Button variant="contained" startIcon={<FiSave />} disabled={pending === 0 || saving} onClick={onSave}>{saving ? 'Saving…' : 'Save changes'}</Button>}
       </Box>
 
       <Box sx={(t) => ({ ...glass(t), overflow: 'hidden' })}>

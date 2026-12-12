@@ -1,8 +1,8 @@
-import { Autocomplete, Avatar, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel, IconButton, MenuItem, Tab, Tabs, TextField, Tooltip, Typography, type Theme } from '@mui/material'
+import { Autocomplete, Avatar, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Divider, FormControlLabel, ListItemIcon, ListItemText, Menu, IconButton, MenuItem, Tab, Tabs, TextField, Tooltip, Typography, type Theme } from '@mui/material'
 import { visuallyHidden } from '@mui/utils'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { createContext, useContext, useState, type ReactNode } from 'react'
-import { FiCheck, FiEdit2, FiLock, FiMinus, FiSave, FiX } from 'react-icons/fi'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { FiCheck, FiChevronDown, FiLock, FiMinus, FiX } from 'react-icons/fi'
 import {
   getUserProfile, saveUserProfile, saveUserTransactionTypes,
   type AdminUser, type UserField, type UserSection,
@@ -18,6 +18,9 @@ import UserRolesPanel from './UserRolesPanel'
 import TransactionTypesPanel from './TransactionTypesPanel'
 import LoansAloneCard from './LoansAloneCard'
 import { roleLabel } from './userRoles'
+import { ACTIONS, mod } from './profile/ClientMenu'
+import { EditBar } from './profile/Changes'
+import { RADIUS } from './theme'
 
 /** A person's access by the work it is for: who they are, their roles, then the settings of each kind of work, and the per-type rights last. */
 const TABS = [
@@ -198,6 +201,37 @@ function Sections({ sections }: { sections: UserSection[] }) {
   )
 }
 
+/** The record actions of the person's window, as in the member profile: Edit, Save and Cancel with their shortcuts. */
+const RECORD_ACTIONS = ACTIONS.filter((a) => ['Edit', 'Save', 'Cancel'].includes(a.label))
+
+/**
+ * The "Account" menu in the window's header, like the member profile's "Member Profile" menu: Edit, Save and Cancel, each with its shortcut, disabled
+ * while it cannot run, and why editing is not possible under them.
+ */
+function AccountMenu({ runs, note }: { runs: Record<string, (() => void) | undefined>; note: string | null }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const close = () => setAnchor(null)
+  return (
+    <>
+      <Button onClick={(e) => setAnchor(e.currentTarget)} endIcon={<FiChevronDown />} aria-haspopup="menu" aria-expanded={!!anchor}
+        sx={{ color: 'inherit', fontWeight: 400, px: 0.75, minWidth: 0, borderRadius: `${RADIUS}px`, '& .MuiButton-endIcon': { ml: 0.25 }, '&:hover': { bgcolor: 'action.hover' } }}>
+        Account
+      </Button>
+      <Menu anchorEl={anchor} open={!!anchor} onClose={close} slotProps={{ paper: { sx: { borderRadius: `${RADIUS}px`, minWidth: 240, mt: 0.5 } } }}>
+        {RECORD_ACTIONS.map((a) => (
+          <MenuItem key={a.label} disabled={!runs[a.label]} onClick={() => { close(); runs[a.label]?.() }}>
+            <ListItemIcon sx={{ minWidth: 32 }}>{a.icon}</ListItemIcon>
+            <ListItemText>{a.label}</ListItemText>
+            <Typography variant="body2" component="span" sx={{ ml: 4, fontVariantNumeric: 'tabular-nums' }} color="text.secondary">{a.shortcut}</Typography>
+          </MenuItem>
+        ))}
+        {note && <Divider />}
+        {note && <Typography variant="body2" sx={{ px: 2, py: 0.75, maxWidth: 260 }} color="text.secondary">{note}</Typography>}
+      </Menu>
+    </>
+  )
+}
+
 /**
  * Everything a person may do, in one window: Profile (who they are, sign-in, department), Roles, then Teller and cash, Loans, Members and
  * Transaction types. The settings are edited with Edit, then Save, when editing is on and the account is not their own; roles and the Loans alone
@@ -268,11 +302,26 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
   }
 
   const editReason = profile && !profile.canEdit ? profile.editNote ?? 'This account cannot be edited.' : null
+  // the record actions, each only while it can run (Ctrl/Cmd+E, Ctrl/Cmd+S, Esc), as in the member profile
+  const runs: Record<string, (() => void) | undefined> = {
+    Edit: profile?.canEdit && !editing ? () => setEditing(true) : undefined,
+    Save: editing && changes > 0 && !saving ? () => { void save() } : undefined,
+    Cancel: editing && !saving ? cancel : undefined,
+  }
+  useEffect(() => {
+    if (!user || discarding) return
+    const on = (e: KeyboardEvent) => {
+      const a = RECORD_ACTIONS.find((x) => x.label !== 'Cancel' && x.match(e))
+      if (a && mod(e)) { e.preventDefault(); runs[a.label]?.() }
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  })
 
   return (
     <EditCtx.Provider value={{ editing, draft, set, trans, setTrans }}>
       <Dialog
-        open={!!user} onClose={requestClose} fullWidth maxWidth="xl" aria-labelledby="user-profile-title"
+        open={!!user} onClose={(_, reason) => { if (reason === 'escapeKeyDown' && editing) { if (!saving) cancel() } else requestClose() }} fullWidth maxWidth="xl" aria-labelledby="user-profile-title"
         slotProps={{
           transition: { onExited: () => { setTab(0); leave() } },
           paper: { sx: (t: Theme) => ({ ...glass(t, { elevated: true }), height: '94vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }) },
@@ -286,26 +335,9 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography id="user-profile-title" variant="h5" component="h2" noWrap>{profile?.name ? nameCase(profile.name) : username} <Typography component="span" sx={{ fontWeight: 400 }} color="text.secondary">{username}</Typography></Typography>
           </Box>
-          {/* Toolbar, as in the old window */}
-          <Box role="toolbar" aria-label="Account actions" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <Tooltip title={editReason ?? 'Edit this account'}>
-              <span>
-                <Button size="small" startIcon={<FiEdit2 />} disabled={!profile?.canEdit || editing} onClick={() => setEditing(true)}>Edit</Button>
-              </span>
-            </Tooltip>
-            <Button size="small" variant={editing ? 'contained' : 'text'} startIcon={<FiSave />} disabled={!editing || changes === 0 || saving} onClick={save}>
-              {saving ? 'Saving…' : 'Save'}
-            </Button>
-            <Button size="small" startIcon={<FiX />} disabled={!editing || saving} onClick={cancel}>Cancel</Button>
-          </Box>
-          {(editing || editReason) && (
-            <Typography variant="body2" sx={{ maxWidth: 260 }} color="text.secondary" role="status">
-              {editing ? (changes === 0 ? 'No changes yet.' : `${changes} change${changes === 1 ? '' : 's'} not saved.`) : editReason}
-            </Typography>
-          )}
+          <AccountMenu runs={runs} note={editReason} />
           {profile && (
             <Box sx={{ display: 'flex', gap: 0.75 }}>
-              {editing && <Chip size="small" color="primary" icon={<FiEdit2 />} label="Editing" />}
               <Chip size="small" variant="outlined" color={profile.enabled ? 'success' : 'default'} label={profile.enabled ? 'Enabled' : 'Disabled'} />
               {profile.roles.map((r) => <Chip key={r} size="small" color="primary" variant="outlined" label={roleLabel(r)} />)}
             </Box>
@@ -320,6 +352,7 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
 
         <DialogContent sx={{ flex: 1, p: 1.5 }}>
           <LoadingBlock q={profileQ} what="the account setup" />
+          {editing && <EditBar changes={changes} saving={saving} direct onSave={() => { void save() }} onCancel={cancel} />}
           {profile && user && (
             <>
               {key === 'general' && (
@@ -339,7 +372,7 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
               {key === 'roles'
                 ? <UserRolesPanel key={username} username={username} roles={profile.roles} enabled={profile.enabled} self={self} />
                 : key === 'transaction-types' ? (
-                  <TransactionTypesPanel username={username} changes={trans} saving={saving} onSave={save} pending={changes}
+                  <TransactionTypesPanel username={username} changes={trans}
                     change={(code, column, from, allowed) => { setEditing(true); setTrans(code, column, from, allowed) }} />
                 ) : <Sections sections={profile.tabs[key] ?? []} />}
               {key === 'receivables' && <LoansAloneCard username={username} enabled={profile.enabled} self={self} />}

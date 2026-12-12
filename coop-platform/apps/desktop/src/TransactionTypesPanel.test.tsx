@@ -82,6 +82,23 @@ describe('Transaction types', () => {
     expect(saved[0]).toHaveLength(5)
   })
 
+  it('edits from the Account menu as in the member profile: Edit, then Ctrl+S saves and Esc cancels', async () => {
+    await open()
+    await userEvent.click(screen.getByRole('button', { name: 'Account' }))
+    expect(screen.getByRole('menuitem', { name: /Save/ })).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(screen.getByRole('menuitem', { name: /Edit/ }))
+    expect(screen.getByText(/^Editing\. No changes yet\./)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('switch', { name: 'New, Cash Voucher' }))
+    expect(screen.getByText(/^Editing\. 1 change ready\./)).toBeInTheDocument()
+    await userEvent.keyboard('{Control>}s{/Control}')
+    expect(saved).toEqual([[{ code: 21, column: 'CAN_NEW', allowed: true }]])
+    await userEvent.click(screen.getByRole('button', { name: 'Account' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: /Edit/ }))
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByText(/^Editing\./)).toBeNull()
+    expect(screen.getByRole('dialog', { name: /Ben Reyes/ })).toBeInTheDocument()
+  })
+
   it('takes rights away from one row through its menu', async () => {
     const table = await open()
     await userEvent.click(within(table).getByRole('button', { name: 'More for Cash Receipt' }))

@@ -48,3 +48,7 @@ editing the window, so Save/Cancel in the header and the leave check still apply
 The server adds `shortCode`, `group` (old `TransTypeModule` in words, `TYPE_GROUPS`) and `usedIn` (`USED_IN` in `UserProfileController`);
 `TransactionTypeUseTest` fails if a type the Front Office checks (`FrontOfficeAccess.ALL_TYPES`) has no "used in" words. The window's side menu in
 the picture was not built (the window keeps its tabs).
+**Account menu (2026-12-12).** The person's window has no Edit/Save/Cancel buttons in its header: they are in an **Account ▾** menu, as the member
+profile's Member Profile menu (`ACTIONS` from `profile/ClientMenu`: Ctrl/Cmd+E, Ctrl/Cmd+S, Esc; disabled while they cannot run; why editing is not
+possible under them), and while editing the member profile's `EditBar` sits under the tabs (changes counted, Cancel, Save changes). Esc while editing
+cancels (asking first if there are changes) instead of closing the window. The Transaction types tab has no Save button of its own.
