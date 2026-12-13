@@ -246,13 +246,13 @@ class AccountTypeTest {
         assertThrows(ResponseStatusException.class, () -> types.addDrawer(new AccountTypeController.DrawerIn(53, taken, "try", null), me()));
         assertThrows(ResponseStatusException.class, () -> types.addDrawer(new AccountTypeController.DrawerIn(53, 15, "try", null), me()), "15 is an account status, not a drawer");
         assertThrows(ResponseStatusException.class, () -> types.addDrawer(new AccountTypeController.DrawerIn(50, free, "try", null), me()), "the vault is not a drawer");
-        assertThrows(ResponseStatusException.class, () -> types.addDrawer(new AccountTypeController.DrawerIn(53, free, " ", null), me()));
-        var after = types.addDrawer(new AccountTypeController.DrawerIn(53, free, "new teller window", null), me());
+        // adding a drawer asks no reason; the audit log says it was added
+        var after = types.addDrawer(new AccountTypeController.DrawerIn(53, free, " ", null), me());
         assertTrue(after.stream().anyMatch((d) -> d.event() == 53 && d.number() == free && d.account() != null));
         // the cheque and ATM types that keep teller drawers got the same number
         assertEquals(jdbc.queryForObject("SELECT COUNT(DISTINCT GLControlSLT_CODE) FROM glcontrol WHERE GLControlSLC_CODE = 11 AND GLControlSLE_CODE = 53", Integer.class),
             jdbc.queryForObject("SELECT COUNT(*) FROM glcontrol WHERE GLControlSLC_CODE = 11 AND GLControlSLE_CODE = 53 AND GLControlCTS_NUM = ?", Integer.class, free));
-        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'cash.drawer.add' AND entity_id = ?", Integer.class, "1/11/53/" + free));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'cash.drawer.add' AND entity_id = ? AND reason = 'Added as a new cash drawer'", Integer.class, "1/11/53/" + free));
         // a cash link moves to another asset account, never to a liability, and cash types take no added or removed links
         String was = types.links(11, 1, me()).stream().filter((l) -> l.event() == 53 && l.number() == free).findFirst().orElseThrow().account();
         String other = jdbc.queryForObject("SELECT MIN(COAID) FROM coa WHERE COABR_CODE = 1 AND COAacct_tag = 'D' AND COAacct_type = 1 AND COALESCE(COAisdisabled, 0) = 0 AND COAID <> ?", String.class, was);

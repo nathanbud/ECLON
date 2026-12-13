@@ -73,13 +73,13 @@ describe('Loan Setup > New loan type', () => {
 
     const create = within(dialog).getByRole('button', { name: 'Create and continue' })
     expect(create).toBeDisabled()
-    expect(create).toHaveAccessibleDescription(/give the name, give the reason for this change/)
+    expect(create).toHaveAccessibleDescription(/To create it, give the name\.$/)
     await userEvent.type(within(dialog).getByLabelText(/^Name/), 'EMERGENCY LOAN')
-    await userEvent.type(within(dialog).getByLabelText(/Reason for this change/), 'new product')
+    expect(within(dialog).queryByLabelText(/Reason for this change/)).toBeNull() // adding asks no reason
     const ready = within(dialog).getByRole('button', { name: 'Create and continue' })
     expect(ready).toBeEnabled()
     await userEvent.click(ready)
-    expect(made[0]).toMatchObject({ copyFrom: null, form: { name: 'EMERGENCY LOAN', reason: 'new product', interestRate: null } })
+    expect(made[0]).toMatchObject({ copyFrom: null, form: { name: 'EMERGENCY LOAN', reason: '', interestRate: null } })
   })
 
   it('a copy starts with that type\'s values, and Change how it starts goes back without losing the name', async () => {
@@ -92,7 +92,7 @@ describe('Loan Setup > New loan type', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Change how it starts' }))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Continue' }))
     expect(within(dialog).getByLabelText(/^Name/)).toHaveValue('SALARY LOAN 2')
-    await userEvent.type(within(dialog).getByLabelText(/Reason for this change/), 'new product')
+    expect(within(dialog).queryByLabelText(/Reason for this change/)).toBeNull() // adding asks no reason
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create and continue' }))
     expect(made[0]).toMatchObject({ copyFrom: 3, form: { name: 'SALARY LOAN 2', interestRate: 12 } })
   })
@@ -108,10 +108,10 @@ describe('Loan Setup > New loan type', () => {
     const name = within(dialog).getByLabelText(/^Name/)
     expect(name).toHaveFocus()
     expect(name).toHaveAccessibleDescription(/Next: type the name/)
-    expect(within(dialog).getByLabelText(/Reason for this change/)).not.toHaveAccessibleDescription(/Next/)
+    expect(within(dialog).queryByLabelText(/Reason for this change/)).toBeNull() // adding asks no reason
     await userEvent.type(name, 'SALARY LOAN 2')
     expect(name).not.toHaveAccessibleDescription(/Next/)
-    expect(within(dialog).getByLabelText(/Reason for this change/)).toHaveAccessibleDescription(/Next: say why, then press Enter or Create and continue/)
+    expect(within(dialog).getByRole('button', { name: 'Create and continue' })).toBeEnabled()
   })
 
   it('shows the three steps, with ledger accounts and deductions waiting until the type exists', async () => {
@@ -127,7 +127,7 @@ describe('Loan Setup > New loan type', () => {
     types = []
     const dialog = await openNew()
     await userEvent.type(within(dialog).getByLabelText(/^Name/), 'REGULAR LOAN')
-    await userEvent.type(within(dialog).getByLabelText(/Reason for this change/), 'first product')
+    expect(within(dialog).queryByLabelText(/Reason for this change/)).toBeNull() // adding asks no reason
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create and continue' }))
     expect(made[0]).toMatchObject({ copyFrom: null, form: { name: 'REGULAR LOAN' } })
 
@@ -172,7 +172,7 @@ describe('Loan Setup > New loan type', () => {
     await userEvent.type(within(dialog).getByLabelText('Term'), '3')
     await userEvent.click(within(unit).getByRole('button', { name: 'Years' }))
     await userEvent.type(within(dialog).getByLabelText(/^Name/), 'HOUSING LOAN')
-    await userEvent.type(within(dialog).getByLabelText(/Reason for this change/), 'new product')
+    expect(within(dialog).queryByLabelText(/Reason for this change/)).toBeNull() // adding asks no reason
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create and continue' }))
     expect(made[0].form).toMatchObject({ terms: 3, termUnit: 7 })
   })
@@ -182,7 +182,7 @@ describe('Loan Setup > New loan type', () => {
     const dialog = await openNew()
     await userEvent.type(within(dialog).getByLabelText('Term'), '12')
     await userEvent.type(within(dialog).getByLabelText(/^Name/), 'SALARY LOAN')
-    await userEvent.type(within(dialog).getByLabelText(/Reason for this change/), 'first product')
+    expect(within(dialog).queryByLabelText(/Reason for this change/)).toBeNull() // adding asks no reason
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create and continue' }))
     expect(made[0].form).toMatchObject({ terms: 12, termUnit: 4 })
   })

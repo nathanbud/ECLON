@@ -503,8 +503,9 @@ function AccountPanel({ panel, chart, dark, onClose, onSaved, onTab }: {
     { label: 'Classification', note: 'Type and heading', ok: parent != null },
     { label: 'Settings', note: 'Posting and status', ok: true },
   ]
-  const ready = steps.every((s) => s.ok) && reason.trim() !== ''
-  const missing = [!name.trim() && 'the account name', nameIssue && 'another name', !editing && codeIssue && 'a free account number', parent == null && 'its heading', !reason.trim() && 'the reason'].filter(Boolean)
+  // a new account asks no reason (nothing existing changes; the audit log says it was added); a change does
+  const ready = steps.every((s) => s.ok) && (!editing || reason.trim() !== '')
+  const missing = [!name.trim() && 'the account name', nameIssue && 'another name', !editing && codeIssue && 'a free account number', parent == null && 'its heading', editing && !reason.trim() && 'the reason'].filter(Boolean)
 
   const save = useMutation({
     onError: notifyError,
@@ -665,10 +666,12 @@ function AccountPanel({ panel, chart, dark, onClose, onSaved, onTab }: {
               <AboutNote label="Good to know">Headings group accounts and take no entries; post to the accounts under them. An account that loans, savings or share capital post to is kept by their subsidiary ledger: a journal that changes it must be balanced by a memo, so the members&apos; accounts still agree with it.</AboutNote>
             </Part>
 
-            <Hinted tip="Kept in the audit log with every field before and after">
-              <TextField required label="Reason for this change" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }}
-                error={touched && !reason.trim()} helperText={touched && !reason.trim() ? 'Give the reason for this change.' : undefined} />
-            </Hinted>
+            {editing && (
+              <Hinted tip="Kept in the audit log with every field before and after">
+                <TextField required label="Reason for this change" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }}
+                  error={touched && !reason.trim()} helperText={touched && !reason.trim() ? 'Give the reason for this change.' : undefined} />
+              </Hinted>
+            )}
           </Box>
           <Box sx={(t) => ({ px: 2.5, py: 1.5, borderTop: `1px solid ${t.palette.divider}`, display: 'flex', alignItems: 'center', gap: 1 })}>
             <Typography variant="body2" sx={{ flex: 1 }} color="text.secondary">{!ready && touched && missing.length > 0 ? `Still needed: ${missing.join(', ')}.` : ''}</Typography>

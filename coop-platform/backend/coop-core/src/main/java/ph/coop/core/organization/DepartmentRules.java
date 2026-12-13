@@ -30,7 +30,8 @@ final class DepartmentRules {
         else existing.stream().filter((d) -> d.id() == id).findFirst()
             .ifPresent((d) -> out.add("Department number " + id + " is already used by " + d.name() + ". Choose another number; the next free one is " + nextNumber(existing) + "."));
         out.addAll(fieldProblems(in, id == null ? -1 : id, existing, lengths));
-        out.addAll(reasonProblems(reason));
+        // adding needs no reason (nothing existing changes); one that is given must still be a real one
+        if (reason != null && !reason.isBlank()) out.addAll(reasonProblems(reason));
         return out;
     }
 

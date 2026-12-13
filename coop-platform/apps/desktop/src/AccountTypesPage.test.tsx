@@ -302,10 +302,10 @@ describe('Account types', () => {
     expect(within(dialog).getByText('That drawer already exists.')).toBeInTheDocument()
     await user.clear(within(dialog).getByLabelText(/Drawer number/))
     await user.type(within(dialog).getByLabelText(/Drawer number/), '32')
-    await user.type(within(dialog).getByLabelText(/^Reason/), 'New teller window')
+    expect(within(dialog).queryByLabelText(/^Reason/)).toBeNull() // adding asks no reason
     expect(confirm).toBeEnabled()
     await user.click(confirm)
-    await waitFor(() => expect(addDrawer).toHaveBeenCalledWith(53, 32, 'New teller window', undefined))
+    await waitFor(() => expect(addDrawer).toHaveBeenCalledWith(53, 32, '', undefined))
   })
 
   it('sets up the cash types on a database without them, with the accounts the cooperative chose', async () => {
@@ -345,7 +345,7 @@ describe('Account types', () => {
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveTextContent(/first teller's drawer/)
     await user.type(within(dialog).getByLabelText(/Drawer number/), '31')
-    await user.type(within(dialog).getByLabelText(/^Reason/), 'First teller')
+    expect(within(dialog).queryByLabelText(/^Reason/)).toBeNull() // adding asks no reason
     const confirm = within(dialog).getByRole('button', { name: 'Add drawer' })
     expect(confirm).toBeDisabled()
     await user.type(within(dialog).getByLabelText("Drawer's cash account"), 'tellers')
@@ -354,7 +354,7 @@ describe('Account types', () => {
     await user.click(await screen.findByRole('option', { name: /10104/ }))
     expect(confirm).toBeEnabled()
     await user.click(confirm)
-    await waitFor(() => expect(addDrawer).toHaveBeenCalledWith(53, 31, 'First teller', { 1: '10103', 3: '10104' }))
+    await waitFor(() => expect(addDrawer).toHaveBeenCalledWith(53, 31, '', { 1: '10103', 3: '10104' }))
   })
 
   it('deletes a type nothing used, with a reason, and offers to switch off one that was used', async () => {

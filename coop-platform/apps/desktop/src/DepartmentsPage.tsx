@@ -29,7 +29,7 @@ type Open = { kind: 'add' } | { kind: 'change' | 'switch' | 'delete'; dept: Depa
 /**
  * Departments (Settings > Organization, administrators): the cooperative's departments (the old table dept), such as the main office, satellites and
  * buildings, optionally under a consolidating one. Members, users and the books point to them; a new member is given department 2 when none is chosen.
- * Add, change, switch off or on, and delete one nothing has used. Every change asks for a reason, kept in the audit log.
+ * Add, change, switch off or on, and delete one nothing has used. Every change asks for a reason, kept in the audit log; adding one does not (nothing existing changes).
  */
 export default function DepartmentsPage() {
   const q = useQuery({ queryKey: KEY, queryFn: getDepartments })
@@ -183,7 +183,8 @@ function DepartmentDialog({ open, data, onClose }: { open: NonNullable<Open>; da
     : !Number.isInteger(id) || id < 1 || id > 32767 ? 'A number from 1 to 32767.'
     : data.departments.some((d) => d.id === id) ? `Already used; the next free number is ${data.nextNumber}.`
     : null
-  const ready = !nameProblem && !numberProblem && reason.trim().length >= MIN_REASON && !save.isPending
+  const adding = open.kind === 'add'
+  const ready = !nameProblem && !numberProblem && (adding || reason.trim().length >= MIN_REASON) && !save.isPending
   const title = open.kind === 'add' ? 'Add a department' : open.kind === 'change' ? `Change department ${dept?.id}`
     : open.kind === 'switch' ? `${dept?.disabled ? 'Switch on' : 'Switch off'} ${dept?.name}` : `Delete ${dept?.name}`
   const parents = data.departments.filter((d) => d.id !== dept?.id)
@@ -221,7 +222,7 @@ function DepartmentDialog({ open, data, onClose }: { open: NonNullable<Open>; da
               <TextField label="Address" value={address} onChange={(e) => setAddress(e.target.value)} />
             </>
           )}
-          <Hinted tip="Kept in the audit log with the change."><TextField label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} required autoFocus={!editing} /></Hinted>
+          {!adding && <Hinted tip="Kept in the audit log with the change."><TextField label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} required autoFocus={!editing} /></Hinted>}
         </Stack>
       </DialogContent>
       <DialogActions>

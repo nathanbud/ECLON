@@ -283,7 +283,8 @@ public class ChartOfAccountsController {
 
     private AccountRow create(Form in, Authentication auth, int branch) {
         if (in == null) throw bad("Nothing to save.");
-        String why = reason(in.reason());
+        // adding an account needs no reason: nothing existing changes; the audit log says it was added
+        String why = in.reason() == null || in.reason().isBlank() ? "Added as a new account" : reason(in.reason());
         String code = in.code() == null ? "" : in.code().trim();
         if (!CODE.matcher(code).matches()) throw bad("The account number is digits only, up to 10, and starts with 1 to 6.");
         int type = code.charAt(0) - '0';

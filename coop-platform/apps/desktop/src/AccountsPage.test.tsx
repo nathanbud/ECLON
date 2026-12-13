@@ -77,10 +77,10 @@ describe('Chart of Accounts', () => {
     expect(within(panel).getByText('Debit, as every asset account.')).toBeInTheDocument()
     await u.click(within(panel).getByRole('radio', { name: /Credit/ }))
     expect(within(panel).getByText(/A contra account/)).toBeInTheDocument()
-    await u.type(within(panel).getByLabelText(/^Reason for this change/), 'New fund')
+    expect(within(panel).queryByLabelText(/^Reason for this change/)).toBeNull() // adding asks no reason
     await u.click(within(panel).getByRole('button', { name: 'Save account' }))
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({
-      code: '100010', name: 'Petty cash fund', parent: '1000', summary: false, glOnly: true, normalBalance: 'C', reason: 'New fund',
+      code: '100010', name: 'Petty cash fund', parent: '1000', summary: false, glOnly: true, normalBalance: 'C', reason: '',
     })))
   })
 

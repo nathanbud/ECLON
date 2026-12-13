@@ -73,9 +73,9 @@ describe('Departments', () => {
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).getByLabelText(/Department number/)).toHaveValue('2')
     expect(within(dialog).getByLabelText(/Department name/)).toHaveValue('MAIN OFFICE')
-    await userEvent.type(within(dialog).getByLabelText(/Reason/), 'First department')
+    expect(within(dialog).queryByLabelText(/Reason/)).toBeNull() // adding asks no reason
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add department' }))
-    expect(add).toHaveBeenCalledWith({ id: 2, name: 'MAIN OFFICE', parent: null, tin: '', address: '', reason: 'First department' })
+    expect(add).toHaveBeenCalledWith({ id: 2, name: 'MAIN OFFICE', parent: null, tin: '', address: '', reason: '' })
   })
 
   it('shows what each department is, marks a suggested kind, and records the right one with a reason', async () => {

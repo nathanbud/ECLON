@@ -84,8 +84,11 @@ class ChartOfAccountsTest {
         assertThrows(ResponseStatusException.class, () -> chart.create(form("1000993", "same NAME", false, "1000"), me()));
     }
 
-    @Test void aReasonAndANameAreRequired() {
-        assertThrows(ResponseStatusException.class, () -> chart.create(new ChartOfAccountsController.Form("1000994", "No reason", false, "1000", null, null, " "), me()));
+    @Test void aNameIsRequiredButAReasonOnlyForAChange() {
+        // adding an account needs no reason; the audit log says it was added
+        chart.create(new ChartOfAccountsController.Form("1000994", "No reason", false, "1000", null, null, " "), me());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'chart.account.create' AND entity_id LIKE '%/1000994' AND reason = 'Added as a new account'", Integer.class));
+        assertThrows(ResponseStatusException.class, () -> chart.update("1000994", new ChartOfAccountsController.Form(null, "Renamed", null, null, null, null, " "), me()));
         assertThrows(ResponseStatusException.class, () -> chart.create(form("1000994", " ", false, "1000"), me()));
         assertThrows(ResponseStatusException.class, () -> chart.create(form("1000994", "x".repeat(51), false, "1000"), me()));
     }

@@ -739,7 +739,7 @@ function Drawers({ onSaved }: { onSaved: (msg: string) => void }) {
       <AboutNote sx={{ mt: 0.75, px: 0.5 }}>
         A drawer is a number the ledger keeps cash, cheques and ATM items under. A person takes a drawer by having its number as their teller number in Settings &gt; Users.
       </AboutNote>
-      <ReasonDialog open={adding} title="Add a cash drawer" confirm="Add drawer" busy={save.isPending} canSubmit={free && accountsOk}
+      <ReasonDialog open={adding} noReason title="Add a cash drawer" confirm="Add drawer" busy={save.isPending} canSubmit={free && accountsOk}
         intro={first
           ? `This is the first ${kind === '52' ? 'cashier' : 'teller'}'s drawer, so choose the chart account each part of it posts to. Later drawers of this kind take the same accounts.`
           : 'The new drawer posts to the same accounts as the other drawers of its kind, for cash, cheques and ATM items.'}

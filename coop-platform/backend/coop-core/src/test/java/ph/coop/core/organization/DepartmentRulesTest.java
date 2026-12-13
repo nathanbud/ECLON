@@ -26,7 +26,8 @@ class DepartmentRulesTest {
         assertTrue(DepartmentRules.addProblems(new Input(16, "main office", null, null, null), DEPTS, LEN, "New").get(0).contains("already called MAIN OFFICE"));
         assertTrue(DepartmentRules.addProblems(new Input(16, "X".repeat(31), null, null, null), DEPTS, LEN, "New").get(0).contains("at most 30"));
         assertTrue(DepartmentRules.addProblems(new Input(16, "X", 99, null, null), DEPTS, LEN, "New").get(0).contains("parent department 99"));
-        assertTrue(DepartmentRules.addProblems(new Input(16, "X", null, null, null), DEPTS, LEN, "").get(0).startsWith("Give a reason"));
+        assertEquals(List.of(), DepartmentRules.addProblems(new Input(16, "X", null, null, null), DEPTS, LEN, "")); // adding needs no reason
+        assertTrue(DepartmentRules.addProblems(new Input(16, "X", null, null, null), DEPTS, LEN, "x").get(0).startsWith("Give a reason")); // one given must be real
         assertEquals(List.of(), DepartmentRules.addProblems(new Input(2, "MAIN OFFICE", null, null, null), List.of(), LEN, "First department"));
     }
 

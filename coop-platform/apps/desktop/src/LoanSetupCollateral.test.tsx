@@ -36,11 +36,11 @@ describe('Loan Setup > Collateral', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add collateral type' }))
     const dialog = await screen.findByRole('dialog')
     await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Lot')
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'new kind of security')
+    expect(within(dialog).queryByRole('textbox', { name: 'Reason' })).toBeNull() // adding asks no reason
     expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled()
     await userEvent.click(within(dialog).getByRole('combobox', { name: 'Kind' }))
     await userEvent.click(await screen.findByRole('option', { name: /^Real estate/ }))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
-    expect(saved).toEqual([{ name: 'Lot', loanClass: null, reason: 'new kind of security', kind: 'REAL_ESTATE' }])
+    expect(saved).toEqual([{ name: 'Lot', loanClass: null, reason: '', kind: 'REAL_ESTATE' }])
   })
 })

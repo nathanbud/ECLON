@@ -130,7 +130,7 @@ public class DepartmentController {
         problems(DepartmentRules.addProblems(in, departments(), lengths(), c.reason()));
         jdbc.update("INSERT INTO dept (DeptID, DeptDesc, DeptParentID, DeptTIN, DeptAddress, DeptIsDisabled) VALUES (?, ?, ?, ?, ?, 0)",
             c.id(), c.name().trim(), c.parent(), DepartmentRules.trim(c.tin()), DepartmentRules.trim(c.address()));
-        AuditLog.write(jdbc, auth.getName(), "department.add", "department", String.valueOf(c.id()), null, describe(in), c.reason().trim());
+        AuditLog.write(jdbc, auth.getName(), "department.add", "department", String.valueOf(c.id()), null, describe(in), c.reason() == null || c.reason().isBlank() ? "Added as a new department" : c.reason().trim());
         lookups.forget();
         return list();
     }

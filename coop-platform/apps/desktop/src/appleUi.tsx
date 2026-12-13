@@ -147,19 +147,23 @@ export const listTable = (t: Theme) => ({
  * It stays mounted so it can fade out; the reason is cleared once it has closed. A refusal (`error`) pops up in the middle of the window
  * (`notify(..., 'error')`) instead of a box in the dialog, and the dialog stays open so the person can change the reason and try again.
  */
-export function ReasonDialog({ open, title, intro, confirm, danger, busy, error, canSubmit = true, onCancel, onConfirm, children }: {
-  open: boolean; title: string; intro?: string; confirm: string; danger?: boolean; busy: boolean; error: string | null; canSubmit?: boolean
+/**
+ * A dialog that asks why before it acts. noReason: adding something new, which changes nothing existing, so no reason is asked (onConfirm gets '';
+ * the server's audit row says what was added). Changes, removals and switching off always ask.
+ */
+export function ReasonDialog({ open, title, intro, confirm, danger, busy, error, canSubmit = true, noReason = false, onCancel, onConfirm, children }: {
+  open: boolean; title: string; intro?: string; confirm: string; danger?: boolean; busy: boolean; error: string | null; canSubmit?: boolean; noReason?: boolean
   onCancel: () => void; onConfirm: (reason: string) => void; children?: ReactNode
 }) {
   const [reason, setReason] = useState('')
-  const ready = reason.trim() !== '' && canSubmit && !busy
+  const ready = (noReason || reason.trim() !== '') && canSubmit && !busy
   useEffect(() => { if (open && error) notify(error, 'error') }, [open, error])
   return (
     <Dialog open={open} onClose={busy ? undefined : onCancel} fullWidth maxWidth="xs" aria-labelledby="reason-title" slotProps={{ transition: { onExited: () => setReason('') } }}>
       <DialogTitle sx={{ pb: 0.5, display: 'flex', alignItems: 'center', gap: 0.25 }}>
         <span id="reason-title">{title}</span>
         {/* about the whole action, so beside its title; the reason box keeps the full width */}
-        <InfoTip label="About the reason">The reason is kept in the audit log with this action, with your name and the time.</InfoTip>
+        {!noReason && <InfoTip label="About the reason">The reason is kept in the audit log with this action, with your name and the time.</InfoTip>}
       </DialogTitle>
       <form onSubmit={(e) => { e.preventDefault(); if (ready) onConfirm(reason.trim()) }}
         // a reason is several lines now, so Enter starts a new line; Ctrl+Enter sends it
@@ -167,7 +171,7 @@ export function ReasonDialog({ open, title, intro, confirm, danger, busy, error,
         <DialogContent sx={{ display: 'grid', gap: 1.75, pt: 1 }}>
           {intro && <Typography color="text.secondary">{intro}</Typography>}
           {children}
-          <TextField required fullWidth autoFocus={!children} label="Reason" multiline minRows={3} maxRows={8} value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} />
+          {!noReason && <TextField required fullWidth autoFocus={!children} label="Reason" multiline minRows={3} maxRows={8} value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} />}
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button color="inherit" onClick={onCancel} disabled={busy}>Cancel</Button>

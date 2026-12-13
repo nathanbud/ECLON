@@ -65,6 +65,15 @@ class LoanSetupTest {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'loan.type.create' AND entity = 'loan_type' AND reason = 'pilot product' AND username = 'tester'", Integer.class));
     }
 
+    @Test void aNewTypePurposeOrCollateralTypeNeedsNoReasonAndTheAuditLogSaysWhatWasDone() {
+        var made = setup.create(form("ZZ No Reason Loan", ""), null, me());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'loan.type.create' AND entity_id LIKE ? AND reason = 'Added as a new loan type'", Integer.class, "%" + made.code()));
+        setup.addPurpose(new LoanSetupController.Named("ZZ NO REASON PURPOSE", 1, null, null), me());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'loan.purpose.create' AND reason = 'Added as a new loan purpose'", Integer.class));
+        // a change still needs one
+        assertThrows(ResponseStatusException.class, () -> setup.update(made.code(), form("ZZ No Reason Loan 2", " "), me()));
+    }
+
     @Test void aFirstTypeCanBeMadeFromScratchWithTheTablesDefaultsAndNoLinks() {
         // only a name and the rates given: everything else takes the table's defaults (as on a new cooperative with no loan type to copy)
         var f = new LoanSetupController.TypeForm("ZZ Scratch Loan", null, null, null, null, null, null, new BigDecimal("12.00"), null, null, null, false, null, null, false, "first loan type");
@@ -194,8 +203,7 @@ class LoanSetupTest {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM sltype WHERE SLTypeSLC_CODE = 12 AND SLTypeSLT_CODE = ? AND SLTypeIsDisabled = 1", Integer.class, made.code()));
     }
 
-    @Test void aReasonIsRequiredAndBadValuesAreRefused() {
-        assertThrows(ResponseStatusException.class, () -> setup.create(form("ZZ Test Loan", " "), source, me()));
+    @Test void badValuesAreRefused() {
         assertThrows(ResponseStatusException.class, () -> setup.create(form("", "r"), source, me()));
         assertThrows(ResponseStatusException.class, () -> setup.create(form("N".repeat(101), "r"), source, me()));
         var rate = new LoanSetupController.TypeForm("ZZ Test Loan", null, 12, 4, 4, 4, 1, new BigDecimal("150"), null, null, null, false, null, 365, false, "r");

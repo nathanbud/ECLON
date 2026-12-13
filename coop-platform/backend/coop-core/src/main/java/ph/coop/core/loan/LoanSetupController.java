@@ -283,6 +283,11 @@ public class LoanSetupController {
         return t.length() > 255 ? t.substring(0, 255) : t;
     }
 
+    /** A reason for adding something new: optional (nothing changed, so there is nothing to explain); left out, the audit log says what was done. */
+    private static String createReason(String r, String what) {
+        return r == null || r.isBlank() ? what : reason(r);
+    }
+
     private void audit(Authentication auth, String action, String entity, String id, Object prev, Object next, String reason) {
         AuditLog.write(jdbc, auth.getName(), action, entity, id, json(prev), json(next), reason);
     }
@@ -624,7 +629,7 @@ public class LoanSetupController {
     public TypeRow create(@RequestBody TypeForm in, @org.springframework.web.bind.annotation.RequestParam(required = false) Integer copyFrom, Authentication auth) {
         int branch = branch(auth);
         if (copyFrom != null) find(branch, copyFrom);
-        String why = reason(in == null ? null : in.reason());
+        String why = createReason(in == null ? null : in.reason(), copyFrom != null ? "Added as a copy of loan type " + copyFrom : "Added as a new loan type");
         Map<String, Object> cols = columns(in, branch, null);
         Integer next = jdbc.queryForObject("SELECT COALESCE(MAX(SLTypeSLT_CODE), 0) + 1 FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ?", Integer.class, branch, LOAN_CLASS);
         if (next == null || next > 255) throw new ResponseStatusException(HttpStatus.CONFLICT, "There is no loan type code left.");
@@ -732,7 +737,7 @@ public class LoanSetupController {
     @Transactional
     public NamedRow addPurpose(@RequestBody Named in, Authentication auth) {
         String name = description(in);
-        String why = reason(in.reason());
+        String why = createReason(in.reason(), "Added as a new loan purpose");
         Integer cls = in.loanClass() == null ? 1 : in.loanClass();
         checkRef("loanclass", "LoanClassID", cls, "loan class");
         if (jdbc.queryForObject("SELECT COUNT(*) FROM loanpurpose WHERE LOWER(LoanPurposeDesc) = ?", Integer.class, name.toLowerCase()) > 0) throw bad("There is already a purpose called " + name + ".");
@@ -768,7 +773,7 @@ public class LoanSetupController {
     @Transactional
     public NamedRow addCollateralType(@RequestBody Named in, Authentication auth) {
         String name = description(in);
-        String why = reason(in.reason());
+        String why = createReason(in.reason(), "Added as a new collateral type");
         if (jdbc.queryForObject("SELECT COUNT(*) FROM collateraltype WHERE LOWER(CollateralTypeDesc) = ?", Integer.class, name.toLowerCase()) > 0) throw bad("There is already a collateral type called " + name + ".");
         // OLDID is the one-letter code of the old system, which says what kind of collateral it is
         String code = collateralCode(in);

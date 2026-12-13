@@ -329,13 +329,13 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
   // What is still missing before Create or Save can be pressed, said on the greyed-out button.
   const missing = [
     form.name.trim() === '' ? 'give the name' : null,
-    form.reason.trim() === '' ? 'give the reason for this change (beside the buttons)' : null,
+    editing && form.reason.trim() === '' ? 'give the reason for this change (beside the buttons)' : null,
   ].filter((m): m is string => m != null)
   const ready = missing.length === 0
   // Guiding a new type: the cursor starts on Name, the first empty required field says it is next, and Enter with something missing moves the cursor to it.
   const nameRef = useRef<HTMLInputElement>(null)
   const reasonRef = useRef<HTMLInputElement>(null)
-  const nextField = form.name.trim() === '' ? 'name' : form.reason.trim() === '' ? 'reason' : null
+  const nextField = form.name.trim() === '' ? 'name' : editing && form.reason.trim() === '' ? 'reason' : null
   const goToMissing = () => (nextField === 'name' ? nameRef : nextField === 'reason' ? reasonRef : null)?.current?.focus()
   const whyNot = ready ? '' : `To ${editing ? 'save' : 'create'} it, ${missing.join(', ')}.`
 
@@ -493,9 +493,10 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
         ) : (
         <DialogActions sx={{ px: 3, pb: 2, pt: 1, gap: 1.5, alignItems: 'flex-start' }}>
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Hinted tip="Kept in the audit log with the values before and after"><TextField required fullWidth size="small" label="Reason for this change" inputRef={reasonRef} value={form.reason} onChange={(e) => set('reason', e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }}
-              helperText={nextField === 'reason' && (editing == null || form.name.trim() !== '') ? 'Next: say why, then press Enter or ' + (editing ? 'Save' : 'Create and continue') : undefined}
-              /></Hinted>
+            {/* a new type asks no reason: nothing existing changes, and the audit log says it was added; a change to a saved type does */}
+            {editing && <Hinted tip="Kept in the audit log with the values before and after"><TextField required fullWidth size="small" label="Reason for this change" inputRef={reasonRef} value={form.reason} onChange={(e) => set('reason', e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }}
+              helperText={nextField === 'reason' ? 'Next: say why, then press Enter or Save' : undefined}
+              /></Hinted>}
           </Box>
           <Button onClick={onClose} disabled={busy} color="inherit" sx={{ mt: 0.25 }}>Cancel</Button>
           <Explained id="loan-type-why-not" why={whyNot}>
@@ -665,7 +666,7 @@ function NamedTab({ kind, noun, lists, onNotice }: { kind: 'purposes' | 'collate
       </Surface>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 1.25, px: 0.5 }}>Entries that loans use can be renamed but not deleted.</Typography>
       <ReasonDialog
-        open={row != null} title={row === 'new' ? `Add ${noun}` : `${kind === 'purposes' ? 'Rename' : 'Change'} ${noun}`} confirm="Save" busy={busy} error={null} canSubmit={name.trim() !== '' && (kind === 'purposes' || what !== '')}
+        open={row != null} noReason={row === 'new'} title={row === 'new' ? `Add ${noun}` : `${kind === 'purposes' ? 'Rename' : 'Change'} ${noun}`} confirm="Save" busy={busy} error={null} canSubmit={name.trim() !== '' && (kind === 'purposes' || what !== '')}
         onCancel={() => setRow(null)}
         onConfirm={(reason) => void run(() => saveSetupNamed(kind, row === 'new' || row == null ? null : row.id, { name, loanClass: kind === 'purposes' ? cls : null, reason, kind: kind === 'purposes' || what === '' ? null : what }), `${name} was saved`)}
       >

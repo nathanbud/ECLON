@@ -751,7 +751,7 @@ public class AccountTypeController {
     @Transactional
     public List<Drawer> addDrawer(@RequestBody DrawerIn in, Authentication auth) {
         int branch = branch(auth);
-        String why = reason(in == null ? null : in.reason());
+        String why = createReason(in == null ? null : in.reason(), "Added as a new cash drawer");
         if (in.event() != CASHIER && in.event() != TELLER) throw bad("A drawer is a cashier's or a teller's.");
         List<String> known = jdbc.queryForList("SELECT CTS_TypeActive FROM cts_type WHERE CTS_TypeCode = ?", String.class, in.number());
         if (known.isEmpty() || in.number() == 99 || !AccountTypeRules.appliesTo(known.get(0), AccountTypeRules.CASH)) throw bad("That is not a drawer number the ledger knows (31 to 94).");
