@@ -3,6 +3,7 @@ import { Alert } from './ui/Alert'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { getAmortKinds, previewAmortization, type AmortKind, type AmortTry, type LoanSetupLists } from './api'
+import { workedExample } from './amortExample'
 import { AboutNote, Dot, listTable, SectionLabel, Surface } from './appleUi'
 import MoneyField from './MoneyField'
 import { money } from './ui/format'
@@ -57,19 +58,20 @@ const FORMULAS: Record<number, { summary: string; code: string; terms: [string, 
   },
 }
 
+const MONO = 'ui-monospace, Consolas, monospace'
 /** A formula, set in a monospaced block so its parts line up, and the meaning of each term under it. */
 function Formula({ f, name }: { f: (typeof FORMULAS)[number]; name: string }) {
   return (
     <Box sx={{ mt: 1 }}>
       <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.45 }}>{f.summary}</Typography>
       <Box component="pre" aria-label={`${name} formula`} sx={(t) => ({
-        m: 0, mt: 1, p: 1.25, overflowX: 'auto', typography: 'caption', lineHeight: 1.6, whiteSpace: 'pre', fontFamily: 'ui-monospace, Consolas, monospace',
+        m: 0, mt: 1, p: 1.25, overflowX: 'auto', typography: 'caption', lineHeight: 1.6, whiteSpace: 'pre', fontFamily: MONO,
         border: '1px solid', borderColor: 'divider', borderRadius: `${RADIUS}px`, bgcolor: t.palette.action.hover, color: 'text.primary',
       })}><code>{f.code}</code></Box>
       <Box component="dl" aria-label={`What the terms of the ${name} formula mean`} sx={{ m: 0, mt: 1, display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 1.5, rowGap: 0.25 }}>
         {f.terms.map(([term, meaning]) => (
           <Box key={term} sx={{ display: 'contents' }}>
-            <Typography component="dt" variant="body2" sx={{ fontFamily: 'ui-monospace, Consolas, monospace' }}>{term}</Typography>
+            <Typography component="dt" variant="body2" sx={{ fontFamily: MONO }}>{term}</Typography>
             <Typography component="dd" variant="body2" color="text.secondary" sx={{ m: 0 }}>{meaning}</Typography>
           </Box>
         ))}
@@ -131,6 +133,7 @@ export default function AmortizationTab({ lists }: { lists: LoanSetupLists | und
 
   const preview = useQuery({ queryKey: ['amort-preview', asked], queryFn: () => previewAmortization(asked), enabled: valid, placeholderData: keepPreviousData, retry: false })
   const rows = preview.data?.rows.slice(1) ?? []
+  const example = preview.data ? workedExample(asked, preview.data) : null
   const shown = all || rows.length <= 7 ? rows : [...rows.slice(0, 5), ...rows.slice(-1)]
 
   return (
@@ -178,6 +181,15 @@ export default function AmortizationTab({ lists }: { lists: LoanSetupLists | und
                   <Stat label="Total interest" value={money(preview.data.totalInterest)} />
                   <Stat label="Total paid" value={money(preview.data.totalPaid)} />
                 </Box>
+                {example && (
+                  <Box sx={{ mb: 1.5 }}>
+                    <Typography variant="overline" component="h3" color="text.secondary">The formula with these values, first payment</Typography>
+                    <Box component="pre" aria-label="The formula with these values" sx={(t) => ({
+                      m: 0, mt: 0.5, p: 1.25, overflowX: 'auto', typography: 'caption', lineHeight: 1.6, whiteSpace: 'pre', fontFamily: MONO,
+                      border: '1px solid', borderColor: 'divider', borderRadius: `${RADIUS}px`, bgcolor: t.palette.action.hover, color: 'text.primary',
+                    })}><code>{example}</code></Box>
+                  </Box>
+                )}
                 <Box sx={(t) => ({ ...listTable(t), maxHeight: all ? 260 : 'none', overflow: 'auto', '& table': { width: '100%', borderCollapse: 'collapse' }, '& td, & th': { px: 1, textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontSize: 12 }, '& th': { py: 0.6, fontSize: 11, fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase', color: t.palette.text.secondary, borderBottom: `0.5px solid ${t.palette.divider}` }, '& td': { py: 0.4 } })}>
                   <table>
                     <thead><tr><Box component="th" sx={{ textAlign: 'left !important' }}>Due</Box><th>Principal</th><th>Interest</th><th>Balance</th></tr></thead>
