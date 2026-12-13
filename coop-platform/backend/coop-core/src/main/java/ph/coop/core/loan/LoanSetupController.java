@@ -156,7 +156,10 @@ public class LoanSetupController {
     @GetMapping("/lists")
     public Lists lists() {
         return new Lists(options("SELECT TermID, TermDesc FROM term ORDER BY TermID"), options("SELECT PaymentModeID, PaymentModeDesc FROM paymentmode ORDER BY PaymentModeID"),
-            options("SELECT AmorTypeID, AmorTypeDesc FROM amortype ORDER BY AmorTypeID"), options("SELECT LoanClassID, LoanClassDesc FROM loanclass ORDER BY LoanClassID"));
+            // only the kinds a schedule can be worked out for, and any other a loan type still has (so its form shows it)
+            jdbc.query("SELECT a.AmorTypeID, a.AmorTypeDesc FROM amortype a WHERE a.AmorTypeID IN (?, ?) OR EXISTS (SELECT 1 FROM sltype s WHERE s.SLTypeAMORTYPE = a.AmorTypeID AND s.SLTypeSLC_CODE = ?) ORDER BY a.AmorTypeID",
+                (rs, i) -> new Option(rs.getInt(1), rs.getString(2)), LoanSchedule.DIMINISHING, LoanSchedule.ANNUITY, LOAN_CLASS),
+            options("SELECT LoanClassID, LoanClassDesc FROM loanclass ORDER BY LoanClassID"));
     }
 
     private static final String TYPE_SELECT = """
