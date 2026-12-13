@@ -97,6 +97,23 @@ describe('Loan Setup > New loan type', () => {
     expect(made[0]).toMatchObject({ copyFrom: 3, form: { name: 'SALARY LOAN 2', interestRate: 12 } })
   })
 
+  it('guides the person: the chosen start has the cursor, then Name, and the next field to fill says so', async () => {
+    types = [salary]
+    const dialog = await openNew()
+    const how = within(dialog).getByRole('radiogroup', { name: 'How it starts' })
+    const radios = within(how).getAllByRole('radio')
+    expect(radios.map((r) => r.getAttribute('aria-label'))).toEqual(['Start blank', 'Copy an existing loan type'])
+    expect(within(how).getByRole('radio', { name: 'Copy an existing loan type' })).toHaveFocus()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Continue' }))
+    const name = within(dialog).getByLabelText(/^Name/)
+    expect(name).toHaveFocus()
+    expect(name).toHaveAccessibleDescription(/Next: type the name/)
+    expect(within(dialog).getByLabelText(/Reason for this change/)).not.toHaveAccessibleDescription(/Next/)
+    await userEvent.type(name, 'SALARY LOAN 2')
+    expect(name).not.toHaveAccessibleDescription(/Next/)
+    expect(within(dialog).getByLabelText(/Reason for this change/)).toHaveAccessibleDescription(/Next: say why, then press Enter or Create and continue/)
+  })
+
   it('shows the three steps, with ledger accounts and deductions waiting until the type exists', async () => {
     types = [salary]
     const dialog = await openNew()

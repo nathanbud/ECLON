@@ -1,7 +1,7 @@
 import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, InputAdornment, MenuItem, Radio, Switch, Table, TableBody, TableCell, Tab, TableHead, TableRow, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography, alpha } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { FiChevronRight, FiCopy, FiFile, FiPlus } from 'react-icons/fi'
 import {
   addNetProceedsLine, createLoanType, deleteSetupNamed, getHoldSetup, setHoldable, setHoldDefault, addLoanTypeLink, changeLoanTypeLink, getLoanSetupLists, getLoanSetupTypes, getLoanTypeAccounts, removeLoanTypeLink, getSetupCollateral, getSetupPurposes, saveSetupNamed, updateLoanType,
@@ -232,7 +232,7 @@ function StartCard({ value, selected, icon, title, text, onPick, children }: {
       transition: 'border-color 150ms ease, background-color 150ms ease', '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
     })}>
       <Box component="label" sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.25, p: 1.5, cursor: 'pointer' }}>
-        <Radio size="small" checked={selected} onChange={onPick} value={value} name="loan-type-start" slotProps={{ input: { 'aria-label': title } }} sx={{ p: 0.25, mt: 0.25 }} />
+        <Radio size="small" checked={selected} onChange={onPick} value={value} name="loan-type-start" autoFocus={selected} slotProps={{ input: { 'aria-label': title } }} sx={{ p: 0.25, mt: 0.25 }} />
         <Box sx={{ color: selected ? 'primary.main' : 'text.secondary', mt: 0.5, display: 'flex' }}>{icon}</Box>
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="subtitle2" component="p">{title}</Typography>
@@ -251,6 +251,8 @@ function StartChoice({ types, mode, copyFrom, onMode, onCopyFrom }: {
   return (
     <Box role="radiogroup" aria-label="How it starts" sx={{ mt: 2, mb: 1, display: 'grid', gap: 1.25 }}>
       <Typography variant="subtitle2" component="h3">How should the new loan type start?</Typography>
+      <StartCard value="blank" selected={mode === 'blank'} icon={<FiFile />} title="Start blank" onPick={() => onMode('blank')}
+        text="Empty fields to fill in. Its ledger accounts and deductions are set in the next two steps." />
       <StartCard value="copy" selected={mode === 'copy'} icon={<FiCopy />} title="Copy an existing loan type" onPick={() => onMode('copy')}
         text="Starts with that type's term, rates and rules, its ledger accounts and its deductions. Change anything after.">
         {mode === 'copy' && (
@@ -259,8 +261,6 @@ function StartChoice({ types, mode, copyFrom, onMode, onCopyFrom }: {
           </TextField>
         )}
       </StartCard>
-      <StartCard value="blank" selected={mode === 'blank'} icon={<FiFile />} title="Start blank" onPick={() => onMode('blank')}
-        text="Empty fields to fill in. Its ledger accounts and deductions are set in the next two steps." />
     </Box>
   )
 }
@@ -332,6 +332,11 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
     form.reason.trim() === '' ? 'give the reason for this change (beside the buttons)' : null,
   ].filter((m): m is string => m != null)
   const ready = missing.length === 0
+  // Guiding a new type: the cursor starts on Name, the first empty required field says it is next, and Enter with something missing moves the cursor to it.
+  const nameRef = useRef<HTMLInputElement>(null)
+  const reasonRef = useRef<HTMLInputElement>(null)
+  const nextField = form.name.trim() === '' ? 'name' : form.reason.trim() === '' ? 'reason' : null
+  const goToMissing = () => (nextField === 'name' ? nameRef : nextField === 'reason' ? reasonRef : null)?.current?.focus()
   const whyNot = ready ? '' : `To ${editing ? 'save' : 'create'} it, ${missing.join(', ')}.`
 
   // The three steps and where each stands. Before the type exists only step 1 can be opened.
@@ -374,7 +379,7 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
 
   return (
     <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="md" aria-labelledby="type-title">
-      <form onSubmit={(e) => { e.preventDefault(); if (!editing && phase === 'choose') { if (mode === 'blank' || copyFrom !== '') startFields() } else if (ready) void submit() }}>
+      <form onSubmit={(e) => { e.preventDefault(); if (!editing && phase === 'choose') { if (mode === 'blank' || copyFrom !== '') startFields() } else if (ready) void submit(); else goToMissing() }}>
         <DialogTitle id="type-title" sx={{ pb: 0.25 }}>{editing ? editing.name : 'New loan type'}</DialogTitle>
         <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
           <SetupSteps label="Loan type setup" steps={steps} current={pane} onSelect={setPane} />
@@ -410,7 +415,8 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
                 {/* The name takes the whole half: up to 100 characters, and most names are long (SALARY LOAN - REGULAR, 36 MONTHS). */}
                 <Box sx={{ gridColumn: '1 / -1', minWidth: 0 }}>
                   <Hinted tip="Up to 100 characters. This is the name shown everywhere: lists, loan applications, the teller window, receipts, the amortization schedule and reports.">
-                    <TextField required fullWidth size="small" label="Name" value={form.name} onChange={(e) => set('name', e.target.value)} slotProps={{ htmlInput: { maxLength: 100 } }} />
+                    <TextField required fullWidth size="small" label="Name" autoFocus={!editing} inputRef={nameRef} value={form.name} onChange={(e) => set('name', e.target.value)} slotProps={{ htmlInput: { maxLength: 100 } }}
+                      helperText={!editing && nextField === 'name' ? 'Next: type the name of the loan type' : undefined} />
                   </Hinted>
                 </Box>
               </FormSection>
@@ -487,7 +493,8 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
         ) : (
         <DialogActions sx={{ px: 3, pb: 2, pt: 1, gap: 1.5, alignItems: 'flex-start' }}>
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Hinted tip="Kept in the audit log with the values before and after"><TextField required fullWidth size="small" label="Reason for this change" value={form.reason} onChange={(e) => set('reason', e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }}
+            <Hinted tip="Kept in the audit log with the values before and after"><TextField required fullWidth size="small" label="Reason for this change" inputRef={reasonRef} value={form.reason} onChange={(e) => set('reason', e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }}
+              helperText={nextField === 'reason' && (editing == null || form.name.trim() !== '') ? 'Next: say why, then press Enter or ' + (editing ? 'Save' : 'Create and continue') : undefined}
               /></Hinted>
           </Box>
           <Button onClick={onClose} disabled={busy} color="inherit" sx={{ mt: 0.25 }}>Cancel</Button>
