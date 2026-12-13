@@ -209,7 +209,11 @@ export const applyLoanTypeAccountPlan = (code: number, body: { headings: Record<
 export const addNetProceedsLine = (code: number) => send<LoanSetupType>('POST', `${SETUP}/types/${code}/net-proceeds`)
 /** A new loan type: a copy of `copyFrom` (its settings, ledger accounts and deductions) with the form on top, or from the form alone when null. */
 export const createLoanType = (copyFrom: number | null, f: LoanSetupForm) => send<LoanSetupType>('POST', copyFrom == null ? `${SETUP}/types` : `${SETUP}/types?copyFrom=${copyFrom}`, f)
-export interface WiredAccount { event: number; what: string; status: number | null; statusName: string | null; account: string; accountName: string | null; accountActive: boolean; remarks: string | null; removable: boolean }
+export interface WiredAccount { event: number; what: string; status: number | null; statusName: string | null; account: string; accountName: string | null; accountActive: boolean; remarks: string | null; removable: boolean
+  /** other loan types posting to the same account */
+  sharedWith?: number
+  /** the type this one was copied from, when it is the only other type posting here: the copy brought its own account, to check */
+  copiedFromAlone?: string | null }
 export const getLoanTypeAccounts = (code: number) => getJson<WiredAccount[]>(`${SETUP}/types/${code}/accounts`)
 export interface LinkIn { event: number; status: number | null; account: string; reason: string }
 export const addLoanTypeLink = (code: number, body: LinkIn) => send<WiredAccount[]>('POST', `${SETUP}/types/${code}/accounts`, body)

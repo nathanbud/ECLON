@@ -63,6 +63,15 @@ class LoanSetupTest {
         long srcDed = jdbc.queryForObject("SELECT COUNT(*) FROM loansldeduc WHERE SLC_CODE = 12 AND SLT_CODE = ?", Long.class, source);
         assertEquals(srcDed, jdbc.queryForObject("SELECT COUNT(*) FROM loansldeduc WHERE SLC_CODE = 12 AND SLT_CODE = ?", Long.class, made.code()));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'loan.type.create' AND entity = 'loan_type' AND reason = 'pilot product' AND username = 'tester'", Integer.class));
+        // each copied link says whether the type copied is the only other one posting there (its own account: the copy is marked to check)
+        String srcName = jdbc.queryForObject("SELECT SLTypeM_DESC FROM sltype WHERE SLTypeBR_CODE = 1 AND SLTypeSLC_CODE = 12 AND SLTypeSLT_CODE = ?", String.class, source);
+        for (var l : setup.accounts(made.code(), me())) {
+            var with = new java.util.TreeSet<>(jdbc.queryForList("SELECT DISTINCT GLControlSLT_CODE FROM glcontrol WHERE GLControlBR_CODE = 1 AND GLControlSLC_CODE = 12 AND GLControlACCT_CODE = ? AND GLControlSLT_CODE <> ?",
+                Integer.class, l.account(), made.code()));
+            assertEquals(with.size(), l.sharedWith(), l.what());
+            assertEquals(with.equals(java.util.Set.of(source)) ? srcName : null, l.copiedFromAlone(), l.what());
+            assertTrue(with.contains(source), "a copy posts where its source does");
+        }
     }
 
     @Test void aNewTypePurposeOrCollateralTypeNeedsNoReasonAndTheAuditLogSaysWhatWasDone() {

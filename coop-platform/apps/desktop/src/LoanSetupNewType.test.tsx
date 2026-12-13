@@ -162,6 +162,27 @@ describe('Loan Setup > New loan type', () => {
     expect(step(open, 3)).toHaveAccessibleName(/Ends with net proceeds/)
   })
 
+  it('marks the ledger accounts a copy brought that only the type copied posts to, Check in amber with words', async () => {
+    const { getLoanTypeAccounts } = await import('./api')
+    vi.mocked(getLoanTypeAccounts).mockResolvedValue([
+      { event: 11, what: 'Principal', status: 11, statusName: 'Current', account: '1011001', accountName: 'Salary loan - current', accountActive: true, remarks: null, removable: false, sharedWith: 1, copiedFromAlone: 'SALARY LOAN' },
+      { event: 23, what: 'Interest paid', status: null, statusName: null, account: '4010101', accountName: 'Interest income', accountActive: true, remarks: null, removable: false, sharedWith: 6, copiedFromAlone: null },
+    ])
+    types = [salary, typeOf({ code: 9, name: 'CAR LOAN', missingLinks: ['Penalty'] })]
+    page()
+    await userEvent.click(await screen.findByRole('row', { name: 'Edit CAR LOAN' }))
+    const open = await screen.findByRole('dialog', { name: 'CAR LOAN' })
+    const table = await within(open).findByRole('table', { name: 'Ledger accounts of this loan type' })
+    expect(within(open).getByText(/1 account was copied from SALARY LOAN, which alone posts there/)).toBeInTheDocument()
+    const [own, shared] = within(table).getAllByRole('row').slice(1)
+    expect(own).toHaveAttribute('data-check', 'true')
+    expect(within(own).getByText(/Check: only SALARY LOAN also posts here/)).toBeInTheDocument()
+    expect(within(own).getByRole('button', { name: 'Change Principal · Current, only SALARY LOAN also posts there' })).toBeInTheDocument()
+    expect(shared).not.toHaveAttribute('data-check')
+    expect(within(shared).getByText('Shared with 6 other loan types')).toBeInTheDocument()
+    vi.mocked(getLoanTypeAccounts).mockResolvedValue([])
+  })
+
   it('takes the term and its unit in one field, Months | Years, months unless switched', async () => {
     types = [salary]
     const dialog = await openNew()

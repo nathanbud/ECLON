@@ -314,7 +314,23 @@ public class LoanSetupController {
     }
 
     /** One line of a loan type's ledger wiring: what the event is for, which loan status it applies to (principal only), and the chart account it posts to. */
-    public record WiredAccount(int event, String what, Integer status, String statusName, String account, String accountName, boolean accountActive, String remarks, boolean removable) {}
+    /**
+     * One ledger link of a loan type. sharedWith: how many other loan types post to the same account. copiedFromAlone: the name of the type this one was
+     * copied from, when that type is the only other one posting there (its own account, brought by the copy: the new type usually needs its own); else null.
+     */
+    public record WiredAccount(int event, String what, Integer status, String statusName, String account, String accountName, boolean accountActive, String remarks, boolean removable,
+                               int sharedWith, String copiedFromAlone) {}
+
+    private static final java.util.regex.Pattern COPIED_FROM = java.util.regex.Pattern.compile("\"copiedFrom\"\\s*:\\s*(\\d+)");
+
+    /** The loan type this one was copied from, read from its create row in the audit log; null when made from scratch or made before the audit log. */
+    Integer copiedFrom(int branch, int code) {
+        List<String> made = jdbc.queryForList("SELECT new_value FROM ecis_audit_log WHERE action = 'loan.type.create' AND entity = 'loan_type' AND entity_id = ? ORDER BY at DESC, id DESC",
+            String.class, branch + "/" + LOAN_CLASS + "/" + code);
+        if (made.isEmpty() || made.get(0) == null) return null;
+        java.util.regex.Matcher m = COPIED_FROM.matcher(made.get(0));
+        return m.find() ? Integer.valueOf(m.group(1)) : null;
+    }
 
     static String eventRole(int e) {
         return switch (e) {
@@ -349,6 +365,17 @@ public class LoanSetupController {
     public List<WiredAccount> accounts(@PathVariable int code, Authentication auth) {
         int branch = branch(auth);
         find(branch, code);
+        // which other loan types post to each of this type's accounts, and the type it was copied from
+        Map<String, Set<Integer>> others = new java.util.HashMap<>();
+        jdbc.query("""
+            SELECT DISTINCT o.GLControlACCT_CODE, o.GLControlSLT_CODE FROM glcontrol o
+            WHERE o.GLControlBR_CODE = ? AND o.GLControlSLC_CODE = ? AND o.GLControlSLT_CODE <> ?
+              AND o.GLControlACCT_CODE IN (SELECT g.GLControlACCT_CODE FROM glcontrol g WHERE g.GLControlBR_CODE = ? AND g.GLControlSLC_CODE = ? AND g.GLControlSLT_CODE = ?)
+            ORDER BY o.GLControlACCT_CODE, o.GLControlSLT_CODE
+            """, (rs) -> { others.computeIfAbsent(rs.getString(1), (k) -> new java.util.TreeSet<>()).add(rs.getInt(2)); }, branch, LOAN_CLASS, code, branch, LOAN_CLASS, code);
+        Integer source = copiedFrom(branch, code);
+        List<String> sourceName = source == null ? List.of()
+            : jdbc.queryForList("SELECT SLTypeM_DESC FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ? AND SLTypeSLT_CODE = ?", String.class, branch, LOAN_CLASS, source);
         return jdbc.query("""
             SELECT g.GLControlSLE_CODE, g.GLControlCTS_NUM, g.GLControlACCT_CODE, c.COADesc, COALESCE(c.COAisdisabled, 0), g.Remarks
             FROM glcontrol g LEFT JOIN coa c ON c.COABR_CODE = g.GLControlBR_CODE AND c.COAID = g.GLControlACCT_CODE
@@ -358,7 +385,10 @@ public class LoanSetupController {
             int e = rs.getInt(1);
             int n = rs.getInt(2);
             Integer st = e == 11 ? n : null;
-            return new WiredAccount(e, eventRole(e), st, st == null ? null : statusName(n), rs.getString(3), rs.getString(4), rs.getInt(5) == 0, rs.getString(6), !REQUIRED_LINKS.contains(e));
+            Set<Integer> with = others.getOrDefault(rs.getString(3), Set.of());
+            String alone = !sourceName.isEmpty() && with.equals(Set.of(source)) ? sourceName.get(0) : null;
+            return new WiredAccount(e, eventRole(e), st, st == null ? null : statusName(n), rs.getString(3), rs.getString(4), rs.getInt(5) == 0, rs.getString(6), !REQUIRED_LINKS.contains(e),
+                with.size(), alone);
         }, branch, LOAN_CLASS, code);
     }
 

@@ -2,7 +2,7 @@ import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, F
 import { Alert } from './ui/Alert'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { FiChevronRight, FiCopy, FiFile, FiPlus } from 'react-icons/fi'
+import { FiAlertTriangle, FiChevronRight, FiCopy, FiFile, FiPlus } from 'react-icons/fi'
 import {
   addNetProceedsLine, createLoanType, deleteSetupNamed, getHoldSetup, setHoldable, setHoldDefault, addLoanTypeLink, changeLoanTypeLink, getLoanSetupLists, getLoanSetupTypes, getLoanTypeAccounts, removeLoanTypeLink, getSetupCollateral, getSetupPurposes, saveSetupNamed, updateLoanType,
   type HoldSetupRow, type WiredAccount, type LoanSetupForm, type LoanSetupLists, type LoanSetupType, type SetupNamed, type CollateralKind,
@@ -82,8 +82,16 @@ function WiredAccounts({ code }: { code: number }) {
     } catch (e) { notifyError((e as Error).message) } finally { setBusy(false) }
   }
   const missing = LINK_KINDS.filter((k) => !data?.some((a) => keyOf(a.event, a.status) === keyOf(k.event, k.status)))
+  // Accounts the copy brought from the type copied that no other type posts to: that type's own, so this one usually needs its own (marked Check, in amber).
+  const toCheck = (data ?? []).filter((a) => a.copiedFromAlone)
   return (
     <Box sx={{ mt: 1 }}>
+      {toCheck.length > 0 && (
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          {toCheck.length} {toCheck.length === 1 ? 'account was' : 'accounts were'} copied from {toCheck[0].copiedFromAlone}, which alone posts there, marked{' '}
+          <Box component="span" sx={{ color: 'warning.main', fontWeight: 600 }}>Check</Box>: a new loan type usually gets its own. Change {toCheck.length === 1 ? 'it' : 'them'}, or keep {toCheck.length === 1 ? 'it' : 'them'} if both types should post together.
+        </Typography>
+      )}
       {error && <Alert severity="error" sx={{ py: 0 }}>{(error as Error).message}</Alert>}
       {isLoading && <Loading what="the ledger links" />}
       {data && data.length === 0 && <Typography color="text.secondary">No ledger accounts are set for this loan type, so nothing can be posted for it.</Typography>}
@@ -93,8 +101,10 @@ function WiredAccounts({ code }: { code: number }) {
           <TableBody>
             {data.map((a) => {
               const k = keyOf(a.event, a.status)
+              const check = !!a.copiedFromAlone
               return (
-                <TableRow key={k}>
+                <TableRow key={k} data-check={check || undefined}
+                  sx={(t) => check ? { bgcolor: alpha(t.palette.warning.main, 0.08), '& > td:first-of-type': { boxShadow: `inset 3px 0 0 ${t.palette.warning.main}` } } : {}}>
                   <TableCell>{a.what}{a.statusName ? ` · ${a.statusName}` : ''}</TableCell>
                   <TableCell sx={{ fontVariantNumeric: 'tabular-nums' }}>
                     {editKey === k
@@ -103,6 +113,9 @@ function WiredAccounts({ code }: { code: number }) {
                   </TableCell>
                   <TableCell sx={{ color: a.accountActive && a.accountName ? undefined : 'error.main' }}>
                     {a.accountName ?? 'Not in the chart of accounts'}{a.accountName && !a.accountActive ? ' (switched off)' : ''}
+                    {check
+                      ? <Typography variant="caption" component="p" sx={{ color: 'warning.main', display: 'flex', alignItems: 'center', gap: 0.5 }}><FiAlertTriangle aria-hidden /> Check: only {a.copiedFromAlone} also posts here</Typography>
+                      : (a.sharedWith ?? 0) > 0 && <Typography variant="caption" component="p" color="text.secondary">Shared with {a.sharedWith} other loan type{a.sharedWith === 1 ? '' : 's'}</Typography>}
                   </TableCell>
                   <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                     {editKey === k ? (
@@ -112,7 +125,8 @@ function WiredAccounts({ code }: { code: number }) {
                       </>
                     ) : (
                       <>
-                        <Button size="small" disabled={busy} onClick={() => { setEditKey(k); setAccount(a.account) }}>Change</Button>
+                        <Button size="small" disabled={busy} variant={check ? 'outlined' : 'text'} color={check ? 'warning' : 'primary'} onClick={() => { setEditKey(k); setAccount(a.account) }}
+                          aria-label={check ? `Change ${a.what}${a.statusName ? ` · ${a.statusName}` : ''}, only ${a.copiedFromAlone} also posts there` : undefined}>Change</Button>
                         {a.removable && <Button size="small" color="error" disabled={busy} onClick={() => void run(() => removeLoanTypeLink(code, a.event, a.status, reason))}>Remove</Button>}
                       </>
                     )}
