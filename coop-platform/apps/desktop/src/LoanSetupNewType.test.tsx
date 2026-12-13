@@ -24,6 +24,12 @@ vi.mock('./api', async (orig) => ({
   getLoanSetupLists: vi.fn(async () => ({ termUnits: [{ id: 1, name: 'Days' }, { id: 2, name: 'Weeks' }, { id: 4, name: 'Months' }, { id: 7, name: 'Years' }], paymentModes: [], amortizations: [], loanClasses: [] })),
   getLoanTypeAccounts: vi.fn(async () => []),
   getLoanDeductions: vi.fn(async () => []),
+  getChart: vi.fn(async () => [
+    { code: '1011001', name: 'Salary loan - current', type: 1, summary: false, disabled: false },
+    { code: '1011002', name: 'Car loan - current', type: 1, summary: false, disabled: false },
+    { code: '1010000', name: 'Loans receivable', type: 1, summary: true, disabled: false },
+    { code: '4010101', name: 'Interest income', type: 4, summary: false, disabled: false },
+  ]),
   getLoanDeductionOptions: vi.fn(async () => ({ memberTypes: [], charges: [] })),
   createLoanType: vi.fn(async (copyFrom: number | null, form: LoanSetupForm) => {
     made.push({ copyFrom, form })
@@ -180,6 +186,18 @@ describe('Loan Setup > New loan type', () => {
     expect(within(own).getByRole('button', { name: 'Change Principal · Current, only SALARY LOAN also posts there' })).toBeInTheDocument()
     expect(shared).not.toHaveAttribute('data-check')
     expect(within(shared).getByText('Shared with 6 other loan types')).toBeInTheDocument()
+
+    // Change gives a list, not a typed number: F2 shows the posting accounts of the same kind (assets here, no heading, no income account)
+    await userEvent.click(within(own).getByRole('button', { name: /^Change Principal/ }))
+    const field = within(own).getByRole('combobox', { name: 'New account' })
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    field.focus()
+    await userEvent.keyboard('{F2}')
+    const list = await screen.findByRole('listbox')
+    expect(within(list).getAllByRole('option').map((o) => o.textContent)).toEqual(['1011001Salary loan - current', '1011002Car loan - current'])
+    await userEvent.click(within(list).getByRole('option', { name: /1011002/ }))
+    expect(field).toHaveValue('1011002 Car loan - current')
     vi.mocked(getLoanTypeAccounts).mockResolvedValue([])
   })
 

@@ -1,6 +1,7 @@
 import { Autocomplete, Box, TextField, Typography, type SxProps, type Theme } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { isListKey } from './listKey'
 
 export type PickedAccount = { code: string; description: string }
 
@@ -38,9 +39,10 @@ export function AccountPicker({ code, desc, onPick, label, search, recentKey, au
   const { data } = useQuery({ queryKey: ['account-search', recentKey, q], queryFn: () => search(q), enabled: q.length >= 1, staleTime: 60_000 })
   const value = code ? { code, description: desc } : null
   const options = q.length >= 1 ? data ?? [] : readRecent(recentKey)
+  const [open, setOpen] = useState(false)
   return (
     <Autocomplete
-      size="small" options={options} value={value} filterOptions={(o) => o} autoHighlight openOnFocus
+      size="small" options={options} value={value} filterOptions={(o) => o} autoHighlight openOnFocus open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)}
       getOptionLabel={(o) => (showName && o.description ? `${o.code} — ${o.description}` : o.code)} isOptionEqualToValue={(a, b) => a.code === b.code}
       groupBy={() => (q.length >= 1 ? 'Accounts' : 'Recently used')}
       onChange={(_, v) => { if (v) remember(recentKey, v); onPick(v) }} onInputChange={(_, v, reason) => { if (reason === 'input') setInput(v) }}
@@ -54,7 +56,7 @@ export function AccountPicker({ code, desc, onPick, label, search, recentKey, au
           </Box>
         )
       }}
-      renderInput={(params) => <TextField {...params} autoFocus={autoFocus} placeholder={placeholder} slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, 'aria-label': label } }} sx={sx} />}
+      renderInput={(params) => <TextField {...params} autoFocus={autoFocus} placeholder={placeholder} onKeyDown={(e) => { if (isListKey(e)) { e.preventDefault(); setOpen(true) } }} slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, 'aria-label': label } }} sx={sx} />}
       sx={{ width }} slotProps={{ popper: { style: { minWidth: 320 } } }}
     />
   )

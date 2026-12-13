@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { FiAlertTriangle, FiChevronRight, FiCopy, FiFile, FiPlus } from 'react-icons/fi'
 import {
-  addNetProceedsLine, createLoanType, deleteSetupNamed, getHoldSetup, setHoldable, setHoldDefault, addLoanTypeLink, changeLoanTypeLink, getLoanSetupLists, getLoanSetupTypes, getLoanTypeAccounts, removeLoanTypeLink, getSetupCollateral, getSetupPurposes, saveSetupNamed, updateLoanType,
+  addNetProceedsLine, createLoanType, getChart, deleteSetupNamed, getHoldSetup, setHoldable, setHoldDefault, addLoanTypeLink, changeLoanTypeLink, getLoanSetupLists, getLoanSetupTypes, getLoanTypeAccounts, removeLoanTypeLink, getSetupCollateral, getSetupPurposes, saveSetupNamed, updateLoanType,
   type HoldSetupRow, type WiredAccount, type LoanSetupForm, type LoanSetupLists, type LoanSetupType, type SetupNamed, type CollateralKind,
 } from './api'
 import AmortizationTab from './AmortizationTab'
@@ -17,6 +17,7 @@ import { useMe } from './session'
 import { notifyError, notify } from './ui/notices'
 import { Loading } from './ui/Loading'
 import { Explained } from './ui/Explained'
+import { ChartAccountField } from './ui/ChartAccountField'
 import { tabular } from './ui/format'
 import { REDUCED_MOTION } from './motion'
 import { SURFACE_RADIUS } from './theme'
@@ -59,6 +60,10 @@ const LINK_KINDS: { event: number; status: number | null; label: string }[] = [
   { event: 41, status: null, label: 'Penalty / fines' }, { event: 42, status: null, label: 'Penalty waived' },
 ]
 
+/** The kind of chart account a new link's posting usually takes (1 assets, 2 liabilities, 4 revenues); null where it varies, so every posting account is offered. */
+const kindOfEvent = (event: number): number | null =>
+  event === 11 || event === 21 ? 1 : event === 22 ? 2 : [23, 24, 31, 36, 41].includes(event) ? 4 : null
+
 /** Where this loan type posts principal, interest, penalties, fees and the rest in the chart of accounts. An administrator can point a link at another account, add one that is missing or remove one that is not needed for posting. */
 function WiredAccounts({ code }: { code: number }) {
   const qc = useQueryClient()
@@ -71,6 +76,9 @@ function WiredAccounts({ code }: { code: number }) {
   const [adding, setAdding] = useState('')
   const [busy, setBusy] = useState(false)
   const keyOf = (e: number, s: number | null) => `${e}-${s ?? 0}`
+  // the list offers accounts of the same kind as the one linked now (or, for a new link, the kind its posting takes)
+  const chart = useQuery({ queryKey: ['chart'], queryFn: getChart, staleTime: 300_000 })
+  const kindOfAccount = (code: string) => chart.data?.find((c) => c.code === code)?.type ?? null
   const run = async (job: () => Promise<WiredAccount[]>) => {
     if (reason.trim().length < 3) { setNeedReason(true); return }
     setBusy(true)
@@ -108,7 +116,7 @@ function WiredAccounts({ code }: { code: number }) {
                   <TableCell>{a.what}{a.statusName ? ` · ${a.statusName}` : ''}</TableCell>
                   <TableCell sx={{ fontVariantNumeric: 'tabular-nums' }}>
                     {editKey === k
-                      ? <TextField size="small" autoFocus value={account} onChange={(e) => setAccount(e.target.value)} sx={{ width: 130 }} slotProps={{ htmlInput: { 'aria-label': 'New account number', maxLength: 10 } }} />
+                      ? <ChartAccountField autoFocus label="New account" value={account} onChange={setAccount} kind={kindOfAccount(a.account) ?? kindOfEvent(a.event)} />
                       : a.account}
                   </TableCell>
                   <TableCell sx={{ color: a.accountActive && a.accountName ? undefined : 'error.main' }}>
@@ -142,7 +150,7 @@ function WiredAccounts({ code }: { code: number }) {
           <TextField select size="small" label="Add a link" value={adding} onChange={(e) => setAdding(e.target.value)} sx={{ minWidth: 230 }}>
             {missing.map((k) => <MenuItem key={keyOf(k.event, k.status)} value={keyOf(k.event, k.status)}>{k.label}</MenuItem>)}
           </TextField>
-          {adding && <TextField size="small" label="Account no." value={account} onChange={(e) => setAccount(e.target.value)} sx={{ width: 140 }} slotProps={{ htmlInput: { maxLength: 10 } }} />}
+          {adding && <ChartAccountField label="Account" value={account} onChange={setAccount} kind={kindOfEvent(LINK_KINDS.find((m) => keyOf(m.event, m.status) === adding)?.event ?? 0)} />}
           {adding && (
             <Button size="small" variant="outlined" disabled={busy || !account.trim()} onClick={() => {
               const k = missing.find((m) => keyOf(m.event, m.status) === adding)!
