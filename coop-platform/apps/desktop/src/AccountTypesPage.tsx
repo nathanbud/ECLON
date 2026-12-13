@@ -2,7 +2,7 @@ import { alpha, Autocomplete, Box, Button, Chip, Dialog, DialogActions, DialogCo
 import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { FiCheck, FiFilePlus, FiPlus, FiTrash2 } from 'react-icons/fi'
+import { FiAlertTriangle, FiCheck, FiFilePlus, FiPlus, FiTrash2 } from 'react-icons/fi'
 import {
   addAccountTypeLink, addCashDrawer, getCashSetup, setUpCash, changeAccountTypeLink, createAccountTypeWithLinks, createBlankAccountType, getAccountTypeLinkOptions, getAccountTypeLinks, getAccountTypes, getCashDrawers,
   checkAccountTypeDelete, deleteAccountType, getCashDifferenceAccounts, getChart, setCashDifferenceAccounts, getLinkSuggestions, removeAccountTypeLink, updateAccountType,
@@ -424,6 +424,11 @@ function NewTypePanel({ cls, onCancel, onSaved }: { cls: AccountTypeClass; onCan
   const [changing, setChanging] = useState<string | null>(null)
   const [chosen, setChosen] = useState<Record<string, ChartAccount | null>>({}) // a blank type's accounts, by event/number
   const keyOf = (l: { event: number; number: number }) => `${l.event}/${l.number}`
+  // A copied link whose account no other type of the class posts to belongs to the type copied (its own deposit or income account, say): the new type
+  // usually needs its own, so it is marked to check until it is changed. Shared accounts (interest expense, a common control account) are fine as they are.
+  const needsCheck = (l: AccountTypeLink) => l.sharedWith === 0 && picks[keyOf(l)] == null
+  const toCheck = copying ? (srcLinks.data ?? []).filter(needsCheck).length : 0
+  const srcName = src ? `${code4(src.code)} ${src.name}` : 'the type above'
   const kindOf = (code: string | null) => chart.data?.find((a) => a.code === code)?.type
 
   // a blank type's rows: the balance once per account status (the first is required, the others follow it unless chosen), then each other posting the class uses (optional)
@@ -500,8 +505,11 @@ function NewTypePanel({ cls, onCancel, onSaved }: { cls: AccountTypeClass; onCan
           <FormStep n={2} title="Ledger accounts it will post to" done={accountsReady}>
             {copying ? (
               <>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                  Copied from {src ? `${code4(src.code)} ${src.name}` : 'the type above'}. Check each one; change any that should post elsewhere.
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }} id="copied-links-note">
+                  Copied from {srcName}.{' '}
+                  {toCheck > 0
+                    ? <>{toCheck} {toCheck === 1 ? 'account is' : 'accounts are'} used by {srcName} alone, marked <Box component="span" sx={{ color: 'warning.main', fontWeight: 600 }}>Check</Box>: a new type usually gets its own. Change {toCheck === 1 ? 'it' : 'them'}, or keep {toCheck === 1 ? 'it' : 'them'} if both types should post together.</>
+                    : 'Every account is shared with other types or already changed; change any that should post elsewhere.'}
                 </Typography>
                 <Box sx={(t) => ({ border: 1, borderColor: 'divider', borderRadius: `${RADIUS + 1}px`, overflow: 'hidden', bgcolor: t.palette.background.paper })}>
                   <Table size="small" aria-label="Ledger accounts it will post to" sx={(t) => listTable(t)}>
@@ -513,8 +521,14 @@ function NewTypePanel({ cls, onCancel, onSaved }: { cls: AccountTypeClass; onCan
                         const k = keyOf(l)
                         const pick = picks[k]
                         const kind = kindOf(l.account)
+                        const check = needsCheck(l)
                         return (
-                          <TableRow key={k}>
+                          <TableRow key={k} data-check={check || undefined}
+                            sx={(t) => ({
+                              // amber for an account only the copied type posts to (still to decide), the accent for one already changed; the words say it too
+                              bgcolor: check ? alpha(t.palette.warning.main, 0.08) : pick ? alpha(t.palette.primary.main, 0.05) : undefined,
+                              '& > td:first-of-type': { boxShadow: check ? `inset 3px 0 0 ${t.palette.warning.main}` : pick ? `inset 3px 0 0 ${t.palette.primary.main}` : undefined },
+                            })}>
                             <TableCell>{l.what}</TableCell>
                             <TableCell>{l.statusName ?? 'Any'}</TableCell>
                             <TableCell sx={{ minWidth: 260 }}>
@@ -529,13 +543,19 @@ function NewTypePanel({ cls, onCancel, onSaved }: { cls: AccountTypeClass; onCan
                                   <Typography variant="caption" component="p" color="text.secondary">was {l.account} {l.accountName}</Typography>
                                 </Box>
                               ) : (
-                                <><Box component="span" sx={tabular}>{l.account}</Box> {l.accountName}</>
+                                <Box>
+                                  <Box component="span" sx={tabular}>{l.account}</Box> {l.accountName}
+                                  {check
+                                    ? <Typography variant="caption" component="p" sx={{ color: 'warning.main', display: 'flex', alignItems: 'center', gap: 0.5 }}><FiAlertTriangle aria-hidden /> Check: only {src?.name ?? 'the copied type'} posts here</Typography>
+                                    : (l.sharedWith ?? 0) > 0 && <Typography variant="caption" component="p" color="text.secondary">Shared with {l.sharedWith} other type{l.sharedWith === 1 ? '' : 's'}</Typography>}
+                                </Box>
                               )}
                             </TableCell>
                             <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                               {pick
                                 ? <Button size="small" onClick={() => setPicks((cur) => { const next = { ...cur }; delete next[k]; return next })}>Undo</Button>
-                                : changing !== k && <Button size="small" onClick={() => setChanging(k)}>Change</Button>}
+                                : changing !== k && <Button size="small" variant={check ? 'outlined' : 'text'} color={check ? 'warning' : 'primary'} onClick={() => setChanging(k)}
+                                    aria-label={check ? `Change ${l.what}${l.statusName ? ` (${l.statusName})` : ''}, only ${src?.name ?? 'the copied type'} posts there` : undefined}>Change</Button>}
                             </TableCell>
                           </TableRow>
                         )

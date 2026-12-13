@@ -52,8 +52,8 @@ const classes: AccountTypeClass[] = [
   { id: 14, name: 'Misc. Asset', managed: 'EDIT', fields: [], types: [] },
 ]
 const sdLinks: AccountTypeLink[] = [
-  { event: 11, what: 'Deposit balance', number: 15, statusName: 'Active', account: '2010101', accountName: 'Savings deposits', accountActive: true, removable: true },
-  { event: 75, what: 'Accrued interest payable', number: 99, statusName: null, account: '2011603', accountName: 'Interest payable', accountActive: true, removable: true },
+  { event: 11, what: 'Deposit balance', number: 15, statusName: 'Active', account: '2010101', accountName: 'Savings deposits', accountActive: true, removable: true, sharedWith: 0 },
+  { event: 75, what: 'Accrued interest payable', number: 99, statusName: null, account: '2011603', accountName: 'Interest payable', accountActive: true, removable: true, sharedWith: 3 },
 ]
 const acct = (code: string, name: string, t: number, summary = false): ChartAccount => ({ code, name, type: t, typeName: null, summary, parent: null, disabled: false, glOnly: false, hasChildren: false, inUse: false, normalBalance: 'D', contra: false, description: null })
 
@@ -169,9 +169,19 @@ describe('Account types', () => {
     // the copied accounts are shown, and one is pointed elsewhere before adding
     const links = await within(form).findByRole('table', { name: 'Ledger accounts it will post to' })
     expect(links).toHaveTextContent('2010101')
-    await user.click(within(links).getAllByRole('button', { name: 'Change' })[0])
+    // an account only the copied type posts to is marked to check (amber, and said in words); a shared one is not
+    expect(within(form).getByText(/1 account is used by 0001 SD - Regular alone/)).toBeInTheDocument()
+    const [own, shared] = within(links).getAllByRole('row').slice(1)
+    expect(own).toHaveAttribute('data-check', 'true')
+    expect(within(own).getByText(/Check: only SD - Regular posts here/)).toBeInTheDocument()
+    expect(shared).not.toHaveAttribute('data-check')
+    expect(within(shared).getByText('Shared with 3 other types')).toBeInTheDocument()
+    expect(within(shared).getByRole('button', { name: 'Change' })).toBeInTheDocument()
+    await user.click(within(own).getByRole('button', { name: 'Change Deposit balance (Active), only SD - Regular posts there' }))
     await user.click(await screen.findByRole('option', { name: '2010106 Savings - Kaya' }))
     expect(within(links).getByText('Changed')).toBeInTheDocument()
+    expect(within(links).getAllByRole('row')[1]).not.toHaveAttribute('data-check') // changed, so nothing is left to check
+    expect(within(form).getByText(/Every account is shared with other types or already changed/)).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: /412/ })).toBeNull() // only accounts of the same kind were offered
     await user.type(within(form).getByRole('textbox', { name: /^Name/ }), 'SD - Youth')
     await user.click(add)

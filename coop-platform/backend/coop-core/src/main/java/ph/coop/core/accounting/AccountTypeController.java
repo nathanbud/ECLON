@@ -59,7 +59,8 @@ public class AccountTypeController {
 
     public record ClassRow(int id, String name, String managed, List<String> fields, List<TypeRow> types) {}
 
-    public record Link(int event, String what, int number, String statusName, String account, String accountName, boolean accountActive, boolean removable) {}
+    /** sharedWith: how many other types of the class link the same account (any posting); 0 means only this type posts there. */
+    public record Link(int event, String what, int number, String statusName, String account, String accountName, boolean accountActive, boolean removable, int sharedWith) {}
 
     /** What the form sends. A setting the class does not have is ignored and left as it is; an empty rate or minimum balance is stored as empty. */
     public record Form(String name, String fullName, Integer priority, BigDecimal interestRate, BigDecimal minBalance, BigDecimal maxBalance, Integer dormantAfterMonths,
@@ -461,7 +462,10 @@ public class AccountTypeController {
         Map<Integer, String> statusNames = new LinkedHashMap<>();
         jdbc.query("SELECT CTS_TypeCode, CTS_TypeDesc FROM cts_type", (rs) -> { statusNames.put(rs.getInt(1), rs.getString(2)); });
         List<Link> all = jdbc.query("""
-            SELECT g.GLControlSLE_CODE, g.GLControlCTS_NUM, g.GLControlACCT_CODE, c.COADesc, COALESCE(c.COAisdisabled, 0)
+            SELECT g.GLControlSLE_CODE, g.GLControlCTS_NUM, g.GLControlACCT_CODE, c.COADesc, COALESCE(c.COAisdisabled, 0),
+                   (SELECT COUNT(DISTINCT o.GLControlSLT_CODE) FROM glcontrol o
+                    WHERE o.GLControlBR_CODE = g.GLControlBR_CODE AND o.GLControlSLC_CODE = g.GLControlSLC_CODE AND o.GLControlACCT_CODE = g.GLControlACCT_CODE
+                      AND o.GLControlSLT_CODE <> g.GLControlSLT_CODE)
             FROM glcontrol g LEFT JOIN coa c ON c.COABR_CODE = g.GLControlBR_CODE AND c.COAID = g.GLControlACCT_CODE
             WHERE g.GLControlBR_CODE = ? AND g.GLControlSLC_CODE = ? AND g.GLControlSLT_CODE = ?
             ORDER BY g.GLControlSLE_CODE, g.GLControlCTS_NUM
@@ -469,7 +473,7 @@ public class AccountTypeController {
             int e = rs.getInt(1);
             int n = rs.getInt(2);
             String status = n == 99 ? null : AccountTypeRules.statusName(n) != null ? AccountTypeRules.statusName(n) : cls == AccountTypeRules.CASH ? "No. " + n : statusNames.get(n);
-            return new Link(e, AccountTypeRules.eventName(cls, e), n, status, rs.getString(3), rs.getString(4), rs.getInt(5) == 0, edit);
+            return new Link(e, AccountTypeRules.eventName(cls, e), n, status, rs.getString(3), rs.getString(4), rs.getInt(5) == 0, edit, rs.getInt(6));
         }, branch, cls, code);
         return all.stream().filter((l) -> l.event() != AccountTypeRules.BALANCE_EVENT || AccountTypeRules.balanceStatusShown(cls, l.number())).toList();
     }

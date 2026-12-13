@@ -310,7 +310,9 @@ export interface AccountType {
 export type AccountTypeField = 'interestRate' | 'minBalance' | 'maxBalance' | 'dormantAfterMonths'
 
 export interface AccountTypeClass { id: number; name: string; managed: 'EDIT' | 'LOAN_SETUP' | 'CASH'; fields: AccountTypeField[]; types: AccountType[] }
-export interface AccountTypeLink { event: number; what: string; number: number; statusName: string | null; account: string | null; accountName: string | null; accountActive: boolean; removable: boolean }
+export interface AccountTypeLink { event: number; what: string; number: number; statusName: string | null; account: string | null; accountName: string | null; accountActive: boolean; removable: boolean
+  /** how many other types of the class link the same account; 0: only this type posts there */
+  sharedWith?: number }
 export interface AccountTypeForm {
   name: string; fullName: string; priority: number | null; interestRate: number | null; minBalance: number | null; maxBalance: number | null; dormantAfterMonths: number | null
   disabled: boolean; reason: string

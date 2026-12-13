@@ -72,6 +72,15 @@ class AccountTypeTest {
         assertTrue(regular.links() > 0);
     }
 
+    @Test void eachLinkSaysHowManyOtherTypesPostToTheSameAccount() {
+        // what New type marks to check when copying: an account no other type of the class posts to
+        for (var l : types.links(22, 1, me())) {
+            Integer others = jdbc.queryForObject("SELECT COUNT(DISTINCT GLControlSLT_CODE) FROM glcontrol WHERE GLControlBR_CODE = 1 AND GLControlSLC_CODE = 22 AND GLControlACCT_CODE = ? AND GLControlSLT_CODE <> 1",
+                Integer.class, l.account());
+            assertEquals(others, l.sharedWith(), l.what() + " " + l.account());
+        }
+    }
+
     @Test void aRateChangeIsSavedAndAuditedWithTheValuesBeforeAndAfter() {
         TypeRow was = savings(1);
         TypeRow now = types.update(22, 1, form(was, was.name(), "1.75", "500", false, "board resolution 12"), me());
