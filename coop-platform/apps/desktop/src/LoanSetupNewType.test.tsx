@@ -24,6 +24,7 @@ vi.mock('./api', async (orig) => ({
   getLoanSetupLists: vi.fn(async () => ({ termUnits: [{ id: 1, name: 'Days' }, { id: 2, name: 'Weeks' }, { id: 4, name: 'Months' }, { id: 7, name: 'Years' }], paymentModes: [], amortizations: [], loanClasses: [] })),
   getLoanTypeAccounts: vi.fn(async () => []),
   getLoanDeductions: vi.fn(async () => []),
+  changeLoanTypeLink: vi.fn(async () => []),
   getChart: vi.fn(async () => [
     { code: '1011001', name: 'Salary loan - current', type: 1, summary: false, disabled: false },
     { code: '1011002', name: 'Car loan - current', type: 1, summary: false, disabled: false },
@@ -190,6 +191,9 @@ describe('Loan Setup > New loan type', () => {
     // Change gives a list, not a typed number: F2 shows the posting accounts of the same kind (assets here, no heading, no income account)
     await userEvent.click(within(own).getByRole('button', { name: /^Change Principal/ }))
     const field = within(own).getByRole('combobox', { name: 'New account' })
+    // Save waits for a different account, and says so
+    expect(within(own).getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(within(own).getByRole('button', { name: 'Save' })).toHaveAccessibleDescription(/Choose a different account/)
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('listbox')).toBeNull()
     field.focus()
@@ -198,6 +202,14 @@ describe('Loan Setup > New loan type', () => {
     expect(within(list).getAllByRole('option').map((o) => o.textContent)).toEqual(['1011001Salary loan - current', '1011002Car loan - current'])
     await userEvent.click(within(list).getByRole('option', { name: /1011002/ }))
     expect(field).toHaveValue('1011002 Car loan - current')
+    // Save asks the reason in a dialog that says what changes, then saves
+    await userEvent.click(within(own).getByRole('button', { name: 'Save' }))
+    const ask = await screen.findByRole('dialog', { name: 'Change Principal · Current' })
+    expect(ask).toHaveTextContent('New postings go to 1011002 Car loan - current instead of 1011001 Salary loan - current')
+    await userEvent.type(within(ask).getByRole('textbox', { name: 'Reason' }), 'own account for car loans')
+    await userEvent.click(within(ask).getByRole('button', { name: 'Save' }))
+    const { changeLoanTypeLink } = await import('./api')
+    expect(changeLoanTypeLink).toHaveBeenCalledWith(9, { event: 11, status: 11, account: '1011002', reason: 'own account for car loans' })
     vi.mocked(getLoanTypeAccounts).mockResolvedValue([])
   })
 

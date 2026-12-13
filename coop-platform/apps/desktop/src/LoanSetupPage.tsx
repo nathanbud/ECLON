@@ -68,9 +68,9 @@ const kindOfEvent = (event: number): number | null =>
 function WiredAccounts({ code }: { code: number }) {
   const qc = useQueryClient()
   const { data, error, isLoading } = useQuery({ queryKey: ['loan-type-accounts', code], queryFn: () => getLoanTypeAccounts(code), staleTime: 60_000 })
-  const [reason, setReason] = useState('')
-  // a change asked for without a reason: said under the reason field, where it is typed
-  const [needReason, setNeedReason] = useState(false)
+  // Save, Remove and Add ask for the reason in a dialog of their own, saying what will change, so the press always shows something (a reason field at the foot
+  // of the step was easy to miss, and Save then seemed to do nothing).
+  const [asking, setAsking] = useState<{ title: string; intro: string; confirm: string; danger?: boolean; job: (reason: string) => Promise<WiredAccount[]> } | null>(null)
   const [editKey, setEditKey] = useState<string | null>(null)
   const [account, setAccount] = useState('')
   const [adding, setAdding] = useState('')
@@ -79,16 +79,17 @@ function WiredAccounts({ code }: { code: number }) {
   // the list offers accounts of the same kind as the one linked now (or, for a new link, the kind its posting takes)
   const chart = useQuery({ queryKey: ['chart'], queryFn: getChart, staleTime: 300_000 })
   const kindOfAccount = (code: string) => chart.data?.find((c) => c.code === code)?.type ?? null
-  const run = async (job: () => Promise<WiredAccount[]>) => {
-    if (reason.trim().length < 3) { setNeedReason(true); return }
+  const run = async (job: (reason: string) => Promise<WiredAccount[]>, reason: string, done: string) => {
     setBusy(true)
     try {
-      qc.setQueryData(['loan-type-accounts', code], await job())
+      qc.setQueryData(['loan-type-accounts', code], await job(reason))
       void qc.invalidateQueries({ queryKey: ['loan-setup-types'] }) // the steps above say whether every needed link is set
       void qc.invalidateQueries({ queryKey: ['loan-type-account-plan', code] })
-      setEditKey(null); setAccount(''); setAdding('')
+      setEditKey(null); setAccount(''); setAdding(''); setAsking(null)
+      notify(done)
     } catch (e) { notifyError((e as Error).message) } finally { setBusy(false) }
   }
+  const nameOf = (c: string) => { const a = chart.data?.find((x) => x.code === c); return a ? `${a.code} ${a.name ?? ''}`.trim() : c }
   const missing = LINK_KINDS.filter((k) => !data?.some((a) => keyOf(a.event, a.status) === keyOf(k.event, k.status)))
   // Accounts the copy brought from the type copied that no other type posts to: that type's own, so this one usually needs its own (marked Check, in amber).
   const toCheck = (data ?? []).filter((a) => a.copiedFromAlone)
@@ -128,14 +129,26 @@ function WiredAccounts({ code }: { code: number }) {
                   <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                     {editKey === k ? (
                       <>
-                        <Button size="small" disabled={busy || !account.trim()} onClick={() => void run(() => changeLoanTypeLink(code, { event: a.event, status: a.status, account, reason }))}>Save</Button>
+                        <Explained id={`link-why-${k}`} why={!account.trim() ? 'Choose the account first.' : account === a.account ? 'Choose a different account: this is the one it posts to now.' : ''}>
+                          <Button size="small" variant="contained" disabled={busy || !account.trim() || account === a.account}
+                            aria-describedby={!account.trim() || account === a.account ? `link-why-${k}` : undefined}
+                            onClick={() => setAsking({
+                              title: `Change ${a.what}${a.statusName ? ` · ${a.statusName}` : ''}`, confirm: 'Save',
+                              intro: `New postings go to ${nameOf(account)} instead of ${nameOf(a.account)}. Entries already posted stay where they are.`,
+                              job: (r) => changeLoanTypeLink(code, { event: a.event, status: a.status, account, reason: r }),
+                            })}>Save</Button>
+                        </Explained>
                         <Button size="small" color="inherit" onClick={() => setEditKey(null)}>Cancel</Button>
                       </>
                     ) : (
                       <>
                         <Button size="small" disabled={busy} variant={check ? 'outlined' : 'text'} color={check ? 'warning' : 'primary'} onClick={() => { setEditKey(k); setAccount(a.account) }}
                           aria-label={check ? `Change ${a.what}${a.statusName ? ` · ${a.statusName}` : ''}, only ${a.copiedFromAlone} also posts there` : undefined}>Change</Button>
-                        {a.removable && <Button size="small" color="error" disabled={busy} onClick={() => void run(() => removeLoanTypeLink(code, a.event, a.status, reason))}>Remove</Button>}
+                        {a.removable && <Button size="small" color="error" disabled={busy} onClick={() => setAsking({
+                          title: `Remove ${a.what}${a.statusName ? ` · ${a.statusName}` : ''}`, confirm: 'Remove', danger: true,
+                          intro: `This loan type will no longer post ${a.what.toLowerCase()} to ${nameOf(a.account)}.`,
+                          job: (r) => removeLoanTypeLink(code, a.event, a.status, r),
+                        })}>Remove</Button>}
                       </>
                     )}
                   </TableCell>
@@ -154,13 +167,13 @@ function WiredAccounts({ code }: { code: number }) {
           {adding && (
             <Button size="small" variant="outlined" disabled={busy || !account.trim()} onClick={() => {
               const k = missing.find((m) => keyOf(m.event, m.status) === adding)!
-              void run(() => addLoanTypeLink(code, { event: k.event, status: k.status, account, reason }))
+              setAsking({ title: `Add ${k.label}`, confirm: 'Add', intro: `${k.label} will post to ${nameOf(account)}.`, job: (r) => addLoanTypeLink(code, { event: k.event, status: k.status, account, reason: r }) })
             }}>Add</Button>
           )}
         </Box>
       )}
-      <Hinted tip="Kept in the audit log with the account before and after. New postings use the new account; entries already posted are not changed. Principal, interest paid, service fee and penalty can be changed but not removed."><TextField size="small" fullWidth error={needReason} helperText={needReason ? 'Give a reason for the change first.' : undefined} label="Reason for a change (needed for Change, Remove and Add)" value={reason} onChange={(e) => { setReason(e.target.value); setNeedReason(false) }} sx={{ mt: 1.5 }}
-        slotProps={{ htmlInput: { maxLength: 255 } }} /></Hinted>
+      <ReasonDialog open={asking != null} title={asking?.title ?? ''} intro={asking?.intro} confirm={asking?.confirm ?? 'Save'} danger={asking?.danger} busy={busy} error={null}
+        onCancel={() => setAsking(null)} onConfirm={(r) => { if (asking) void run(asking.job, r, `${asking.title}: saved`) }} />
     </Box>
   )
 }

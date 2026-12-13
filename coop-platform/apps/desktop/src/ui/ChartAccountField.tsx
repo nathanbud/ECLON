@@ -17,7 +17,7 @@ export function ChartAccountField({ value, onChange, label, kind, autoFocus, wid
   const [open, setOpen] = useState(false)
   return (
     <Autocomplete<ChartAccount>
-      size="small" options={options} value={chosen} open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)} openOnFocus autoHighlight loading={chart.isLoading}
+      size="small" options={options} value={chosen} open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)} openOnFocus autoHighlight autoSelect loading={chart.isLoading}
       getOptionLabel={(a) => `${a.code} ${a.name ?? ''}`} isOptionEqualToValue={(a, b) => a.code === b.code}
       filterOptions={(all, { inputValue }) => {
         const q = inputValue.trim().toLowerCase()
