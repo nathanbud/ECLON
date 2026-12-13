@@ -1,8 +1,8 @@
 import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, InputAdornment, MenuItem, Select, TextField, Tooltip, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { createLoanApplication, getAmortizationPdf, getLoanAppPermissions, getLoanAppTemplate, getLoanTypes, type LoanAppCreated, type Member } from './api'
+import { createLoanApplication, getAmortizationPdf, getFormInterest, getLoanAppPermissions, getLoanAppTemplate, getLoanTypes, type LoanAppCreated, type Member } from './api'
 import LoanDeductionFields, { deductionInput, type DeductionAmounts, type Payoffs } from './LoanDeductionFields'
 import { FindBody, type FindWording } from './FindClientDialog'
 import LoanApplicantCard from './LoanApplicantCard'
@@ -159,6 +159,13 @@ export default function LoanApplicationDialog({ branchCode: givenBranch, clientI
       }),
       ...(mayDeduct ? deductionInput(ded, paid) : { deductions: [], payoffs: [] }),
   })
+  // the schedule's interest for what is on the form, for a deduction line that takes interest in advance
+  const interest = useQuery({
+    queryKey: ['loan-app-interest', branchCode, clientId, typeCode, amount, terms, unit],
+    queryFn: () => getFormInterest(branchCode, clientId, formBody()),
+    enabled: mayDeduct && !!t && !t.setup.unsupported && Number(amount) > 0 && t.deductions.some((x) => x.advanceInterest),
+    placeholderData: keepPreviousData, retry: false,
+  })
   const save = useMutation({
     mutationFn: () => createLoanApplication(branchCode, clientId, formBody()),
     onSuccess: (r) => { setDone(r); qc.invalidateQueries({ queryKey: ['member-loans', branchCode, clientId] }); if (embedded) announceLoanApplicationSaved(); onSaved?.(r) },
@@ -314,7 +321,7 @@ export default function LoanApplicationDialog({ branchCode: givenBranch, clientI
               </Typography>
             )}
             {mayDeduct
-              ? <LoanDeductionFields t={t} amount={Number(amount) || 0} ded={ded} setDed={setDed} paid={paid} setPaid={setPaid} />
+              ? <LoanDeductionFields t={t} amount={Number(amount) || 0} ded={ded} setDed={setDed} paid={paid} setPaid={setPaid} scheduleInterest={interest.isError ? null : interest.data?.totalInterest} />
               : <Alert severity="info">You may do Profiling but not Deduction. The application is saved without deductions, and someone who may do the Deduction step fills them in before it is verified.</Alert>}
             </>}
           </Box>

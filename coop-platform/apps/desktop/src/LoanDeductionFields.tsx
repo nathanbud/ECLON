@@ -1,7 +1,7 @@
-import { Box, Checkbox, Tab, Tabs, Typography, alpha } from '@mui/material'
-import type { ReactElement } from 'react'
+import { Box, Checkbox, Link, Tab, Tabs, Typography, alpha } from '@mui/material'
+import type { Dispatch, ReactElement, SetStateAction } from 'react'
 import { FiCreditCard, FiFileText } from 'react-icons/fi'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { LoanAppTemplate } from './api'
 import MoneyField from './MoneyField'
 import { fmtDate } from './profile/format'
@@ -42,12 +42,31 @@ function dueText(p: LoanAppTemplate['payoffs'][number]) {
  * The Deduction step's inputs, in one group of two tabs: Deductions (the loan type's deduction lines with the amounts the clerk types) and Pay off
  * (earlier loans paid off from the proceeds). Each tab says what it takes out; the total and the net proceeds show below, whichever tab is open.
  * Used when one person encodes both steps, and by the Deduction step of an application saved without them.
+ *
+ * A line that takes interest in advance (to Unearned interest) is filled with the schedule's interest ({@code scheduleInterest}) and follows it while
+ * the clerk has not typed over it; End Day then earns it month by month and gives the rest back if the loan is paid off early.
  */
-export default function LoanDeductionFields({ t, amount, ded, setDed, paid, setPaid }: {
+export default function LoanDeductionFields({ t, amount, ded, setDed, paid, setPaid, scheduleInterest }: {
   t: Pick<LoanAppTemplate, 'payoffs' | 'deductions'>; amount: number
-  ded: DeductionAmounts; setDed: (d: DeductionAmounts) => void; paid: Payoffs; setPaid: (p: Payoffs) => void
+  ded: DeductionAmounts; setDed: Dispatch<SetStateAction<DeductionAmounts>>; paid: Payoffs; setPaid: (p: Payoffs) => void
+  scheduleInterest?: number | null
 }) {
   const [tab, setTab] = useState(0)
+  // the advance-interest lines the clerk typed over: they no longer follow the schedule
+  const typed = useRef(new Set<number>())
+  const advance = t.deductions.filter((d) => d.advanceInterest).map((d) => d.id)
+  const fill = scheduleInterest == null ? null : scheduleInterest.toFixed(2)
+  useEffect(() => {
+    if (fill == null) return
+    setDed((prev) => {
+      const due = advance.filter((id) => !typed.current.has(id) && prev[id] !== fill)
+      if (due.length === 0) return prev
+      const next = { ...prev }
+      for (const id of due) next[id] = fill
+      return next
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fill, advance.join(',')])
   const { total, net } = deductionTotals(ded, paid, amount)
   const linesTotal = deductionTotals(ded, {}, amount).total
   const paidTotal = total - linesTotal
@@ -69,8 +88,13 @@ export default function LoanDeductionFields({ t, amount, ded, setDed, paid, setP
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.25 }}>
       {t.deductions.length === 0 && <Typography color="text.secondary">This loan type has no deduction lines.</Typography>}
       {t.deductions.map((d) => (
-        <MoneyField key={d.id} size="small" label={d.description} value={ded[d.id] ?? ''} onValueChange={(v) => setDed({ ...ded, [d.id]: v })}
-          error={d.needsMemberAccount && !d.hasMemberAccount} helperText={d.needsMemberAccount && !d.hasMemberAccount ? 'The member has no account for this' : undefined} />
+        <MoneyField key={d.id} size="small" label={d.description} value={ded[d.id] ?? ''}
+          onValueChange={(v) => { if (d.advanceInterest) typed.current.add(d.id); setDed({ ...ded, [d.id]: v }) }}
+          error={d.needsMemberAccount && !d.hasMemberAccount}
+          helperText={d.needsMemberAccount && !d.hasMemberAccount ? 'The member has no account for this'
+            : d.advanceInterest && fill != null ? (ded[d.id] === fill ? `The schedule's interest, ${money(Number(fill))}` : (
+              <>The schedule's interest is {money(Number(fill))} · <Link component="button" type="button" variant="caption" onClick={() => { typed.current.delete(d.id); setDed({ ...ded, [d.id]: fill }) }}>Use it</Link></>
+            )) : undefined} />
       ))}
     </Box>
   )

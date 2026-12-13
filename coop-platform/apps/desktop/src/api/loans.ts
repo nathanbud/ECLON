@@ -72,7 +72,8 @@ export const postLoanRelease = (year: number, ctl: number) => send<LoanReleaseDe
 
 export interface LoanAppTemplate {
   typeCode: number; typeName: string; terms: number; termUnit: number; paymentMode: number; interestRate: number; hasVouchersPayable: boolean; nextRefNo: number
-  deductions: { id: number; description: string; behavior: number; formula: string | null; needsMemberAccount: boolean; hasMemberAccount: boolean }[]
+  /** advanceInterest: the line takes interest in advance (to Unearned interest), so the form fills it from the schedule. */
+  deductions: { id: number; description: string; behavior: number; formula: string | null; needsMemberAccount: boolean; hasMemberAccount: boolean; advanceInterest?: boolean }[]
   purposes: { id: number; name: string }[]; collateralTypes: { id: number; name: string }[]
   payoffs: { typeCode: number; typeName: string | null; refNo: number; status: number; outstanding: number; interestDue: number; daysPastDue: number; nextDueDate: string | null; pastDueSince: string | null }[]
   setup: { termUnit: string | null; principalPayment: string | null; interestPayment: string | null; basedOn: string | null; diminish: string | null; penaltyRate: number | null; yearDays: number | null; collateralRequired: boolean; unsupported: string | null }
@@ -91,6 +92,10 @@ export const getLoanTypes = (b: number, c: number) => getJson<LoanTypeOption[]>(
 export interface CoMakerAccount { slc: number; slt: number; refNo: number; type: string | null; balance: number; held: number; available: number; preferred: boolean }
 export const getCoMakerAccounts = (b: number, c: number, comaker: number) => getJson<CoMakerAccount[]>(`/api/members/${b}/${c}/loan-applications/comaker-accounts?comaker=${comaker}`)
 export const getLoanAppTemplate = (b: number, c: number, type: number) => getJson<LoanAppTemplate>(`/api/members/${b}/${c}/loan-applications/template?type=${type}`)
+/** The total interest of the schedule of what is on the form (nothing saved), for an advance-interest deduction line. */
+export const getFormInterest = (b: number, c: number, body: LoanAppIn) => send<{ totalInterest: number }>('POST', `/api/members/${b}/${c}/loan-applications/interest`, body)
+/** The total interest of a saved application's schedule. */
+export const getSavedInterest = (b: number, c: number, applicationId: number) => getJson<{ totalInterest: number }>(`/api/members/${b}/${c}/loan-applications/${applicationId}/interest`)
 /** The Deduction step of an application saved without it. */
 export const saveLoanDeductions = (b: number, c: number, applicationId: number, body: { deductions: { id: number; amount: number }[]; payoffs: { typeCode: number; refNo: number; principal: number; interest: number; penalty: number }[] }) =>
   send<{ applicationId: number; totalDeductions: number; netProceeds: number }>('POST', `/api/members/${b}/${c}/loan-applications/${applicationId}/deductions`, body)

@@ -126,10 +126,11 @@ Built (see [loans….md](state/loans-phase-10-read-only-so-far.md) and [loan-pos
 - Loan payments in cash or cheque with interest first and a suggested penalty (other figures need a supervisor); penalty waiver journals.
 - Loan Setup: types, purposes, collateral, deductions, COA links, co-maker hold types, amortization reference and calculator. See [loan-setup-window-and-coa-links.md](state/loan-setup-window-and-coa-links.md).
 - Diminishing-balance and annuity schedules.
-- Loan adjustments: a payment's split, a payment on the wrong loan, reclassification (current, past due, litigation, restructured), write-off; three people, reversible; End Day moves overdue loans to past due and caught-up ones back to current by policy (off to start). See [loan-adjustments.md](state/loan-adjustments.md).
+- Loan adjustments: a payment's split, a payment on the wrong loan, reclassification (current, past due, litigation, restructured), write-off; three people, reversible; End Day moves overdue loans to past due and caught-up ones back to current by policy (off to start).
+- Interest taken in advance: the advance-interest deduction line is filled from the schedule; End Day earns it month by month (type 51, like the old Unearned Amortization) and rebates the rest to the member's vouchers payable on early payoff; the payment window counts it as interest paid up to the instalment it covers. See [business-day.md](state/business-day.md). See [loan-adjustments.md](state/loan-adjustments.md).
 - GL/SL adjustments: the controlled exception for a correction that must move a control account by itself; authority, reason, supporting document, administrator's approval, third person posts, refused if it widens a control account's difference. See [glsl-adjustments.md](state/glsl-adjustments.md).
 
-Not built: the exact old penalty formula (modes 1, 5, 6; penalty columns of the worksheet unconfirmed), straight-line and AnnuityRate schedules, defer, releasing co-maker holds, payments by journal or remittance, loans with unearned interest, collection, provisioning and recoveries after a write-off, routing applications through the workflow engine.
+Not built: the exact old penalty formula (modes 1, 5, 6; penalty columns of the worksheet unconfirmed), straight-line and AnnuityRate schedules, defer, releasing co-maker holds, payments by journal or remittance, collection, provisioning and recoveries after a write-off, routing applications through the workflow engine.
 
 ## Cash and teller
 

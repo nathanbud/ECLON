@@ -41,16 +41,28 @@ public class LoanBook {
                        (SELECT COALESCE(SUM(d.AMT), 0) FROM sldtl d WHERE d.SL_BRCODE = l.LoanBR_CODE AND d.SL_CLIENTID = l.ClientIDLoan AND d.SLC_CODE = l.LoanSLC_CODE
                           AND d.SLT_CODE = l.LoanSLT_CODE AND d.REF_NO = l.LoanREF_NO AND d.SLE_CODE = 11),
                        (SELECT MAX(d.TR_DATE) FROM sldtl d WHERE d.SL_BRCODE = l.LoanBR_CODE AND d.SL_CLIENTID = l.ClientIDLoan AND d.SLC_CODE = l.LoanSLC_CODE
-                          AND d.SLT_CODE = l.LoanSLT_CODE AND d.REF_NO = l.LoanREF_NO AND d.SLE_CODE = 23 AND d.AMT < 0)
+                          AND d.SLT_CODE = l.LoanSLT_CODE AND d.REF_NO = l.LoanREF_NO AND d.SLE_CODE = 23 AND d.AMT < 0),
+                       (SELECT COALESCE(-SUM(d.AMT), 0) FROM sldtl d WHERE d.SL_BRCODE = l.LoanBR_CODE AND d.SL_CLIENTID = l.ClientIDLoan AND d.SLC_CODE = l.LoanSLC_CODE
+                          AND d.SLT_CODE = l.LoanSLT_CODE AND d.REF_NO = l.LoanREF_NO AND d.SLE_CODE = 22 AND d.AMT < 0)
                 FROM loan l LEFT JOIN sltype t ON t.SLTypeBR_CODE = l.LoanBR_CODE AND t.SLTypeSLC_CODE = l.LoanSLC_CODE AND t.SLTypeSLT_CODE = l.LoanSLT_CODE
                 WHERE l.LoanBR_CODE = ? AND l.ClientIDLoan = ? AND l.LoanSLC_CODE = ? AND l.LoanSLT_CODE = ? AND l.LoanREF_NO = ?
                 """, (rs, i) -> {
                     LocalDate released = rs.getDate(5).toLocalDate();
                     java.sql.Date last = rs.getDate(8);
                     LocalDate paidTo = last == null || last.toLocalDate().isBefore(released) ? released : last.toLocalDate();
+                    // interest taken in advance at release pays the schedule's interest up to the instalment it covers
+                    LocalDate covered = LoanRules.advanceCoveredTo(dues(branch, clientId, typeCode, refNo, rs.getBigDecimal(9)), rs.getBigDecimal(9));
+                    if (covered != null && covered.isAfter(paidTo)) paidTo = covered;
                     return new Terms(rs.getInt(1), rs.getString(2), rs.getBigDecimal(3), rs.getBigDecimal(7), rs.getBigDecimal(4), released, paidTo, rs.getInt(6));
                 }, branch, clientId, CLASS_LOANS, typeCode, refNo);
         return rows.stream().findFirst();
+    }
+
+    /** The schedule, read only when interest was taken in advance (it is what the advance covers). */
+    private List<Due> dues(int branch, int clientId, int typeCode, int refNo, BigDecimal advance) {
+        if (advance == null || advance.signum() <= 0) return List.of();
+        return jdbc.query("SELECT DUEDATE, COALESCE(PRINDUE, 0), COALESCE(INTDUE, 0) FROM amortsched WHERE BR_CODE = ? AND CLIENTID = ? AND SLC_CODE = ? AND SLT_CODE = ? AND REF_NO = ? ORDER BY DUEDATE",
+            (rs, i) -> new Due(rs.getDate(1).toLocalDate(), rs.getBigDecimal(2), rs.getBigDecimal(3)), branch, clientId, CLASS_LOANS, typeCode, refNo);
     }
 
     /** The interest due on {@code asOf} and how late the loan is. */

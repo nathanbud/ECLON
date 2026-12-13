@@ -14,11 +14,13 @@ const t: Pick<LoanAppTemplate, 'payoffs' | 'deductions'> = {
   payoffs: [{ typeCode: 48, typeName: 'Back to back Loan', refNo: 7, status: 11, outstanding: 2000, interestDue: 50, daysPastDue: 0, nextDueDate: '2026-12-15', pastDueSince: null }],
 } as Pick<LoanAppTemplate, 'payoffs' | 'deductions'>
 
-function Form() {
+function Form({ tt = t, interest }: { tt?: Pick<LoanAppTemplate, 'payoffs' | 'deductions'>; interest?: number | null }) {
   const [ded, setDed] = useState<DeductionAmounts>({})
   const [paid, setPaid] = useState<Payoffs>({})
-  return <AppThemeProvider><LoanDeductionFields t={t} amount={10000} ded={ded} setDed={setDed} paid={paid} setPaid={setPaid} /></AppThemeProvider>
+  return <AppThemeProvider><LoanDeductionFields t={tt} amount={10000} ded={ded} setDed={setDed} paid={paid} setPaid={setPaid} scheduleInterest={interest} /></AppThemeProvider>
 }
+
+const withAdvance = { ...t, deductions: [...t.deductions, { id: 3, description: 'Advance Interest', behavior: 1, formula: null, needsMemberAccount: false, hasMemberAccount: false, advanceInterest: true }] }
 
 describe('Deductions and pay off', () => {
   it('groups the deduction lines and the pay-offs into two tabs, with the total and net proceeds below', async () => {
@@ -50,6 +52,29 @@ describe('Deductions and pay off', () => {
     expect(screen.getByLabelText('Due date 12/15/2026')).toBeInTheDocument()
     expect(screen.getByLabelText('Balance 1,234.50')).toBeInTheDocument()
     expect(screen.getByLabelText('Due date 11/04/2026, 12 days late')).toHaveTextContent('11/04/202612 days late')
+  })
+
+  it('fills the advance interest line with the schedule\'s interest and follows it until the clerk types over it', async () => {
+    const { rerender } = render(<Form tt={withAdvance} interest={1234.5} />)
+    const line = screen.getByRole('textbox', { name: 'Advance Interest' }) as HTMLInputElement
+    expect(line.value).toMatch(/^1,?234\.50$/)
+    expect(screen.getByText(/The schedule's interest, 1,234.50/)).toBeInTheDocument()
+    expect(screen.getByText(/Net proceeds/)).toHaveTextContent('Deductions 1,234.50 · Net proceeds 8,765.50')
+
+    rerender(<Form tt={withAdvance} interest={1500} />)
+    expect((screen.getByRole('textbox', { name: 'Advance Interest' }) as HTMLInputElement).value).toMatch(/^1,?500(\.00)?$/)
+
+    await userEvent.clear(line)
+    await userEvent.type(line, '900')
+    rerender(<Form tt={withAdvance} interest={1600} />)
+    expect((screen.getByRole('textbox', { name: 'Advance Interest' }) as HTMLInputElement).value).toMatch(/^900(\.00)?$/)
+    await userEvent.click(screen.getByRole('button', { name: 'Use it' }))
+    expect((screen.getByRole('textbox', { name: 'Advance Interest' }) as HTMLInputElement).value).toMatch(/^1,?600(\.00)?$/)
+  })
+
+  it('leaves the other lines empty', () => {
+    render(<Form tt={withAdvance} interest={1234.5} />)
+    expect((screen.getByRole('textbox', { name: 'Service fee' }) as HTMLInputElement).value).toBe('')
   })
 
   it('says when there is nothing to pay off', async () => {

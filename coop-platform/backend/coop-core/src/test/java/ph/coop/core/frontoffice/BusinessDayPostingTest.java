@@ -144,9 +144,12 @@ class BusinessDayPostingTest {
         LocalDate today = openable(LocalDate.now());
         start(today);
         savings.deposit(deposit("100.00"), as(teller));
+        // the unearned interest step posts under the person running End Day, which this test's administrator is not (UnearnedInterestJobTest covers it)
+        jdbc.update("DELETE FROM ecis_setting WHERE setting_key = 'loans.earn_unearned_interest'");
+        jdbc.update("INSERT INTO ecis_setting (setting_key, setting_value, updated_by, updated_at) VALUES ('loans.earn_unearned_interest', 'false', 'test', CURRENT_TIMESTAMP)");
         var state = days.runJobs(admin);
         assumeTrue(state.available(), "no end-of-day tables in this database");
-        assertEquals(6, state.steps().size());
+        assertEquals(7, state.steps().size());
         assertTrue(state.steps().stream().allMatch((s) -> "DONE".equals(s.status())), state.steps().toString());
         var balances = state.steps().stream().filter((s) -> s.key().equals("balances")).findFirst().orElseThrow();
         assertTrue(balances.result().contains("savings"), balances.result());

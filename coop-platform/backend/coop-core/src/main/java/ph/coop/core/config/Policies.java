@@ -84,6 +84,8 @@ public class Policies {
     public static final String LOAN_PAST_DUE_DAYS = "loans.past_due_days";
     /** End Day moves a past-due loan back to current once nothing on it is overdue. */
     public static final String LOAN_AUTO_CURRENT = "loans.auto_current";
+    /** End Day moves interest taken in advance from Unearned interest to Interest earned as it is earned, and rebates it on early payoff. */
+    public static final String LOAN_EARN_UNEARNED = "loans.earn_unearned_interest";
     /** Allowance for probable losses on loans (CDA MC 2024-07 Art. V sec. 4): the share of each PAR age's outstanding balance to set aside, keyed by bucket. */
     public static final Map<String, String> APLL_RATES = new LinkedHashMap<>();
     static {
@@ -228,6 +230,10 @@ public class Policies {
         def(LOAN_AUTO_CURRENT, LOANS, "End Day returns a past-due loan to current once it is caught up", Kind.SWITCH, "false", null, null, true,
             "At End Day, a past-due loan with nothing overdue (no unpaid amortization, no principal past due) moves back to the Current receivable, posted as an "
                 + "automatic loan reclassification. Restructured loans and loans in litigation stay where they are."),
+        def(LOAN_EARN_UNEARNED, LOANS, "End Day earns interest taken in advance, and rebates it on early payoff", Kind.SWITCH, "true", null, null, true,
+            "Interest taken when a loan is released waits in Unearned interest. At End Day it moves to Interest earned day by day along the loan's schedule, "
+                + "up to the last month-end (the old system's computer-generated Unearned Amortization). When a loan is paid off early, the interest of the "
+                + "time not yet run goes back to the member's vouchers payable. Switch it off only if the accountant moves it by hand."),
         def(LOAN_PREPAYMENT_TERMS, LOANS, "Paying ahead, as the disclosure statement says it", Kind.TEXT,
             "May be paid ahead in full or in part at any time, with no prepayment fee.", null, null, true,
             "Printed as item 8 of the Truth in Lending disclosure statement. A member may always pay ahead; any fee for it must be reasonable and stated here "

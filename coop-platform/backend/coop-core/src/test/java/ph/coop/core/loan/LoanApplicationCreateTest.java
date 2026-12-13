@@ -117,6 +117,31 @@ class LoanApplicationCreateTest {
     }
 
     @Test
+    void theAdvanceInterestLineIsFilledFromTheScheduleBeforeAndAfterSaving() {
+        Create form = new Create(48, new BigDecimal("5000.00"), 5, 5, 1, 1, null, null, null, null, List.of(), List.of());
+        BigDecimal before = applications.interest(1, client, form, clerk).totalInterest();
+        assertTrue(before.signum() > 0);
+        Created c = applications.create(1, client, form, clerk);
+        assertEquals(0, before.compareTo(applications.savedInterest(1, client, c.applicationId(), clerk).totalInterest()), "the saved schedule has the same interest");
+        assertEquals(0, applications.savedInterest(1, client + 1, c.applicationId(), clerk).totalInterest().signum(), "another member's application gives nothing");
+    }
+
+    @Test
+    void onlyAChargeOfTheLoanToUnearnedInterestIsAdvanceInterest() {
+        java.util.Map<String, Object> line = new java.util.HashMap<>();
+        line.put("DSLE_CODE", 22);
+        assertTrue(LoanApplicationController.advanceInterest(line));
+        line.put("DSLE_CODE", 31);
+        assertTrue(!LoanApplicationController.advanceInterest(line), "a service fee is not");
+        line.put("DSLE_CODE", 22);
+        line.put("DSLC_CODE", 22);
+        assertTrue(!LoanApplicationController.advanceInterest(line), "a member's savings account is not");
+        line.put("DSLC_CODE", null);
+        line.put("DACCT_CODE", "40101");
+        assertTrue(!LoanApplicationController.advanceInterest(line), "a chart account is not");
+    }
+
+    @Test
     void writesTheApplicationLikeTheOldSystem() {
         Created c = applications.create(1, client, new Create(48, new BigDecimal("5000.00"), 5, 5, 1, 1, null, null, "SC 7000", null, List.of(), List.of()), clerk);
         assertEquals(6, c.scheduleRows());

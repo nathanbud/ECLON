@@ -36,6 +36,8 @@ import ph.coop.core.loan.LoanAging;
  *       (ecis_eod_balance). The first snapshot sums the whole ledger once; later ones add the days since the last.</li>
  *   <li><b>loan_aging</b>: every open loan aged on the day ({@link LoanAging}: owed, past due, interest due, the formula's penalty, the bucket;
  *       ecis_loan_aging). Nothing is posted: the old system charges interest and penalties when a payment is taken.</li>
+ *   <li><b>unearned</b>: interest taken in advance moves from Unearned interest to Interest earned up to the last month-end, and a loan paid off
+ *       early gives the rest back to the member ({@link UnearnedInterestJob}); worked out from the ledger, so a second run moves nothing more.</li>
  *   <li><b>maturities</b>: time deposits matured by the day that still hold money (the Time Deposit maturities list), counted.</li>
  *   <li><b>accruals</b>: the interest runs whose period ended in the last month and are not encoded yet (time deposit Lock In each month end, Short
  *       Term on 31 December, savings each quarter end) are encoded, waiting for approval as when run by hand; a run that cannot be made yet (the
@@ -59,12 +61,13 @@ public class DayEndJobs {
         STEPS.put("balances", "Balance snapshot");
         STEPS.put("loan_aging", "Loan aging and penalties");
         STEPS.put("loan_status", "Loans moved to past due or back to current");
+        STEPS.put("unearned", "Unearned interest earned, rebates on early payoff");
         STEPS.put("maturities", "Time deposit maturities");
         STEPS.put("accruals", "Interest accruals due");
         STEPS.put("cheques", "Cheques past their clearing day");
     }
     /** Steps that read the day as it is now, so they are done again at End Day even when done before. */
-    private static final java.util.Set<String> REDONE = java.util.Set.of("balances", "loan_aging", "loan_status", "maturities", "cheques");
+    private static final java.util.Set<String> REDONE = java.util.Set.of("balances", "loan_aging", "loan_status", "unearned", "maturities", "cheques");
 
     /** The ledger classes kept in the balance snapshot; a loan (12) is a debit balance, the others credit balances. */
     private static final List<Integer> CLASSES = List.of(12, 22, 24, 29, 31);
@@ -80,6 +83,8 @@ public class DayEndJobs {
     private final TransactionTemplate tx;
     @org.springframework.beans.factory.annotation.Autowired
     private LoanAdjustmentController adjustments;
+    @org.springframework.beans.factory.annotation.Autowired
+    private UnearnedInterestJob unearned;
     @org.springframework.beans.factory.annotation.Autowired
     private ph.coop.core.config.Policies policies;
 
@@ -137,6 +142,7 @@ public class DayEndJobs {
                     case "balances" -> balances(branch, day);
                     case "loan_aging" -> loanAging(branch, day);
                     case "loan_status" -> loanStatus(branch, day, auth);
+                    case "unearned" -> unearned.run(branch, day, auth);
                     case "maturities" -> maturities(auth);
                     case "accruals" -> accruals(branch, day, auth);
                     case "cheques" -> cheques(branch, day);

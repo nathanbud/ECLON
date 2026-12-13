@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import {
   approveLoanApplication, cancelLoanApplication, disapproveLoanApplication, getDisclosurePdf, getLoanApplication, getLoanRelease, verifyLoanApplication,
-  type LoanApplicationDetail, getLoanAppPermissions, getLoanAppTemplate, saveLoanDeductions,
+  type LoanApplicationDetail, getLoanAppPermissions, getLoanAppTemplate, getSavedInterest, saveLoanDeductions,
 } from './api'
 import { announceLoanApplicationSaved, closeThisWindow, FORM_SIZE, resizeThisWindow, SEARCH_SIZE } from './detachedWindow'
 import { appear } from './motion'
@@ -97,6 +97,11 @@ function DeductionStep({ d, onSaved, onError }: { d: LoanApplicationDetail; onSa
   const template = useQuery({ queryKey: ['loan-app-template', it.branchCode, it.clientId, it.typeCode], queryFn: () => getLoanAppTemplate(it.branchCode, it.clientId, it.typeCode) })
   const [ded, setDed] = useState<DeductionAmounts>({})
   const [paid, setPaid] = useState<Payoffs>({})
+  // the saved schedule's interest, for a line that takes interest in advance
+  const interest = useQuery({
+    queryKey: ['loan-app-interest', it.branchCode, it.clientId, it.id], queryFn: () => getSavedInterest(it.branchCode, it.clientId, it.id),
+    enabled: !!template.data?.deductions.some((x) => x.advanceInterest), retry: false,
+  })
   const save = useMutation({
     meta: { done: 'Deductions saved. The application can now be verified.' },
     mutationFn: () => saveLoanDeductions(it.branchCode, it.clientId, it.id, deductionInput(ded, paid)),
@@ -108,7 +113,7 @@ function DeductionStep({ d, onSaved, onError }: { d: LoanApplicationDetail; onSa
   return (
     <Box sx={{ display: 'grid', gap: 1.25 }}>
       <Typography sx={cell} color="text.secondary">{it.typeName} · principal <strong>{money(it.amount)}</strong> over {it.terms} months</Typography>
-      <LoanDeductionFields t={template.data} amount={it.amount} ded={ded} setDed={setDed} paid={paid} setPaid={setPaid} />
+      <LoanDeductionFields t={template.data} amount={it.amount} ded={ded} setDed={setDed} paid={paid} setPaid={setPaid} scheduleInterest={interest.data?.totalInterest} />
       <Box><Button variant="contained" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save deductions'}</Button></Box>
     </Box>
   )

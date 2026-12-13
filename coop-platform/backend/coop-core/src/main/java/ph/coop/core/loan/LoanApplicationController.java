@@ -38,8 +38,18 @@ public class LoanApplicationController {
 
     private static final int LOAN_CLASS = 12, MONTHS = 4, YEARS = 7, STATUS_NEW = 1, LOAN_CURRENT = 11, VOUCHER_CODE = 21;
     private static final int BEHAVIOR_FEE = 1, BEHAVIOR_MEMBER = 3, BEHAVIOR_PAYOFF = 4, BEHAVIOR_NET = 6;
+    private static final int UNEARNED_INTEREST = 22;
 
-    record DeductionRow(long id, String description, int behavior, String formula, boolean needsMemberAccount, boolean hasMemberAccount) {}
+    /** {@code advanceInterest}: the line takes interest in advance (a charge of the loan itself to Unearned interest, event 22), so the form fills it from the schedule. */
+    record DeductionRow(long id, String description, int behavior, String formula, boolean needsMemberAccount, boolean hasMemberAccount, boolean advanceInterest) {}
+
+    /** The interest of a schedule, for the advance-interest line. */
+    public record Interest(BigDecimal totalInterest) {}
+
+    static boolean advanceInterest(Map<String, Object> line) {
+        return line.get("DSLC_CODE") == null && (line.get("DACCT_CODE") == null || line.get("DACCT_CODE").toString().isBlank())
+            && line.get("DSLE_CODE") != null && ((Number) line.get("DSLE_CODE")).intValue() == UNEARNED_INTEREST;
+    }
 
     public record Template(int typeCode, String typeName, int terms, int termUnit, int paymentMode, BigDecimal interestRate, boolean hasVouchersPayable, int nextRefNo, List<DeductionRow> deductions, List<Option> purposes, List<Option> collateralTypes, List<PayoffOption> payoffs, Setup setup) {}
 
@@ -145,7 +155,7 @@ public class LoanApplicationController {
             if (behavior == BEHAVIOR_NET) continue;
             boolean needs = r.get("DSLC_CODE") != null;
             rows.add(new DeductionRow(((Number) r.get("ID")).longValue(), (String) r.get("DESCR"), behavior, (String) r.get("FORMULA"), needs,
-                needs && memberRef(branchCode, clientId, num(r, "DSLC_CODE"), num(r, "DSLT_CODE")) != null));
+                needs && memberRef(branchCode, clientId, num(r, "DSLC_CODE"), num(r, "DSLT_CODE")) != null, advanceInterest(r)));
         }
         return new Template(type, t.name(), num(t.d(), "SLTypeTERMS"), num(t.d(), "SLTypeTERM_PERD"), num(t.d(), "SLTypePPMT_MODE"), (BigDecimal) t.d().get("SLTypeINT_RATE"), vp != null,
             nextRef(branchCode, type), rows,
@@ -189,6 +199,29 @@ public class LoanApplicationController {
             lookup("SELECT AmorTypeDesc FROM amortype WHERE AmorTypeID = ?", d.get("SLTypeAMORTYPE")),
             diminish == null ? null : LoanProfileController.diminish(((Number) diminish).intValue()),
             penalty == null ? null : (BigDecimal) penalty, days == null ? null : ((Number) days).intValue(), coll != null && ((Number) coll).intValue() != 0, unsupported(d));
+    }
+
+    /** The total interest of the schedule of what is on the form (nothing saved), for the advance-interest line of the Deduction step. */
+    @PostMapping("/interest")
+    public Interest interest(@PathVariable int branchCode, @PathVariable int clientId, @RequestBody Create in, Authentication auth) {
+        Encoder enc = encoder(auth.getName());
+        if (!enc.mayAdd() && !enc.mayDeduct()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You may not encode loan applications, so the schedule's interest is not shown. An administrator gives the right in Settings > Users.");
+        if (in.amount() == null || in.amount().signum() <= 0) throw bad("No interest was worked out: type a loan amount above zero first.");
+        Planned p = plan(type(branchCode, in.typeCode()), in, LocalDate.now(clock));
+        return new Interest(p.rows().stream().map(LoanSchedule.Row::interestDue).reduce(BigDecimal.ZERO, BigDecimal::add));
+    }
+
+    /** The total interest of a saved application's schedule, for the advance-interest line of its Deduction step. */
+    @GetMapping("/{appId}/interest")
+    public Interest savedInterest(@PathVariable int branchCode, @PathVariable int clientId, @PathVariable long appId, Authentication auth) {
+        Encoder enc = encoder(auth.getName());
+        if (!enc.mayAdd() && !enc.mayDeduct()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You may not encode loan applications, so the schedule's interest is not shown. An administrator gives the right in Settings > Users.");
+        BigDecimal total = jdbc.queryForObject("""
+                SELECT COALESCE(SUM(s.INTDUE), 0) FROM loanapp a
+                JOIN amortsched s ON s.BR_CODE = a.BR_CODE AND s.CLIENTID = a.CLIENTID AND s.SLC_CODE = a.SLC_CODE AND s.SLT_CODE = a.SLT_CODE AND s.REF_NO = a.REF_NO
+                WHERE a.BR_CODE = ? AND a.ID = ? AND a.CLIENTID = ?
+                """, BigDecimal.class, branchCode, appId, clientId);
+        return new Interest(total);
     }
 
     public record DeductionsIn(List<DeductionAmount> deductions, List<Payoff> payoffs) {}
