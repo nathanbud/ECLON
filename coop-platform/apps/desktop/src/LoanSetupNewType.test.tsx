@@ -57,23 +57,44 @@ const step = (dialog: HTMLElement, n: number) => within(within(dialog).getByRole
 describe('Loan Setup > New loan type', () => {
   beforeEach(() => { made.length = 0; netAdded.length = 0 })
 
-  it('says why Create is greyed out until a copy, the name and the reason are given', async () => {
+  it('asks first how it starts, Copy an existing loan type or Start blank, and shows the fields only after Continue', async () => {
     types = [salary]
     const dialog = await openNew()
+    const how = within(dialog).getByRole('radiogroup', { name: 'How it starts' })
+    expect(within(how).getByRole('radio', { name: 'Copy an existing loan type' })).toBeChecked()
+    expect(within(how).getByLabelText('Copy from')).toHaveTextContent('SALARY LOAN')
+    expect(within(dialog).queryByLabelText(/^Name/)).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: 'Create and continue' })).toBeNull()
+    await userEvent.click(within(how).getByRole('radio', { name: 'Start blank' }))
+    expect(within(how).queryByLabelText('Copy from')).toBeNull()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Continue' }))
+    expect(within(dialog).getByText('Started blank')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText(/Interest \(a year\)/)).toHaveValue(null)
+
     const create = within(dialog).getByRole('button', { name: 'Create and continue' })
     expect(create).toBeDisabled()
-    expect(create).toHaveAccessibleDescription(/choose a type to copy .* give the name, give the reason for this change/)
+    expect(create).toHaveAccessibleDescription(/give the name, give the reason for this change/)
     await userEvent.type(within(dialog).getByLabelText(/^Name/), 'EMERGENCY LOAN')
     await userEvent.type(within(dialog).getByLabelText(/Reason for this change/), 'new product')
-    expect(create).toHaveAccessibleDescription(/choose a type to copy/)
-    await userEvent.click(within(dialog).getByLabelText(/Start from a copy of/))
-    await userEvent.click(screen.getByRole('option', { name: 'None, start from scratch' }))
-    // the button is drawn again once nothing is missing, so it is looked up again
     const ready = within(dialog).getByRole('button', { name: 'Create and continue' })
     expect(ready).toBeEnabled()
-    expect(ready).not.toHaveAccessibleDescription(/./)
     await userEvent.click(ready)
-    expect(made[0]).toMatchObject({ copyFrom: null, form: { name: 'EMERGENCY LOAN', reason: 'new product' } })
+    expect(made[0]).toMatchObject({ copyFrom: null, form: { name: 'EMERGENCY LOAN', reason: 'new product', interestRate: null } })
+  })
+
+  it('a copy starts with that type\'s values, and Change how it starts goes back without losing the name', async () => {
+    types = [salary]
+    const dialog = await openNew()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Continue' }))
+    expect(within(dialog).getByText('Copy of SALARY LOAN')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText(/Interest \(a year\)/)).toHaveValue(12)
+    await userEvent.type(within(dialog).getByLabelText(/^Name/), 'SALARY LOAN 2')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Change how it starts' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Continue' }))
+    expect(within(dialog).getByLabelText(/^Name/)).toHaveValue('SALARY LOAN 2')
+    await userEvent.type(within(dialog).getByLabelText(/Reason for this change/), 'new product')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create and continue' }))
+    expect(made[0]).toMatchObject({ copyFrom: 3, form: { name: 'SALARY LOAN 2', interestRate: 12 } })
   })
 
   it('shows the three steps, with ledger accounts and deductions waiting until the type exists', async () => {
@@ -127,12 +148,12 @@ describe('Loan Setup > New loan type', () => {
   it('takes the term and its unit in one field, Months | Years, months unless switched', async () => {
     types = [salary]
     const dialog = await openNew()
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'Start blank' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Continue' }))
     const unit = within(dialog).getByRole('group', { name: 'Term counted in' })
     expect(within(unit).getAllByRole('button').map((b) => b.textContent)).toEqual(['Months', 'Years'])
     await userEvent.type(within(dialog).getByLabelText('Term'), '3')
     await userEvent.click(within(unit).getByRole('button', { name: 'Years' }))
-    await userEvent.click(within(dialog).getByLabelText(/Start from a copy of/))
-    await userEvent.click(screen.getByRole('option', { name: 'None, start from scratch' }))
     await userEvent.type(within(dialog).getByLabelText(/^Name/), 'HOUSING LOAN')
     await userEvent.type(within(dialog).getByLabelText(/Reason for this change/), 'new product')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create and continue' }))

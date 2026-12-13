@@ -1,8 +1,8 @@
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, InputAdornment, MenuItem, Switch, Table, TableBody, TableCell, Tab, TableHead, TableRow, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography, alpha } from '@mui/material'
+import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, InputAdornment, MenuItem, Radio, Switch, Table, TableBody, TableCell, Tab, TableHead, TableRow, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography, alpha } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { FiChevronRight, FiPlus } from 'react-icons/fi'
+import { FiChevronRight, FiCopy, FiFile, FiPlus } from 'react-icons/fi'
 import {
   addNetProceedsLine, createLoanType, deleteSetupNamed, getHoldSetup, setHoldable, setHoldDefault, addLoanTypeLink, changeLoanTypeLink, getLoanSetupLists, getLoanSetupTypes, getLoanTypeAccounts, removeLoanTypeLink, getSetupCollateral, getSetupPurposes, saveSetupNamed, updateLoanType,
   type HoldSetupRow, type WiredAccount, type LoanSetupForm, type LoanSetupLists, type LoanSetupType, type SetupNamed, type CollateralKind,
@@ -19,6 +19,7 @@ import { Loading } from './ui/Loading'
 import { Explained } from './ui/Explained'
 import { tabular } from './ui/format'
 import { REDUCED_MOTION } from './motion'
+import { SURFACE_RADIUS } from './theme'
 
 const num = tabular
 const pct = (v: number | null) => (v == null ? '—' : `${v.toFixed(2)}%`)
@@ -221,6 +222,49 @@ function StepIntro({ title, text, needed, action }: { title: string; text: strin
   )
 }
 
+/** One way a new loan type can start, as a card with a radio: what it brings and what is left to set. */
+function StartCard({ value, selected, icon, title, text, onPick, children }: {
+  value: 'blank' | 'copy'; selected: boolean; icon: ReactNode; title: string; text: string; onPick: () => void; children?: ReactNode
+}) {
+  return (
+    <Box sx={(t) => ({
+      border: 1, borderColor: selected ? 'primary.main' : 'divider', borderRadius: `${SURFACE_RADIUS}px`, bgcolor: selected ? alpha(t.palette.primary.main, 0.06) : 'background.paper',
+      transition: 'border-color 150ms ease, background-color 150ms ease', '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+    })}>
+      <Box component="label" sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.25, p: 1.5, cursor: 'pointer' }}>
+        <Radio size="small" checked={selected} onChange={onPick} value={value} name="loan-type-start" slotProps={{ input: { 'aria-label': title } }} sx={{ p: 0.25, mt: 0.25 }} />
+        <Box sx={{ color: selected ? 'primary.main' : 'text.secondary', mt: 0.5, display: 'flex' }}>{icon}</Box>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="subtitle2" component="p">{title}</Typography>
+          <Typography variant="body2" color="text.secondary">{text}</Typography>
+        </Box>
+      </Box>
+      {children && <Box sx={{ px: 1.5, pb: 1.5, pl: 7 }}>{children}</Box>}
+    </Box>
+  )
+}
+
+/** The first thing a new loan type asks, before any field: start blank, or copy an existing loan type (and which). */
+function StartChoice({ types, mode, copyFrom, onMode, onCopyFrom }: {
+  types: LoanSetupType[]; mode: 'blank' | 'copy'; copyFrom: number | ''; onMode: (m: 'blank' | 'copy') => void; onCopyFrom: (c: number) => void
+}) {
+  return (
+    <Box role="radiogroup" aria-label="How it starts" sx={{ mt: 2, mb: 1, display: 'grid', gap: 1.25 }}>
+      <Typography variant="subtitle2" component="h3">How should the new loan type start?</Typography>
+      <StartCard value="copy" selected={mode === 'copy'} icon={<FiCopy />} title="Copy an existing loan type" onPick={() => onMode('copy')}
+        text="Starts with that type's term, rates and rules, its ledger accounts and its deductions. Change anything after.">
+        {mode === 'copy' && (
+          <TextField select fullWidth size="small" label="Copy from" value={copyFrom} onChange={(e) => onCopyFrom(Number(e.target.value))} sx={{ maxWidth: 420 }}>
+            {types.map((t) => <MenuItem key={t.code} value={t.code}>{t.name}{t.disabled ? ' (not available)' : ''}</MenuItem>)}
+          </TextField>
+        )}
+      </StartCard>
+      <StartCard value="blank" selected={mode === 'blank'} icon={<FiFile />} title="Start blank" onPick={() => onMode('blank')}
+        text="Empty fields to fill in. Its ledger accounts and deductions are set in the next two steps." />
+    </Box>
+  )
+}
+
 /**
  * Create or edit one loan type, as three steps shown at the top (SetupSteps): 1 Setup (name, term, rates, rules), 2 Ledger accounts (where it posts), 3
  * Deductions (the lines an application starts with, ending with net proceeds). A new type is created on step 1 and the window then moves on to step 2, so
@@ -233,8 +277,12 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
 }) {
   const open = creating || editing != null
   const [form, setForm] = useState<LoanSetupForm>(blank)
-  // The type to copy, '' while none is chosen, or 'none' to start from scratch (also the only way on a cooperative with no loan type yet).
-  const [copyFrom, setCopyFrom] = useState<number | '' | 'none'>('')
+  // How a new type starts: first the choice alone (Start blank, or Copy an existing loan type and which), then the fields. A cooperative's first type can only start
+  // blank, so it opens on the fields. `applied` is the start the form holds now, so coming back to the choice and keeping it does not undo typing.
+  const [phase, setPhase] = useState<'choose' | 'fields'>('choose')
+  const [mode, setMode] = useState<'blank' | 'copy'>('copy')
+  const [copyFrom, setCopyFrom] = useState<number | ''>('')
+  const [applied, setApplied] = useState<string>('')
   const [busy, setBusy] = useState(false)
   const [seeded, setSeeded] = useState<string>('')
   const [pane, setPane] = useState<Pane>('setup')
@@ -243,18 +291,27 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
   if (open && seeded !== key) {
     setSeeded(key)
     setForm(editing ? toForm(editing) : blank)
-    setCopyFrom('')
+    const firstUsable = types.find((t) => !t.disabled) ?? types[0]
+    setMode(types.length === 0 ? 'blank' : 'copy')
+    setCopyFrom(firstUsable ? firstUsable.code : '')
+    setApplied('')
+    setPhase(editing || types.length === 0 ? 'fields' : 'choose')
     setPane(editing ? startPane : 'setup')
   }
   if (!open && seeded !== '') setSeeded('')
   const set = <K extends keyof LoanSetupForm>(k: K, v: LoanSetupForm[K]) => setForm((f) => ({ ...f, [k]: v }))
   const numberOrNull = (s: string) => (s.trim() === '' ? null : Number(s))
   const first = types.length === 0
-  const copyChosen = (code: number | '' | 'none') => {
-    setCopyFrom(code)
-    if (code === 'none') return // the values on the form stay; nothing is copied, so the type gets no ledger accounts or deductions until set
-    const src = types.find((t) => t.code === code)
-    if (src) setForm({ ...toForm(src), name: '', fullName: '', disabled: false, reason: form.reason })
+  const copying = !editing && !first && mode === 'copy' && copyFrom !== ''
+  const source = copying ? types.find((t) => t.code === copyFrom) ?? null : null
+  const choice = copying ? `c${copyFrom}` : 'blank'
+  // Continue from the choice: fill the form from the type copied, or empty it for a blank start (the name and reason typed so far stay).
+  const startFields = () => {
+    if (applied !== choice) {
+      setForm((f) => (source ? { ...toForm(source), name: f.name, fullName: '', disabled: false, reason: f.reason } : { ...blank, name: f.name, reason: f.reason }))
+      setApplied(choice)
+    }
+    setPhase('fields')
   }
   const submit = async () => {
     setBusy(true)
@@ -262,7 +319,7 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
       // a unit chosen with no term is not sent: the server takes both or neither
       const out = form.terms == null ? { ...form, termUnit: null } : form
       if (editing) { await updateLoanType(editing.code, out); onDone(`${form.name} was saved`) }
-      else { onCreated(await createLoanType(first || copyFrom === 'none' ? null : Number(copyFrom), out)) }
+      else { onCreated(await createLoanType(copying ? Number(copyFrom) : null, out)) }
     } catch (e) {
       notifyError((e as Error).message)
     } finally {
@@ -271,7 +328,6 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
   }
   // What is still missing before Create or Save can be pressed, said on the greyed-out button.
   const missing = [
-    !editing && !first && copyFrom === '' ? 'choose a type to copy (or None, start from scratch)' : null,
     form.name.trim() === '' ? 'give the name' : null,
     form.reason.trim() === '' ? 'give the reason for this change (beside the buttons)' : null,
   ].filter((m): m is string => m != null)
@@ -318,12 +374,16 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
 
   return (
     <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="md" aria-labelledby="type-title">
-      <form onSubmit={(e) => { e.preventDefault(); if (ready) void submit() }}>
+      <form onSubmit={(e) => { e.preventDefault(); if (!editing && phase === 'choose') { if (mode === 'blank' || copyFrom !== '') startFields() } else if (ready) void submit() }}>
         <DialogTitle id="type-title" sx={{ pb: 0.25 }}>{editing ? editing.name : 'New loan type'}</DialogTitle>
         <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
           <SetupSteps label="Loan type setup" steps={steps} current={pane} onSelect={setPane} />
         </Box>
         <DialogContent sx={{ pt: 0.5, pb: 1, overflow: 'visible' }}>
+          {!editing && phase === 'choose' && (
+            <StartChoice types={types} mode={mode} copyFrom={copyFrom} onMode={setMode} onCopyFrom={setCopyFrom} />
+          )}
+          {(editing || phase === 'fields') && (
           <Box sx={{ display: pane !== 'setup' ? 'none' : undefined }}>
           {used && (
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5, mb: 1.5 }}>
@@ -331,19 +391,16 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
             </Typography>
           )}
           {!editing && (
-            // As wide as the left half of the form below (its two columns are 4 spacing units apart), so it lines up with Name; set apart from the title.
-            <Box sx={{ width: { xs: '100%', md: 'calc(50% - 16px)' }, mt: 2, mb: 1.75 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 2, mb: 1.75, flexWrap: 'wrap' }}>
               {first ? (
                 <Typography variant="body2" color="text.secondary">
-                  This is the cooperative&apos;s first loan type, so there is none to copy: it starts from the values below. Its ledger accounts and deductions are the next two steps.
+                  This is the cooperative&apos;s first loan type, so there is none to copy: it starts blank. Its ledger accounts and deductions are the next two steps.
                 </Typography>
               ) : (
-                <Hinted tip="Brings that type's ledger accounts and deductions. Set the rest below. None starts from scratch; its ledger accounts are then set on COA Links."><TextField select fullWidth required size="small" label="Start from a copy of" value={copyFrom}
-                  onChange={(e) => { const v = e.target.value as string | number; copyChosen(v === '' ? '' : v === 'none' ? 'none' : Number(v)) }}
-                 >
-                  <MenuItem value="none"><em>None, start from scratch</em></MenuItem>
-                  {types.map((t) => <MenuItem key={t.code} value={t.code}>{t.name}{t.disabled ? ' (disabled)' : ''}</MenuItem>)}
-                </TextField></Hinted>
+                <>
+                  <Chip size="small" icon={copying ? <FiCopy /> : <FiFile />} label={source ? `Copy of ${source.name}` : 'Started blank'} />
+                  <Button size="small" onClick={() => setPhase('choose')}>Change how it starts</Button>
+                </>
               )}
             </Box>
           )}
@@ -393,6 +450,7 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
             </Box>
           </Box>
           </Box>
+          )}
           {editing && pane === 'coa' && (
             <>
               <StepIntro title="Where this loan type posts" needed={editing.missingLinks}
@@ -419,6 +477,12 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
             {next
               ? <Button variant="contained" onClick={() => setPane(next)}>Continue</Button>
               : complete ? <Button variant="contained" onClick={onClose}>Done</Button> : <Button color="inherit" onClick={onClose}>Finish later</Button>}
+          </DialogActions>
+        ) : !editing && phase === 'choose' ? (
+          <DialogActions sx={{ px: 3, pb: 2, pt: 1.25, gap: 1, borderTop: 1, borderColor: 'divider' }}>
+            <Box sx={{ flex: 1 }} />
+            <Button onClick={onClose} color="inherit">Cancel</Button>
+            <Button type="submit" variant="contained" disabled={mode === 'copy' && copyFrom === ''}>Continue</Button>
           </DialogActions>
         ) : (
         <DialogActions sx={{ px: 3, pb: 2, pt: 1, gap: 1.5, alignItems: 'flex-start' }}>
