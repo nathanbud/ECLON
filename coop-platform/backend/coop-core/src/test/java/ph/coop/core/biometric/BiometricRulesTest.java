@@ -36,8 +36,8 @@ class BiometricRulesTest {
         SimulatedMatcher m = new SimulatedMatcher();
         byte[] a = random(7);
         assertEquals(1.0, m.score(a, a), 1e-9);
-        assertTrue(m.score(a, noisy(a, 40, 3)) >= BiometricRules.MATCH_THRESHOLD);
-        assertTrue(m.score(a, random(8)) < BiometricRules.MATCH_THRESHOLD);
+        assertTrue(m.score(a, noisy(a, 40, 3)) >= BiometricRules.matchThreshold());
+        assertTrue(m.score(a, random(8)) < BiometricRules.matchThreshold());
         assertEquals(0, m.score(a, new byte[5]), 0);
     }
 

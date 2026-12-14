@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { KycReview, KycStatus } from './api'
@@ -16,6 +16,8 @@ vi.mock('./api', async (orig) => ({
   getKyc: () => kyc(),
   getMembershipPolicy: () => policy(),
 }))
+const openKyc = vi.fn((_member: unknown) => true)
+vi.mock('./detachedWindow', async (orig) => ({ ...(await orig<typeof import('./detachedWindow')>()), openKycWindow: (m: unknown) => openKyc(m) }))
 
 const counts = { EXPIRED: 2, INCOMPLETE: 1, REVIEW_DUE: 0, NONE: 120, COMPLETE: 7 }
 const page = (status: KycStatus, rows: KycReview['rows'], total = rows.length): KycReview => ({ counts, status, page: 0, size: 50, total, rows })
@@ -65,12 +67,14 @@ describe('the teller’s KYC notice', () => {
     show(<KycNotice id={{ branchCode: 1, clientId: 5 }} />)
     await waitFor(() => expect(kyc).toHaveBeenCalled())
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /KYC/ })).not.toBeInTheDocument()
   })
 
   it('reminds the teller while the policy is off, and says withdrawals are stopped when it is on', async () => {
     kyc.mockResolvedValue({ status: 'EXPIRED' })
     policy.mockResolvedValue({ returningPaysShareCapital: false, kycBlocksWithdrawals: false })
     show(<KycNotice id={{ branchCode: 1, clientId: 5 }} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'KYC needs attention, show why' }))
     expect(await screen.findByText(/has expired\. Ask for the member/)).toBeInTheDocument()
   })
 
@@ -78,14 +82,26 @@ describe('the teller’s KYC notice', () => {
     kyc.mockResolvedValue({ status: 'NONE' })
     policy.mockResolvedValue({ returningPaysShareCapital: false, kycBlocksWithdrawals: true })
     show(<KycNotice id={{ branchCode: 1, clientId: 6 }} />)
+    expect(screen.queryByText(/no KYC record/)).not.toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'KYC: withdrawals stopped, show why' }))
     const alert = await screen.findByRole('alert')
     expect(within(alert).getByText(/no KYC record\. Withdrawals are stopped/)).toBeInTheDocument()
+  })
+
+  it('opens the member’s KYC record in its own window from the pop-up', async () => {
+    kyc.mockResolvedValue({ status: 'NONE' })
+    policy.mockResolvedValue({ returningPaysShareCapital: false, kycBlocksWithdrawals: false })
+    show(<KycNotice id={{ branchCode: 1, clientId: 9 }} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'KYC needs attention, show why' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Open KYC record' }))
+    expect(openKyc).toHaveBeenCalledWith({ branchCode: 1, clientId: 9 })
   })
 
   it('only notes an overdue review', async () => {
     kyc.mockResolvedValue({ status: 'REVIEW_DUE', nextReview: '2026-10-01' })
     policy.mockResolvedValue({ returningPaysShareCapital: false, kycBlocksWithdrawals: true })
     show(<KycNotice id={{ branchCode: 1, clientId: 7 }} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'KYC needs attention, show why' }))
     expect(await screen.findByText(/review is overdue \(due 10\/01\/2026\)\. Withdrawals are not affected/)).toBeInTheDocument()
   })
 })

@@ -38,8 +38,18 @@ public class LoanApplicationController {
 
     private static final int LOAN_CLASS = 12, MONTHS = 4, YEARS = 7, STATUS_NEW = 1, LOAN_CURRENT = 11, VOUCHER_CODE = 21;
     private static final int BEHAVIOR_FEE = 1, BEHAVIOR_MEMBER = 3, BEHAVIOR_PAYOFF = 4, BEHAVIOR_NET = 6;
+    private static final int UNEARNED_INTEREST = 22;
 
-    record DeductionRow(long id, String description, int behavior, String formula, boolean needsMemberAccount, boolean hasMemberAccount) {}
+    /** {@code advanceInterest}: the line takes interest in advance (a charge of the loan itself to Unearned interest, event 22), so the form fills it from the schedule. */
+    record DeductionRow(long id, String description, int behavior, String formula, boolean needsMemberAccount, boolean hasMemberAccount, boolean advanceInterest) {}
+
+    /** The interest of a schedule, for the advance-interest line. */
+    public record Interest(BigDecimal totalInterest) {}
+
+    static boolean advanceInterest(Map<String, Object> line) {
+        return line.get("DSLC_CODE") == null && (line.get("DACCT_CODE") == null || line.get("DACCT_CODE").toString().isBlank())
+            && line.get("DSLE_CODE") != null && ((Number) line.get("DSLE_CODE")).intValue() == UNEARNED_INTEREST;
+    }
 
     public record Template(int typeCode, String typeName, int terms, int termUnit, int paymentMode, BigDecimal interestRate, boolean hasVouchersPayable, int nextRefNo, List<DeductionRow> deductions, List<Option> purposes, List<Option> collateralTypes, List<PayoffOption> payoffs, Setup setup) {}
 
@@ -91,7 +101,13 @@ public class LoanApplicationController {
     private final CoMakerHolds holds;
     private final AmortizationSchedulePrint amortizationPrint;
 
-    LoanApplicationController(JdbcTemplate jdbc, PlatformTransactionManager txm, Clock clock, LoanBook book, CoMakerHolds holds, LoanSteps steps, AmortizationSchedulePrint amortizationPrint) {
+    private final ph.coop.core.accounting.ProductRoles roles;
+    private final LendingChecks lending;
+
+    LoanApplicationController(JdbcTemplate jdbc, PlatformTransactionManager txm, Clock clock, LoanBook book, CoMakerHolds holds, LoanSteps steps, AmortizationSchedulePrint amortizationPrint,
+                              ph.coop.core.accounting.ProductRoles roles, LendingChecks lending) {
+        this.lending = lending;
+        this.roles = roles;
         this.amortizationPrint = amortizationPrint;
         this.steps = steps;
         this.book = book;
@@ -131,14 +147,15 @@ public class LoanApplicationController {
     @GetMapping("/template")
     public Template template(@PathVariable int branchCode, @PathVariable int clientId, @RequestParam int type) {
         Type t = type(branchCode, type);
-        Integer vp = memberRef(branchCode, clientId, 29, 1);
+        Integer vpType = roles.vouchersPayableOrNull(branchCode);
+        Integer vp = vpType == null ? null : memberRef(branchCode, clientId, 29, vpType);
         List<DeductionRow> rows = new ArrayList<>();
         for (Map<String, Object> r : deductionTemplate(branchCode, type)) {
             int behavior = num(r, "SLBEHAVIOR");
             if (behavior == BEHAVIOR_NET) continue;
             boolean needs = r.get("DSLC_CODE") != null;
             rows.add(new DeductionRow(((Number) r.get("ID")).longValue(), (String) r.get("DESCR"), behavior, (String) r.get("FORMULA"), needs,
-                needs && memberRef(branchCode, clientId, num(r, "DSLC_CODE"), num(r, "DSLT_CODE")) != null));
+                needs && memberRef(branchCode, clientId, num(r, "DSLC_CODE"), num(r, "DSLT_CODE")) != null, advanceInterest(r)));
         }
         return new Template(type, t.name(), num(t.d(), "SLTypeTERMS"), num(t.d(), "SLTypeTERM_PERD"), num(t.d(), "SLTypePPMT_MODE"), (BigDecimal) t.d().get("SLTypeINT_RATE"), vp != null,
             nextRef(branchCode, type), rows,
@@ -184,6 +201,29 @@ public class LoanApplicationController {
             penalty == null ? null : (BigDecimal) penalty, days == null ? null : ((Number) days).intValue(), coll != null && ((Number) coll).intValue() != 0, unsupported(d));
     }
 
+    /** The total interest of the schedule of what is on the form (nothing saved), for the advance-interest line of the Deduction step. */
+    @PostMapping("/interest")
+    public Interest interest(@PathVariable int branchCode, @PathVariable int clientId, @RequestBody Create in, Authentication auth) {
+        Encoder enc = encoder(auth.getName());
+        if (!enc.mayAdd() && !enc.mayDeduct()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You may not encode loan applications, so the schedule's interest is not shown. An administrator gives the right in Settings > Users.");
+        if (in.amount() == null || in.amount().signum() <= 0) throw bad("No interest was worked out: type a loan amount above zero first.");
+        Planned p = plan(type(branchCode, in.typeCode()), in, LocalDate.now(clock));
+        return new Interest(p.rows().stream().map(LoanSchedule.Row::interestDue).reduce(BigDecimal.ZERO, BigDecimal::add));
+    }
+
+    /** The total interest of a saved application's schedule, for the advance-interest line of its Deduction step. */
+    @GetMapping("/{appId}/interest")
+    public Interest savedInterest(@PathVariable int branchCode, @PathVariable int clientId, @PathVariable long appId, Authentication auth) {
+        Encoder enc = encoder(auth.getName());
+        if (!enc.mayAdd() && !enc.mayDeduct()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You may not encode loan applications, so the schedule's interest is not shown. An administrator gives the right in Settings > Users.");
+        BigDecimal total = jdbc.queryForObject("""
+                SELECT COALESCE(SUM(s.INTDUE), 0) FROM loanapp a
+                JOIN amortsched s ON s.BR_CODE = a.BR_CODE AND s.CLIENTID = a.CLIENTID AND s.SLC_CODE = a.SLC_CODE AND s.SLT_CODE = a.SLT_CODE AND s.REF_NO = a.REF_NO
+                WHERE a.BR_CODE = ? AND a.ID = ? AND a.CLIENTID = ?
+                """, BigDecimal.class, branchCode, appId, clientId);
+        return new Interest(total);
+    }
+
     public record DeductionsIn(List<DeductionAmount> deductions, List<Payoff> payoffs) {}
 
     public record Deducted(long applicationId, BigDecimal totalDeductions, BigDecimal netProceeds) {}
@@ -200,7 +240,7 @@ public class LoanApplicationController {
         return tx.execute((st) -> {
             jdbc.queryForList("SELECT ID FROM loanapp WHERE BR_CODE = ? AND ID = ? FOR UPDATE", Long.class, branchCode, appId);
             List<Map<String, Object>> app = jdbc.queryForList("""
-                    SELECT a.SLT_CODE, a.REF_NO, a.STATUSID, l.LoanPAMT FROM loanapp a
+                    SELECT a.SLT_CODE, a.REF_NO, a.STATUSID, l.LoanPAMT, l.LoanMCLASS FROM loanapp a
                     JOIN loan l ON l.LoanBR_CODE = a.BR_CODE AND l.LoanSLC_CODE = a.SLC_CODE AND l.LoanSLT_CODE = a.SLT_CODE AND l.LoanREF_NO = a.REF_NO
                     WHERE a.BR_CODE = ? AND a.ID = ? AND a.CLIENTID = ?
                     """, branchCode, appId, clientId);
@@ -211,6 +251,8 @@ public class LoanApplicationController {
             int typeCode = num(a, "SLT_CODE"), ref = num(a, "REF_NO");
             BigDecimal amount = (BigDecimal) a.get("LoanPAMT");
             DeductionPlan plan = plan(branchCode, clientId, typeCode, ref, appId, deductionTemplate(branchCode, typeCode), in == null ? null : in.deductions(), in == null ? null : in.payoffs());
+            Object mclass = a.get("LoanMCLASS");
+            lending.onPayoffs(branchCode, clientId, mclass == null ? null : ((Number) mclass).intValue(), in == null ? null : in.payoffs());
             if (plan.total().compareTo(amount) >= 0) throw bad("The deductions (" + plan.total().toPlainString() + ") must be less than the loan amount.");
             for (Object[] row : plan.rows()) {
                 jdbc.update("""
@@ -250,23 +292,27 @@ public class LoanApplicationController {
         }
         List<Integer> clients = jdbc.queryForList("SELECT ClientID FROM client WHERE ClientIDBrCode = ? AND ClientID = ?", Integer.class, branchCode, clientId);
         if (clients.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That member was not found. The member number may be mistyped, or the member is in another branch: search for the member again.");
-        Integer existingVp = memberRef(branchCode, clientId, 29, 1);
+        int vpType = roles.vouchersPayable(branchCode, "the loan application (its net proceeds go to the member's vouchers payable)");
+        Integer existingVp = memberRef(branchCode, clientId, 29, vpType);
 
         Planned planned = plan(t, in, LocalDate.now(clock));
         int terms = planned.terms(), unit = planned.unit(), pmode = planned.paymentMode();
         BigDecimal rate = planned.rate();
         LocalDate today = planned.release();
         List<LoanSchedule.Row> schedule = planned.rows();
+        // CDA MC 2024-07: the term, co-makers and collateral value, then what a renewal or restructuring pays off
+        lending.onApplication(branchCode, clientId, in.typeCode(), in.amount(), planned.termMonths(), in.collateralType(), in.collateralAmount(), in.coMakers());
 
         return tx.execute((st) -> {
             // the old system opens the member's vouchers-payable account (osl, status 15, amount 0.00) with their first application
-            int vp = existingVp != null ? existingVp : openVouchersPayable(branchCode, clientId, today);
+            int vp = existingVp != null ? existingVp : openVouchersPayable(branchCode, clientId, today, vpType);
             int ref = lastRef(branchCode, in.typeCode(), true) + 1;
             long appId = nextAppId(branchCode);
             String docNo = String.format("%08d", appId);
 
             List<Map<String, Object>> template = deductionTemplate(branchCode, in.typeCode());
             DeductionPlan plan = plan(branchCode, clientId, in.typeCode(), ref, appId, template, in.deductions(), in.payoffs());
+            lending.onPayoffs(branchCode, clientId, in.borrowerClass(), in.payoffs());
             List<Object[]> deducRows = plan.rows();
             BigDecimal total = plan.total();
             Payoff firstPaid = plan.firstPaid();
@@ -279,8 +325,8 @@ public class LoanApplicationController {
             jdbc.update("INSERT INTO slmastersum (MBR_CODE, MSLC_CODE, MSLT_CODE, MREF_NO, MCLIENTID) VALUES (?, ?, ?, ?, ?)", branchCode, LOAN_CLASS, in.typeCode(), ref, clientId);
             jdbc.update("""
                     INSERT INTO loanapp (BR_CODE, ID, SLC_CODE, SLT_CODE, REF_NO, CLIENTID, STATUSID, TR_DATE, RTR_DATE, ENCDBY, TR_CODE, NPSLC_CODE, NPSLT_CODE, NPREF_NO, DEDUCGROUP, DOC_NO, DEPT)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 29, 1, ?, ?, ?, ?)
-                    """, branchCode, appId, LOAN_CLASS, in.typeCode(), ref, clientId, STATUS_NEW, today, today, enc.id(), VOUCHER_CODE, vp, deductionGroup(template), docNo, enc.dept());
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 29, ?, ?, ?, ?, ?)
+                    """, branchCode, appId, LOAN_CLASS, in.typeCode(), ref, clientId, STATUS_NEW, today, today, enc.id(), VOUCHER_CODE, vpType, vp, deductionGroup(template), docNo, enc.dept());
 
             Map<String, Object> d = t.d();
             jdbc.update("""
@@ -515,11 +561,11 @@ public class LoanApplicationController {
         return out;
     }
 
-    private int openVouchersPayable(int branch, int clientId, LocalDate today) {
-        List<Integer> last = jdbc.queryForList("SELECT MREF_NO FROM slmastersum WHERE MBR_CODE = ? AND MSLC_CODE = 29 AND MSLT_CODE = 1 ORDER BY MREF_NO DESC LIMIT 1 FOR UPDATE", Integer.class, branch);
+    private int openVouchersPayable(int branch, int clientId, LocalDate today, int vpType) {
+        List<Integer> last = jdbc.queryForList("SELECT MREF_NO FROM slmastersum WHERE MBR_CODE = ? AND MSLC_CODE = 29 AND MSLT_CODE = ? ORDER BY MREF_NO DESC LIMIT 1 FOR UPDATE", Integer.class, branch, vpType);
         int ref = last.isEmpty() ? 1 : last.get(0) + 1;
-        jdbc.update("INSERT INTO slmastersum (MBR_CODE, MSLC_CODE, MSLT_CODE, MREF_NO, MCLIENTID) VALUES (?, 29, 1, ?, ?)", branch, ref, clientId);
-        jdbc.update("INSERT INTO osl (OSLBR_CODE, OSLSLC_CODE, OSLSLT_CODE, OSLREF_NO, ClientIDOSL, OSLTR_DATE, OSLSTATUS, OSLPAMT) VALUES (?, 29, 1, ?, ?, ?, 15, 0.00)", branch, ref, clientId, today.toString());
+        jdbc.update("INSERT INTO slmastersum (MBR_CODE, MSLC_CODE, MSLT_CODE, MREF_NO, MCLIENTID) VALUES (?, 29, ?, ?, ?)", branch, vpType, ref, clientId);
+        jdbc.update("INSERT INTO osl (OSLBR_CODE, OSLSLC_CODE, OSLSLT_CODE, OSLREF_NO, ClientIDOSL, OSLTR_DATE, OSLSTATUS, OSLPAMT) VALUES (?, 29, ?, ?, ?, ?, 15, 0.00)", branch, vpType, ref, clientId, today.toString());
         return ref;
     }
 

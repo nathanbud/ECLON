@@ -15,8 +15,6 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 class ProcurementSupport {
 
-    static final int BRANCH = 1;
-
     private final JdbcTemplate jdbc;
     private final Clock clock;
 
@@ -55,7 +53,7 @@ class ProcurementSupport {
     /** The next number for a prefix and year (PR-2026-0001); the row lock keeps two people from taking the same one, the unique key is the backstop. */
     String nextNumber(String table, String column, String prefix, int year) {
         List<String> last = jdbc.queryForList("SELECT " + column + " FROM " + table + " WHERE branch_code = ? AND " + column + " LIKE ? ORDER BY id DESC LIMIT 1 FOR UPDATE",
-            String.class, BRANCH, prefix + "-" + year + "-%");
+            String.class, ph.coop.core.db.HomeBranch.code(), prefix + "-" + year + "-%");
         int seq = last.isEmpty() ? 0 : ProcurementRules.sequenceOf(last.get(0), prefix, year);
         return ProcurementRules.number(prefix, year, seq + 1);
     }

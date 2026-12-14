@@ -32,7 +32,8 @@ class FrontOfficeController {
 
     /** The person's own limits from the legacy setup, so the window can warn before an amount goes over them. */
     record Setup(String user, String systemDate, boolean canAccess, int branch, List<Tab> tabs, List<Denom> denominations,
-                 BigDecimal maxWithdrawal, BigDecimal disbursementLimit, Integer defaultDept, String cashAccount, String cashAccountDesc) {}
+                 BigDecimal maxWithdrawal, BigDecimal disbursementLimit, Integer defaultDept, String cashAccount, String cashAccountDesc,
+                 String drawerProblem) {}
 
     record Account(String code, String description) {}
 
@@ -59,7 +60,6 @@ class FrontOfficeController {
     record TellerTotals(boolean known, String reason, Integer number, String role, String person, String date, Column cash, Column coci, Column total) {}
 
     /** The ledger account a teller's cash goes through: "Cash on hand - tellers". One place to change it. */
-    static final String TELLER_CASH_ACCOUNT = "10003";
 
     private static final int MAX_ROWS = 200;
 
@@ -68,7 +68,10 @@ class FrontOfficeController {
     private final ph.coop.core.businessday.BusinessDay businessDay;
     private final FrontOfficeAccess access;
 
-    FrontOfficeController(JdbcTemplate jdbc, FrontOfficeAccess access, ph.coop.core.businessday.BusinessDay businessDay) {
+    private final CashAccounts cashAccounts;
+
+    FrontOfficeController(JdbcTemplate jdbc, FrontOfficeAccess access, ph.coop.core.businessday.BusinessDay businessDay, CashAccounts cashAccounts) {
+        this.cashAccounts = cashAccounts;
 
         this.businessDay = businessDay;
         this.jdbc = jdbc;
@@ -85,11 +88,25 @@ class FrontOfficeController {
             tabs.add(new Tab(t.key(), t.label(), t.types().stream().map((id) -> new TypeInfo(id, names.getOrDefault(id, "Type " + id), p.canFind(id), p.canNew(id))).toList()));
         }
         List<Denom> denoms = jdbc.query("SELECT ID, TYPE, DESCR, AMOUNT FROM denomtype ORDER BY AMOUNT DESC", (rs, i) -> new Denom(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getBigDecimal(4)));
-        List<Object[]> own = jdbc.query("SELECT AccessMaxWithdrawal, AccessDisbursementLimit, AccessDepartment FROM access WHERE AccessUserName = ? LIMIT 1",
-            (rs, i) -> new Object[] {rs.getBigDecimal(1), rs.getBigDecimal(2), rs.getObject(3)}, auth.getName());
-        Object[] o = own.isEmpty() ? new Object[] {null, null, null} : own.get(0);
+        List<Object[]> own = jdbc.query("SELECT AccessMaxWithdrawal, AccessDisbursementLimit, AccessDepartment, COALESCE(AccessTellerNumber, 0), COALESCE(AccessIsHeadCashier, 0), AccessCurrAssign"
+                + " FROM access WHERE AccessUserName = ? LIMIT 1",
+            (rs, i) -> new Object[] {rs.getBigDecimal(1), rs.getBigDecimal(2), rs.getObject(3), rs.getInt(4), rs.getInt(5), rs.getString(6)}, auth.getName());
+        Object[] o = own.isEmpty() ? new Object[] {null, null, null, 0, 0, null} : own.get(0);
+        // said when the teller window opens, so the teller does not find out only after filling in a transaction
+        // the account of the person's own drawer, as the cash types link it; none when they hold no drawer or it is not set up
+        String tellerCash = null;
+        if (!own.isEmpty() && (Integer) o[3] > 0) {
+            try {
+                List<Integer> events = HandoverController.eventsOf((Integer) o[4] == 1, (String) o[5]);
+                if (!events.isEmpty()) tellerCash = cashAccounts.cash(p.branch(), events.get(0), (Integer) o[3]);
+            } catch (org.springframework.web.server.ResponseStatusException e) {
+                tellerCash = null;
+            }
+        }
+        String drawerProblem = own.isEmpty() ? null : DrawerSetup.problem(jdbc, (Integer) o[3], (Integer) o[4] == 1, (String) o[5]);
         return new Setup(auth.getName(), businessDay.today(p.branch()).toString(), p.access(), p.branch(), tabs, denoms,
-            (BigDecimal) o[0], (BigDecimal) o[1], o[2] == null ? null : ((Number) o[2]).intValue(), TELLER_CASH_ACCOUNT, cashAccountName(p.branch()));
+            (BigDecimal) o[0], (BigDecimal) o[1], o[2] == null ? null : ((Number) o[2]).intValue(), tellerCash, tellerCash == null ? null : cashAccountName(p.branch(), tellerCash),
+            drawerProblem == null ? null : drawerProblem.replace(" Nothing was posted.", ""));
     }
 
     /** Accounts of the chart that can be used on an entry. */
@@ -366,9 +383,9 @@ class FrontOfficeController {
         return out.entrySet().stream().map((e) -> new Allocation(e.getKey(), e.getValue())).toList();
     }
 
-    private String cashAccountName(int branch) {
-        List<String> n = jdbc.query("SELECT COADesc FROM coa WHERE COABR_CODE = ? AND COAID = ?", (rs, i) -> rs.getString(1), branch, TELLER_CASH_ACCOUNT);
-        return n.isEmpty() ? "Cash on hand - tellers" : n.get(0);
+    private String cashAccountName(int branch, String account) {
+        List<String> n = jdbc.query("SELECT COADesc FROM coa WHERE COABR_CODE = ? AND COAID = ?", (rs, i) -> rs.getString(1), branch, account);
+        return n.isEmpty() || n.get(0) == null ? account : n.get(0).trim();
     }
 
     private static LocalDate parse(String s) {

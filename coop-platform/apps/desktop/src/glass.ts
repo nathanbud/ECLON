@@ -1,19 +1,21 @@
-import type { Theme } from '@mui/material'
-import { SURFACE_RADIUS } from './theme'
+import { alpha, type Theme } from '@mui/material'
+import { MODERN_RADIUS, SURFACE_RADIUS } from './theme'
 
 /**
- * The light theme's whites. Pure white (#FFFFFF) next to a dark-on-light interface glares, so surfaces are soft off-whites on a cool grey canvas, the colour washes are muted
+ * The light theme's whites, faintly green (the owner chose a minimal light-green look, 2026-12-05). Pure white (#FFFFFF) next to a dark-on-light interface glares, so surfaces are soft off-whites on a cool grey canvas, the colour washes are muted
  * and a thin dark hairline defines the edges instead of a bright rim. Text stays #1D1D1F on these (about 16:1).
  */
 export const LIGHT = {
-  canvas: '#F3F4F6',          // the page
-  paper: '#FAFAFB',           // dialogs, menus, tables
-  field: 'rgba(250,250,252,0.7)', // text fields on a glass surface
-  panel: 'rgba(250,250,252,0.62)', // a panel inside a glass frame
-  bar: 'rgba(246,247,249,0.8)',    // the title bar
+  canvas: '#F2F5F3',          // the page
+  paper: '#FAFBFA',           // dialogs, menus, tables
+  field: 'rgba(250,252,251,0.7)', // text fields on a glass surface
+  panel: 'rgba(250,252,251,0.62)', // a panel inside a glass frame
+  bar: 'rgba(245,248,246,0.8)',    // the title bar
   hairline: 'rgba(0,0,0,0.07)',
-  washBlue: '#DCE6F2',
-  washLilac: '#E5E1F0',
+  modernCanvas: '#F2F2F7',    // the Modern look's page: Apple's grouped background
+  card: '#FDFDFE',            // the Modern look's cards: near-white, as Apple's grouped cells
+  washMint: '#DDEDE2',
+  washSage: '#E8EEE6',
 } as const
 
 /**
@@ -35,11 +37,23 @@ export const SIDE = {
   bad: '#FFA3A3',
 } as const
 
-/** The soft colour wash behind glass surfaces, so the glass has something to refract. */
+/** The sign-in panel's tint (and its preview in Settings): the chosen colour, faint, from corner to corner. */
+export const brandPanel = (t: Theme) => {
+  const p = t.palette.primary.main
+  return t.palette.mode === 'dark'
+    ? `linear-gradient(160deg, ${alpha(p, 0.16)} 0%, ${alpha(p, 0.05)} 55%, ${alpha(p, 0.11)} 100%), #101312`
+    : `linear-gradient(160deg, ${alpha(p, 0.15)} 0%, ${alpha(p, 0.05)} 55%, ${alpha(p, 0.1)} 100%), ${LIGHT.canvas}`
+}
+
+/** The soft colour wash behind glass surfaces, so the glass has something to refract: a faint wash of the chosen colour (accents.ts) on the canvas. */
 export const appBackground = (t: Theme) =>
-  t.palette.mode === 'dark'
-    ? 'radial-gradient(1200px 600px at 15% 0%, #1b3a6b 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, #3b1f5e 0%, transparent 55%), #0b0b0f'
-    : `radial-gradient(1200px 600px at 15% 0%, ${LIGHT.washBlue} 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, ${LIGHT.washLilac} 0%, transparent 55%), ${LIGHT.canvas}`
+  t.modern
+    ? (t.palette.mode === 'dark' ? '#000000' : LIGHT.modernCanvas)
+    : t.minimal
+    ? (t.palette.mode === 'dark' ? '#0a0d0b' : LIGHT.canvas)
+    : t.palette.mode === 'dark'
+      ? `radial-gradient(1200px 600px at 15% 0%, ${alpha(t.palette.primary.main, 0.16)} 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, ${alpha(t.palette.primary.main, 0.09)} 0%, transparent 55%), #0a0d0b`
+      : `radial-gradient(1200px 600px at 15% 0%, ${alpha(t.palette.primary.main, 0.13)} 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, ${alpha(t.palette.primary.main, 0.07)} 0%, transparent 55%), ${LIGHT.canvas}`
 
 /**
  * Frosted-glass surface: translucent fill, background blur, a lit rim and layered shadows for depth.
@@ -47,15 +61,32 @@ export const appBackground = (t: Theme) =>
  */
 export function glass(t: Theme, { elevated = false }: { elevated?: boolean } = {}) {
   const dark = t.palette.mode === 'dark'
+  if (t.modern) return {
+    // Modern: an Apple grouped card. Near-solid white (dark: elevated grey), no edge, a soft wide shadow; still frosted where something shows through.
+    background: dark ? 'rgba(28,28,30,0.92)' : 'rgba(253,253,254,0.92)',
+    backdropFilter: 'blur(30px) saturate(180%)',
+    border: dark ? '1px solid rgba(255,255,255,0.08)' : '1px solid transparent',
+    borderRadius: `${MODERN_RADIUS}px`,
+    '@media (prefers-reduced-transparency: reduce)': { background: t.palette.background.paper, backdropFilter: 'none' },
+    '@media (prefers-contrast: more)': { background: t.palette.background.paper, backdropFilter: 'none', border: `1px solid ${dark ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.6)'}` },
+    boxShadow: dark
+      ? 'none'
+      : (elevated ? '0 1px 3px rgba(0,0,0,0.04), 0 8px 28px rgba(0,0,0,0.07)' : '0 1px 2px rgba(0,0,0,0.04), 0 4px 16px rgba(0,0,0,0.05)'),
+  } as const
   return {
     background: dark
       ? 'linear-gradient(145deg, rgba(58,58,64,0.62), rgba(28,28,32,0.5))'
-      : 'linear-gradient(145deg, rgba(251,251,252,0.8), rgba(247,248,250,0.6))',
+      : 'linear-gradient(145deg, rgba(251,252,251,0.8), rgba(246,249,247,0.6))',
     backdropFilter: 'blur(24px) saturate(180%)',
     border: `1px solid ${dark ? 'rgba(255,255,255,0.16)' : LIGHT.hairline}`,
     borderRadius: `${SURFACE_RADIUS}px`,
+    // apple-design, Reduced transparency and contrast: a person who asked the system for less transparency gets a solid surface; one who asked for more
+    // contrast gets a firm border.
+    '@media (prefers-reduced-transparency: reduce)': { background: t.palette.background.paper, backdropFilter: 'none' },
+    '@media (prefers-contrast: more)': { background: t.palette.background.paper, backdropFilter: 'none', border: `1px solid ${dark ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.6)'}` },
+    // A very small shadow and no lit rim (the owner found the glassy edge too strong, 2026-11-30): the border and the frosted fill set the surface apart.
     boxShadow: dark
-      ? `inset 0 1px 0 rgba(255,255,255,0.12), 0 1px 2px rgba(0,0,0,0.3)${elevated ? ', 0 8px 24px rgba(0,0,0,0.3)' : ', 0 2px 8px rgba(0,0,0,0.18)'}`
-      : `inset 0 1px 0 rgba(255,255,255,0.55), 0 1px 2px rgba(20,40,90,0.06)${elevated ? ', 0 8px 24px rgba(20,40,90,0.10)' : ', 0 2px 8px rgba(20,40,90,0.05)'}`,
+      ? (elevated ? '0 1px 2px rgba(0,0,0,0.25), 0 4px 12px rgba(0,0,0,0.2)' : '0 1px 1px rgba(0,0,0,0.2)')
+      : (elevated ? '0 1px 2px rgba(20,50,35,0.05), 0 4px 12px rgba(20,50,35,0.05)' : '0 1px 1px rgba(20,50,35,0.04)'),
   } as const
 }

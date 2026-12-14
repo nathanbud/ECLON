@@ -36,6 +36,9 @@ import ph.coop.core.frontoffice.DraftPostController.PostIn;
 @Transactional
 class TellerCompletionTest {
 
+    /** The drawers' cash accounts the pure rules are given (the cash types setup of the test copy). */
+    private static final java.util.Set<String> CASH = java.util.Set.of("10001", "10002", "10003", "100111", "100112", "100113");
+
     @Autowired DraftController drafts;
     @Autowired DraftPostController post;
     @Autowired GeneralVoucherController vouchers;
@@ -62,7 +65,7 @@ class TellerCompletionTest {
         tellers = jdbc.query("""
                 SELECT a.AccessID, a.AccessUserName, a.AccessTellerNumber, a.AccessDepartment FROM access a
                 WHERE a.AccessBR_CODE = 1 AND a.AccessCurrAssign LIKE '%Teller%' AND COALESCE(a.AccessIsHeadCashier, 0) = 0 AND COALESCE(a.AccessIsDisabled, 0) = 0
-                  AND a.AccessTellerNumber > 0 AND COALESCE(a.AccessCanAccessFrontOffice, 0) = 1 AND COALESCE(a.AccessDepartment, 0) > 0 AND a.AccessLevel = 'USER'
+                  AND a.AccessTellerNumber IN (SELECT CTS_TypeCode FROM cts_type WHERE CTS_TypeActive LIKE '11%' AND CTS_TypeCode <> 99) AND COALESCE(a.AccessCanAccessFrontOffice, 0) = 1 AND COALESCE(a.AccessDepartment, 0) > 0 AND a.AccessLevel = 'USER'
                   AND a.AccessDisbursementLimit >= 50000 AND a.AccessMaxWithdrawal >= 50000
                   AND (SELECT COUNT(*) FROM access_trans r WHERE r.USERID = a.AccessID AND r.BR_CODE = a.AccessBR_CODE AND r.CAN_NEW = 1 AND r.TR_CODE IN (10, 21, 22, 24)) = 4
                 ORDER BY a.AccessID LIMIT 3
@@ -115,24 +118,24 @@ class TellerCompletionTest {
     void theRulesSayWhatEachKindOfDraftMayHold() {
         var cash = new DraftPostRules.In(1, "10003", null, null, null, d("150.00"), 2);
         var fee = new DraftPostRules.In(2, "4416", null, null, null, d("-150.00"), 2);
-        var receipt = DraftPostRules.plan(10, List.of(cash, fee), true, null, "A PAYOR", null, null);
+        var receipt = DraftPostRules.plan(10, List.of(cash, fee), CASH, true, null, "A PAYOR", null, null);
         assertTrue(receipt.problems().isEmpty(), receipt.problems().toString());
         assertEquals(0, d("150.00").compareTo(receipt.total()));
         assertEquals(1, receipt.lines().size(), "the window's cash line is the ledger's to write");
-        assertFalse(DraftPostRules.plan(10, List.of(cash, fee), true, null, "", null, null).problems().isEmpty(), "who paid must be named");
+        assertFalse(DraftPostRules.plan(10, List.of(cash, fee), CASH, true, null, "", null, null).problems().isEmpty(), "who paid must be named");
         var savingsLine = new DraftPostRules.In(2, "20101", 22, 1, 5, d("-150.00"), 2);
-        assertFalse(DraftPostRules.plan(10, List.of(cash, savingsLine), true, 7, null, null, null).problems().isEmpty(), "member payments stay on the Teller tab");
+        assertFalse(DraftPostRules.plan(10, List.of(cash, savingsLine), CASH, true, 7, null, null, null).problems().isEmpty(), "member payments stay on the Teller tab");
 
         var expense = new DraftPostRules.In(1, "30302", null, null, null, d("500.00"), 2);
         var payable = new DraftPostRules.In(2, "2012305", null, null, null, d("-500.00"), 2);
-        assertTrue(DraftPostRules.plan(21, List.of(expense, payable), true, 9, null, "2012305", null).problems().isEmpty());
-        assertFalse(DraftPostRules.plan(21, List.of(expense, payable), true, null, null, "2012305", null).problems().isEmpty(), "a Cash Voucher needs a payee");
-        assertFalse(DraftPostRules.plan(21, List.of(expense, new DraftPostRules.In(2, "10003", null, null, null, d("-500.00"), 2)), true, 9, null, "2012305", null).problems().isEmpty(),
+        assertTrue(DraftPostRules.plan(21, List.of(expense, payable), CASH, true, 9, null, "2012305", null).problems().isEmpty());
+        assertFalse(DraftPostRules.plan(21, List.of(expense, payable), CASH, true, null, null, "2012305", null).problems().isEmpty(), "a Cash Voucher needs a payee");
+        assertFalse(DraftPostRules.plan(21, List.of(expense, new DraftPostRules.In(2, "10003", null, null, null, d("-500.00"), 2)), CASH, true, 9, null, "2012305", null).problems().isEmpty(),
             "a Cash Voucher never touches the cash");
         var bank = new DraftPostRules.In(2, "10020208", null, null, null, d("-500.00"), 2);
-        assertTrue(DraftPostRules.plan(22, List.of(expense, bank), true, null, null, null, "10020208").problems().isEmpty());
-        assertFalse(DraftPostRules.plan(22, List.of(expense, bank), true, null, null, null, "10020104").problems().isEmpty(), "the credit is the chosen bank");
-        assertFalse(DraftPostRules.plan(22, List.of(expense, bank), false, null, null, null, "10020208").problems().isEmpty(), "it must balance");
+        assertTrue(DraftPostRules.plan(22, List.of(expense, bank), CASH, true, null, null, null, "10020208").problems().isEmpty());
+        assertFalse(DraftPostRules.plan(22, List.of(expense, bank), CASH, true, null, null, null, "10020104").problems().isEmpty(), "the credit is the chosen bank");
+        assertFalse(DraftPostRules.plan(22, List.of(expense, bank), CASH, false, null, null, null, "10020208").problems().isEmpty(), "it must balance");
         assertTrue(DraftPostRules.notPosted(25) != null && DraftPostRules.kindOf(25) == null, "types without an old example stay drafts");
     }
 

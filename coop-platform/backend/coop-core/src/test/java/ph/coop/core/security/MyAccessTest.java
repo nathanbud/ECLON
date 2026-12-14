@@ -43,9 +43,10 @@ class MyAccessTest {
         assertFalse(first.changed());
         var flag = first.items().stream().filter((i) -> i.key().equals("AccessCanAddLoanApplication")).findFirst().orElseThrow();
         assertEquals("No", flag.value());
-        assertEquals("Receivables · Loan process", flag.group());
+        assertEquals("Loans · Loan process", flag.group());
         assertEquals("1 · Profiling", flag.label());
-        assertTrue(first.items().stream().anyMatch((i) -> i.key().startsWith("TRANS:")) || first.items().size() > 50, "transaction rights are listed too");
+        int rows = jdbc.queryForObject("SELECT COUNT(*) FROM access_trans x JOIN access a ON x.BR_CODE = a.AccessBR_CODE AND x.USERID = a.AccessID WHERE a.AccessUserName = ?", Integer.class, name);
+        assertEquals(rows * UserProfileController.TRANSACTION_COLUMNS.size(), first.items().stream().filter((i) -> i.key().startsWith("TRANS:")).count(), "transaction rights are listed too");
 
         var same = access.access(first.fingerprint(), me);
         assertNull(same.items(), "nothing changed: only the fingerprint comes back");
@@ -79,7 +80,7 @@ class MyAccessTest {
         var after = access.access(first.fingerprint(), me);
         var dept = after.items().stream().filter((i) -> i.key().equals("AccessDepartment")).findFirst().orElseThrow();
         assertEquals(depts.get(other).trim(), dept.value(), "the department's name, not its number");
-        assertEquals("General · Access", dept.group());
+        assertEquals("Profile · Sign-in and department", dept.group());
     }
 
     private static void assertNotNull(Object o) {

@@ -85,12 +85,12 @@ class GoodsReceiptController {
 
     @GetMapping
     List<Summary> list(@RequestParam(required = false) Long orderId) {
-        return jdbc.query(SUMMARY + " WHERE g.branch_code = ? AND (CAST(? AS CHAR) IS NULL OR g.order_id = ?) ORDER BY g.id DESC LIMIT 300", GoodsReceiptController::map, ProcurementSupport.BRANCH, orderId, orderId);
+        return jdbc.query(SUMMARY + " WHERE g.branch_code = ? AND (CAST(? AS CHAR) IS NULL OR g.order_id = ?) ORDER BY g.id DESC LIMIT 300", GoodsReceiptController::map, ph.coop.core.db.HomeBranch.code(), orderId, orderId);
     }
 
     @GetMapping("/{id}")
     Detail get(@PathVariable long id) {
-        List<Summary> s = jdbc.query(SUMMARY + " WHERE g.branch_code = ? AND g.id = ?", GoodsReceiptController::map, ProcurementSupport.BRANCH, id);
+        List<Summary> s = jdbc.query(SUMMARY + " WHERE g.branch_code = ? AND g.id = ?", GoodsReceiptController::map, ph.coop.core.db.HomeBranch.code(), id);
         if (s.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such goods receipt.");
         List<LineOut> lines = jdbc.query("""
                 SELECT l.line_no, l.order_line_no, p.description, p.unit, l.quantity FROM ecis_goods_receipt_line l
@@ -117,7 +117,7 @@ class GoodsReceiptController {
     Summary create(@RequestBody NewReceipt in, Authentication auth) {
         support.requireReceiver(auth);
         List<Object[]> order = jdbc.query("SELECT status, created_by, order_no FROM ecis_purchase_order WHERE branch_code = ? AND id = ? FOR UPDATE",
-            (rs, i) -> new Object[] {rs.getString(1), rs.getString(2), rs.getString(3)}, ProcurementSupport.BRANCH, in.orderId());
+            (rs, i) -> new Object[] {rs.getString(1), rs.getString(2), rs.getString(3)}, ph.coop.core.db.HomeBranch.code(), in.orderId());
         if (order.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That purchase order was not found; it may have been cancelled or the number mistyped. Reload the list and open it from there.");
         String own = ProcurementRules.approverProblem((String) order.get(0)[1], auth.getName(), "order");
         if (own != null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You made this order, so someone else must receive its goods.");
@@ -136,7 +136,7 @@ class GoodsReceiptController {
         long id = db.insertReturningId("""
                 INSERT INTO ecis_goods_receipt (branch_code, receipt_no, order_id, warehouse_id, receipt_date, delivery_note, remarks, status, received_by, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, 'RECEIVED', ?, ?)
-                """, "id", ProcurementSupport.BRANCH, no, in.orderId(), stocking ? in.warehouseId() : null, today, blank(in.deliveryNote()), blank(in.remarks()), auth.getName(), Timestamp.valueOf(support.now()));
+                """, "id", ph.coop.core.db.HomeBranch.code(), no, in.orderId(), stocking ? in.warehouseId() : null, today, blank(in.deliveryNote()), blank(in.remarks()), auth.getName(), Timestamp.valueOf(support.now()));
         int n = 0;
         for (int i = 0; i < takes.size(); i++) {
             Take t = takes.get(i);
@@ -164,7 +164,7 @@ class GoodsReceiptController {
     @Transactional
     Summary reverse(@PathVariable long id, @RequestBody Reason in, Authentication auth) {
         support.requireApprover(auth);
-        List<Summary> found = jdbc.query(SUMMARY + " WHERE g.branch_code = ? AND g.id = ? FOR UPDATE", GoodsReceiptController::map, ProcurementSupport.BRANCH, id);
+        List<Summary> found = jdbc.query(SUMMARY + " WHERE g.branch_code = ? AND g.id = ? FOR UPDATE", GoodsReceiptController::map, ph.coop.core.db.HomeBranch.code(), id);
         if (found.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such goods receipt.");
         Summary g = found.get(0);
         if (!g.status().equals("RECEIVED")) throw new ResponseStatusException(HttpStatus.CONFLICT, "This receipt is already reversed.");

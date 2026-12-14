@@ -46,7 +46,7 @@ import ph.coop.core.db.Db;
 @RequestMapping("/api/documents")
 class DocumentController {
 
-    private static final int BRANCH = 1, LIMIT = 500;
+    private static final int LIMIT = 500;
 
     record Doc(long id, String docNo, String entityType, String entityId, String title, String description, String fileName, String mimeType, long sizeBytes, String sha256, String classification,
                int version, Long supersedesId, String status, LocalDate retentionDate, String createdBy, LocalDateTime createdAt, boolean canManage) {}
@@ -102,7 +102,7 @@ class DocumentController {
     /** The document if it exists and the caller may read it; otherwise "no such document", so a document one may not read does not reveal that it exists. */
     private Doc readable(long id, Authentication auth) {
         Set<String> r = roles(auth);
-        List<Doc> found = jdbc.query(SELECT + " WHERE branch_code = ? AND id = ?", (rs, i) -> map(rs, i, r, auth.getName()), BRANCH, id);
+        List<Doc> found = jdbc.query(SELECT + " WHERE branch_code = ? AND id = ?", (rs, i) -> map(rs, i, r, auth.getName()), ph.coop.core.db.HomeBranch.code(), id);
         if (found.isEmpty() || !mayRead(found.get(0), auth)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such document.");
         return found.get(0);
     }
@@ -134,7 +134,7 @@ class DocumentController {
         List<Doc> all = jdbc.query(SELECT + """
                  WHERE branch_code = ? AND (? = 1 OR status = 'ACTIVE') AND (CAST(? AS CHAR) IS NULL OR entity_type = ?) AND (CAST(? AS CHAR) IS NULL OR entity_id = ?)
                    AND (CAST(? AS CHAR) IS NULL OR LOWER(title) LIKE ? OR LOWER(file_name) LIKE ? OR LOWER(doc_no) LIKE ? OR LOWER(entity_id) LIKE ?) ORDER BY id DESC LIMIT %d
-                """.formatted(LIMIT), (rs, i) -> map(rs, i, r, auth.getName()), BRANCH, history ? 1 : 0, entityType, entityType, entityId, entityId, like, like, like, like, like);
+                """.formatted(LIMIT), (rs, i) -> map(rs, i, r, auth.getName()), ph.coop.core.db.HomeBranch.code(), history ? 1 : 0, entityType, entityType, entityId, entityId, like, like, like, like, like);
         Set<Long> mine = new HashSet<>(jdbc.queryForList("SELECT document_id FROM ecis_document_grant WHERE username = ?", Long.class, auth.getName()));
         List<Doc> out = new ArrayList<>();
         for (Doc d : all) if (DocumentRules.canRead(d.classification(), d.entityType(), r, d.createdBy().equalsIgnoreCase(auth.getName()), mine.contains(d.id()))) out.add(d);
@@ -214,7 +214,7 @@ class DocumentController {
     }
 
     private String nextNumber(int year) {
-        List<String> last = jdbc.queryForList("SELECT doc_no FROM ecis_document WHERE branch_code = ? AND doc_no LIKE ? ORDER BY id DESC LIMIT 1 FOR UPDATE", String.class, BRANCH, "DOC-" + year + "-%");
+        List<String> last = jdbc.queryForList("SELECT doc_no FROM ecis_document WHERE branch_code = ? AND doc_no LIKE ? ORDER BY id DESC LIMIT 1 FOR UPDATE", String.class, ph.coop.core.db.HomeBranch.code(), "DOC-" + year + "-%");
         int seq = 0;
         if (!last.isEmpty()) {
             try {
@@ -233,7 +233,7 @@ class DocumentController {
         long id = db.insertReturningId("""
                 INSERT INTO ecis_document (branch_code, doc_no, entity_type, entity_id, title, description, object_key, file_name, mime_type, size_bytes, sha256, classification, version_no, supersedes_id, status, retention_date, created_by, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?)
-                """, "id", BRANCH, no, entityType, entityId, title, description, key, f.name(), f.mime(), (long) f.data().length, f.hash(), classification, version, supersedes, retention, user, Timestamp.valueOf(now));
+                """, "id", ph.coop.core.db.HomeBranch.code(), no, entityType, entityId, title, description, key, f.name(), f.mime(), (long) f.data().length, f.hash(), classification, version, supersedes, retention, user, Timestamp.valueOf(now));
         try {
             store.put(key, f.data());
         } catch (IOException e) {
@@ -252,7 +252,7 @@ class DocumentController {
         if (!DocumentRules.canUpload(type, r)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You may not attach documents to this kind of record.");
         String eid = entityId == null ? "" : entityId.trim();
         if (eid.isEmpty() || eid.length() > 40) throw bad("Give the record number (40 characters at most).");
-        if (type.equals("MEMBER") && (!eid.matches("[0-9]{1,9}") || jdbc.queryForObject("SELECT COUNT(*) FROM client WHERE ClientIDBrCode = ? AND ClientID = ?", Integer.class, BRANCH, Integer.parseInt(eid)) == 0)) throw bad("That member was not found. The member number may be mistyped, or the member is in another branch: search for the member again.");
+        if (type.equals("MEMBER") && (!eid.matches("[0-9]{1,9}") || jdbc.queryForObject("SELECT COUNT(*) FROM client WHERE ClientIDBrCode = ? AND ClientID = ?", Integer.class, ph.coop.core.db.HomeBranch.code(), Integer.parseInt(eid)) == 0)) throw bad("That member was not found. The member number may be mistyped, or the member is in another branch: search for the member again.");
         if (title == null || title.isBlank() || title.length() > 120) throw bad("Give the document a title (120 characters at most).");
         if (description != null && description.length() > 255) throw bad("The description is too long (255 characters at most).");
         String cls = classification == null || classification.isBlank() ? DocumentRules.defaultClassification(type) : classification.trim().toUpperCase();
@@ -261,7 +261,7 @@ class DocumentController {
         LocalDate min = DocumentRules.minimumRetention(type, today);
         if (retentionDate != null && retentionDate.isBefore(min)) throw bad("A " + type.toLowerCase() + " document must be kept until at least " + min + ".");
         Checked f = check(file);
-        Integer dup = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_document WHERE branch_code = ? AND entity_type = ? AND entity_id = ? AND sha256 = ? AND status = 'ACTIVE'", Integer.class, BRANCH, type, eid, f.hash());
+        Integer dup = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_document WHERE branch_code = ? AND entity_type = ? AND entity_id = ? AND sha256 = ? AND status = 'ACTIVE'", Integer.class, ph.coop.core.db.HomeBranch.code(), type, eid, f.hash());
         if (dup != null && dup > 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "This exact file is already attached to this record.");
         long id = insert(f, type, eid, title.trim(), description == null || description.isBlank() ? null : description.trim(), cls, 1, null, retentionDate == null ? min : retentionDate, auth.getName());
         Doc d = readable(id, auth);
@@ -311,7 +311,7 @@ class DocumentController {
         Doc d = readable(id, auth);
         if (!d.canManage()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the person who uploaded it, a document clerk or an administrator can share a document.");
         String user = in.username() == null ? "" : in.username().trim();
-        Integer exists = jdbc.queryForObject("SELECT COUNT(*) FROM access WHERE AccessBR_CODE = ? AND AccessUserName = ? AND COALESCE(AccessIsDisabled, 0) = 0", Integer.class, BRANCH, user);
+        Integer exists = jdbc.queryForObject("SELECT COUNT(*) FROM access WHERE AccessBR_CODE = ? AND AccessUserName = ? AND COALESCE(AccessIsDisabled, 0) = 0", Integer.class, ph.coop.core.db.HomeBranch.code(), user);
         if (user.isEmpty() || exists == null || exists == 0) throw bad("No enabled user called " + user + ".");
         if (granted(id, user)) throw new ResponseStatusException(HttpStatus.CONFLICT, user + " already has access.");
         jdbc.update("INSERT INTO ecis_document_grant (document_id, username, granted_by, granted_at) VALUES (?, ?, ?, ?)", id, user, auth.getName(), Timestamp.valueOf(LocalDateTime.now(clock).withNano(0)));

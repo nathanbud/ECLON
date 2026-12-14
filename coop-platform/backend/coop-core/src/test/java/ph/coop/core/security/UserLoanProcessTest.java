@@ -38,13 +38,12 @@ class UserLoanProcessTest {
         var auth = SecurityContextHolder.getContext().getAuthentication();
 
         var receivables = profiles.profile(name, auth).getBody().tabs().get("receivables");
-        assertEquals(List.of("Loan process", "Loan setup (old system)", "Loan applications (old system)", "Statements"), receivables.stream().map((s) -> s.title()).toList());
+        assertEquals(List.of("Loan process"), receivables.stream().map((s) -> s.title()).toList());
         var steps = receivables.get(0).fields();
         assertEquals(List.of("1 · Profiling", "2 · Deduction", "3 · Verification", "4 · Approval", "5 · Loan Release"), steps.stream().map((f) -> f.label()).toList());
         assertEquals(List.of("AccessCanAddLoanApplication", "AccessCanDoLoanDeduction", "AccessCanVerifyLoanApplication", "AccessCanApproveLoanApplication"), steps.subList(0, 4).stream().map((f) -> f.key()).toList(),
             "the same switches the loan steps check");
         steps.forEach((f) -> assertNotNull(f.hint(), f.label() + " says what it allows"));
-        assertTrue(receivables.get(2).fields().stream().allMatch((f) -> f.hint().startsWith("Used by the old system only")));
 
         jdbc.update("UPDATE access_trans SET CAN_NEW = 0 WHERE BR_CODE = ? AND USERID = ? AND TR_CODE = 21", branch, id);
         var release = profiles.profile(name, auth).getBody().tabs().get("receivables").get(0).fields().get(4);

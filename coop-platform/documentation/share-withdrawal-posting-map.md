@@ -22,7 +22,7 @@ This is the same voucher the loan release uses (`loan-posting-map.md`), without 
 
 * `POST /api/front-office/share-withdrawals` (`ShareWithdrawalController`) encodes the voucher: share capital debited, the member's vouchers-payable account credited, every line tag 2,
   `IS_FO` 0, document no. `*` plus 7 digits. Needs "new" rights on type 21. GL accounts come from `glcontrol` (class 31 by type, class 29 type 1, event 11, status 15).
-* Approve and post go through `LoanReleaseController` (Front Office > Disburse): encoder, approver and poster must be three different people (a "Loans alone" exemption applies).
+* Approve and post go through `LoanReleaseController` (Front Office > Disbursements): encoder, approver and poster must be three different people (a "Loans alone" exemption applies).
 * Refused: account not active (15), client closed or not approved, amount over the balance minus the amount already waiting in other unposted withdrawal vouchers, no vouchers-payable account.
 * Test: `ShareWithdrawalPostingTest` (encodes, approves, posts, rolls back).
 

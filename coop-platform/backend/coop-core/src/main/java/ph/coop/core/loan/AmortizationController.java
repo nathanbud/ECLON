@@ -60,13 +60,20 @@ public class AmortizationController {
             (rs) -> { types.computeIfAbsent(rs.getInt(1), (k) -> new ArrayList<>()).add(rs.getString(2)); }, LoanSetupController.LOAN_CLASS);
         Map<Integer, Long> loans = new HashMap<>();
         jdbc.query("SELECT LoanAMORTYPE, COUNT(*) FROM loan WHERE LoanAMORTYPE IS NOT NULL GROUP BY LoanAMORTYPE", (rs) -> { loans.put(rs.getInt(1), rs.getLong(2)); });
-        return jdbc.query("SELECT AmorTypeID, AmorTypeDesc FROM amortype ORDER BY AmorTypeID", (rs, i) -> {
+        // A kind the program cannot work out is listed only while a loan type or a loan still uses it, so it can be found and changed; otherwise it is left out.
+        List<Kind> all = jdbc.query("SELECT AmorTypeID, AmorTypeDesc FROM amortype ORDER BY AmorTypeID", (rs, i) -> {
             int id = rs.getInt(1);
             boolean ok = FORMULA.containsKey(id);
             return new Kind(id, rs.getString(2), ok,
                 ok ? FORMULA.get(id) : "Not mapped yet. The old system works it out in its program code, and no real schedule has been matched to a formula, so the application screen refuses it.",
                 types.getOrDefault(id, List.of()), loans.getOrDefault(id, 0L));
         });
+        return all.stream().filter((k) -> shown(k.supported(), k.types().size(), k.loans())).toList();
+    }
+
+    /** Whether a kind is listed: one the program works out, or one still used by a loan type or a loan. */
+    static boolean shown(boolean supported, int types, long loans) {
+        return supported || types > 0 || loans > 0;
     }
 
     /** What to try: an amortization kind, a loan, and how interest days are counted. */

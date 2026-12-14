@@ -85,12 +85,12 @@ class SaleController {
     @GetMapping
     List<Summary> list(@RequestParam(required = false) LocalDate date, @RequestParam(required = false) String cashier) {
         return jdbc.query(SUMMARY + " WHERE s.branch_code = ? AND (CAST(? AS CHAR) IS NULL OR s.sale_date = ?) AND (CAST(? AS CHAR) IS NULL OR s.cashier = ?) ORDER BY s.id DESC LIMIT 300", SaleController::map,
-            InventorySupport.BRANCH, date, date, cashier, cashier);
+            ph.coop.core.db.HomeBranch.code(), date, date, cashier, cashier);
     }
 
     @GetMapping("/{id}")
     Detail get(@PathVariable long id) {
-        List<Summary> s = jdbc.query(SUMMARY + " WHERE s.branch_code = ? AND s.id = ?", SaleController::map, InventorySupport.BRANCH, id);
+        List<Summary> s = jdbc.query(SUMMARY + " WHERE s.branch_code = ? AND s.id = ?", SaleController::map, ph.coop.core.db.HomeBranch.code(), id);
         if (s.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such sale.");
         List<LineOut> lines = jdbc.query("""
                 SELECT l.line_no, l.product_id, p.sku, p.name, p.unit, COALESCE(b.batch_no, ''), l.quantity, l.unit_price, l.promo_off, l.line_total, l.qty_returned
@@ -106,14 +106,14 @@ class SaleController {
     @Transactional
     Summary sell(@RequestBody NewSale in, Authentication auth) {
         pos.requireSeller(auth);
-        businessDay.requireStarted(InventorySupport.BRANCH); // a sale takes money: only while the branch has a business day open
+        businessDay.requireStarted(ph.coop.core.db.HomeBranch.code()); // a sale takes money: only while the branch has a business day open
         LocalDate today = support.today();
-        Integer wh = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_warehouse WHERE branch_code = ? AND id = ? AND active = 1", Integer.class, InventorySupport.BRANCH, in.warehouseId());
+        Integer wh = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_warehouse WHERE branch_code = ? AND id = ? AND active = 1", Integer.class, ph.coop.core.db.HomeBranch.code(), in.warehouseId());
         if (wh == null || wh == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That warehouse was not found or is switched off. Choose an active warehouse from the list.");
         if (in.lines() == null || in.lines().isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Add at least one product.");
         if (in.lines().size() > 200) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A sale can have at most 200 lines.");
         if (in.clientId() != null) {
-            Integer c = jdbc.queryForObject("SELECT COUNT(*) FROM client WHERE ClientIDBrCode = ? AND ClientID = ?", Integer.class, InventorySupport.BRANCH, in.clientId());
+            Integer c = jdbc.queryForObject("SELECT COUNT(*) FROM client WHERE ClientIDBrCode = ? AND ClientID = ?", Integer.class, ph.coop.core.db.HomeBranch.code(), in.clientId());
             if (c == null || c == 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "That member was not found. The member number may be mistyped, or the member is in another branch: search for the member again.");
         }
         if (in.customerName() != null && in.customerName().length() > 80) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The customer name is too long (80 characters at most).");
@@ -128,13 +128,13 @@ class SaleController {
             String at = "Line " + n + ": ";
             List<String> qp = PosRules.quantityProblems(l.quantity());
             if (!qp.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, at + String.join(" ", qp));
-            List<Object[]> prod = jdbc.query("SELECT name, track_batch FROM ecis_product WHERE branch_code = ? AND id = ? AND active = 1", (rs, i) -> new Object[] {rs.getString(1), rs.getInt(2) == 1}, InventorySupport.BRANCH, l.productId());
+            List<Object[]> prod = jdbc.query("SELECT name, track_batch FROM ecis_product WHERE branch_code = ? AND id = ? AND active = 1", (rs, i) -> new Object[] {rs.getString(1), rs.getInt(2) == 1}, ph.coop.core.db.HomeBranch.code(), l.productId());
             if (prod.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, at + "no such active product.");
             String name = (String) prod.get(0)[0];
             List<BigDecimal> price = jdbc.queryForList("SELECT price FROM ecis_product_price WHERE product_id = ? ORDER BY id DESC LIMIT 1", BigDecimal.class, l.productId());
             if (price.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, at + name + " has no price yet.");
             List<Object[]> promo = jdbc.query("SELECT id, percent_off FROM ecis_promotion WHERE branch_code = ? AND product_id = ? AND active = 1 AND start_date <= ? AND end_date >= ? ORDER BY percent_off DESC LIMIT 1",
-                (rs, i) -> new Object[] {rs.getLong(1), rs.getBigDecimal(2)}, InventorySupport.BRANCH, l.productId(), today, today);
+                (rs, i) -> new Object[] {rs.getLong(1), rs.getBigDecimal(2)}, ph.coop.core.db.HomeBranch.code(), l.productId(), today, today);
             List<Allocation> parts;
             if ((Boolean) prod.get(0)[1]) {
                 parts = PosRules.allocate(stock.batchesWithStock(l.productId(), in.warehouseId()), l.quantity(), today);
@@ -156,7 +156,7 @@ class SaleController {
         BigDecimal discountTotal = BigDecimal.ZERO;
         if (in.discountId() != null) {
             List<Object[]> d = jdbc.query("SELECT kind, value, requires_supervisor FROM ecis_discount WHERE branch_code = ? AND id = ? AND active = 1", (rs, i) -> new Object[] {rs.getString(1), rs.getBigDecimal(2), rs.getInt(3) == 1},
-                InventorySupport.BRANCH, in.discountId());
+                ph.coop.core.db.HomeBranch.code(), in.discountId());
             if (d.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No such active discount.");
             if ((Boolean) d.get(0)[2] && !pos.isSupervisor(auth)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a POS supervisor can give this discount.");
             discountTotal = PosRules.saleDiscount((String) d.get(0)[0], (BigDecimal) d.get(0)[1], subtotal);
@@ -172,7 +172,7 @@ class SaleController {
         long id = db.insertReturningId("""
                 INSERT INTO ecis_sale (branch_code, sale_no, sale_date, sale_time, warehouse_id, cashier, client_id, customer_name, discount_id, subtotal, discount_total, total, paid, change_given)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, "id", InventorySupport.BRANCH, no, today, Timestamp.valueOf(now), in.warehouseId(), auth.getName(), in.clientId(), in.customerName() == null || in.customerName().isBlank() ? null : in.customerName().trim(),
+                """, "id", ph.coop.core.db.HomeBranch.code(), no, today, Timestamp.valueOf(now), in.warehouseId(), auth.getName(), in.clientId(), in.customerName() == null || in.customerName().isBlank() ? null : in.customerName().trim(),
             in.discountId(), subtotal, discountTotal, total, paid, PosRules.change(total, pays));
 
         // inventory reduction: the cost of what was sold comes from the ledger

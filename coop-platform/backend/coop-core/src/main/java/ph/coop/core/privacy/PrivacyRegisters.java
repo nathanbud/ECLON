@@ -62,7 +62,6 @@ final class PrivacyRegisters {
     );
 
     /** The hours after detection by which an incident must be reported, where the law requires it. Confirm the figure with the data protection officer. */
-    static final int NOTIFY_HOURS = 72;
 
     /**
      * Checks the submitted values against the register and returns them typed for the database (only the columns given). When {@code creating}, every required column must be there;

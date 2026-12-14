@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import ph.coop.core.config.Policies;
 
 /**
  * Works out the annual dividend and patronage refund (documentation/dividend-map.md). Read only: it returns what the old system would credit each member.
@@ -21,8 +22,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class DividendRun {
 
-    public static final String FUND_ACCOUNT = "20126";
-    public static final int MUTUAL_BENEFIT = 5, HOSPITALIZATION = 6, SHARE_CAPITAL_TYPE = 1, ACTIVE = 15;
+    public static final int ACTIVE = 15;
 
     /** What the accountant types: the two rates in percent, the insurance amounts every member gets, and the members who get something else. */
     public record Params(BigDecimal dividendRate, BigDecimal patronageRate, BigDecimal mutualBenefit, BigDecimal hospitalization, List<MemberAmounts> overrides,
@@ -78,9 +78,22 @@ public class DividendRun {
                        Policy policy, List<Held> excluded, Map<Integer, BigDecimal> patronageByEvent, Map<Integer, Integer> patronageMembers) {}
 
     private final JdbcTemplate jdbc;
+    private final Policies policies;
 
-    DividendRun(JdbcTemplate jdbc) {
+    DividendRun(JdbcTemplate jdbc, Policies policies) {
         this.jdbc = jdbc;
+        this.policies = policies;
+    }
+
+    /** The ledger account the members' interest on share capital and patronage refund are credited to and paid from (Settings > System > Policies). */
+    public String fundAccount(String what) {
+        return policies.account(Policies.DIVIDEND_FUND, what);
+    }
+
+    private static boolean any(BigDecimal standard, List<MemberAmounts> overrides, boolean mutual) {
+        if (standard != null && standard.signum() > 0) return true;
+        if (overrides == null) return false;
+        return overrides.stream().anyMatch((o) -> { BigDecimal v = mutual ? o.mutualBenefit() : o.hospitalization(); return v != null && v.signum() > 0; });
     }
 
     /** The year the run covers: the calendar year before the cut-off. */
@@ -188,17 +201,21 @@ public class DividendRun {
         List<String> bad = problems(params);
         if (!bad.isEmpty()) throw new IllegalArgumentException(String.join(" ", bad));
         int year = periodYear(cutoff);
+        int shareType = policies.type(Policies.PAID_UP_SHARE_TYPE, "the dividend run (it averages each member's paid-up share capital)");
+        // the insurance funds are needed only when an amount for them is typed
+        int mutualType = any(params.mutualBenefit(), params.overrides(), true) ? policies.type(Policies.MUTUAL_BENEFIT_TYPE, "the mutual benefit share of the dividends") : -1;
+        int hospitalType = any(params.hospitalization(), params.overrides(), false) ? policies.type(Policies.HOSPITALIZATION_TYPE, "the hospitalization share of the dividends") : -1;
         LocalDate jan1 = LocalDate.of(year, 1, 1), dec31 = LocalDate.of(year, 12, 31);
 
         Map<Integer, BigDecimal> opening = new HashMap<>();
         jdbc.query("""
                 SELECT SL_CLIENTID, -SUM(AMT) FROM sldtl WHERE SL_BRCODE = ? AND SLC_CODE = 31 AND SLT_CODE = ? AND SLE_CODE = 11 AND TR_DATE < ? GROUP BY SL_CLIENTID
-                """, rs -> { opening.put(rs.getInt(1), rs.getBigDecimal(2)); }, branch, SHARE_CAPITAL_TYPE, jan1);
+                """, rs -> { opening.put(rs.getInt(1), rs.getBigDecimal(2)); }, branch, shareType, jan1);
         Map<Integer, List<Movement>> moves = new HashMap<>();
         jdbc.query("""
                 SELECT SL_CLIENTID, TR_DATE, -AMT FROM sldtl WHERE SL_BRCODE = ? AND SLC_CODE = 31 AND SLT_CODE = ? AND SLE_CODE = 11 AND TR_DATE >= ? AND TR_DATE <= ?
                 """, rs -> { moves.computeIfAbsent(rs.getInt(1), k -> new ArrayList<>()).add(new Movement(rs.getDate(2).toLocalDate(), rs.getBigDecimal(3))); },
-            branch, SHARE_CAPITAL_TYPE, jan1, dec31);
+            branch, shareType, jan1, dec31);
         // qualified patronage: what each member paid on their loans in the year, for the loan events the settings count, kept by event
         Map<Integer, BigDecimal> paid = new HashMap<>();
         Map<Integer, Map<Integer, BigDecimal>> paidByEvent = new HashMap<>();
@@ -225,9 +242,9 @@ public class DividendRun {
         jdbc.query("SELECT ClientIDSD, SDSLT_CODE, SDREF_NO FROM sd WHERE SDBR_CODE = ? AND SDSLC_CODE = 22 AND SDSTATUS = ? ORDER BY SDSLT_CODE, SDREF_NO",
             rs -> { savings.putIfAbsent(rs.getInt(1), new int[] {rs.getInt(2), rs.getInt(3)}); }, branch, ACTIVE);
         jdbc.query("SELECT ClientIDSC, SCSLT_CODE, SCREF_NO FROM sc WHERE SCBR_CODE = ? AND SCSLC_CODE = 31 AND SCSLT_CODE = ? AND SCSTATUS = ? ORDER BY SCREF_NO",
-            rs -> { shares.putIfAbsent(rs.getInt(1), new int[] {rs.getInt(2), rs.getInt(3)}); }, branch, SHARE_CAPITAL_TYPE, ACTIVE);
+            rs -> { shares.putIfAbsent(rs.getInt(1), new int[] {rs.getInt(2), rs.getInt(3)}); }, branch, shareType, ACTIVE);
         jdbc.query("SELECT MCLIENTID, MSLT_CODE, MREF_NO FROM slmastersum WHERE MBR_CODE = ? AND MSLC_CODE = 29 AND MSLT_CODE IN (?, ?) ORDER BY MREF_NO",
-            rs -> { (rs.getInt(2) == MUTUAL_BENEFIT ? mutual : hospital).putIfAbsent(rs.getInt(1), new int[] {rs.getInt(2), rs.getInt(3)}); }, branch, MUTUAL_BENEFIT, HOSPITALIZATION);
+            rs -> { (rs.getInt(2) == mutualType ? mutual : hospital).putIfAbsent(rs.getInt(1), new int[] {rs.getInt(2), rs.getInt(3)}); }, branch, mutualType, hospitalType);
 
         Map<Integer, MemberAmounts> over = new HashMap<>();
         if (params.overrides() != null) for (MemberAmounts o : params.overrides()) over.put(o.clientId(), o);

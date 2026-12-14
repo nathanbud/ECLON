@@ -125,5 +125,24 @@ class PenaltyWaiverTest {
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM sldtl WHERE SL_BRCODE = 1 AND TR_CODE = 1 AND TR_CTLNO = ? AND SL_CLIENTID = ? AND SLE_CODE = 11", Integer.class, posted.controlNo(), client));
         // the approval is spent once
         assertThrows(ResponseStatusException.class, () -> waivers.post(req, as(maker)));
+        // every column of every row, as the waiver journal has always written them (golden snapshot: the posting engine must write the same)
+        java.time.LocalDate day = ((java.sql.Date) dt.get(0).get("DTSL_DATE")).toLocalDate();
+        int approverId = ((Number) dt.get(1).get("DTAPPRVBY")).intValue(), dept = ((Number) dt.get(0).get("DTDEPT")).intValue();
+        int seq = jdbc.queryForObject("SELECT SEQNO FROM sldtl WHERE SL_BRCODE = 1 AND TR_CODE = 1 AND TR_CTLNO = ? AND SL_CLIENTID = ? AND SLE_CODE = 42", Integer.class, posted.controlNo(), client);
+        String loanGl = (String) dt.get(1).get("DTACCT_CODE");
+        String snap = ph.coop.core.accounting.ledger.LedgerSnapshot.take(jdbc,
+            new ph.coop.core.accounting.ledger.LedgerSnapshot.Where(1, posted.year(), 1, 1, posted.controlNo(), day, 1, List.of(expense.get(0).code(), loanGl)),
+            List.of(ph.coop.core.accounting.ledger.LedgerSnapshot.ph("ctl", posted.controlNo(), "tr_ctlno", "dttr_ctlno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("docNo", posted.documentNo(), "tr_docno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("year", posted.year(), "tr_year", "dttr_year"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("day", day, "tr_date", "dtsl_date", "gl_date", "gltranstr_date"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("batch", day.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE), "batch_no"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("maker", makerId, "dtencdby", "dtpostby"), ph.coop.core.accounting.ledger.LedgerSnapshot.ph("approver", approverId, "dtapprvby"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("dept", dept, "dtdept", "gltransdept"), ph.coop.core.accounting.ledger.LedgerSnapshot.ph("client", client, "tr_clientid", "clientiddt", "sl_clientid"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("type", type, "dtslt_code", "slt_code"), ph.coop.core.accounting.ledger.LedgerSnapshot.ph("ref", ref, "dtref_no", "ref_no"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("seq", seq, "seqno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("expenseGl", expense.get(0).code(), "dtacct_code", "gltransacct_code"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("loanGl", loanGl, "dtacct_code", "gltransacct_code")));
+        ph.coop.core.accounting.ledger.LedgerSnapshot.assertMatches("penalty-waiver", snap);
     }
 }

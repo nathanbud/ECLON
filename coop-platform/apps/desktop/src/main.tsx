@@ -3,29 +3,42 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { installArrowNavigation } from './arrowNavigation'
-import { adoptSessionFromMainWindow, LOAN_APP_ROUTE, LOAN_SETUP_ROUTE, revealThisWindow } from './detachedWindow'
+import { adoptSessionFromMainWindow, KYC_ROUTE, menuKeyInDetachedWindow, LOAN_APP_ROUTE, LOAN_SETUP_ROUTE, LOAN_VIEW_ROUTE, PAR_ROUTE, revealThisWindow, USER_ROUTE } from './detachedWindow'
+import KycWindow from './KycWindow'
 import LoanApplicationWindow from './LoanApplicationWindow'
 import LoanSetupWindow from './LoanSetupWindow'
+import LoanWindow from './LoanWindow'
+import ParWindow from './reports/ParWindow'
 import CloseOnEscape from './nav/CloseOnEscape'
 import { SessionGate } from './session'
+import UserWindow from './UserWindow'
+import WindowFrame from './ui/WindowFrame'
 import { AppThemeProvider } from './theme'
 import { Notices, noticeMutationCache } from './ui/notices'
+import { DownloadProgress } from './ui/DownloadProgress'
 
 installArrowNavigation()
 const queryClient = new QueryClient({ mutationCache: noticeMutationCache() })
 
 const isSetup = window.location.hash.startsWith(LOAN_SETUP_ROUTE)
-const detached = isSetup || window.location.hash.startsWith(LOAN_APP_ROUTE)
+// '#/loan?' (one loan) is told from '#/loan-application' and '#/loan-setup' by its '?'.
+const isLoanView = window.location.hash.startsWith(`${LOAN_VIEW_ROUTE}?`)
+const isKyc = window.location.hash.startsWith(`${KYC_ROUTE}?`)
+const isPar = window.location.hash.startsWith(`${PAR_ROUTE}?`)
+const isUser = window.location.hash.startsWith(`${USER_ROUTE}?`)
+const detached = isSetup || isLoanView || isKyc || isPar || isUser || window.location.hash.startsWith(LOAN_APP_ROUTE)
 if (detached) document.documentElement.dataset.win = 'pre'
 
 // A detached form window starts without a sign-in, so it asks the main window for it before showing anything.
 ;(detached ? adoptSessionFromMainWindow() : Promise.resolve()).then(() => {
+  if (detached) menuKeyInDetachedWindow()
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <AppThemeProvider>
-          {detached ? <SessionGate>{isSetup ? <LoanSetupWindow /> : <LoanApplicationWindow />}<CloseOnEscape what={isSetup ? 'Loan Setup' : 'loan application'} /></SessionGate> : <App />}
+          {detached ? <SessionGate>{isUser ? <UserWindow /> : isLoanView ? <LoanWindow /> : <WindowFrame>{isSetup ? <LoanSetupWindow /> : isKyc ? <KycWindow /> : isPar ? <ParWindow /> : <LoanApplicationWindow />}</WindowFrame>}{!isUser && <CloseOnEscape what={isSetup ? 'Loan Setup' : isLoanView ? 'loan' : isKyc ? 'KYC' : isPar ? 'Portfolio at Risk' : 'loan application'} />}</SessionGate> : <App />}
           <Notices />
+          <DownloadProgress />
         </AppThemeProvider>
       </QueryClientProvider>
     </StrictMode>,

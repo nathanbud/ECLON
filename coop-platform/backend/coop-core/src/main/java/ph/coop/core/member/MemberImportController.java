@@ -243,7 +243,7 @@ public class MemberImportController {
                 Map<Integer, String> lookup = spec.how() == null ? null : lookups.all().get(spec.how());
                 if (lookup != null) raw = labelToCode(lookup, raw);
                 try {
-                    String v = EditRules.normalize(spec.label(), spec.kind(), lookup, lengths.get(spec.column()), raw);
+                    String v = EditRules.check(spec.column(), spec.label(), spec.kind(), lookup, lengths.get(spec.column()), raw);
                     if (v != null) clean.put(spec.column(), v);
                 } catch (IllegalArgumentException ex) {
                     problems.add(ex.getMessage());

@@ -39,15 +39,15 @@ class MyAccessController {
 
     record MyAccess(String fingerprint, boolean changed, List<Item> items, LastChange lastChange) {}
 
-    private static final Map<String, String> TAB_NAMES = Map.of("general", "General", "transactions", "Transactions", "pos", "POS / Priority Queue",
-        "client", "Client", "receivables", "Receivables", "deposits", "Deposits", "others", "Others");
+    private static final Map<String, String> TAB_NAMES = Map.of("general", "Profile", "transactions", "Teller and cash",
+        "client", "Members", "receivables", "Loans");
     /**
      * Every setting of the Users screen counts, switches, limits, choices and dates alike (an assignment or a department changes what a person
-     * works on), except who the person is (the Person section: names, username, SMS number; the level is listed on its own) and these, which are
+     * works on), except who the person is (the Person section: names and username; the level is listed on its own) and these, which are
      * not access or end the sign-in themselves.
      */
     private static final String PERSON = "Person";
-    private static final Set<String> SKIP = Set.of("AccessIsDisabled", "AccessExpiresInDays", "AccessConnTimeOut", "AccessLastChangePassDate", "AccessPassbookInitial");
+    private static final Set<String> SKIP = Set.of("AccessIsDisabled");
 
     private final JdbcTemplate jdbc;
     private final LookupController lookups;

@@ -127,6 +127,10 @@ class JournalPostingTest {
     @Test
     void postingWritesAGeneralJournalIntoTheLegacyLedger() {
         long id = newJournal("ITEST-1", new BigDecimal("1.00"));
+        // the control number is the system's (GJ-year-id); the number typed is kept as the source document's reference
+        var made = journals.get(id).summary();
+        assertEquals("GJ-" + DAY.getYear() + "-" + String.format("%04d", id), made.reference());
+        assertEquals("ITEST-1", made.sourceRef());
         journals.submit(id, as(maker));
         journals.approve(id, as(checker));
         journals.post(id, as(checker));
@@ -187,7 +191,9 @@ class JournalPostingTest {
         String snap = ph.coop.core.accounting.ledger.LedgerSnapshot.take(jdbc,
             new ph.coop.core.accounting.ledger.LedgerSnapshot.Where(branch, YEAR, 1, 1, ctl, DAY, 1, List.of("50105", "2010201")),
             List.of(ph("ctl", ctl, "tr_ctlno", "dttr_ctlno"), ph("docNo", String.format("*%07d", ctl), "tr_docno"), ph("maker", makerId, "dtencdby"),
-                ph("checker", checkerId, "dtapprvby", "dtpostby"), ph("dept", dept, "dtdept", "gltransdept")));
+                ph("checker", checkerId, "dtapprvby", "dtpostby"), ph("dept", dept, "dtdept", "gltransdept"),
+                // the ledger's explanation is the journal's control number (the system's, GJ-year-id) and its description
+                ph("explanation", "GJ-" + DAY.getYear() + "-" + String.format("%04d", id) + " - integration test", "explanation")));
         ph.coop.core.accounting.ledger.LedgerSnapshot.assertMatches("journal", snap);
     }
 

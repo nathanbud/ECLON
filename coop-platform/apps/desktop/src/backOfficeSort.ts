@@ -65,3 +65,28 @@ export function describeSort(sort: Sort): string {
   }
   return `${label}, ${words[sort.key][sort.dir === 'asc' ? 0 : 1]}`
 }
+
+/** What the Find pop-up filters on, after the old Transaction Filter window: year, number, a date range, the explanation and the status. Empty means any. */
+export interface EntryFilter { year: string; number: string; from: string; to: string; explanation: string; status: string }
+export const NO_FILTER: EntryFilter = { year: '', number: '', from: '', to: '', explanation: '', status: '' }
+
+/** How many of the filters are set, for the pop-up's Clear button. */
+export const filtersSet = (f: EntryFilter) => Object.values(f).filter((v) => v.trim() !== '').length
+
+/** The years the entries are dated in, newest first. */
+export const yearsOf = (entries: readonly { date: string }[]) => [...new Set(entries.map((e) => e.date.slice(0, 4)).filter(Boolean))].sort().reverse()
+
+/** The entries that pass every filter set: the number matches the control or document number (any part, any case), dates are inclusive. */
+export function filterEntries<T extends { reference: string; documentNo?: string | null; date: string; description: string; status: string }>(entries: readonly T[], f: EntryFilter): T[] {
+  const num = f.number.trim().toLowerCase()
+  const words = f.explanation.trim().toLowerCase()
+  return entries.filter((e) => {
+    const day = e.date.slice(0, 10)
+    return (!f.year || day.startsWith(f.year))
+      && (!num || `${e.reference} ${e.documentNo ?? ''}`.toLowerCase().includes(num))
+      && (!f.from || day >= f.from)
+      && (!f.to || day <= f.to)
+      && (!words || e.description.toLowerCase().includes(words))
+      && (!f.status || e.status === f.status)
+  })
+}

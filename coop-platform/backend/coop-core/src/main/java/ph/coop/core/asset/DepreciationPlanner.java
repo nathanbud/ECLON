@@ -29,7 +29,7 @@ class DepreciationPlanner {
     List<Due> due(LocalDate through) {
         Map<Long, Set<LocalDate>> done = new HashMap<>();
         jdbc.query("SELECT d.asset_id, d.period_end FROM ecis_asset_depreciation d JOIN ecis_asset a ON a.id = d.asset_id WHERE a.branch_code = ? AND a.status = 'ACTIVE'",
-            (rs) -> { done.computeIfAbsent(rs.getLong(1), k -> new HashSet<>()).add(rs.getDate(2).toLocalDate()); }, InventorySupport.BRANCH);
+            (rs) -> { done.computeIfAbsent(rs.getLong(1), k -> new HashSet<>()).add(rs.getDate(2).toLocalDate()); }, ph.coop.core.db.HomeBranch.code());
         List<Due> out = new ArrayList<>();
         jdbc.query("""
                 SELECT a.id, a.in_service_date, a.cost, a.salvage_value, a.life_months, c.expense_account, c.accum_account FROM ecis_asset a JOIN ecis_asset_category c ON c.id = a.category_id
@@ -44,7 +44,7 @@ class DepreciationPlanner {
                     BigDecimal amount = AssetRules.monthAmount(depreciable, life, inService, m);
                     if (amount.signum() > 0) out.add(new Due(id, m, amount, rs.getString(6), rs.getString(7)));
                 }
-            }, InventorySupport.BRANCH);
+            }, ph.coop.core.db.HomeBranch.code());
         return out;
     }
 }

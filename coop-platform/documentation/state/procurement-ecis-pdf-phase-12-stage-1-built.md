@@ -6,3 +6,7 @@ Moved from CLAUDE.md unchanged (one sentence per line). Keep this note current w
 Receipts of stocked order lines now create stock (see Inventory).
 Not built: supplier invoices and payables, payments and their journals (see `documentation/procurement-design.md`).
 Then inventory (13), POS (14), fixed assets (15), reporting, BI, and CIC (11) last by the owner's choice.
+
+## As summarised in CLAUDE.md until 2026-12-02
+
+- **Procurement (ECIS.pdf phase 12, stage 1 built)**: the old database has no purchasing data (`inv_*` tables are empty), so it is new `ecis_*` tables (`V029_procurement.sql`, applied; `ecis_supplier`, `ecis_purchase_request(_line)`, `ecis_purchase_order(_line)`): suppliers, purchase requests (`PR-yyyy-nnnn`, submitted by a PURCHASER, approved or rejected by a different PURCHASE_APPROVER) and purchase orders … Full detail: `coop-platform/documentation/state/procurement-ecis-pdf-phase-12-stage-1-built.md`.

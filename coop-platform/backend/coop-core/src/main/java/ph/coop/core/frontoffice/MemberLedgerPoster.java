@@ -70,6 +70,9 @@ class MemberLedgerPoster {
     private final java.time.Clock clock;
     private final Ledger ledger;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    CashAccounts cashAccounts;
+
     MemberLedgerPoster(JdbcTemplate jdbc, java.time.Clock clock, Ledger ledger, ph.coop.core.businessday.BusinessDay businessDay) {
 
         this.businessDay = businessDay;
@@ -123,7 +126,13 @@ class MemberLedgerPoster {
         List<String> gl = jdbc.queryForList("""
                 SELECT GLControlACCT_CODE FROM glcontrol WHERE GLControlBR_CODE = ? AND GLControlSLC_CODE = ? AND GLControlSLT_CODE = ? AND GLControlSLE_CODE = ? AND GLControlCTS_NUM = ?
                 """, String.class, branch, slc, typeCode, event, cts);
-        if (gl.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "The ledger has no account set up for this type of account.");
+        if (gl.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, slc == 11
+                ? "This cash drawer (" + (event == 52 ? "cashier " : event == 53 ? "teller " : "number ") + cts + ") has no chart account set up, so nothing was saved. An administrator sets up the cash types"
+                  + " and adds the drawer in Settings > Front Office > Cash and Tellers, then gives the drawer number to the person in Settings > Users."
+                : "Account type " + slc + "/" + typeCode + " has no chart account set up for this posting, so nothing was saved. An administrator links it in Settings > Products"
+                  + " (the account type's ledger links), then try again.");
+        }
         return gl.get(0);
     }
 
@@ -169,8 +178,10 @@ class MemberLedgerPoster {
                        String auditAction, String username, String auditDetail, List<Cheque> cheques) {
         int branch = p.branch();
         List<Integer> events = HandoverController.eventsOf(p.head(), p.assignment());
-        if (p.number() <= 0 || events.isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a cashier or teller with a drawer can take or pay out cash.");
-        if (p.dept() <= 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Your account has no department set, so this cannot be posted (every entry carries the department of the person who makes it). Ask an administrator to set your department in Settings > Users, then try again.");
+        // a number that is not one of the cooperative's drawers is refused by the ledger (transdt's drawer column), so it is said here, with Request access
+        String noDrawer = DrawerSetup.problem(jdbc, p.number(), p.head(), p.assignment());
+        if (noDrawer != null) throw ph.coop.core.web.AccessNeeded.drawer(noDrawer);
+        if (p.dept() <= 0) throw ph.coop.core.web.AccessNeeded.department("Your account has no department set, so this cannot be posted (every entry carries the department of the person who makes it). Request it here, or ask an administrator to set your department in Settings > Users, then try again.");
         int event = events.get(0);
         try {
             SharePaymentRules.documentNo(receiptNo, 1); // the receipt number's form is a window rule
@@ -178,7 +189,7 @@ class MemberLedgerPoster {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
         }
         // The ledger writes the voucher (documentation/design/posting-engine.md); the screen's request key keeps a second press from posting again.
-        CashVoucher.Teller teller = new CashVoucher.Teller(p.id(), p.dept(), p.number(), event, HandoverRules.account(event), event == 52 ? "100112" : "100113");
+        CashVoucher.Teller teller = new CashVoucher.Teller(p.id(), p.dept(), p.number(), event, cashAccounts.cash(p.branch(), event, p.number()), cashAccounts.cheques(p.branch(), event, p.number()));
         Ledger.Posted v = ledger.writeCash(new CashVoucher(RequestKeys.current(auditAction, username), username, branch, direction.module, direction.code,
             direction == Direction.IN, clientId, explanationText, receiptNo, confirmDuplicate, teller, lines.stream().map(MemberLedgerPoster::toLedger).toList(),
             cheques.stream().map(MemberLedgerPoster::toLedger).toList(), auditAction, auditDetail, payorName));

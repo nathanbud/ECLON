@@ -93,12 +93,12 @@ class PurchaseOrderController {
 
     @GetMapping
     List<Summary> list(@RequestParam(required = false) String status) {
-        return jdbc.query(SUMMARY + " WHERE o.branch_code = ? AND (CAST(? AS CHAR) IS NULL OR o.status = ?) ORDER BY o.id DESC LIMIT 300", PurchaseOrderController::map, ProcurementSupport.BRANCH, status, status).stream().map(this::withWorkflow).toList();
+        return jdbc.query(SUMMARY + " WHERE o.branch_code = ? AND (CAST(? AS CHAR) IS NULL OR o.status = ?) ORDER BY o.id DESC LIMIT 300", PurchaseOrderController::map, ph.coop.core.db.HomeBranch.code(), status, status).stream().map(this::withWorkflow).toList();
     }
 
     @GetMapping("/{id}")
     Detail get(@PathVariable long id) {
-        List<Summary> s = jdbc.query(SUMMARY + " WHERE o.branch_code = ? AND o.id = ?", PurchaseOrderController::map, ProcurementSupport.BRANCH, id);
+        List<Summary> s = jdbc.query(SUMMARY + " WHERE o.branch_code = ? AND o.id = ?", PurchaseOrderController::map, ph.coop.core.db.HomeBranch.code(), id);
         if (s.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That purchase order was not found; it may have been cancelled or the number mistyped. Reload the list and open it from there.");
         List<LineOut> lines = jdbc.query("""
                 SELECT l.description, l.unit, l.quantity, l.unit_cost, l.qty_received, l.product_id, COALESCE(p.track_batch, 0), COALESCE(p.track_expiry, 0)
@@ -115,11 +115,11 @@ class PurchaseOrderController {
     Summary create(@RequestBody NewOrder in, Authentication auth) {
         support.requirePurchaser(auth);
         LocalDate today = LocalDate.now(clock);
-        List<Object[]> sup = jdbc.query("SELECT active, terms_days FROM ecis_supplier WHERE branch_code = ? AND id = ? FOR UPDATE", (rs, i) -> new Object[] {rs.getInt(1) == 1, rs.getInt(2)}, ProcurementSupport.BRANCH, in.supplierId());
+        List<Object[]> sup = jdbc.query("SELECT active, terms_days FROM ecis_supplier WHERE branch_code = ? AND id = ? FOR UPDATE", (rs, i) -> new Object[] {rs.getInt(1) == 1, rs.getInt(2)}, ph.coop.core.db.HomeBranch.code(), in.supplierId());
         if (sup.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That supplier was not found. It may have been switched off or the code mistyped: choose the supplier from the list.");
         String requestStatus = null;
         if (in.requestId() != null) {
-            List<String> st = jdbc.queryForList("SELECT status FROM ecis_purchase_request WHERE branch_code = ? AND id = ? FOR UPDATE", String.class, ProcurementSupport.BRANCH, in.requestId());
+            List<String> st = jdbc.queryForList("SELECT status FROM ecis_purchase_request WHERE branch_code = ? AND id = ? FOR UPDATE", String.class, ph.coop.core.db.HomeBranch.code(), in.requestId());
             if (st.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That purchase request was not found; it may have been cancelled or the number mistyped. Reload the list and open it from there.");
             requestStatus = st.get(0);
         }
@@ -131,7 +131,7 @@ class PurchaseOrderController {
                 at++;
                 String unit = l.unit();
                 if (l.productId() != null) {
-                    List<String> p = jdbc.queryForList("SELECT unit FROM ecis_product WHERE branch_code = ? AND id = ? AND active = 1", String.class, ProcurementSupport.BRANCH, l.productId());
+                    List<String> p = jdbc.queryForList("SELECT unit FROM ecis_product WHERE branch_code = ? AND id = ? AND active = 1", String.class, ph.coop.core.db.HomeBranch.code(), l.productId());
                     if (p.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Line " + at + ": no such active product.");
                     unit = p.get(0);
                 }
@@ -150,7 +150,7 @@ class PurchaseOrderController {
         long id = db.insertReturningId("""
                 INSERT INTO ecis_purchase_order (branch_code, order_no, supplier_id, request_id, order_date, expected_date, terms_days, remarks, status, total, created_by, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?, ?, ?)
-                """, "id", ProcurementSupport.BRANCH, no, in.supplierId(), in.requestId(), today, in.expectedDate(), sup.get(0)[1],
+                """, "id", ph.coop.core.db.HomeBranch.code(), no, in.supplierId(), in.requestId(), today, in.expectedDate(), sup.get(0)[1],
             in.remarks() == null || in.remarks().isBlank() ? null : in.remarks().trim(), total, auth.getName(), Timestamp.valueOf(support.now()));
         int n = 0;
         for (Line l : lines) {
@@ -165,8 +165,8 @@ class PurchaseOrderController {
 
     private Summary locked(long id) {
         // the row is locked on its own: PostgreSQL does not lock through the outer join of SUMMARY
-        jdbc.queryForList("SELECT id FROM ecis_purchase_order WHERE branch_code = ? AND id = ? FOR UPDATE", Long.class, ProcurementSupport.BRANCH, id);
-        List<Summary> found = jdbc.query(SUMMARY + " WHERE o.branch_code = ? AND o.id = ?", PurchaseOrderController::map, ProcurementSupport.BRANCH, id);
+        jdbc.queryForList("SELECT id FROM ecis_purchase_order WHERE branch_code = ? AND id = ? FOR UPDATE", Long.class, ph.coop.core.db.HomeBranch.code(), id);
+        List<Summary> found = jdbc.query(SUMMARY + " WHERE o.branch_code = ? AND o.id = ?", PurchaseOrderController::map, ph.coop.core.db.HomeBranch.code(), id);
         if (found.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That purchase order was not found; it may have been cancelled or the number mistyped. Reload the list and open it from there.");
         return found.get(0);
     }

@@ -24,7 +24,6 @@ import ph.coop.core.report.Reports.Table;
 @Component
 class PosReports implements Provider {
 
-    private static final int BRANCH = 1;
     private static final Set<String> ROLES = Set.of("POS_SUPERVISOR", "POS_CASHIER");
 
     private final JdbcTemplate jdbc;
@@ -54,7 +53,7 @@ class PosReports implements Provider {
                         count[0] += rs.getLong(2);
                         t[0] = t[0].add(rs.getBigDecimal(3)); t[1] = t[1].add(rs.getBigDecimal(4)); t[2] = t[2].add(total); t[3] = t[3].add(returned); t[4] = t[4].add(cost);
                         rows.add(row(Reports.isoDate(rs.getDate(1)), rs.getLong(2), rs.getBigDecimal(3), rs.getBigDecimal(4), total, returned, total.subtract(returned), cost, total.subtract(cost)));
-                    }, BRANCH, p[0], p[1]);
+                    }, ph.coop.core.db.HomeBranch.code(), p[0], p[1]);
                 return new Table(List.of(date("day", "Day"), number("sales", "Sales"), money("subtotal", "Before discount"), money("discount", "Discounts"), money("total", "Sales"), money("returned", "Returned"), money("net", "Net of returns"), money("cost", "Cost of goods"), money("margin", "Margin")), rows, row("Total", count[0], t[0], t[1], t[2], t[3], t[2].subtract(t[3]), t[4], t[2].subtract(t[4])),
                     "Margin is sales less the cost of goods at the time, before returns. Promotions are already out of the first money column.");
             }),
@@ -70,7 +69,7 @@ class PosReports implements Provider {
                         BigDecimal amount = rs.getBigDecimal(5), cost = rs.getBigDecimal(6).setScale(2, java.math.RoundingMode.HALF_UP);
                         t[0] = t[0].add(amount); t[1] = t[1].add(cost);
                         rows.add(row(rs.getString(1), rs.getString(2), rs.getBigDecimal(3), rs.getBigDecimal(4), amount, cost, amount.subtract(cost)));
-                    }, BRANCH, p[0], p[1]);
+                    }, ph.coop.core.db.HomeBranch.code(), p[0], p[1]);
                 return new Table(List.of(text("sku", "SKU"), text("product", "Product"), number("qty", "Sold"), number("returned", "Returned"), money("amount", "Sales"), money("cost", "Cost"), money("margin", "Margin")), rows,
                     row("Total", null, null, null, t[0], t[1], t[0].subtract(t[1])), "Best sellers first (by value), at most 1,000 products.");
             }),
@@ -85,7 +84,7 @@ class PosReports implements Provider {
                         """, (rs) -> {
                         count[0] += rs.getLong(2); t[0] = t[0].add(rs.getBigDecimal(3)); t[1] = t[1].add(rs.getBigDecimal(4));
                         rows.add(row(rs.getString(1), rs.getLong(2), rs.getBigDecimal(3), rs.getBigDecimal(4), rs.getBigDecimal(3).subtract(rs.getBigDecimal(4))));
-                    }, BRANCH, p[0], p[1]);
+                    }, ph.coop.core.db.HomeBranch.code(), p[0], p[1]);
                 return new Table(List.of(text("store", "Store"), number("sales", "Sales"), money("total", "Total"), money("returned", "Returned"), money("net", "Net of returns")), rows, row("Total", count[0], t[0], t[1], t[0].subtract(t[1])), null);
             }),
             of("pos-returns", "POS", "Returns", "Returns asked for in the period, their refunds and who decided them.", period, ROLES, (a) -> {
@@ -98,7 +97,7 @@ class PosReports implements Provider {
                         """, (rs) -> {
                         if (rs.getString(6).equals("APPROVED")) t[0] = t[0].add(rs.getBigDecimal(5));
                         rows.add(row(rs.getString(1), rs.getTimestamp(2).toLocalDateTime().toLocalDate().toString(), rs.getString(3), rs.getString(4), rs.getBigDecimal(5), rs.getString(6).toLowerCase(), rs.getString(7), rs.getString(8)));
-                    }, BRANCH, java.sql.Timestamp.valueOf(p[0].atStartOfDay()), java.sql.Timestamp.valueOf(p[1].plusDays(1).atStartOfDay()));
+                    }, ph.coop.core.db.HomeBranch.code(), java.sql.Timestamp.valueOf(p[0].atStartOfDay()), java.sql.Timestamp.valueOf(p[1].plusDays(1).atStartOfDay()));
                 return new Table(List.of(text("no", "No."), date("date", "Date"), text("sale", "Sale"), text("reason", "Reason"), money("refund", "Refund"), text("status", "Status"), text("by", "Asked by"), text("decided", "Decided by")), rows,
                     row("Approved refunds", null, null, null, t[0], null, null, null), null);
             }),
@@ -109,11 +108,11 @@ class PosReports implements Provider {
                 jdbc.query("""
                         SELECT COALESCE(d.name, '(no discount name)'), COUNT(*), SUM(s.discount_total) FROM ecis_sale s LEFT JOIN ecis_discount d ON d.id = s.discount_id
                         WHERE s.branch_code = ? AND s.sale_date >= ? AND s.sale_date <= ? AND s.discount_total > 0 GROUP BY d.id, d.name ORDER BY SUM(s.discount_total) DESC
-                        """, (rs) -> { t[0] = t[0].add(rs.getBigDecimal(3)); rows.add(row(rs.getString(1), rs.getLong(2), rs.getBigDecimal(3))); }, BRANCH, p[0], p[1]);
+                        """, (rs) -> { t[0] = t[0].add(rs.getBigDecimal(3)); rows.add(row(rs.getString(1), rs.getLong(2), rs.getBigDecimal(3))); }, ph.coop.core.db.HomeBranch.code(), p[0], p[1]);
                 jdbc.query("""
                         SELECT COUNT(DISTINCT l.sale_id), COALESCE(SUM(l.promo_off), 0) FROM ecis_sale_line l JOIN ecis_sale s ON s.id = l.sale_id
                         WHERE s.branch_code = ? AND s.sale_date >= ? AND s.sale_date <= ? AND l.promo_off > 0
-                        """, (rs) -> { if (rs.getBigDecimal(2).signum() > 0) { t[0] = t[0].add(rs.getBigDecimal(2)); rows.add(row("Promotions (taken off lines)", rs.getLong(1), rs.getBigDecimal(2))); } }, BRANCH, p[0], p[1]);
+                        """, (rs) -> { if (rs.getBigDecimal(2).signum() > 0) { t[0] = t[0].add(rs.getBigDecimal(2)); rows.add(row("Promotions (taken off lines)", rs.getLong(1), rs.getBigDecimal(2))); } }, ph.coop.core.db.HomeBranch.code(), p[0], p[1]);
                 return new Table(List.of(text("kind", "Discount"), number("sales", "Sales"), money("amount", "Amount")), rows, row("Total", null, t[0]), null);
             }));
     }

@@ -18,7 +18,7 @@ vi.mock('./LoanApplicantCard', () => ({ default: () => null }))
 const approved = (releaseStatus: string | null, releasedOn: string | null = null) => ({
   item: { id: 7, documentNo: 'D7', clientId: 5, clientName: 'Member 5', typeCode: 21, typeName: 'Salary loan', refNo: 9, amount: 5000, terms: 12, status: 3, statusName: 'Approved',
     encodedByName: 'Ana', date: '2026-11-01', voucherYear: 2026, voucherControlNo: 44, branchCode: 1, waitingForDeductions: false, approvedOn: '2026-11-02', releaseStatus, releasedOn },
-  lines: [], totalDeductions: 0, netProceeds: 5000, problems: [], coMakerHolds: [],
+  lines: [], totalDeductions: 0, netProceeds: 5000, problems: [], coMakerHolds: [], boardApproval: false, dosri: null, reviews: [], reviewsAvailable: true, securities: [], lienNeeded: false, securitiesAvailable: true,
 })
 
 describe('Loan window, Loan Release step', () => {

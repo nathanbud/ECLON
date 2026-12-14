@@ -39,7 +39,10 @@ class TimeDepositMaturityController {
     private final Clock clock;
     private final FrontOfficeAccess access;
 
-    TimeDepositMaturityController(JdbcTemplate jdbc, Clock clock, FrontOfficeAccess access, ph.coop.core.businessday.BusinessDay businessDay) {
+    private final ph.coop.core.deposit.TimeDepositAccrualRun kinds;
+
+    TimeDepositMaturityController(JdbcTemplate jdbc, Clock clock, FrontOfficeAccess access, ph.coop.core.businessday.BusinessDay businessDay, ph.coop.core.deposit.TimeDepositAccrualRun kinds) {
+        this.kinds = kinds;
 
         this.businessDay = businessDay;
         this.jdbc = jdbc;
@@ -64,6 +67,7 @@ class TimeDepositMaturityController {
         int branch = branch(auth);
         if (days < 0 || days > 365) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ask for 0 to 365 days ahead.");
         LocalDate today = businessDay.today(branch);
+        List<Integer> lockIn = kinds.types(ph.coop.core.deposit.TimeDepositAccrualRun.Group.LOCK_IN), shortTerm = kinds.types(ph.coop.core.deposit.TimeDepositAccrualRun.Group.SHORT_TERM);
         List<Notice> all = jdbc.query("""
                 SELECT * FROM (
                   SELECT d.ClientIDTD AS cid, COALESCE(NULLIF(k.AccountName, ''), CONCAT_WS(', ', k.LName, k.FName)) AS cname, d.TDSLT_CODE AS slt, t.SLTypeM_DESC AS tname, d.TDREF_NO AS ref,
@@ -83,8 +87,8 @@ class TimeDepositMaturityController {
                     int terms = rs.getInt(9);
                     int slt = rs.getInt(3);
                     return new Notice(rs.getInt(1), rs.getString(2), slt, rs.getString(4), rs.getInt(5), rs.getString(6), rs.getDate(7) == null ? null : rs.getDate(7).toLocalDate(), mat,
-                        (int) ChronoUnit.DAYS.between(today, mat), terms, rate, bal, rs.getBigDecimal(12), TimeDepositRules.maturityInterest(slt, bal, rate, terms), mat.isBefore(today),
-                        TimeDepositClosureRules.HANDLED_TYPES.contains(slt) && !mat.isAfter(today));
+                        (int) ChronoUnit.DAYS.between(today, mat), terms, rate, bal, rs.getBigDecimal(12), TimeDepositRules.maturityInterest(lockIn.contains(slt), bal, rate, terms), mat.isBefore(today),
+                        (lockIn.contains(slt) || shortTerm.contains(slt)) && !mat.isAfter(today));
                 }, branch, java.sql.Date.valueOf(today.minusDays(LOOK_BACK_DAYS)), java.sql.Date.valueOf(today.plusDays(days)));
         int overdue = (int) all.stream().filter(Notice::overdue).count();
         int soon = (int) all.stream().filter((n) -> !n.overdue() && n.daysLeft() <= 7).count();

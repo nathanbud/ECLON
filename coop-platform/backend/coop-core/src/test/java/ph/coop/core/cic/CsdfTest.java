@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import ph.coop.core.cic.Csdf.Rec;
 import ph.coop.core.cic.Csdf1.Loan;
 import ph.coop.core.cic.Csdf1.Subject;
+import ph.coop.core.loan.LoanAging.Standing;
 
 /** The CSDF line format and mapping CSDF-1, with values and shapes taken from the cooperative's own November 2025 submission file. */
 class CsdfTest {
@@ -48,7 +49,7 @@ class CsdfTest {
     void subjectsAndContractsAreNumberedAsInTheOldFile() {
         assertEquals("01000100523", Csdf1.subjectKey(1, 100523));
         assertEquals(11, Csdf1.subjectKey(1, 100523).length());
-        assertEquals("0001210000004321", Csdf1.contractNo(1, 21, 4321));
+        assertEquals("0112210000004321", Csdf1.contractNo(1, 21, 4321));
         assertEquals(16, Csdf1.contractNo(1, 21, 4321).length());
     }
 
@@ -135,7 +136,7 @@ class CsdfTest {
         assertEquals(Csdf1.CI_WIDTH, r.fields.length);
         assertEquals("01000100523", r.get("E"));
         assertEquals("B", r.get("F"));
-        assertEquals("0001210000004321", r.get("G"));
+        assertEquals("0112210000004321", r.get("G"));
         assertEquals("15", r.get("H"), "the CIC contract type of the loan type");
         assertEquals("AC", r.get("I"));
         assertEquals("PHP", r.get("K"));
@@ -145,7 +146,8 @@ class CsdfTest {
         assertEquals("15122024", r.get("Q"), "last payment");
         assertEquals("50000", r.get("T"), "whole pesos");
         assertEquals("M", r.get("X"));
-        assertEquals("30124", r.get("AH"), "outstanding balance");
+        assertEquals("30124", r.get("AF"), "outstanding balance, the template's column AF");
+        assertEquals("", r.get("AH"), "AH is the overdue amount, not the balance");
         assertEquals("", r.get("J"), "left empty: not verified");
         assertEquals("", r.get("AI"), "left empty: not verified");
     }
@@ -159,6 +161,7 @@ class CsdfTest {
         assertEquals("50000", r.get("T"));
         assertEquals("50000", r.get("Y"), "the amount is repeated, as in the old file");
         assertEquals("NA", r.get("U"));
+        assertEquals("30124", r.get("W"), "utilisation / outstanding balance");
         assertEquals("", r.get("X"));
     }
 
@@ -174,5 +177,83 @@ class CsdfTest {
         assertFalse(Csdf1.UNVERIFIED.isEmpty());
         assertTrue(Csdf1.UNVERIFIED.stream().anyMatch((s) -> s.contains("overdue days bucket")));
         assertEquals(List.of("ID", "CI", "CN"), List.of(Csdf1.individual(subject("1", "1", "", ""), P, CUT).type, Csdf1.contract(loan(4, 15), P, CUT).type, Csdf1.contract(loan(9, 15), P, CUT).type));
+    }
+
+    /** 24 monthly instalments of 2,500 principal and 300 interest; 3 of the 14 unpaid are due, 7,500 principal 45 days late. */
+    private static final Standing LATE = new Standing(24, new BigDecimal("2800.00"), LocalDate.of(2024, 4, 1), LocalDate.of(2025, 1, 1), new BigDecimal("2800.00"), 14, 3,
+        new BigDecimal("7500.00"), 45);
+
+    private static Loan withStatus(int mode, Integer status, Standing s, LocalDate closedOn) {
+        Loan l = loan(mode, 15);
+        return new Loan(l.branch(), l.clientId(), l.typeCode(), l.refNo(), l.cicType(), l.amount(), l.released(), l.matures(), l.lastPayment(), l.paymentMode(),
+            closedOn == null ? l.balance() : BigDecimal.ZERO, status, new BigDecimal("2800.40"), closedOn, s);
+    }
+
+    @Test
+    void anInstalmentLoanCarriesItsScheduleAndWhatIsPastDue() {
+        Rec r = Csdf1.contract(withStatus(4, 12, LATE, null), P, CUT);
+        assertEquals("AC", r.get("I"));
+        assertEquals("PD", r.get("J"), "past due");
+        assertEquals("24", r.get("U"), "number of instalments");
+        assertEquals("2800", r.get("Z"), "instalment amount");
+        assertEquals("01042024", r.get("AA"), "first payment date");
+        assertEquals("2800", r.get("AB"), "last payment amount");
+        assertEquals("01012025", r.get("AC"), "next payment date");
+        assertEquals("2800", r.get("AD"), "next payment");
+        assertEquals("14", r.get("AE"), "instalments still to pay");
+        assertEquals("30124", r.get("AF"), "outstanding balance");
+        assertEquals("3", r.get("AG"), "instalments overdue");
+        assertEquals("7500", r.get("AH"), "overdue amount");
+        assertEquals("2", r.get("AI"), "31 to 60 days");
+        assertEquals("", r.get("P"), "not closed");
+    }
+
+    @Test
+    void aLoanPayingAsAgreedHasNoStatusAndBucketZero() {
+        Standing current = new Standing(24, new BigDecimal("2800"), LocalDate.of(2024, 4, 1), LocalDate.of(2025, 1, 1), new BigDecimal("2800"), 12, 0, BigDecimal.ZERO, 0);
+        Rec r = Csdf1.contract(withStatus(4, 11, current, null), P, CUT);
+        assertEquals("", r.get("J"));
+        assertEquals("0", r.get("AH"));
+        assertEquals("0", r.get("AG"));
+        assertEquals("0", r.get("AI"));
+    }
+
+    @Test
+    void writtenOffAndLitigationLoansSaySo() {
+        assertEquals("WO", Csdf1.contract(withStatus(4, 13, LATE, null), P, CUT).get("J"));
+        assertEquals("LT", Csdf1.contract(withStatus(4, 14, LATE, null), P, CUT).get("J"));
+        assertEquals("LT", Csdf1.contract(withStatus(9, 14, LATE, null), P, CUT).get("J"), "the CN list has LT too");
+    }
+
+    @Test
+    void aPaidOffLoanIsSentClosedWithNothingOwed() {
+        Rec r = Csdf1.contract(withStatus(4, 12, LATE, LocalDate.of(2024, 12, 20)), P, CUT);
+        assertEquals("CL", r.get("I"));
+        assertEquals("20122024", r.get("P"), "date paid off");
+        assertEquals("", r.get("J"));
+        assertEquals("0", r.get("AF"));
+        assertEquals("0", r.get("AE"));
+        assertEquals("0", r.get("AG"));
+        assertEquals("0", r.get("AH"));
+        assertEquals("0", r.get("AI"));
+        assertEquals("", r.get("AC"), "no next payment");
+        Rec cn = Csdf1.contract(withStatus(9, 12, LATE, LocalDate.of(2024, 12, 20)), P, CUT);
+        assertEquals("CL", cn.get("I"));
+        assertEquals("0", cn.get("W"));
+        assertEquals("0", cn.get("X"));
+    }
+
+    @Test
+    void aLumpSumLoanShowsWhatIsPastDueByItsAmountNotAStatus() {
+        Rec r = Csdf1.contract(withStatus(9, 12, LATE, null), P, CUT);
+        assertEquals("7500", r.get("X"), "overdue payments amount");
+        assertEquals("", r.get("J"), "the CIC's non-installment statuses have no past due");
+    }
+
+    @Test
+    void daysLateFallInTheCicBuckets() {
+        long[] days = {0, 1, 30, 31, 60, 61, 90, 91, 180, 181, 365, 366};
+        String[] want = {"0", "1", "1", "2", "2", "3", "3", "4", "4", "5", "5", "6"};
+        for (int i = 0; i < days.length; i++) assertEquals(want[i], Csdf1.overdueBucket(days[i]), days[i] + " days");
     }
 }

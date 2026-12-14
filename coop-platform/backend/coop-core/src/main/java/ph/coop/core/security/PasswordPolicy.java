@@ -16,7 +16,10 @@ import java.util.Set;
  */
 final class PasswordPolicy {
 
-    static final int MIN_LENGTH = 8;
+    /** The shortest password allowed, at least 8 (Settings > System > Policies). */
+    static int minLength() {
+        return Math.max(8, ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.PASSWORD_MIN_LENGTH));
+    }
     static final int MAX_LENGTH = 128;
     static final int TEMP_LENGTH = 12;
     static final int DEFAULT_HOURS = 24;
@@ -43,7 +46,8 @@ final class PasswordPolicy {
 
     /** Why a new password is not acceptable, or null when it is. */
     static String problem(String next, String username, String current) {
-        if (next == null || next.length() < MIN_LENGTH) return "The new password must be at least " + MIN_LENGTH + " characters.";
+        int min = minLength();
+        if (next == null || next.length() < min) return "The new password must be at least " + min + " characters.";
         if (next.length() > MAX_LENGTH) return "The new password can be at most " + MAX_LENGTH + " characters.";
         if (next.equals(current)) return "Choose a password different from the temporary one.";
         if (username != null && next.equalsIgnoreCase(username)) return "The password cannot be your username.";

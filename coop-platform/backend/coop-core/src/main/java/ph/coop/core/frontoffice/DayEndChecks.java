@@ -17,17 +17,35 @@ import ph.coop.core.frontoffice.HandoverRules.Drawer;
 
 /**
  * What End Day checks before closing a business day, read only. Must pass (End Day needs a reason otherwise): every teller who handled cash that day
- * counted and closed the drawer, no hand-off of cash is waiting, and every voucher posted that day balances (its lines add up to zero). For review:
- * vouchers dated that day still waiting for approval or posting, supervisor approvals and front-office drafts still open, and drawers closed with
- * a difference. A table this database does not have yet counts as nothing waiting.
+ * counted and closed the drawer, no hand-off of cash is waiting, and every voucher posted that day balances (its lines add up to zero), and every
+ * drawer's shortage or overage is posted. For review:
+ * vouchers dated that day still waiting for approval or posting, supervisor approvals and front-office drafts still open. A drawer whose latest count
+ * has a shortage or overage not posted must be put right first (CashDifferenceController). A table this database does not have yet counts as nothing waiting.
  */
 @Component
 public class DayEndChecks {
 
     private final JdbcTemplate jdbc;
+    private final ph.coop.core.db.Db db;
 
-    DayEndChecks(JdbcTemplate jdbc) {
+    private final ph.coop.core.accounting.DailyReconciliation reconciliation;
+
+    DayEndChecks(JdbcTemplate jdbc, ph.coop.core.db.Db db, VoucherPayableReports vouchers, ph.coop.core.accounting.ProductRoles roles,
+                 ph.coop.core.accounting.DailyReconciliation reconciliation) {
+        this.reconciliation = reconciliation;
         this.jdbc = jdbc;
+        this.db = db;
+        this.vouchers = vouchers;
+        this.roles = roles;
+    }
+
+    private final VoucherPayableReports vouchers;
+    private final ph.coop.core.accounting.ProductRoles roles;
+
+    /** Vouchers payable waiting longer than this are listed for review at End Day. */
+    /** Vouchers payable not collected after this many days are listed for review (Settings > System > Policies). */
+    static int uncollectedDays() {
+        return ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.VOUCHER_UNCOLLECTED_DAYS);
     }
 
     public List<Check> checks(int branch, LocalDate day) {
@@ -35,12 +53,33 @@ public class DayEndChecks {
         out.add(drawers(branch, day));
         out.add(handoffs(branch));
         out.add(balanced(branch, day));
+        out.add(reconciled(branch, day));
+        out.add(suspense(branch, day));
         out.add(waitingVouchers(branch, day));
         out.add(approvals(branch));
         out.add(drafts(branch));
         out.add(differences(branch, day));
+        Check uncollected = uncollected(branch, day);
+        if (uncollected != null) out.add(uncollected);
         out.add(posted(branch, day));
         return out;
+    }
+
+    /**
+     * To review, never blocking: vouchers payable not collected after {@link #uncollectedDays()} days (a member who did not come back, or a voucher released
+     * by mistake), with the longest wait. Left out where no vouchers payable type is chosen.
+     */
+    private Check uncollected(int branch, LocalDate day) {
+        Integer vp = roles.vouchersPayableOrNull(branch);
+        if (vp == null) return null;
+        int uncollected = uncollectedDays();
+        String label = "Vouchers payable collected within " + uncollected + " days";
+        var late = vouchers.waiting(branch, vp, day).stream().filter((w) -> UnclaimedVouchers.daysWaiting(w.since(), day) > uncollected).toList();
+        if (late.isEmpty()) return new Check("uncollected", label, true, "None has waited longer.", false);
+        BigDecimal total = late.stream().map(VoucherPayableReports.Waiting::balance).reduce(BigDecimal.ZERO, BigDecimal::add);
+        long oldest = UnclaimedVouchers.daysWaiting(late.get(0).since(), day);
+        return new Check("uncollected", label, false, late.size() + (late.size() == 1 ? " member has" : " members have") + " not collected " + peso(total)
+            + " (the longest for " + oldest + " days). See Reports > Front office > Vouchers payable not yet collected.", false);
     }
 
     private static String join(List<String> items) {
@@ -97,6 +136,49 @@ public class DayEndChecks {
             : new Check("balanced", label, false, "Not balanced: " + join(off) + ". Tell the accountant.", true);
     }
 
+    /**
+     * The day's reconciliation: the members' ledgers and their control accounts moved by the same amounts that day. A difference means a posting wrote one
+     * side and not the other, or the wrong account; it must be found before the day is closed.
+     */
+    private Check reconciled(int branch, LocalDate day) {
+        String label = "Members' ledgers agree with their control accounts";
+        List<ph.coop.core.accounting.SlReconciliation.Group> off;
+        try {
+            off = reconciliation.differences(branch, day);
+        } catch (DataAccessException e) {
+            return new Check("reconciled", label, false, "The day's movements could not be compared (" + e.getMostSpecificCause().getMessage() + "). Tell the accountant.", true);
+        }
+        if (off.isEmpty()) return new Check("reconciled", label, true, "The day's movements on members' accounts equal those on their control accounts.", true);
+        List<String> items = off.stream().map((g) -> g.title() + " (members " + peso(g.members()) + ", ledger " + peso(g.ledger()) + ")").toList();
+        return new Check("reconciled", label, false, "Moved differently today: " + join(items) + ". Tell the accountant; Reports > SL reconciliation shows the accounts.", true);
+    }
+
+    /**
+     * The suspense account (policy {@code gl.suspense}): what is still in it and how much of that has waited longer than the policy's days, oldest first
+     * (each clearing is taken against the oldest amount, {@link ph.coop.core.accounting.SuspenseAging}). For review; nothing chosen means nothing to list.
+     */
+    private Check suspense(int branch, LocalDate day) {
+        String label = "Suspense account cleared on time";
+        String account = ph.coop.core.config.Policies.chosenAccountNow(ph.coop.core.config.Policies.SUSPENSE);
+        if (account == null) return new Check("suspense", label, true, "No suspense account is chosen (Settings > System > Policies).", false);
+        int days = ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.SUSPENSE_DAYS);
+        java.sql.Date upTo = java.sql.Date.valueOf(day), since = java.sql.Date.valueOf(day.minusDays(days));
+        Map<String, Object> t = jdbc.queryForMap("""
+                SELECT COALESCE(SUM(GLTransDR_AMT), 0) + COALESCE(SUM(GLTransCR_AMT), 0) AS bal,
+                  COALESCE(SUM(CASE WHEN GLTransTR_DATE > ? THEN GLTransDR_AMT ELSE 0 END), 0) AS dr,
+                  COALESCE(SUM(CASE WHEN GLTransTR_DATE > ? THEN -GLTransCR_AMT ELSE 0 END), 0) AS cr
+                FROM gltrans WHERE GLTransBR_CODE = ? AND GLTransACCT_CODE = ? AND GLTransTR_DATE <= ? AND GLTransTR_CODE <> ?
+                """, since, since, branch, account, upTo, ph.coop.core.accounting.close.ClosedBooks.PROFIT_LOSS_SUMMARY);
+        BigDecimal balance = (BigDecimal) t.get("bal");
+        if (balance.abs().compareTo(new BigDecimal("0.005")) < 0) return new Check("suspense", label, true, "Nothing is waiting in the suspense account " + account + ".", false);
+        BigDecimal recent = balance.signum() > 0 ? (BigDecimal) t.get("dr") : (BigDecimal) t.get("cr");
+        BigDecimal aged = ph.coop.core.accounting.SuspenseAging.aged(balance, recent);
+        if (aged.signum() == 0)
+            return new Check("suspense", label, true, peso(balance.abs()) + " is in the suspense account " + account + ", all of it from the last " + days + " days.", false);
+        return new Check("suspense", label, false, peso(aged) + " of the " + peso(balance.abs()) + " in the suspense account " + account + " has waited longer than " + days
+            + " days. Tell the accountant to move it to the right accounts (Back Office > General Journal).", false);
+    }
+
     /** Vouchers dated that day that are encoded but not yet approved or posted, by kind. */
     private Check waitingVouchers(int branch, LocalDate day) {
         Map<String, Integer> byKind = new LinkedHashMap<>();
@@ -129,20 +211,38 @@ public class DayEndChecks {
             : new Check("drafts", label, false, n + (n == 1 ? " draft is" : " drafts are") + " not posted. Drafts are never posted by themselves.", false);
     }
 
-    /** Drawers counted that day with a difference between the count and what the ledger expected. */
+    /**
+     * Drawers whose latest count that day has a difference (short or over) not yet posted (Handover, Cash differences; {@code ecis_cash_difference}): must
+     * pass, since until it is posted the books say the drawer holds cash it does not. Where cash differences are not set up, differences are only for review.
+     */
     private Check differences(int branch, LocalDate day) {
-        List<String> diffs = new ArrayList<>();
+        String label = "Cash shortages and overages posted";
+        List<String> open = new ArrayList<>();
+        List<String> done = new ArrayList<>();
+        boolean posting = db.tableExists("ecis_cash_difference");
         try {
-            jdbc.query("""
-                    SELECT event, number, variance FROM ecis_drawer_close WHERE branch_code = ? AND tr_date = ? AND ABS(variance) >= 0.005 ORDER BY event, number, id
-                    """, (rs) -> { diffs.add(new Drawer(rs.getInt(1), rs.getInt(2)).label() + " " + (rs.getBigDecimal(3).signum() > 0 ? "over " : "short ") + peso(rs.getBigDecimal(3).abs())); },
+            Map<String, Object[]> latest = new LinkedHashMap<>();
+            jdbc.query("SELECT id, event, number, variance FROM ecis_drawer_close WHERE branch_code = ? AND tr_date = ? ORDER BY event, number, id",
+                (rs) -> { latest.put(rs.getInt(2) + "/" + rs.getInt(3), new Object[] {rs.getLong(1), new Drawer(rs.getInt(2), rs.getInt(3)), rs.getBigDecimal(4)}); },
                 branch, java.sql.Date.valueOf(day));
+            Set<Long> posted = new HashSet<>();
+            if (posting) jdbc.query("SELECT drawer_close_id FROM ecis_cash_difference WHERE branch_code = ? AND tr_date = ?", (rs) -> { posted.add(rs.getLong(1)); },
+                branch, java.sql.Date.valueOf(day));
+            for (Object[] c : latest.values()) {
+                BigDecimal v = (BigDecimal) c[2];
+                if (!CashDifferenceRules.isDifference(v)) continue;
+                String what = ((Drawer) c[1]).label() + " " + (v.signum() > 0 ? "over " : "short ") + peso(v.abs());
+                (posted.contains((Long) c[0]) ? done : open).add(what);
+            }
         } catch (DataAccessException e) {
             // drawer controls are not set up yet
         }
-        String label = "Drawers counted without a difference";
-        return diffs.isEmpty() ? new Check("differences", label, true, "No differences.", false)
-            : new Check("differences", label, false, "Counted with a difference: " + join(diffs) + ". The reasons were given at the count.", false);
+        if (!posting)
+            return open.isEmpty() ? new Check("differences", "Drawers counted without a difference", true, "No differences.", false)
+                : new Check("differences", "Drawers counted without a difference", false, "Counted with a difference: " + join(open) + ". The reasons were given at the count.", false);
+        if (!open.isEmpty())
+            return new Check("differences", label, false, "Not posted yet: " + join(open) + ". A head cashier who did not count the drawer posts it on Front Office > Handover, Cash differences.", true);
+        return new Check("differences", label, true, done.isEmpty() ? "No drawer was counted with a difference." : "Posted: " + join(done) + ".", true);
     }
 
     private Check posted(int branch, LocalDate day) {

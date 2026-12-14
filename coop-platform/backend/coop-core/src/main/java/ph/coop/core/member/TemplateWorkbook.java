@@ -18,10 +18,10 @@ public final class TemplateWorkbook {
     private TemplateWorkbook() {}
 
     static final List<String> COLUMNS = List.of("LName", "FName", "MName", "SName", "DateOfBirth", "Gender", "CivilStatus", "MemberType", "CellNum", "EmailAddress",
-        "ResAddStreet", "ResAddBarangay", "ResAddCity", "ResAddProvince", "ResAddZipCode", "Profession", "BusName", "BusJobTitle");
+        "ResAddStreet", "ResAddBarangay", "ResAddCity", "ResAddProvince", "ResAddZipCode", "BusName", "BusJobTitle");
 
     private static final List<String> EXAMPLE = List.of("Reyes", "Ana", "Santos", "", "1990-02-03", "Female", "Single", "Regular", "09171234567", "ana@example.com",
-        "12 Rizal St", "Poblacion", "Baguio City", "Benguet", "2600", "Teacher", "", "");
+        "12 Rizal St", "Poblacion", "Baguio City", "Benguet", "2600", "", "");
 
     private static final List<String[]> NOTES = List.of(
         new String[] {"LName", "Required", "Last name."},
@@ -31,7 +31,7 @@ public final class TemplateWorkbook {
         new String[] {"Gender", "Required", "A name from the list on this sheet, or its code."},
         new String[] {"CivilStatus", "Required", "A name from the list on this sheet, or its code."},
         new String[] {"MemberType", "", "Regular or Associate. Regular if left empty."},
-        new String[] {"CellNum, EmailAddress, Res..., Profession, Bus...", "", "Optional profile details."},
+        new String[] {"CellNum, EmailAddress, Res..., Bus...", "", "Optional profile details."},
         new String[] {"Other columns", "", "Any other column named like a profile field is filled in too; columns the system does not know are ignored."},
         new String[] {"Not in a list", "", "Photos and fingerprints are added afterwards on each member."});
 

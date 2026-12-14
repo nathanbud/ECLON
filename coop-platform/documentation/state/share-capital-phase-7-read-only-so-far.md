@@ -7,3 +7,9 @@ Needs V011 (INSERT on `sldtl`), a drawer, a department and `access_trans` CAN_NE
 Receipt number: typed (up to 8 letters/digits) or `*` plus 7 digits (the real source of the old pre-printed numbers is still unknown). **Share withdrawals are encoded** (`POST /api/front-office/share-withdrawals`, Withdraw button on the Share Capital tab, `ShareWithdrawalController`): a back-office Cash Voucher (module 2, type 21, tag 2) debiting the share capital and crediting the member's vouchers-payable account, mapped in `documentation/share-withdrawal-posting-map.md`; approved and posted on Disburse by `LoanReleaseController` (three different people), tested by `ShareWithdrawalPostingTest`. **Paying the cash out of vouchers payable is built** (`VoucherPayoutController`, Cash Voucher payment module 2 type 24, the whole balance from the cashier's own drawer, posted at once; see the Cash and teller entry).
 Not built: cheque payments, subscriptions, certificates.
 New control numbers use `Db.nextControlNumber` (`ORDER BY ... LIMIT 1 FOR UPDATE`, PostgreSQL-safe), not `MAX() ... FOR UPDATE`.
+
+## As summarised in CLAUDE.md until 2026-12-02
+
+- **Share capital (phase 7, read-only so far)**: legacy share capital is subsidiary ledger class 31: accounts in `sc` (type names in `sltype`: Paid up Share Cap, Dep for Cap Subs, preferred types), movements in `sldtl` (credits negative, no stored balance; balance = -SUM(AMT) per type and reference number), event 11. `GET /api/members/{b}/{c}/shares` and `.../shares/{type}/{ref}` (ledger history with running balance); … Full detail: `coop-platform/documentation/state/share-capital-phase-7-read-only-so-far.md`.
+
+**Share Capital tab layout** (2026-12-03): figures (total, on hold) and one card per account as on the Loans and Savings tabs (shared `ui/AccountCard.tsx`), with a bar towards the type's minimum share capital (green reached, amber short); `profile/ShareCapital.test.tsx`.

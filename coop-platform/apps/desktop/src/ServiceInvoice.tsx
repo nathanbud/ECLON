@@ -9,7 +9,7 @@ const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
  * Prints the page. In the desktop app it goes straight to the computer's default printer with no print window; in a browser, or if the desktop app cannot reach the printer,
  * the usual print window opens (a browser never allows printing without it).
  */
-async function printNow(): Promise<string | null> {
+export async function printNow(): Promise<string | null> {
   if (inTauri) {
     try {
       const { invoke } = await import('@tauri-apps/api/core')

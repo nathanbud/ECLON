@@ -30,13 +30,9 @@ final class DraftPostRules {
     static final int RECEIPT = 10, CASH_VOUCHER = 21, CHECK_VOUCHER = 22, MISC_DISBURSEMENT = 24;
     static final int PAYABLE_CLASS = 29, SAVINGS_CLASS = 22;
 
-    /** The cash and cash-items accounts of the drawers and the vault: the window side of a receipt or a payment. */
-    static final Set<String> CASH_ACCOUNTS = Set.of("10001", "10002", "10003", "10004", "100111", "100112", "100113", "100114");
-
     /** One draft line, read: + debit, - credit; slc and slt null for a plain ledger line, refNo the member's account number. */
     record In(int n, String account, Integer slc, Integer slt, Integer refNo, BigDecimal amount, int dept) {
         boolean member() { return slc != null && slc > 0; }
-        boolean cash() { return CASH_ACCOUNTS.contains(account); }
     }
 
     /** What the draft would write, without the window's cash line: the other lines (+ debit, - credit), the cash total and the problems. */
@@ -71,7 +67,7 @@ final class DraftPostRules {
      * Checks a balanced draft's lines for its kind. {@code payableAccount} is the ledger account of an active vouchers-payable account (type 1),
      * which a Cash Voucher credits; {@code bankAccount} the ledger account of the bank chosen for a Check Voucher (null when none chosen).
      */
-    static Plan plan(int trCode, List<In> lines, boolean balanced, Integer clientId, String payorName, String payableAccount, String bankAccount) {
+    static Plan plan(int trCode, List<In> lines, Set<String> cashAccounts, boolean balanced, Integer clientId, String payorName, String payableAccount, String bankAccount) {
         Kind kind = kindOf(trCode);
         List<String> p = new ArrayList<>();
         if (kind == null) {
@@ -85,7 +81,7 @@ final class DraftPostRules {
         switch (kind) {
             case OTHER_RECEIPT -> {
                 for (In l : lines) {
-                    if (l.cash()) {
+                    if (cashAccounts.contains(l.account())) {
                         if (l.amount().signum() < 0) p.add("Entry " + l.n() + ": a receipt takes cash in; the cash entries must be debits.");
                         continue;
                     }
@@ -98,7 +94,7 @@ final class DraftPostRules {
             }
             case MIXED_PAYMENT -> {
                 for (In l : lines) {
-                    if (l.cash()) {
+                    if (cashAccounts.contains(l.account())) {
                         if (l.amount().signum() > 0) p.add("Entry " + l.n() + ": a payment takes cash out; the cash entries must be credits.");
                         continue;
                     }
@@ -118,7 +114,7 @@ final class DraftPostRules {
                         }
                         continue;
                     }
-                    if (l.cash()) p.add("Entry " + l.n() + ": a Cash Voucher does not touch the cash; the payee is paid afterwards on Disburse.");
+                    if (cashAccounts.contains(l.account())) p.add("Entry " + l.n() + ": a Cash Voucher does not touch the cash; the payee is paid afterwards on Disburse.");
                     if (l.member()) p.add("Entry " + l.n() + ": a Cash Voucher's debits are ledger accounts (an expense, an asset), not a member's account.");
                     kept.add(l);
                     total = total.add(l.amount());
@@ -132,7 +128,7 @@ final class DraftPostRules {
                         else if (!bankAccount.equals(l.account()) || l.member()) p.add("Entry " + l.n() + ": the credit of a Check Voucher is the bank account the cheque is drawn on (" + bankAccount + ").");
                         continue;
                     }
-                    if (l.cash()) p.add("Entry " + l.n() + ": a Check Voucher pays by cheque, not cash.");
+                    if (cashAccounts.contains(l.account())) p.add("Entry " + l.n() + ": a Check Voucher pays by cheque, not cash.");
                     if (l.member() && l.slc() != PAYABLE_CLASS && l.slc() != SAVINGS_CLASS) p.add("Entry " + l.n() + ": a cheque pays a member's vouchers payable or savings; use the member's own screens for the rest.");
                     if (l.member() && l.refNo() == null) p.add("Entry " + l.n() + " needs the account number.");
                     kept.add(l);

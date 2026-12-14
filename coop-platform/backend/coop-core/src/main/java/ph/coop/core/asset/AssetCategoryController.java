@@ -51,21 +51,21 @@ class AssetCategoryController {
 
     @GetMapping
     List<Category> list() {
-        return jdbc.query(SELECT + " WHERE branch_code = ? ORDER BY name", AssetCategoryController::map, InventorySupport.BRANCH);
+        return jdbc.query(SELECT + " WHERE branch_code = ? ORDER BY name", AssetCategoryController::map, ph.coop.core.db.HomeBranch.code());
     }
 
     @GetMapping("/{id}")
     Category get(@PathVariable long id) {
-        List<Category> c = jdbc.query(SELECT + " WHERE branch_code = ? AND id = ?", AssetCategoryController::map, InventorySupport.BRANCH, id);
+        List<Category> c = jdbc.query(SELECT + " WHERE branch_code = ? AND id = ?", AssetCategoryController::map, ph.coop.core.db.HomeBranch.code(), id);
         if (c.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such asset category.");
         return c.get(0);
     }
 
     private void check(CategoryIn in, String asset, String accum, String expense, int life, BigDecimal salvage) {
         if (in.name() == null || in.name().isBlank() || in.name().length() > 60) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Give the category's name (60 characters at most).");
-        assets.requireUsableAccount(InventorySupport.BRANCH, asset, "Asset account");
-        assets.requireUsableAccount(InventorySupport.BRANCH, accum, "Accumulated depreciation account");
-        assets.requireUsableAccount(InventorySupport.BRANCH, expense, "Depreciation expense account");
+        assets.requireUsableAccount(ph.coop.core.db.HomeBranch.code(), asset, "Asset account");
+        assets.requireUsableAccount(ph.coop.core.db.HomeBranch.code(), accum, "Accumulated depreciation account");
+        assets.requireUsableAccount(ph.coop.core.db.HomeBranch.code(), expense, "Depreciation expense account");
         if (asset.equals(accum) || asset.equals(expense) || accum.equals(expense)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The asset, accumulated depreciation and expense accounts must be three different accounts.");
         if (life < 1 || life > 600) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The useful life is 1 to 600 months.");
         if (salvage.signum() < 0 || salvage.compareTo(new BigDecimal("100")) > 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The salvage percent is 0 to 100.");
@@ -79,10 +79,10 @@ class AssetCategoryController {
         int life = in.lifeMonths() == null ? 0 : in.lifeMonths();
         BigDecimal salvage = in.salvagePercent() == null ? BigDecimal.ZERO : in.salvagePercent();
         check(in, asset, accum, expense, life, salvage);
-        Integer dup = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_asset_category WHERE branch_code = ? AND name = ?", Integer.class, InventorySupport.BRANCH, in.name().trim());
+        Integer dup = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_asset_category WHERE branch_code = ? AND name = ?", Integer.class, ph.coop.core.db.HomeBranch.code(), in.name().trim());
         if (dup != null && dup > 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "There is already a category " + in.name().trim() + ".");
         long id = db.insertReturningId("INSERT INTO ecis_asset_category (branch_code, name, asset_account, accum_account, expense_account, life_months, salvage_percent, active) VALUES (?, ?, ?, ?, ?, ?, ?, 1)", "id",
-            InventorySupport.BRANCH, in.name().trim(), asset, accum, expense, life, salvage);
+            ph.coop.core.db.HomeBranch.code(), in.name().trim(), asset, accum, expense, life, salvage);
         support.audit(auth, "asset.category.create", "ecis_asset_category", in.name().trim(), asset + " / " + accum + " / " + expense + ", " + life + " months");
         return get(id);
     }

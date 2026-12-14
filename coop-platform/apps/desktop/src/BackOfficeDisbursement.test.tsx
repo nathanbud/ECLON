@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DraftPostPlan, FoDraftPayload, Me, VoucherSetup, WaitingVoucher } from './api'
 import BackOfficePage from './BackOfficePage'
+import { Notices } from './ui/notices'
 import { AppThemeProvider } from './theme'
 
 vi.mock('./session', () => ({ useMe: () => ({ username: 'maker', name: 'Maker', roles: ['ROLE_ACCOUNTANT'], canEdit: false, canApprove: false, admin: false, mustChangePassword: false, branchCode: 1 }) as Me }))
@@ -28,7 +29,7 @@ vi.mock('./api', async (orig) => ({
   listJournals: vi.fn(async () => []),
   listBackOfficeTypes: vi.fn(async (module: number) => module === 2
     ? [
-        { id: 20, name: 'Loan Voucher', code: 'LV', entries: 2146, lastUsed: '2026-04-24', entry: null, madeElsewhere: 'Made by the Loan Module when a loan application is approved; released on Front Office > Disburse.' },
+        { id: 20, name: 'Loan Voucher', code: 'LV', entries: 2146, lastUsed: '2026-04-24', entry: null, madeElsewhere: 'Made by the Loan Module when a loan application is approved; released on Front Office > Disbursements.' },
         { id: 21, name: 'Cash Voucher', code: 'CV', entries: 39884, lastUsed: '2026-04-24', entry: 'CV', madeElsewhere: null },
         { id: 22, name: 'Check Voucher', code: 'CKV', entries: 1153, lastUsed: '2026-04-20', entry: 'CKV', madeElsewhere: null },
         { id: 25, name: 'Encashment', code: 'ENC', entries: 0, lastUsed: null, entry: null, madeElsewhere: null },
@@ -52,7 +53,7 @@ vi.mock('./api', async (orig) => ({
 
 function show() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(<QueryClientProvider client={qc}><AppThemeProvider><BackOfficePage initialTab="Disbursements" /></AppThemeProvider></QueryClientProvider>)
+  render(<QueryClientProvider client={qc}><AppThemeProvider><BackOfficePage initialTab="Disbursements" /><Notices /></AppThemeProvider></QueryClientProvider>)
 }
 type User = ReturnType<typeof userEvent.setup>
 const fillVoucher = async (user: User) => {
@@ -77,11 +78,11 @@ describe('Back Office: Disbursement Transactions', () => {
   it('is the second window, with every disbursement type of the old system and the vouchers waiting', async () => {
     show()
     expect(screen.getByRole('tab', { name: 'Disbursement Transactions' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('combobox', { name: 'Trans. type' })).toHaveTextContent('Cash Voucher')
+    expect(screen.getByRole('combobox', { name: 'Transaction type' })).toHaveTextContent('Cash Voucher')
     const row = (await screen.findByText('00000812')).closest('tr')!
     expect(within(row).getByRole('img', { name: /At step 2 of 3: Review/ })).toBeInTheDocument()
     const user = userEvent.setup()
-    await user.click(screen.getByRole('combobox', { name: 'Trans. type' }))
+    await user.click(screen.getByRole('combobox', { name: 'Transaction type' }))
     expect(await screen.findByRole('option', { name: /Check Voucher.*CKV · 1,153 in the old data/ })).toBeInTheDocument()
     await user.click(screen.getByRole('option', { name: /^Loan Voucher/ }))
     expect(screen.getByText(/Made by the Loan Module/)).toBeInTheDocument()
@@ -92,7 +93,6 @@ describe('Back Office: Disbursement Transactions', () => {
     show()
     const user = userEvent.setup()
     await screen.findByText('00000812')
-    await user.click(screen.getByRole('button', { name: 'New' }))
     expect(screen.getByText(/20201/)).toBeInTheDocument()
     await fillVoucher(user)
     const save = screen.getByRole('button', { name: /save and send for approval/i })
@@ -113,7 +113,6 @@ describe('Back Office: Disbursement Transactions', () => {
     show()
     const user = userEvent.setup()
     await screen.findByText('00000812')
-    await user.click(screen.getByRole('button', { name: 'New' }))
     await fillVoucher(user)
     await user.click(screen.getByRole('button', { name: /save and send for approval/i }))
     expect(await screen.findByText(/no department set/)).toBeInTheDocument()
@@ -125,9 +124,8 @@ describe('Back Office: Disbursement Transactions', () => {
     show()
     const user = userEvent.setup()
     await screen.findByText('00000812')
-    await user.click(screen.getByRole('combobox', { name: 'Trans. type' }))
+    await user.click(screen.getByRole('combobox', { name: 'Transaction type' }))
     await user.click(await screen.findByRole('option', { name: /^Check Voucher/ }))
-    await user.click(screen.getByRole('button', { name: 'New' }))
     await fillVoucher(user)
     expect(screen.getByText(/To save, fill in the And\/Or/)).toBeInTheDocument()
     const payee = screen.getByLabelText(/^And\/Or/)
@@ -146,11 +144,12 @@ describe('Back Office: Disbursement Transactions', () => {
     expect(posted.mock.calls[0]).toEqual(expect.arrayContaining([55, expect.objectContaining({ cheque: expect.objectContaining({ bankId: 3, number: '00451', payee: 'Ben Cruz' }) })]))
   }, 60_000)
 
-  it('does not offer New without the right to make that voucher, and says why', async () => {
+  it('opens on a new voucher, or without the right to make one shows only the waiting ones and says why', async () => {
     setup = { ...setup, mayCashVoucher: false }
     show()
     await screen.findByText('00000812')
-    expect(screen.getByRole('button', { name: 'New' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /save and send for approval/i })).not.toBeInTheDocument()
+    expect(screen.getByText(/You need New on Cash Voucher/)).toBeInTheDocument()
   })
 
   it('shows a waiting voucher with its entries, and approves only for someone other than the encoder', async () => {
@@ -158,7 +157,7 @@ describe('Back Office: Disbursement Transactions', () => {
     const user = userEvent.setup()
     await user.click(await screen.findByText('00000812'))
     expect(await screen.findByText('Seminars')).toBeInTheDocument()
-    expect(within(screen.getByLabelText('Totals')).getByText(/Difference/)).toHaveTextContent('0.00')
+    expect(screen.getByLabelText('Totals')).toHaveTextContent(/Difference\D*0\.00/)
     expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
   })
 

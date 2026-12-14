@@ -1,4 +1,5 @@
-import { Alert, AlertTitle, Button } from '@mui/material'
+import { AlertTitle, Button } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useQuery } from '@tanstack/react-query'
 import { FiLock } from 'react-icons/fi'
 import { getBusinessDayStatus } from './api'

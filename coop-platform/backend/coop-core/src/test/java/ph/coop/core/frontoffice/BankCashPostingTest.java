@@ -96,6 +96,28 @@ class BankCashPostingTest {
         assertEquals(0, amount.compareTo(gl(bank.ledgerAccount(), 33)), "the ledger bank account went up");
         Map<String, Object> ds = jdbc.queryForMap("SELECT FROM_USERID, TO_USERID FROM denomsum WHERE BR_CODE = 1 AND TR_CODE = 33 AND TR_CTLNO = ?", dep.controlNo());
         assertEquals(headId, ((Number) ds.get("TO_USERID")).intValue());
+        // every column of every row, as the bank deposit has always written them (golden snapshot: the posting engine must write the same)
+        java.time.LocalDate day = java.time.LocalDate.parse(String.valueOf(jdbc.queryForObject("SELECT TR_DATE FROM transsum WHERE TR_BRCODE = 1 AND TR_YEAR = ? AND TR_MODULE = 5 AND TR_CODE = 33 AND TR_CTLNO = ?",
+            Object.class, dep.year(), dep.controlNo())).substring(0, 10));
+        int dept = ((Number) dt.get(0).get("DTDEPT")).intValue();
+        String vaultGl = (String) dt.get(0).get("DTACCT_CODE");
+        String snap = ph.coop.core.accounting.ledger.LedgerSnapshot.take(jdbc,
+            new ph.coop.core.accounting.ledger.LedgerSnapshot.Where(1, dep.year(), 5, 33, dep.controlNo(), day, 33, List.of(vaultGl, bank.ledgerAccount())),
+            List.of(ph.coop.core.accounting.ledger.LedgerSnapshot.ph("ctl", dep.controlNo(), "tr_ctlno", "dttr_ctlno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("docNo", dep.documentNo(), "tr_docno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("year", dep.year(), "tr_year", "dttr_year"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("day", day, "tr_date", "gltranstr_date"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("batch", day.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE), "batch_no"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("head", headId, "dtencdby", "dtpostby"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("dept", dept, "dtdept", "gltransdept"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("bankId", bank.bankId(), "dtcts_num"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("bankEvent", bank.event(), "dtsle_code"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("explanation", "CIB-" + bank.name() + " itest", "explanation"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("amount", amount, "dtamt", "gltransdr_amt"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("minusAmount", amount.negate(), "dtamt", "gltranscr_amt"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("vaultGl", vaultGl, "dtacct_code", "gltransacct_code"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("bankGl", bank.ledgerAccount(), "dtacct_code", "gltransacct_code")));
+        ph.coop.core.accounting.ledger.LedgerSnapshot.assertMatches("bank-deposit", snap);
 
         Posted wd = bankCash.withdraw(new Request(bank.bankId(), amount, counts, "itest"), head);
         List<Map<String, Object>> w = jdbc.queryForList("SELECT DTAMT FROM transdt WHERE DTTR_BRCODE = 1 AND DTTR_YEAR = ? AND DTTR_MODULE = 5 AND DTTR_CODE = 35 AND DTTR_CTLNO = ? ORDER BY DTSEQ_NO", wd.year(), wd.controlNo());

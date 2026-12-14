@@ -1,11 +1,14 @@
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { Alert } from './ui/Alert'
+import { SupervisorAsk } from './Overrides'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { askFoOverride, checkFoDraftPost, getBankCashBanks, postFoDraft, type DraftPostIn, type DraftPostPlan, type DraftPosted } from './api'
+import { checkFoDraftPost, getBankCashBanks, postFoDraft, type DraftPostIn, type DraftPostPlan, type DraftPosted } from './api'
 import ChequeFields, { chequesToApi, type ChequeRow } from './ChequeFields'
 import { ConfirmButton } from './ui/dialogs'
 import { money } from './ui/format'
 import { useRequestKey } from './ui/requestKey'
+import { notifyError } from './ui/notices'
 import { Hinted } from './appleUi'
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -53,24 +56,17 @@ export default function DraftPostDialog({ draftId, payor, onClose, onPosted }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftId, inputs, waiting])
 
-  const ask = async () => {
-    if (!plan) return
-    setBusy(true); setError(null)
-    try {
-      for (const n of plan.needs) if (n.status === 'NONE' || n.status === 'REJECTED') await askFoOverride({ draftId: null, kind: n.kind, description: n.description, amount: n.amount, limitAmount: n.limit })
-      setPlan(await checkFoDraftPost(draftId, body()))
-    } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
-  }
+  // after a request is sent or allowed at the window, look again so the dialog shows where it stands
+  const recheck = () => { checkFoDraftPost(draftId, body()).then(setPlan).catch((e: Error) => setError(e.message)) }
 
   const post = async () => {
-    setBusy(true); setError(null)
+    setBusy(true)
     try {
       onPosted(await postFoDraft(draftId, body(), requestKey))
-    } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
+    } catch (e) { notifyError(e) } finally { setBusy(false) }
   }
 
   const waits = plan?.kind === 'CASH_VOUCHER' || plan?.kind === 'CHECK_VOUCHER'
-  const needsAsking = !!plan && plan.needs.some((n) => n.status === 'NONE' || n.status === 'REJECTED')
   return (
     <Dialog open onClose={busy ? undefined : onClose} maxWidth="sm" fullWidth aria-labelledby="draft-post-title">
       <DialogTitle id="draft-post-title">{plan?.kindWords ? `Post: ${plan.kindWords}` : 'Post the draft'}</DialogTitle>
@@ -78,7 +74,7 @@ export default function DraftPostDialog({ draftId, payor, onClose, onPosted }: {
         {!plan && !error && <Typography color="text.secondary">Checking the draft…</Typography>}
         {plan && (
           <Box sx={{ display: 'grid', gap: 1.5 }}>
-            {plan.postsHow && <Typography sx={{ fontSize: 13 }}>{plan.postsHow}</Typography>}
+            {plan.postsHow && <Typography>{plan.postsHow}</Typography>}
             <Table size="small" aria-label="What will be written">
               <TableHead><TableRow><TableCell>Account</TableCell><TableCell>Description</TableCell><TableCell align="right">Debit</TableCell><TableCell align="right">Credit</TableCell></TableRow></TableHead>
               <TableBody>
@@ -92,12 +88,12 @@ export default function DraftPostDialog({ draftId, payor, onClose, onPosted }: {
                 ))}
               </TableBody>
             </Table>
-            {plan.drawerCash != null && <Typography sx={{ fontSize: 12 }} color="text.secondary">Your drawer holds {money(plan.drawerCash)}.</Typography>}
+            {plan.drawerCash != null && <Typography variant="body2" color="text.secondary">Your drawer holds {money(plan.drawerCash)}.</Typography>}
 
             {plan.kind === 'OTHER_RECEIPT' && (
               <>
                 <Hinted tip="Up to 8 letters or digits. Left empty, the system numbers it."><TextField label="Receipt number (optional)" value={receiptNo} onChange={(e) => setReceiptNo(e.target.value)} /></Hinted>
-                <Typography sx={{ fontSize: 12, fontWeight: 600 }}>Paid by cheque? Add the cheques; whatever they do not cover is cash.</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>Paid by cheque? Add the cheques; whatever they do not cover is cash.</Typography>
                 <ChequeFields rows={cheques} onChange={setCheques} total={plan.amount} />
               </>
             )}
@@ -122,15 +118,15 @@ export default function DraftPostDialog({ draftId, payor, onClose, onPosted }: {
                 <strong>{n.status === 'APPROVED' ? 'Allowed.' : n.status === 'PENDING' ? 'Waiting for a supervisor…' : n.status === 'REJECTED' ? 'Refused. You can ask again.' : 'Not asked yet.'}</strong>
               </Alert>
             ))}
+            {plan.problems.length === 0 && <SupervisorAsk needs={plan.needs} onChanged={recheck} />}
           </Box>
         )}
+        {/* the check could not be made: shown here, like a list that could not load; a refused action pops up (notifyError) */}
         {error && <Alert severity="error" sx={{ mt: 2 }} role="alert">{error}</Alert>}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={busy}>Cancel</Button>
-        {needsAsking
-          ? <Button variant="contained" disabled={busy || (plan?.problems.length ?? 0) > 0} onClick={() => { void ask() }}>Ask a supervisor</Button>
-          : (
+        {(
             <ConfirmButton
               variant="contained" color={waits ? 'primary' : 'success'} disabled={busy || !plan?.ready}
               title={waits ? 'Send for approval?' : 'Post it now?'}

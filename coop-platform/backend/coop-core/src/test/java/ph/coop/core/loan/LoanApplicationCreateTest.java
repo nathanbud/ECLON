@@ -63,6 +63,7 @@ class LoanApplicationCreateTest {
     @BeforeEach
     void setUp() {
         assumeTrue(db.canInsertInto("loanapp", "loan", "amortsched", "loandeduc", "comaker", "slmastersum"), "V016 (INSERT on the application tables) has not been applied");
+        ph.coop.core.loan.LendingTestPolicies.otherRulesOnly(jdbc);
         // a clerk who does both Profiling and Deduction, as these tests save the deductions with the application
         List<Map<String, Object>> who = jdbc.queryForList("SELECT AccessUserName u FROM access WHERE COALESCE(AccessIsDisabled, 0) = 0 AND AccessCanAddLoanApplication = 1 AND "
             + steps.deductionFlagSql("") + " = 1 AND AccessBR_CODE = 1 ORDER BY AccessID LIMIT 1");
@@ -113,6 +114,31 @@ class LoanApplicationCreateTest {
         assertThrows(ResponseStatusException.class, () -> applications.create(1, client,
             new Create(48, new BigDecimal("5000.00"), most / 12 + 1, 5, 1, 1, null, null, null, null, List.of(), List.of(), List.of(), 7), clerk));
         assertEquals(most, applications.create(1, client, new Create(48, new BigDecimal("5000.00"), most, 5, 1, 1, null, null, null, null, List.of(), List.of()), clerk).scheduleRows() - 1);
+    }
+
+    @Test
+    void theAdvanceInterestLineIsFilledFromTheScheduleBeforeAndAfterSaving() {
+        Create form = new Create(48, new BigDecimal("5000.00"), 5, 5, 1, 1, null, null, null, null, List.of(), List.of());
+        BigDecimal before = applications.interest(1, client, form, clerk).totalInterest();
+        assertTrue(before.signum() > 0);
+        Created c = applications.create(1, client, form, clerk);
+        assertEquals(0, before.compareTo(applications.savedInterest(1, client, c.applicationId(), clerk).totalInterest()), "the saved schedule has the same interest");
+        assertEquals(0, applications.savedInterest(1, client + 1, c.applicationId(), clerk).totalInterest().signum(), "another member's application gives nothing");
+    }
+
+    @Test
+    void onlyAChargeOfTheLoanToUnearnedInterestIsAdvanceInterest() {
+        java.util.Map<String, Object> line = new java.util.HashMap<>();
+        line.put("DSLE_CODE", 22);
+        assertTrue(LoanApplicationController.advanceInterest(line));
+        line.put("DSLE_CODE", 31);
+        assertTrue(!LoanApplicationController.advanceInterest(line), "a service fee is not");
+        line.put("DSLE_CODE", 22);
+        line.put("DSLC_CODE", 22);
+        assertTrue(!LoanApplicationController.advanceInterest(line), "a member's savings account is not");
+        line.put("DSLC_CODE", null);
+        line.put("DACCT_CODE", "40101");
+        assertTrue(!LoanApplicationController.advanceInterest(line), "a chart account is not");
     }
 
     @Test

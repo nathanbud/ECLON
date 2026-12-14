@@ -133,6 +133,37 @@ public final class LedgerSnapshot {
         return out.toString();
     }
 
+    /**
+     * The format of a computer-generated batch voucher (interest, accruals, dividends: thousands of member lines): its header, its first two lines and its
+     * last, the members' ledger rows of those two lines, and each distinct general-ledger row written after {@code glIdAfter} (account, department,
+     * side). Figures and dates are left out.
+     */
+    public static String batchShape(JdbcTemplate jdbc, int branch, int year, int module, int code, long ctl, long glIdAfter, List<Placeholder> placeholders) {
+        StringBuilder out = new StringBuilder();
+        rows(out, "transsum", jdbc.queryForList("SELECT * FROM transsum WHERE TR_BRCODE = ? AND TR_YEAR = ? AND TR_MODULE = ? AND TR_CODE = ? AND TR_CTLNO = ?", branch, year, module, code, ctl), placeholders, VOUCHER_DATA);
+        List<Map<String, Object>> lines = jdbc.queryForList("""
+                SELECT * FROM transdt WHERE DTTR_BRCODE = ? AND DTTR_YEAR = ? AND DTTR_MODULE = ? AND DTTR_CODE = ? AND DTTR_CTLNO = ?
+                  AND (DTSEQ_NO IN (1, 2) OR DTSEQ_NO = (SELECT MAX(x.DTSEQ_NO) FROM transdt x WHERE x.DTTR_BRCODE = ? AND x.DTTR_YEAR = ? AND x.DTTR_MODULE = ? AND x.DTTR_CODE = ? AND x.DTTR_CTLNO = ?))
+                ORDER BY DTSEQ_NO
+                """, branch, year, module, code, ctl, branch, year, module, code, ctl);
+        rows(out, "transdt", lines, placeholders, VOUCHER_DATA);
+        List<Map<String, Object>> sl = new ArrayList<>();
+        for (Map<String, Object> l : lines.subList(0, Math.min(2, lines.size()))) {
+            if (l.get("ClientIDDT") == null && l.get("clientiddt") == null) continue;
+            Object client = l.get("clientiddt") != null ? l.get("clientiddt") : l.get("ClientIDDT");
+            Object ref = l.get("dtref_no") != null ? l.get("dtref_no") : l.get("DTREF_NO");
+            sl.addAll(jdbc.queryForList("SELECT * FROM sldtl WHERE SL_BRCODE = ? AND TR_CODE = ? AND TR_CTLNO = ? AND SL_CLIENTID = ? AND REF_NO = ? AND TR_DATE >= ? ORDER BY SLC_CODE, SLE_CODE, SEQNO",
+                branch, code, ctl, client, ref, java.time.LocalDate.of(year, 1, 1)));
+        }
+        rows(out, "sldtl", sl, placeholders, VOUCHER_DATA);
+        rows(out, "gltrans", jdbc.queryForList("""
+                SELECT DISTINCT GLTransBR_CODE, GLTransACCT_CODE, GLTransDEPT, GLTransTR_CODE, GLTransSYNC, GLTransDR_BALB4, GLTransCR_BALB4, GLTransSUM_BALB4,
+                  CASE WHEN GLTransDR_AMT > 0 THEN 1 ELSE 0 END AS dr_side, CASE WHEN GLTransCR_AMT < 0 THEN 1 ELSE 0 END AS cr_side
+                FROM gltrans WHERE GLTransBR_CODE = ? AND GLTransTR_CODE = ? AND GLTransID > ? ORDER BY 2, 3, 9, 10
+                """, branch, code, glIdAfter), placeholders, VOUCHER_DATA);
+        return out.toString();
+    }
+
     /** Rows in the order written, without the data columns; a general-ledger row also says whether it is a debit (D) or a credit (C). */
     private static void rows(StringBuilder out, String table, List<Map<String, Object>> rows, List<Placeholder> placeholders, Set<String> data) {
         out.append("## ").append(table).append(" (").append(rows.size()).append(" rows)\n");

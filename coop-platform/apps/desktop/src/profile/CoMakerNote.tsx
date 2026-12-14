@@ -1,7 +1,8 @@
 import { type Id } from '../clients'
 import { useQuery } from '@tanstack/react-query'
 import { getCoMakerNotice } from '../api'
-import { Alert, Box } from '@mui/material'
+import { Box } from '@mui/material'
+import { Alert } from '../ui/Alert'
 import { FiInfo } from 'react-icons/fi'
 import { fmtDate, peso } from './format'
 

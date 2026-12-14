@@ -48,7 +48,10 @@ class ChequeClearingController {
     private final Clock clock;
     private final TransactionTemplate tx;
 
-    ChequeClearingController(JdbcTemplate jdbc, Db db, Clock clock, PlatformTransactionManager txm) {
+    private final ph.coop.core.accounting.ledger.Ledger ledger;
+
+    ChequeClearingController(JdbcTemplate jdbc, Db db, Clock clock, PlatformTransactionManager txm, ph.coop.core.accounting.ledger.Ledger ledger) {
+        this.ledger = ledger;
         this.jdbc = jdbc;
         this.db = db;
         this.clock = clock;
@@ -131,9 +134,7 @@ class ChequeClearingController {
         int done = tx.execute((st) -> {
             int n = 0;
             for (Row r : chosen) {
-                int u = jdbc.update("UPDATE transck SET CKISCLEARED = 1 WHERE CKTR_YEAR = ? AND CKTR_CODE = 10 AND CKTR_CTLNO = ? AND CKSEQ_NO = ? AND CKCOCI_TYPE = 2 AND COALESCE(CKISCLEARED, 0) = 0",
-                    r.year(), r.ctlNo(), r.seq());
-                if (u == 0) continue;
+                if (!ledger.markChequeCleared(r.year(), r.ctlNo(), r.seq())) continue;
                 n++;
                 jdbc.update("INSERT INTO ecis_cheque_clearing (tr_year, ctl_no, seq_no, cleared_on, bank_reference, early_reason, cleared_by, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     r.year(), r.ctlNo(), r.seq(), java.sql.Date.valueOf(clearedOn), bankRef, r.due() ? null : why, auth.getName(), java.sql.Timestamp.valueOf(java.time.LocalDateTime.now(clock)));

@@ -72,6 +72,7 @@ class LoanWorkflowTest {
     @BeforeEach
     void setUp() {
         assumeTrue(db.canInsertInto("loanapp", "loan", "amortsched", "loandeduc", "comaker", "slmastersum") && db.tableExists("ecis_single_hand"), "V016 or V017 has not been applied");
+        ph.coop.core.loan.LendingTestPolicies.otherRulesOnly(jdbc);
         try {
             jdbc.update("UPDATE loanapp SET STATUSID = STATUSID WHERE ID = -1");
             jdbc.update("UPDATE transdt SET DTPOSTBY = DTPOSTBY WHERE DTTR_YEAR = -1");
@@ -124,13 +125,65 @@ class LoanWorkflowTest {
         assertEquals(0, new BigDecimal("-4950.00").compareTo((BigDecimal) lines.get(2).get("DTAMT")));
         assertEquals(2, ((Number) lines.get(0).get("DTUPD_TAG")).intValue());
         assertEquals(ids[0], ((Number) lines.get(0).get("DTENCDBY")).intValue());
+        // every column of the waiting release voucher, as approval has always written it (golden snapshot: the posting engine must write the same)
+        int dept = jdbc.queryForObject("SELECT DTDEPT FROM transdt WHERE DTTR_BRCODE = 1 AND DTTR_YEAR = ? AND DTTR_MODULE = 2 AND DTTR_CODE = 21 AND DTTR_CTLNO = ? AND DTSEQ_NO = 1",
+            Integer.class, a.year(), a.voucherControlNo());
+        ph.coop.core.accounting.ledger.LedgerSnapshot.assertMatches("loan-application-voucher", ph.coop.core.accounting.ledger.LedgerSnapshot.voucherShape(jdbc, 1, a.year(), 2, 21,
+            a.voucherControlNo(), Long.MAX_VALUE, List.of(ph.coop.core.accounting.ledger.LedgerSnapshot.ph("ctl", a.voucherControlNo(), "tr_ctlno", "dttr_ctlno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("docNo", a.voucherDocumentNo(), "tr_docno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("client", client, "tr_clientid", "clientiddt"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("encoder", ids[0], "dtencdby"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("dept", dept, "dtdept"))));
 
         // the voucher: the application's approver may not approve it; the verifier may, and then the approver may post it
         ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> releases.approve(a.year(), a.voucherControlNo(), approver));
         assertTrue(e.getReason().contains("approved the loan application"));
         releases.approve(a.year(), a.voucherControlNo(), verifier);
         releases.post(a.year(), a.voucherControlNo(), approver);
+        // the application now shows who did each step, oldest first, and each voucher line's account title from the chart
+        var d = workflow.detail(c.applicationId(), approver);
+        assertEquals(List.of("Encoded", "Verified", "Approved", "Release voucher approved", "Released (posted)"),
+            d.history().stream().map(ph.coop.core.loan.LoanApplicationWorkflowController.Step::step).filter((x) -> !x.equals("Deductions")).toList());
+        assertTrue(d.history().stream().allMatch((h) -> h.by() != null && h.at() != null));
+        for (var l : d.lines()) {
+            if (l.account() == null) continue;
+            List<String> t = jdbc.queryForList("SELECT COADesc FROM coa WHERE COABR_CODE = 1 AND COAID = ?", String.class, l.account());
+            assertEquals(t.isEmpty() ? null : t.get(0), l.title(), "title of " + l.account());
+        }
         assertEquals(1, jdbc.queryForObject("SELECT MIN(DTUPD_TAG) FROM transdt WHERE DTTR_BRCODE = 1 AND DTTR_YEAR = ? AND DTTR_MODULE = 2 AND DTTR_CODE = 21 AND DTTR_CTLNO = ?", Integer.class, a.year(), a.voucherControlNo()));
+    }
+
+    @Test
+    void theNetProceedsCanGoStraightIntoTheMembersSavingsInsteadOfTheWindow() {
+        List<Map<String, Object>> m = jdbc.queryForList("""
+                SELECT s.MCLIENTID c, d.SDSLT_CODE t, d.SDREF_NO r FROM slmastersum s
+                JOIN sd d ON d.SDBR_CODE = s.MBR_CODE AND d.ClientIDSD = s.MCLIENTID AND d.SDSLC_CODE = 22 AND d.SDSTATUS = 15
+                WHERE s.MBR_CODE = 1 AND s.MSLC_CODE = 29 AND s.MSLT_CODE = 1 ORDER BY s.MCLIENTID DESC LIMIT 1""");
+        assumeTrue(!m.isEmpty(), "no member with both vouchers payable and an active savings account");
+        int member = ((Number) m.get(0).get("c")).intValue(), slt = ((Number) m.get(0).get("t")).intValue(), ref = ((Number) m.get(0).get("r")).intValue();
+        Created c = applications.create(1, member, new Create(48, new BigDecimal("5000.00"), 5, 5, 1, 1, null, null, null, null, List.of(), List.of(new DeductionAmount(feeRow, new BigDecimal("50.00")))), encoder);
+
+        var choice = workflow.netProceeds(c.applicationId(), verifier);
+        assertEquals("vp", choice.current(), "vouchers payable unless changed");
+        assertTrue(choice.options().stream().anyMatch((o) -> o.key().equals("sd:" + slt + "/" + ref)), "the member's active savings is offered");
+        assertEquals("sd:" + slt + "/" + ref, workflow.setNetProceeds(c.applicationId(), new LoanApplicationWorkflowController.NetProceedsIn(slt, ref), verifier).current());
+
+        workflow.verify(c.applicationId(), verifier);
+        Approved a = workflow.approve(c.applicationId(), approver);
+        Map<String, Object> net = jdbc.queryForMap("SELECT DTSLC_CODE, DTSLT_CODE, DTREF_NO, DTAMT FROM transdt WHERE DTTR_BRCODE = 1 AND DTTR_YEAR = ? AND DTTR_MODULE = 2 AND DTTR_CODE = 21 AND DTTR_CTLNO = ? ORDER BY DTSEQ_NO DESC LIMIT 1",
+            a.year(), a.voucherControlNo());
+        assertEquals(22, ((Number) net.get("DTSLC_CODE")).intValue(), "the last line credits savings");
+        assertEquals(ref, ((Number) net.get("DTREF_NO")).intValue());
+        assertEquals(0, new BigDecimal("-4950.00").compareTo((BigDecimal) net.get("DTAMT")));
+        ResponseStatusException late = assertThrows(ResponseStatusException.class,
+            () -> workflow.setNetProceeds(c.applicationId(), new LoanApplicationWorkflowController.NetProceedsIn(null, null), verifier));
+        assertTrue(late.getReason().contains("already approved"));
+
+        BigDecimal before = jdbc.queryForObject("SELECT COALESCE(-SUM(AMT), 0) FROM sldtl WHERE SL_BRCODE = 1 AND SL_CLIENTID = ? AND SLC_CODE = 22 AND SLT_CODE = ? AND REF_NO = ? AND SLE_CODE = 11", BigDecimal.class, member, slt, ref);
+        releases.approve(a.year(), a.voucherControlNo(), verifier);
+        releases.post(a.year(), a.voucherControlNo(), approver);
+        BigDecimal after = jdbc.queryForObject("SELECT COALESCE(-SUM(AMT), 0) FROM sldtl WHERE SL_BRCODE = 1 AND SL_CLIENTID = ? AND SLC_CODE = 22 AND SLT_CODE = ? AND REF_NO = ? AND SLE_CODE = 11", BigDecimal.class, member, slt, ref);
+        assertEquals(0, new BigDecimal("4950.00").compareTo(after.subtract(before)), "the savings account received the net proceeds when the release was posted");
     }
 
     @Test

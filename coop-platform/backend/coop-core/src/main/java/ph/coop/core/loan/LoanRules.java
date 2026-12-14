@@ -65,6 +65,22 @@ public final class LoanRules {
 
     private static final BigDecimal HALF_CENT = new BigDecimal("0.005");
 
+    /**
+     * The due date to which interest taken in advance (Unearned interest, event 22, credited at release) pays the loan's interest: the last instalment whose
+     * interest, added up from the first, it covers in full; null when it covers none. The payment window charges interest only from there, not again.
+     */
+    static LocalDate advanceCoveredTo(List<Due> dues, BigDecimal advance) {
+        if (advance == null || advance.signum() <= 0) return null;
+        LocalDate covered = null;
+        BigDecimal cumulative = BigDecimal.ZERO;
+        for (Due d : dues.stream().sorted(java.util.Comparator.comparing(Due::date)).toList()) {
+            cumulative = cumulative.add(d.interest() == null ? BigDecimal.ZERO : d.interest());
+            if (cumulative.compareTo(advance.add(HALF_CENT)) > 0) break;
+            covered = d.date();
+        }
+        return covered;
+    }
+
     /** Marks each instalment paid, partly paid, past due or upcoming, given the principal paid so far and the date we are looking from. */
     static List<Row> schedule(List<Due> dues, List<BigDecimal> balances, BigDecimal principalPaid, LocalDate asOf) {
         List<Row> rows = new ArrayList<>();

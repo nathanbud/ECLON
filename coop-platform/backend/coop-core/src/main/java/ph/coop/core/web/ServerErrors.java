@@ -43,6 +43,18 @@ public class ServerErrors {
         this.journal = journal;
     }
 
+    /** A missing right the person can request: the usual refusal body, plus what to request (the screen offers Request access on it). */
+    @ExceptionHandler(AccessNeeded.class)
+    public ResponseEntity<Map<String, Object>> accessNeeded(AccessNeeded ex, HttpServletRequest request) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", 403);
+        body.put("error", "Forbidden");
+        body.put("message", ex.getReason());
+        body.put("path", request.getRequestURI());
+        body.put("need", ex.need());
+        return ResponseEntity.status(403).body(body);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> unexpected(Exception ex, HttpServletRequest request) throws Exception {
         if (ex instanceof ErrorResponse || ex instanceof AccessDeniedException || ex instanceof AuthenticationException) throw ex;

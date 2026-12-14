@@ -8,6 +8,7 @@ import SignInPage from './SignInPage'
 import AccessWatcher from './AccessWatcher'
 import { SessionCtx } from './sessionContext'
 import { nameCase } from './ui/format'
+import { useAppearance } from './ui/useAppearance'
 
 /** The signed-in person. Only available inside {@link SessionGate}. */
 export function useMe(): Me {
@@ -56,15 +57,15 @@ function LockScreen({ me, onUnlock }: { me: Me; onUnlock: () => void }) {
             boxShadow: '0 10px 30px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.35)',
           })}
         >{initials}</Box>
-        <Typography component="h1" sx={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em' }}>{nameCase(me.name)}</Typography>
-        <Typography sx={{ fontSize: 13, mt: 0.5, mb: 2.5 }} color="text.secondary">Locked after a while away. Nothing was lost.</Typography>
+        <Typography variant="h3" component="h1">{nameCase(me.name)}</Typography>
+        <Typography sx={{ mt: 0.5, mb: 2.5 }} color="text.secondary">Locked after a while away. Nothing was lost.</Typography>
         <TextField
           type="password" label="Password" size="small" value={password} onChange={(e) => setPassword(e.target.value)} fullWidth autoFocus autoComplete="current-password"
         />
         <Button type="submit" variant="contained" fullWidth disabled={busy || !password} sx={{ mt: 1.5 }}>
           {busy ? <CircularProgress size={18} color="inherit" /> : 'Unlock'}
         </Button>
-        {error && <Typography role="alert" sx={{ mt: 1.5, fontSize: 13 }} color="error">{error}</Typography>}
+        {error && <Typography role="alert" sx={{ mt: 1.5 }} color="error">{error}</Typography>}
         <Button color="inherit" onClick={() => signOut()} sx={{ mt: 3, fontSize: 13, fontWeight: 500, opacity: 0.7, textTransform: 'none', borderRadius: 999 }}>Sign out</Button>
       </Box>
     </Box>
@@ -108,6 +109,8 @@ export function SessionGate({ children }: { children: ReactNode }) {
   }, [qc])
   // The person's rights changed while signed in: the menu and buttons follow at once, without signing in again.
   const updateMe = useCallback((me: Me) => setState((s) => (s.status === 'in' ? { status: 'in', me } : s)), [])
+  // The colour theme: the cooperative's default, and the signed-in person's own choice on this computer.
+  useAppearance(state.status === 'in' ? state.me.username : null)
 
   if (state.status === 'checking') {
     return <Box sx={{ minHeight: '100dvh', display: 'grid', placeItems: 'center' }}><CircularProgress aria-label="Loading" /></Box>

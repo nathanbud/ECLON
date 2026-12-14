@@ -123,10 +123,18 @@ class CicValidatorTest {
         assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("N", "02022025")), "ERROR", "Start date"), "after the cut-off");
         assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("Q", "05052025")), "ERROR", "Last payment date"));
         assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("T", "0")), "ERROR", "Contract amount"));
-        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("AH", "-5")), "ERROR", "Outstanding balance"));
-        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("AH", "90000")), "WARNING", "Outstanding balance"));
+        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("AF", "-5")), "ERROR", "Outstanding balance"));
+        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("AF", "90000")), "WARNING", "Outstanding balance"));
         assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("G", "123")), "ERROR", "Contract number"));
         assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("X", "Z")), "ERROR", "Payment period"));
+        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("AH", "40000")), "ERROR", "Overdue amount"), "more than the balance");
+        assertTrue(has(check(Csdf1.contract(loan(22, 9), P, FILE).set("X", "40000")), "ERROR", "Overdue amount"), "CN: X is the overdue amount");
+        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("J", "ZZ")), "ERROR", "Contract status"));
+        assertTrue(has(check(Csdf1.contract(loan(22, 9), P, FILE).set("J", "PD")), "ERROR", "Contract status"), "PD is not in the CN list");
+        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("I", "RQ")), "ERROR", "Contract phase"));
+        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("I", "CL").set("AF", "0")), "ERROR", "End date"), "closed with no pay-off date");
+        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("I", "CL").set("P", "20122024")), "ERROR", "Outstanding balance"), "closed but still owing");
+        assertEquals("VALID", CicValidator.worst(check(Csdf1.contract(loan(15, 4), P, FILE).set("I", "CL").set("P", "20122024").set("AF", "0"))));
     }
 
     @Test

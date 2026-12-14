@@ -34,10 +34,13 @@ describe('starter setup', () => {
     load.mockResolvedValue({ added: 75, loaded: ['cts_type', 'inv_adjreason'], status: complete })
     show()
     expect(await screen.findByText(/75 rows are missing in 2 lists/)).toBeInTheDocument()
-    const table = screen.getByRole('table', { name: 'Standard lists' })
-    expect(within(table).getByText('72 rows to add')).toBeInTheDocument()
-    expect(within(table).getByText(/br_code = 77/)).toBeInTheDocument()
-    expect(within(table).queryByText('Genders')).toBeNull()
+    const lists = screen.getByRole('region', { name: 'Standard lists' })
+    const ledger = within(lists).getByRole('list', { name: 'Accounts and ledger' })
+    expect(within(ledger).getByRole('listitem', { name: /Account statuses that balances are posted under: 72 rows to add/ })).toBeInTheDocument()
+    expect(within(lists).getByText(/br_code = 77/)).toBeInTheDocument()
+    expect(within(lists).queryByText('Genders')).toBeNull() // complete lists are hidden while some have something to do
+    await userEvent.click(screen.getByRole('switch', { name: 'Only lists with something to do' }))
+    expect(within(lists).getByRole('listitem', { name: 'Genders: Complete' })).toBeInTheDocument()
 
     const button = screen.getByRole('button', { name: 'Load 75 missing rows' })
     expect(button).toBeDisabled()

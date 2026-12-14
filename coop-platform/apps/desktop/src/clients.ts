@@ -12,6 +12,13 @@ export const displayName = (m: Pick<Member, 'accountName' | 'lastName' | 'firstN
   return [[m.lastName, given].filter(Boolean).join(', '), m.suffix].filter(Boolean).join(' ') || 'Unnamed member'
 }
 
+/** The name written out in full (the middle name too, not its initial): Dela Cruz, Juan Santos Jr. */
+export const fullName = (m: Pick<Member, 'accountName' | 'lastName' | 'firstName' | 'middleName' | 'suffix'>) => {
+  if (m.accountName) return m.accountName
+  const given = [m.firstName, m.middleName].filter(Boolean).join(' ')
+  return [[m.lastName, given].filter(Boolean).join(', '), m.suffix].filter(Boolean).join(' ') || 'Unnamed member'
+}
+
 export const initials = (m: Pick<Member, 'accountName' | 'lastName' | 'firstName'>) =>
   ((m.firstName?.[0] ?? m.accountName?.[0] ?? '') + (m.lastName?.[0] ?? m.accountName?.[1] ?? '')).toUpperCase() || '?'
 

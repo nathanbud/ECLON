@@ -19,3 +19,11 @@
 **Tests**: `SlControlRulesTest`, `SlControlTest` (switching HABP off makes the next Regular registration open three accounts, not four; audit; refusals), `MemberLifecycleTest` (unchanged: four accounts with the starting switches), `SlControlsPage.test.tsx`.
 
 **Not built**: opening an account for an existing member by hand (an extra or replacement account outside registration and reactivation).
+
+## Only what the cooperative switched on (2026-11-24)
+
+A new or reactivated member gets exactly the accounts switched on here for account types the cooperative set up; there is no built-in list behind it any more (`LifecycleRules.accountsFor` was removed). PostgreSQL `V043` removed switches stored for account types a database does not have (they had been copied from the first cooperative's list onto `coop_bgempc`). A switch left on for a type that is not set up is shown as "Type x/y (not set up)" and can only be switched off. The vouchers-payable type, which a loan's net proceeds and vouchers use, is chosen in Settings > Products > Product roles (`ProductRoles`).
+
+## As summarised in CLAUDE.md until 2026-12-02
+
+- **SL Controls** (Settings > Products > Account opening (SL Controls), `SlControlController`, `/api/admin/sl-controls`, rules `SlControlRules`, `SlControlsPage`, administrators): which savings (22), fund (29) and share capital (31) accounts open by themselves when a member is registered or reactivated, one switch per account type and member type; saved with a reason, audited as `sl.control.changed`; every member type keeps a share capital account; table `ecis_sl_control` (PostgreSQL `V031` applied, MySQL `V068` not), starting with the built-in list `LifecycleRules.accountsFor`, which is used where the table is missing. Full detail: `coop-platform/documentation/state/sl-controls.md`.

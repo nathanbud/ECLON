@@ -5,7 +5,11 @@
   "windows": [
     "main",
     "loanapp-*",
-    "loansetup-*"
+    "loansetup-*",
+    "loanview-*",
+    "kyc-*",
+    "par-*",
+    "user-*"
   ],
   "permissions": [
     "core:default",
@@ -17,6 +21,7 @@
     "core:window:allow-destroy",
     "core:window:allow-show",
     "core:window:allow-set-focus",
+    "core:window:allow-request-user-attention",
     "core:window:allow-set-size",
     "core:window:allow-set-position",
     "core:webview:allow-create-webview-window"

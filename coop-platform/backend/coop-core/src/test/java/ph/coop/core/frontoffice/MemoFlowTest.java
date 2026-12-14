@@ -41,6 +41,7 @@ class MemoFlowTest {
     @Autowired MemoController memos;
     @Autowired JdbcTemplate jdbc;
     @Autowired ph.coop.core.db.Db db;
+    @Autowired ph.coop.core.accounting.DailyReconciliation reconciliation;
 
     private String maker, approver, poster;
     private int makerId, approverId, posterId;
@@ -150,6 +151,49 @@ class MemoFlowTest {
         assertEquals(0, before.subtract(new BigDecimal("5.00")).compareTo(balance(fromClient, fromType, fromRef)), "the giving account is down by the amount");
         assertEquals(0, toBefore.add(new BigDecimal("5.00")).compareTo(balance(toClient, toType, toRef)), "the receiving account is up by the amount");
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'MEMO_POST' AND entity_id = ?", Integer.class, String.valueOf(id)));
+    }
+
+    /** Every column of every row a memo writes, as the old system's Debit/Credit Memo (golden snapshot: a move onto the posting engine must give the same). */
+    @Test
+    void aPostedMemoWritesExactlyTheseRows() {
+        long id = approved(create(DAY.toString(), from("3.25"), fee("3.25")));
+        var posted = memos.post(id, as(poster));
+        long ctl = Long.parseLong(posted.documentNo().substring(1));
+        int dept = jdbc.queryForObject("SELECT COALESCE(AccessDepartment, 0) FROM access WHERE AccessID = ?", Integer.class, makerId);
+        int seq = jdbc.queryForObject("SELECT SEQNO FROM sldtl WHERE TR_CODE = 2 AND TR_CTLNO = ? AND TR_DATE = ?", Integer.class, ctl, DAY.toString());
+        String savingsGl = jdbc.queryForObject("SELECT DTACCT_CODE FROM transdt WHERE DTTR_BRCODE = 1 AND DTTR_YEAR = ? AND DTTR_MODULE = 1 AND DTTR_CODE = 2 AND DTTR_CTLNO = ? AND DTSEQ_NO = 0",
+            String.class, YEAR, ctl);
+        int cts = jdbc.queryForObject("SELECT DTCTS_NUM FROM transdt WHERE DTTR_BRCODE = 1 AND DTTR_YEAR = ? AND DTTR_MODULE = 1 AND DTTR_CODE = 2 AND DTTR_CTLNO = ? AND DTSEQ_NO = 0",
+            Integer.class, YEAR, ctl);
+        String snap = ph.coop.core.accounting.ledger.LedgerSnapshot.take(jdbc,
+            new ph.coop.core.accounting.ledger.LedgerSnapshot.Where(1, YEAR, 1, 2, ctl, DAY, 2, List.of(savingsGl, ledgerAccount)),
+            List.of(ph.coop.core.accounting.ledger.LedgerSnapshot.ph("ctl", ctl, "tr_ctlno", "dttr_ctlno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("docNo", posted.documentNo(), "tr_docno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("maker", makerId, "dtencdby"), ph.coop.core.accounting.ledger.LedgerSnapshot.ph("approver", approverId, "dtapprvby"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("poster", posterId, "dtpostby"), ph.coop.core.accounting.ledger.LedgerSnapshot.ph("dept", dept, "dtdept", "gltransdept"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("client", fromClient, "tr_clientid", "clientiddt", "sl_clientid"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("type", fromType, "dtslt_code", "slt_code"), ph.coop.core.accounting.ledger.LedgerSnapshot.ph("ref", fromRef, "dtref_no", "ref_no"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("seq", seq, "seqno"), ph.coop.core.accounting.ledger.LedgerSnapshot.ph("status", cts, "dtcts_num"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("savingsGl", savingsGl, "dtacct_code", "gltransacct_code"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("feeGl", ledgerAccount, "dtacct_code", "gltransacct_code")));
+        ph.coop.core.accounting.ledger.LedgerSnapshot.assertMatches("memo", snap);
+    }
+
+    /** End Day's reconciliation: a memo moves a member's ledger and its control account together; a row on the control account alone shows as a difference. */
+    @Test
+    void theDaysReconciliationFindsAControlAccountMovedWithoutItsMembers() {
+        long id = approved(create(DAY.toString(), from("4.00"), fee("4.00")));
+        var posted = memos.post(id, as(poster));
+        assertTrue(reconciliation.differences(1, DAY).isEmpty(), "the memo moved both sides");
+        String savingsGl = jdbc.queryForObject("SELECT DTACCT_CODE FROM transdt WHERE DTTR_BRCODE = 1 AND DTTR_YEAR = ? AND DTTR_MODULE = 1 AND DTTR_CODE = 2 AND DTTR_CTLNO = ? AND DTSEQ_NO = 0",
+            String.class, YEAR, Long.parseLong(posted.documentNo().substring(1)));
+        jdbc.update("""
+                INSERT INTO gltrans (GLTransBR_CODE, GLTransACCT_CODE, GLTransTR_DATE, GLTransTR_CODE, GLTransDEPT, GLTransDR_AMT, GLTransCR_AMT, GLTransDR_BALB4, GLTransCR_BALB4, GLTransSUM_BALB4, GLTransSYNC, GLTransLASTUPDATED)
+                VALUES (1, ?, ?, 1, 1, 7.00, 0, 0, 0, 0, 1, NOW())
+                """, savingsGl, java.sql.Date.valueOf(DAY));
+        var off = reconciliation.differences(1, DAY);
+        assertEquals(1, off.size());
+        assertEquals(0, new BigDecimal("7.00").compareTo(off.get(0).difference().abs()));
     }
 
     @Test

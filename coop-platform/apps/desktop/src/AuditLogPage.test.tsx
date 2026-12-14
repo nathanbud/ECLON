@@ -3,7 +3,8 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Me } from './api'
-import AuditLogPage, { when } from './AuditLogPage'
+import AuditLogPage from './AuditLogPage'
+import { when } from './auditTime'
 import { AppThemeProvider } from './theme'
 
 vi.mock('./session', () => ({ useMe: () => ({ username: 'boss', name: 'Boss', roles: ['ROLE_ADMIN'], canEdit: true, canApprove: false, admin: true, mustChangePassword: false }) as Me }))
@@ -59,6 +60,19 @@ describe('audit log integrity', () => {
     expect(within(max).getByText('none')).toBeInTheDocument()
     expect(within(max).getByText('250000')).toBeInTheDocument()
     expect(screen.getByText('The values exactly as stored')).toBeInTheDocument()
+  })
+
+  it('counts the entries in the header and shows the facts of an entry when it is opened', async () => {
+    show()
+    expect(await screen.findByText('2 entries')).toBeInTheDocument()
+    expect(screen.getByText('Seals').nextSibling).toHaveTextContent('3')
+    expect(screen.getByText('Nightly seal').nextSibling).toHaveTextContent('On')
+    await userEvent.click(screen.getAllByRole('button', { name: 'Show details' })[0])
+    const device = await screen.findByText('Device')
+    expect(device.nextSibling).toHaveTextContent('CoopPlatform/0.1')
+    const details = device.parentElement!.parentElement!
+    expect(within(details).getByText('Reason').nextSibling).toHaveTextContent('Fix')
+    expect(within(details).getByText('Where').nextSibling).toHaveTextContent('203.0.113.9')
   })
 
   it('formats a time with or without its fraction', () => {

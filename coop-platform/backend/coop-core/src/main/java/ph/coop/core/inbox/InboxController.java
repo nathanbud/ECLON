@@ -252,6 +252,27 @@ class InboxController implements ph.coop.core.connection.OnConnectionSwitch {
             }, branch).stream().filter(java.util.Objects::nonNull).toList());
         }
 
+        // access requests: an administrator decides them, never their own (an administrator's own account needs a super administrator, checked on deciding)
+        if (admin && has("ecis_access_request")) {
+            out.addAll(jdbc.query("""
+                    SELECT r.username, r.kind, r.tr_code, r.requested_at, t.TransTypeDesc FROM ecis_access_request r LEFT JOIN transtype t ON t.TransTypeID = r.tr_code
+                    WHERE r.status = 'PENDING' AND r.username <> ? ORDER BY r.requested_at, r.id
+                    """, (rs, i) -> new Item("ACCESS_REQUEST", "Access request",
+                        ("DRAWER".equals(rs.getString(2)) ? "A cash drawer" : "New on " + clean(rs.getString(5), "type " + rs.getInt(3))) + " for " + rs.getString(1),
+                        rs.getString(1), iso(rs.getTimestamp(4)), "accessrequests", null), me));
+        }
+
+        // policy changes (accounts, types, fees, rates) wait for a second administrator, never the one who asked
+        if (admin && has("ecis_setting_change")) {
+            out.addAll(jdbc.query("""
+                    SELECT setting_key, new_value, requested_by, requested_at FROM ecis_setting_change WHERE status = 'PENDING' AND requested_by <> ? ORDER BY requested_at, id
+                    """, (rs, i) -> {
+                        ph.coop.core.config.Policies.Def d = ph.coop.core.config.Policies.find(rs.getString(1));
+                        return new Item("POLICY_CHANGE", "Policy change", (d == null ? rs.getString(1) : d.label()) + " to " + rs.getString(2),
+                            rs.getString(3), iso(rs.getTimestamp(4)), "policies", null);
+                    }, me));
+        }
+
         // the business day: nothing posts until it is started, and a day left open past its date is still waiting to be ended
         if (businessDay.inUse()) {
             int branch = st == null ? 1 : st.branch();
@@ -292,6 +313,7 @@ class InboxController implements ph.coop.core.connection.OnConnectionSwitch {
             case "CLOSE" -> "Close membership";
             case "REACTIVATE" -> "Reactivate membership";
             case "BENEF" -> "Beneficiary change";
+            case "CONTACT" -> "Contact change";
             default -> "Member request";
         };
     }

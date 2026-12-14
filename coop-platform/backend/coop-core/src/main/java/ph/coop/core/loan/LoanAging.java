@@ -35,6 +35,60 @@ public class LoanAging {
         this.jdbc = jdbc;
     }
 
+    /**
+     * What a loan's schedule says on a date, as the credit bureau asks for it: the number of schedule rows, the average instalment (principal and
+     * interest), the first due date (the release row, which owes nothing, is skipped), the next unpaid instalment after the date and its principal,
+     * how many instalments are not fully paid and how many of those are already due, and the principal past due with its days (as {@link #age}).
+     * Counted from the principal paid, as the payment window does. Checked against the cooperative's November 2025 CIC file (cic-submission note).
+     */
+    public record Standing(int instalments, BigDecimal instalment, LocalDate firstDue, LocalDate nextDue, BigDecimal nextAmount, int unpaid, int overdue,
+                           BigDecimal pastDuePrincipal, long daysPastDue) {}
+
+    /** {@link Standing} of every loan of the branch released by the date (any status, paid off ones too), keyed by client, loan type and reference. */
+    public Map<List<Integer>, Standing> standing(int branch, LocalDate asOf) {
+        Map<List<Integer>, BigDecimal> amount = new HashMap<>(), owed = new HashMap<>();
+        jdbc.query("SELECT ClientIDLoan, LoanSLT_CODE, LoanREF_NO, COALESCE(LoanPAMT, 0) FROM loan WHERE LoanBR_CODE = ? AND LoanSLC_CODE = ? AND LoanTR_DATE <= ?",
+            (rs) -> { amount.put(List.of(rs.getInt(1), rs.getInt(2), rs.getInt(3)), rs.getBigDecimal(4)); }, branch, CLASS_LOANS, java.sql.Date.valueOf(asOf));
+        jdbc.query("""
+                SELECT SL_CLIENTID, SLT_CODE, REF_NO, COALESCE(SUM(AMT), 0) FROM sldtl WHERE SL_BRCODE = ? AND SLC_CODE = ? AND SLE_CODE = 11 AND TR_DATE <= ?
+                GROUP BY SL_CLIENTID, SLT_CODE, REF_NO
+                """, (rs) -> { owed.put(List.of(rs.getInt(1), rs.getInt(2), rs.getInt(3)), rs.getBigDecimal(4)); }, branch, CLASS_LOANS, java.sql.Date.valueOf(asOf));
+        Map<List<Integer>, List<LoanRules.Due>> dues = new HashMap<>();
+        jdbc.query("""
+                SELECT CLIENTID, SLT_CODE, REF_NO, DUEDATE, COALESCE(PRINDUE, 0), COALESCE(INTDUE, 0) FROM amortsched
+                WHERE BR_CODE = ? AND SLC_CODE = ? ORDER BY CLIENTID, SLT_CODE, REF_NO, DUEDATE
+                """, (rs) -> {
+            List<Integer> k = List.of(rs.getInt(1), rs.getInt(2), rs.getInt(3));
+            if (!amount.containsKey(k) || rs.getDate(4) == null) return;
+            dues.computeIfAbsent(k, (x) -> new ArrayList<>()).add(new LoanRules.Due(rs.getDate(4).toLocalDate(), rs.getBigDecimal(5), rs.getBigDecimal(6)));
+        }, branch, CLASS_LOANS);
+        Map<List<Integer>, Standing> out = new HashMap<>();
+        for (var e : dues.entrySet()) {
+            BigDecimal paid = amount.get(e.getKey()).subtract(owed.getOrDefault(e.getKey(), BigDecimal.ZERO)).max(BigDecimal.ZERO);
+            out.put(e.getKey(), standing(e.getValue(), paid, asOf));
+        }
+        return out;
+    }
+
+    static Standing standing(List<LoanRules.Due> dues, BigDecimal principalPaid, LocalDate asOf) {
+        BigDecimal half = new BigDecimal("0.005"), cumulative = BigDecimal.ZERO;
+        int unpaid = 0, overdue = 0;
+        for (LoanRules.Due d : dues) {
+            cumulative = cumulative.add(d.principal());
+            if (d.principal().signum() > 0 && cumulative.subtract(principalPaid).compareTo(half) > 0) {
+                unpaid++;
+                if (!d.date().isAfter(asOf)) overdue++;
+            }
+        }
+        List<LoanRules.Due> owing = dues.stream().filter((d) -> d.principal().add(d.interest()).signum() > 0).toList();
+        BigDecimal average = owing.isEmpty() ? null
+            : owing.stream().map((d) -> d.principal().add(d.interest())).reduce(BigDecimal.ZERO, BigDecimal::add).divide(BigDecimal.valueOf(owing.size()), 2, java.math.RoundingMode.HALF_UP);
+        LoanRules.Due next = LoanRules.nextDue(dues, principalPaid, asOf);
+        LoanRules.Arrears a = LoanRules.arrears(dues, principalPaid, asOf);
+        return new Standing(dues.size(), average, owing.isEmpty() ? null : owing.get(0).date(), next == null ? null : next.date(), next == null ? null : next.principal(),
+            unpaid, overdue, a.pastDuePrincipal(), a.pastDuePrincipal().signum() > 0 ? a.daysPastDue() : 0);
+    }
+
     /** The aging bucket of a number of days past due, as the portfolio-at-risk reports group them. */
     public static String bucket(long daysPastDue) {
         if (daysPastDue <= 0) return "CURRENT";

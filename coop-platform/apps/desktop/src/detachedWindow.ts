@@ -1,4 +1,6 @@
 import { adoptCredentials, currentCredentials } from './api'
+import { MENU_BLOCKERS, menuKey } from './nav/menuKey'
+import { unsavedWork } from './leaveGuard'
 
 const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
@@ -6,10 +8,23 @@ const NEED_SESSION = 'coop:need-session'
 const SESSION = 'coop:session'
 const SAVED = 'coop:loanapp-saved'
 const CLOSE_ALL = 'coop:close-detached'
+const KYC_SAVED = 'coop:kyc-saved'
+const OPEN_MENU = 'coop:open-menu'
+const USERS_SAVED = 'coop:users-saved'
 
 export const LOAN_APP_ROUTE = '#/loan-application'
 export const LOAN_SETUP_ROUTE = '#/loan-setup'
 export const SETUP_SIZE = { w: 1180, h: 800 }
+export const LOAN_VIEW_ROUTE = '#/loan'
+export const LOAN_VIEW_SIZE = { w: 1180, h: 820 }
+export const KYC_ROUTE = '#/kyc'
+export const KYC_SIZE = { w: 860, h: 760 }
+
+export const USER_ROUTE = '#/user'
+export const USER_SIZE = { w: 1240, h: 820 }
+
+export const PAR_ROUTE = '#/par'
+export const PAR_SIZE = { w: 1180, h: 780 }
 
 export const SEARCH_SIZE = { w: 560, h: 640 }
 export const FORM_SIZE = { w: 1120, h: 780 }
@@ -29,7 +44,7 @@ export function openLoanApplicationWindow(start: Start): boolean {
   if (!inTauri) return window.open(`${window.location.pathname}${hash}`, '_blank', 'popup,width=900,height=760') != null
   import('@tauri-apps/api/webviewWindow').then(({ WebviewWindow }) => {
     const w = new WebviewWindow(`loanapp-${Date.now()}`, {
-      url: `index.html${hash}`, title: 'New loan application', visible: false, width: small ? SEARCH_SIZE.w : FORM_SIZE.w, height: small ? SEARCH_SIZE.h : FORM_SIZE.h, minWidth: 480, minHeight: 400, decorations: true, center: true,
+      url: `index.html${hash}`, title: 'New loan application', visible: false, width: small ? SEARCH_SIZE.w : FORM_SIZE.w, height: small ? SEARCH_SIZE.h : FORM_SIZE.h, minWidth: 480, minHeight: 400, decorations: false, center: true,
     })
     w.once('tauri://error', (e) => console.error('Could not open the loan application window', e))
   })
@@ -42,24 +57,115 @@ export function openLoanSetupWindow(tab: 'types' | 'amortization' = 'types'): bo
   if (!inTauri) return window.open(`${window.location.pathname}${hash}`, '_blank', `popup,width=${SETUP_SIZE.w},height=${SETUP_SIZE.h}`) != null
   import('@tauri-apps/api/webviewWindow').then(({ WebviewWindow }) => {
     const w = new WebviewWindow(`loansetup-${Date.now()}`, {
-      url: `index.html${hash}`, title: 'Loan Setup', visible: false, width: SETUP_SIZE.w, height: SETUP_SIZE.h, minWidth: 760, minHeight: 520, decorations: true, center: true,
+      url: `index.html${hash}`, title: 'Loan Setup', visible: false, width: SETUP_SIZE.w, height: SETUP_SIZE.h, minWidth: 760, minHeight: 520, decorations: false, center: true,
     })
     w.once('tauri://error', (e) => console.error('Could not open the loan setup window', e))
   })
   return true
 }
 
+/** Opens one member's loan (its facts, schedule and ledger) in a window of its own, so it can be seen whole. It draws its own title bar (name, Loan menu, window buttons) like the main window. Returns false when the window could not be opened. */
+export function openLoanWindow(loan: { branchCode: number; clientId: number; typeCode: number; refNo: number }): boolean {
+  const q = new URLSearchParams({ b: String(loan.branchCode), c: String(loan.clientId), t: String(loan.typeCode), r: String(loan.refNo) })
+  const hash = `${LOAN_VIEW_ROUTE}?${q}`
+  if (!inTauri) return window.open(`${window.location.pathname}${hash}`, '_blank', `popup,width=${LOAN_VIEW_SIZE.w},height=${LOAN_VIEW_SIZE.h}`) != null
+  import('@tauri-apps/api/webviewWindow').then(({ WebviewWindow }) => {
+    const w = new WebviewWindow(`loanview-${Date.now()}`, {
+      url: `index.html${hash}`, title: `Loan #${loan.refNo}`, visible: false, width: LOAN_VIEW_SIZE.w, height: LOAN_VIEW_SIZE.h, minWidth: 720, minHeight: 480, decorations: false, center: true,
+    })
+    w.once('tauri://error', (e) => console.error('Could not open the loan window', e))
+  })
+  return true
+}
+
+/** Opens one member's KYC record in a window of its own, so a teller can put it right without leaving the teller window. Returns false when the window could not be opened. */
+export function openKycWindow(member: { branchCode: number; clientId: number }): boolean {
+  const hash = `${KYC_ROUTE}?${new URLSearchParams({ b: String(member.branchCode), c: String(member.clientId) })}`
+  if (!inTauri) return window.open(`${window.location.pathname}${hash}`, '_blank', `popup,width=${KYC_SIZE.w},height=${KYC_SIZE.h}`) != null
+  import('@tauri-apps/api/webviewWindow').then(({ WebviewWindow }) => {
+    const w = new WebviewWindow(`kyc-${Date.now()}`, {
+      url: `index.html${hash}`, title: 'KYC', visible: false, width: KYC_SIZE.w, height: KYC_SIZE.h, minWidth: 560, minHeight: 480, decorations: false, center: true,
+    })
+    w.once('tauri://error', (e) => console.error('Could not open the KYC window', e))
+  })
+  return true
+}
+
+/**
+ * Opens a person's account (Settings > Users) in a window of its own, with the toolbar of the window inside the app (Account menu, Edit, Save,
+ * Cancel, colour, window buttons) as its title bar. Returns false when the window could not be opened; the caller then shows it inside the app.
+ */
+export function openUserWindow(username: string): boolean {
+  const hash = `${USER_ROUTE}?${new URLSearchParams({ u: username })}`
+  if (!inTauri) return window.open(`${window.location.pathname}${hash}`, '_blank', `popup,width=${USER_SIZE.w},height=${USER_SIZE.h}`) != null
+  import('@tauri-apps/api/webviewWindow').then(({ WebviewWindow }) => {
+    const w = new WebviewWindow(`user-${Date.now()}`, {
+      url: `index.html${hash}`, title: `Account: ${username}`, visible: false, width: USER_SIZE.w, height: USER_SIZE.h, minWidth: 760, minHeight: 520, decorations: false, center: true,
+    })
+    w.once('tauri://error', (e) => console.error('Could not open the account window', e))
+  })
+  return true
+}
+
+/** Tells the main window that a person's account was changed in a window of its own, so the Users list refreshes. */
+export function announceUsersSaved() {
+  if (!inTauri) { try { new BroadcastChannel(USERS_SAVED).postMessage(1) } catch { /* not supported */ } return }
+  void import('@tauri-apps/api/event').then(({ emit }) => emit(USERS_SAVED))
+}
+
+/** One part of the Portfolio at Risk report, for a window of its own. */
+export type ParPart = 'age' | 'types' | 'dosri' | 'pastdue'
+export const PAR_PART_TITLES: Record<ParPart, string> = { age: 'By age', types: 'By loan type', dosri: 'DOSRI loans', pastdue: 'Past-due loans' }
+
+/**
+ * Opens one part of the Portfolio at Risk report (by age, by loan type, DOSRI loans or past-due loans) in a window of its own, for the branch and date
+ * on screen, so it can sit beside the rest or on another monitor. Several can be open at once. Returns false when the window could not be opened.
+ */
+export function openParWindow(part: ParPart, branchCode: number, asOf: string): boolean {
+  const hash = `${PAR_ROUTE}?${new URLSearchParams({ v: part, b: String(branchCode), d: asOf })}`
+  const title = `Portfolio at Risk: ${PAR_PART_TITLES[part]} (${asOf})`
+  if (!inTauri) return window.open(`${window.location.pathname}${hash}`, '_blank', `popup,width=${PAR_SIZE.w},height=${PAR_SIZE.h}`) != null
+  import('@tauri-apps/api/webviewWindow').then(({ WebviewWindow }) => {
+    const w = new WebviewWindow(`par-${part}-${Date.now()}`, {
+      url: `index.html${hash}`, title, visible: false, width: PAR_SIZE.w, height: PAR_SIZE.h, minWidth: 640, minHeight: 420, decorations: false, center: true,
+    })
+    w.once('tauri://error', (e) => console.error('Could not open the portfolio at risk window', e))
+  })
+  return true
+}
+
+/** Tells the main window that a member's KYC record was saved in a KYC window, so the teller's KYC sign refreshes. */
+export function announceKycSaved() {
+  if (!inTauri) { try { new BroadcastChannel(KYC_SAVED).postMessage(1) } catch { /* not supported */ } return }
+  void import('@tauri-apps/api/event').then(({ emit }) => emit(KYC_SAVED))
+}
+
 /** In the main window: gives the sign-in to detached windows that ask for it, and closes them when the person signs out. */
-export async function serveDetachedWindows(onSaved: () => void): Promise<() => void> {
+export async function serveDetachedWindows(onSaved: () => void, onKycSaved: () => void = () => {}, onMenu: () => void = () => {}, onUsersSaved: () => void = () => {}): Promise<() => void> {
   if (!inTauri) {
-    let ch: BroadcastChannel | null = null
-    try { ch = new BroadcastChannel(SAVED); ch.onmessage = onSaved } catch { /* not supported */ }
-    return () => ch?.close()
+    const chs: BroadcastChannel[] = []
+    try {
+      const a = new BroadcastChannel(SAVED); a.onmessage = onSaved; chs.push(a)
+      const k = new BroadcastChannel(KYC_SAVED); k.onmessage = onKycSaved; chs.push(k)
+      const m = new BroadcastChannel(OPEN_MENU); m.onmessage = () => { window.focus(); onMenu() }; chs.push(m)
+      const u = new BroadcastChannel(USERS_SAVED); u.onmessage = onUsersSaved; chs.push(u)
+    } catch { /* not supported */ }
+    return () => chs.forEach((c) => c.close())
   }
   const { listen, emit } = await import('@tauri-apps/api/event')
   const offs = await Promise.all([
     listen(NEED_SESSION, () => { const token = currentCredentials(); if (token) emit(SESSION, token) }),
     listen(SAVED, onSaved),
+    listen(KYC_SAVED, onKycSaved),
+    listen(USERS_SAVED, onUsersSaved),
+    // M in a window of its own: the main window comes forward with its menu of screens open
+    listen(OPEN_MENU, async () => {
+      const { getCurrentWindow } = await import('@tauri-apps/api/window')
+      const w = getCurrentWindow()
+      if (await w.isMinimized()) await w.unminimize()
+      await w.setFocus()
+      onMenu()
+    }),
   ])
   const signedOut = () => { emit(CLOSE_ALL) }
   window.addEventListener('coop:signed-out', signedOut)
@@ -75,6 +181,21 @@ export async function adoptSessionFromMainWindow(): Promise<void> {
     const timer = setTimeout(resolve, 2000) // no main window answered: the normal sign-in screen shows
     void listen<string>(SESSION, (e) => { adoptCredentials(e.payload); clearTimeout(timer); resolve() }).then(() => emit(NEED_SESSION))
   })
+}
+
+/**
+ * In a window of its own (loan application, Loan Setup, a loan, KYC, Portfolio at Risk): M brings the main window forward with its menu of screens
+ * open, by the same rules as in the main window (nav/menuKey.ts: not while typing, with a modifier key, or with a pop-up open in this window).
+ */
+export function menuKeyInDetachedWindow(): () => void {
+  const on = (e: KeyboardEvent) => {
+    if (menuKey(e, false, () => !!document.querySelector(MENU_BLOCKERS)) !== 'toggle') return
+    e.preventDefault()
+    if (!inTauri) { try { new BroadcastChannel(OPEN_MENU).postMessage(1) } catch { /* not supported */ } return }
+    void import('@tauri-apps/api/event').then(({ emit }) => emit(OPEN_MENU))
+  }
+  window.addEventListener('keydown', on)
+  return () => window.removeEventListener('keydown', on)
 }
 
 /** Tells the main window that the detached form saved an application, so its lists refresh. */
@@ -131,7 +252,8 @@ export async function revealThisWindow(): Promise<void> {
   const { getCurrentWindow } = await import('@tauri-apps/api/window')
   const win = getCurrentWindow()
   // Closing by the title bar goes through the same fade as the Close button.
-  await win.onCloseRequested((e) => { e.preventDefault(); void closeThisWindow() })
+  // Closing by the system (Alt+F4) with unsaved work: the window asks first (it listens for coop:close-requested), as its own Close does.
+  await win.onCloseRequested((e) => { e.preventDefault(); if (unsavedWork()) window.dispatchEvent(new Event('coop:close-requested')); else void closeThisWindow() })
   await win.show()
   root.dataset.win = 'in'
   await win.setFocus()

@@ -10,7 +10,10 @@ export interface FoSetup {
   /** The person's own limits and default department from the legacy setup. */
   maxWithdrawal: number | null; disbursementLimit: number | null; defaultDept: number | null
   /** The ledger account a teller's cash goes through, and its name. */
-  cashAccount: string; cashAccountDesc: string
+  /** The chart account of the person's own drawer (cash types setup); null when they hold none. */
+  cashAccount: string | null; cashAccountDesc: string | null
+  /** Why this person has no cash drawer (no teller number, or not assigned Teller or Cashier), or null when they have one. */
+  drawerProblem?: string | null
 }
 
 export interface FoSummary {
@@ -71,17 +74,44 @@ export interface FoCloseResult { expected: number; counted: number; variance: nu
 export interface FoPulse { incoming: number; latestId: number; latestFrom: string | null; latestAmount: number | null; disputed: number; overrides: number }
 export interface FoOverride {
   id: number; draftId: number | null; kind: string; description: string; amount: number; limitAmount: number | null; requestedBy: string
-  requestedAt: string; status: 'PENDING' | 'APPROVED' | 'REJECTED'; decidedBy: string | null; note: string | null
+  requestedAt: string; status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'LAPSED'; decidedBy: string | null; note: string | null
+  /** The supervisor the request was sent to by name (null: any supervisor who may allow it); where it was allowed. */
+  askedOf?: string | null; decidedWhere?: 'OWN_SCREEN' | 'AT_TELLER' | null
 }
+/** A supervisor who may allow an amount; allows is null for no ceiling. */
+export interface OverrideApprover { username: string; name: string; kind: string; allows: number | null }
+/** Settings > Front office > Teller limits. The two approval limits are null for no ceiling. */
+export interface TellerLimitsPolicy { teller: number; headCashier: number; manager: number; headCashierAllows: number | null; managerAllows: number | null }
 export const getFoLimits = () => getJson<FoLimit[]>('/api/front-office/handover/limits')
 export const setFoLimit = (l: FoLimit) => send<FoLimit[]>('PUT', '/api/front-office/handover/limits', l)
 export const closeFoDrawer = (event: number, counts: Record<number, number>, reason: string) => send<FoCloseResult>('POST', '/api/front-office/handover/close', { event, counts, reason })
+/**
+ * A drawer counted with a difference that day (Handover). A head cashier who did not make the count posts it: a shortage out of the drawer against the
+ * shortage account, an overage into it against the overage account (CashDifferenceController). latest is false for a count replaced by a recount.
+ */
+export interface CashDifference {
+  closeId: number; drawer: string; event: number; number: number; countedBy: string | null; countedAt: string; expected: number; counted: number; variance: number
+  reason: string | null; latest: boolean; account: string | null; postedBy: string | null; postedAt: string | null; documentNo: string | null
+}
+export interface CashDifferences { date: string; available: boolean; headCashier: boolean; shortageAccount: string | null; overageAccount: string | null; items: CashDifference[] }
+export interface CashDifferenceAccounts { shortageAccount: string | null; shortageName: string | null; overageAccount: string | null; overageName: string | null; available: boolean }
+export const getCashDifferences = () => getJson<CashDifferences>('/api/front-office/cash-differences')
+export const postCashDifference = (closeId: number, note: string | null, requestKey: string) =>
+  send<CashDifference>('POST', `/api/front-office/cash-differences/${closeId}/post`, { note }, requestKey)
+export const getCashDifferenceAccounts = () => getJson<CashDifferenceAccounts>('/api/admin/cash-differences/accounts')
+export const setCashDifferenceAccounts = (shortageAccount: string, overageAccount: string, reason: string) =>
+  send<CashDifferenceAccounts>('PUT', '/api/admin/cash-differences/accounts', { shortageAccount, overageAccount, reason })
 export const getFoPulse = () => getJson<FoPulse>('/api/front-office/handover/pulse')
 export const refreshFoBalances = () => send<{ drawers: number }>('POST', '/api/front-office/handover/snapshot/refresh')
-export const askFoOverride = (b: { draftId: number | null; kind: string; description: string; amount: number; limitAmount: number | null }) => send<FoOverride>('POST', '/api/front-office/overrides', b)
+export const askFoOverride = (b: { draftId: number | null; kind: string; description: string; amount: number; limitAmount: number | null; askedOf?: string | null }) => send<FoOverride>('POST', '/api/front-office/overrides', b)
 export const getFoOverrideForDraft = (draftId: number) => getJson<FoOverride | null>(`/api/front-office/overrides/for-draft?draftId=${draftId}`)
 export const getFoOverridesPending = () => getJson<FoOverride[]>('/api/front-office/overrides/pending')
 export const decideFoOverride = (id: number, approve: boolean, note: string) => send<FoOverride>('POST', `/api/front-office/overrides/${id}/decide`, { approve, note })
+export const getOverrideApprovers = (amount: number) => getJson<OverrideApprover[]>(`/api/front-office/overrides/approvers?amount=${amount}`)
+/** The supervisor allows it at the teller's window with their own sign-in. */
+export const approveFoOverrideHere = (id: number, username: string, password: string) => send<FoOverride>('POST', `/api/front-office/overrides/${id}/approve-here`, { username, password })
+export const getTellerLimits = () => getJson<TellerLimitsPolicy>('/api/teller-limits')
+export const setTellerLimits = (p: TellerLimitsPolicy, reason: string) => send<TellerLimitsPolicy>('PUT', '/api/admin/teller-limits', { ...p, reason })
 export interface FoHandover {
   id: number; trCode: number; from: string; to: string; amount: number; status: 'PENDING' | 'POSTED' | 'DISPUTED' | 'CANCELLED'; issuedBy: string; issuedAt: string
   remarks: string | null; counted: number | null; note: string | null; ctlNo: number | null; incoming: boolean; outgoing: boolean

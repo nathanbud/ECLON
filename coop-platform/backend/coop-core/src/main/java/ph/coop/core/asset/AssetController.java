@@ -84,12 +84,12 @@ class AssetController {
     List<Summary> list(@RequestParam(required = false) String q, @RequestParam(required = false) String status, @RequestParam(required = false) Long categoryId) {
         String like = q == null || q.isBlank() ? null : "%" + q.trim().toLowerCase() + "%";
         return jdbc.query(SUMMARY + " WHERE a.branch_code = ? AND (CAST(? AS CHAR) IS NULL OR a.status = ?) AND (CAST(? AS CHAR) IS NULL OR a.category_id = ?) AND (CAST(? AS CHAR) IS NULL OR LOWER(a.name) LIKE ? OR LOWER(a.tag) LIKE ? OR LOWER(a.asset_no) LIKE ?) ORDER BY a.asset_no DESC LIMIT 500",
-            AssetController::map, InventorySupport.BRANCH, status, status, categoryId, categoryId, like, like, like, like);
+            AssetController::map, ph.coop.core.db.HomeBranch.code(), status, status, categoryId, categoryId, like, like, like, like);
     }
 
     @GetMapping("/{id}")
     Detail get(@PathVariable long id) {
-        List<Summary> s = jdbc.query(SUMMARY + " WHERE a.branch_code = ? AND a.id = ?", AssetController::map, InventorySupport.BRANCH, id);
+        List<Summary> s = jdbc.query(SUMMARY + " WHERE a.branch_code = ? AND a.id = ?", AssetController::map, ph.coop.core.db.HomeBranch.code(), id);
         if (s.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That asset was not found in the register. It may have been disposed of or the number mistyped: reload the list and open it from there.");
         List<Object[]> extra = jdbc.query("SELECT serial_no, reference, supplier_id FROM ecis_asset WHERE id = ?", (rs, i) -> new Object[] {rs.getString(1), rs.getString(2), rs.getObject(3) == null ? null : rs.getLong(3)}, id);
         List<DepRow> dep = jdbc.query("""
@@ -114,10 +114,10 @@ class AssetController {
         if (in.name() == null || in.name().isBlank() || in.name().length() > 120) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Give the asset's name (120 characters at most).");
         if (in.location() == null || in.location().isBlank() || in.location().length() > 80) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Say where the asset is (80 characters at most).");
         if (in.categoryId() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose the category.");
-        List<Object[]> cat = jdbc.query("SELECT life_months, salvage_percent, active FROM ecis_asset_category WHERE branch_code = ? AND id = ?", (rs, i) -> new Object[] {rs.getInt(1), rs.getBigDecimal(2), rs.getInt(3) == 1}, InventorySupport.BRANCH, in.categoryId());
+        List<Object[]> cat = jdbc.query("SELECT life_months, salvage_percent, active FROM ecis_asset_category WHERE branch_code = ? AND id = ?", (rs, i) -> new Object[] {rs.getInt(1), rs.getBigDecimal(2), rs.getInt(3) == 1}, ph.coop.core.db.HomeBranch.code(), in.categoryId());
         if (cat.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No such category.");
         if (!(Boolean) cat.get(0)[2]) throw new ResponseStatusException(HttpStatus.CONFLICT, "That category is switched off.");
-        if (in.supplierId() != null && jdbc.queryForObject("SELECT COUNT(*) FROM ecis_supplier WHERE branch_code = ? AND id = ?", Integer.class, InventorySupport.BRANCH, in.supplierId()) == 0)
+        if (in.supplierId() != null && jdbc.queryForObject("SELECT COUNT(*) FROM ecis_supplier WHERE branch_code = ? AND id = ?", Integer.class, ph.coop.core.db.HomeBranch.code(), in.supplierId()) == 0)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "That supplier was not found. It may have been switched off or the code mistyped: choose the supplier from the list.");
         int life = in.lifeMonths() == null ? (Integer) cat.get(0)[0] : in.lifeMonths();
         BigDecimal salvage = in.salvageValue() != null ? in.salvageValue()
@@ -126,13 +126,13 @@ class AssetController {
         List<String> problems = AssetRules.assetProblems(in.cost(), salvage, life, in.acquisitionDate(), inService, support.today());
         if (!problems.isEmpty()) throw InventorySupport.bad(problems);
         String tag = in.tag().trim().toUpperCase();
-        Integer dup = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_asset WHERE branch_code = ? AND tag = ?", Integer.class, InventorySupport.BRANCH, tag);
+        Integer dup = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_asset WHERE branch_code = ? AND tag = ?", Integer.class, ph.coop.core.db.HomeBranch.code(), tag);
         if (dup != null && dup > 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "There is already an asset with the tag " + tag + ".");
         String no = support.nextNumber("ecis_asset", "asset_no", "FA", support.today().getYear());
         long id = db.insertReturningId("""
                 INSERT INTO ecis_asset (branch_code, asset_no, tag, name, category_id, serial_no, location, acquisition_date, in_service_date, cost, salvage_value, life_months, supplier_id, reference, status, created_by, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
-                """, "id", InventorySupport.BRANCH, no, tag, in.name().trim(), in.categoryId(), clean(in.serialNo()), in.location().trim(), in.acquisitionDate(), inService, in.cost(), salvage, life,
+                """, "id", ph.coop.core.db.HomeBranch.code(), no, tag, in.name().trim(), in.categoryId(), clean(in.serialNo()), in.location().trim(), in.acquisitionDate(), inService, in.cost(), salvage, life,
             in.supplierId(), clean(in.reference()), auth.getName(), Timestamp.valueOf(support.now()));
         support.audit(auth, "asset.register", "ecis_asset", no, tag + " " + in.name().trim() + ", cost " + in.cost().toPlainString() + ", " + life + " months");
         return get(id).summary();
@@ -157,7 +157,7 @@ class AssetController {
     @Transactional
     TransferRow askTransfer(@PathVariable long id, @RequestBody TransferIn in, Authentication auth) {
         assets.requireCustodian(auth);
-        List<Object[]> a = jdbc.query("SELECT status, location FROM ecis_asset WHERE branch_code = ? AND id = ? FOR UPDATE", (rs, i) -> new Object[] {rs.getString(1), rs.getString(2)}, InventorySupport.BRANCH, id);
+        List<Object[]> a = jdbc.query("SELECT status, location FROM ecis_asset WHERE branch_code = ? AND id = ? FOR UPDATE", (rs, i) -> new Object[] {rs.getString(1), rs.getString(2)}, ph.coop.core.db.HomeBranch.code(), id);
         if (a.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That asset was not found in the register. It may have been disposed of or the number mistyped: reload the list and open it from there.");
         if (!a.get(0)[0].equals("ACTIVE")) throw new ResponseStatusException(HttpStatus.CONFLICT, "This asset has been disposed of.");
         if (in.toLocation() == null || in.toLocation().isBlank() || in.toLocation().length() > 80) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Say where the asset is going (80 characters at most).");
@@ -167,7 +167,7 @@ class AssetController {
         if (waiting != null && waiting > 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "A transfer of this asset is already waiting to be decided.");
         String no = support.nextNumber("ecis_asset_transfer", "transfer_no", "AT", support.today().getYear());
         long tid = db.insertReturningId("INSERT INTO ecis_asset_transfer (branch_code, transfer_no, asset_id, from_location, to_location, reason, status, requested_by, requested_at) VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)", "id",
-            InventorySupport.BRANCH, no, id, a.get(0)[1], in.toLocation().trim(), in.reason().trim(), auth.getName(), Timestamp.valueOf(support.now()));
+            ph.coop.core.db.HomeBranch.code(), no, id, a.get(0)[1], in.toLocation().trim(), in.reason().trim(), auth.getName(), Timestamp.valueOf(support.now()));
         support.audit(auth, "asset.transfer.create", "ecis_asset_transfer", no, a.get(0)[1] + " -> " + in.toLocation().trim());
         return transfer(tid);
     }
@@ -180,7 +180,7 @@ class AssetController {
     private TransferRow decideTransfer(long tid, boolean approve, Decision in, Authentication auth) {
         assets.requireAccountant(auth);
         List<Object[]> t = jdbc.query("SELECT asset_id, status, requested_by, to_location, transfer_no FROM ecis_asset_transfer WHERE branch_code = ? AND id = ? FOR UPDATE",
-            (rs, i) -> new Object[] {rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5)}, InventorySupport.BRANCH, tid);
+            (rs, i) -> new Object[] {rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5)}, ph.coop.core.db.HomeBranch.code(), tid);
         if (t.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such transfer.");
         if (!t.get(0)[1].equals("PENDING")) throw new ResponseStatusException(HttpStatus.CONFLICT, "This transfer is already " + ((String) t.get(0)[1]).toLowerCase() + ".");
         String own = InventorySupport.own((String) t.get(0)[2], auth.getName(), "transfer");
@@ -213,7 +213,7 @@ class AssetController {
     @GetMapping("/transfers")
     List<TransferRow> transfers(@RequestParam(required = false) String status) {
         return jdbc.query("SELECT id, transfer_no, from_location, to_location, reason, status, requested_by, decided_by, decision_note FROM ecis_asset_transfer WHERE branch_code = ? AND (CAST(? AS CHAR) IS NULL OR status = ?) ORDER BY id DESC LIMIT 300",
-            (rs, i) -> new TransferRow(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8), rs.getString(9)), InventorySupport.BRANCH, status, status);
+            (rs, i) -> new TransferRow(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8), rs.getString(9)), ph.coop.core.db.HomeBranch.code(), status, status);
     }
 
     // ---- maintenance ----------------------------------------------------------------------------------------------
@@ -245,6 +245,6 @@ class AssetController {
                 WHERE a.branch_code = ? AND a.status = 'ACTIVE' AND m.next_due IS NOT NULL AND m.next_due <= ?
                   AND NOT EXISTS (SELECT 1 FROM ecis_asset_maintenance m2 WHERE m2.asset_id = m.asset_id AND m2.id > m.id)
                 ORDER BY m.next_due
-                """, (rs, i) -> new DueRow(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getDate(5).toLocalDate(), rs.getString(6)), InventorySupport.BRANCH, until);
+                """, (rs, i) -> new DueRow(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getDate(5).toLocalDate(), rs.getString(6)), ph.coop.core.db.HomeBranch.code(), until);
     }
 }

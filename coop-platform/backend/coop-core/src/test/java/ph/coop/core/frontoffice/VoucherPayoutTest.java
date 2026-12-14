@@ -54,6 +54,7 @@ class VoucherPayoutTest {
     }
 
     @Autowired VoucherPayoutController payouts;
+    @Autowired CashAccounts cashAccounts;
     @Autowired SavingsPostingController savings;
     @Autowired MemberLedgerPoster poster;
     @Autowired JdbcTemplate jdbc;
@@ -84,7 +85,7 @@ class VoucherPayoutTest {
                 JOIN access_trans r ON r.USERID = a.AccessID AND r.BR_CODE = a.AccessBR_CODE AND r.TR_CODE = 10 AND r.CAN_NEW = 1
                 JOIN access_trans w ON w.USERID = a.AccessID AND w.BR_CODE = a.AccessBR_CODE AND w.TR_CODE = 24 AND w.CAN_NEW = 1
                 WHERE a.AccessCurrAssign LIKE '%Teller%' AND COALESCE(a.AccessIsHeadCashier, 0) = 0 AND COALESCE(a.AccessIsDisabled, 0) = 0
-                  AND a.AccessTellerNumber > 0 AND a.AccessBR_CODE = 1 AND COALESCE(a.AccessCanAccessFrontOffice, 0) = 1 AND COALESCE(a.AccessDepartment, 0) > 0
+                  AND a.AccessTellerNumber IN (SELECT CTS_TypeCode FROM cts_type WHERE CTS_TypeActive LIKE '11%' AND CTS_TypeCode <> 99) AND a.AccessBR_CODE = 1 AND COALESCE(a.AccessCanAccessFrontOffice, 0) = 1 AND COALESCE(a.AccessDepartment, 0) > 0
                   AND a.AccessLevel <> 'SUPERADMIN' AND a.AccessDisbursementLimit >= 50000 AND a.AccessMaxWithdrawal >= 50000 ORDER BY a.AccessID LIMIT 1
                 """);
         assumeTrue(!t.isEmpty(), "no teller who may add receipts and voucher payments with a 50,000 limit");
@@ -109,7 +110,7 @@ class VoucherPayoutTest {
         assertTrue(c.problems().isEmpty(), c.problems().toString());
         assertTrue(c.ready());
         assertEquals(0, w.balance().compareTo(c.payable().balance()));
-        BigDecimal payableGlBefore = glNet("2012305", 24), cashGlBefore = glNet(HandoverRules.account(53), 24);
+        BigDecimal payableGlBefore = glNet("2012305", 24), cashGlBefore = glNet(cashAccounts.cash(1, 53, tellerNumber), 24);
 
         long gl0 = ph.coop.core.accounting.ledger.LedgerSnapshot.glMark(jdbc);
         Receipt r = payouts.pay(req, as(teller));
@@ -133,7 +134,7 @@ class VoucherPayoutTest {
         assertEquals(11, ((Number) dt.get(0).get("DTSLE_CODE")).intValue());
         assertEquals(15, ((Number) dt.get(0).get("DTCTS_NUM")).intValue());
         assertEquals(0, w.balance().compareTo((BigDecimal) dt.get(0).get("DTAMT")));
-        assertEquals(HandoverRules.account(53), dt.get(1).get("DTACCT_CODE"));
+        assertEquals(cashAccounts.cash(1, 53, tellerNumber), dt.get(1).get("DTACCT_CODE"));
         assertEquals(53, ((Number) dt.get(1).get("DTSLE_CODE")).intValue());
         assertEquals(tellerNumber, ((Number) dt.get(1).get("DTCTS_NUM")).intValue());
         assertEquals(0, w.balance().negate().compareTo((BigDecimal) dt.get(1).get("DTAMT")));
@@ -147,7 +148,7 @@ class VoucherPayoutTest {
             w.clientId(), w.refNo(), r.controlNo());
         assertEquals(0, w.balance().compareTo((BigDecimal) sl.get("AMT")));
         assertEquals(0, payableGlBefore.add(w.balance()).compareTo(glNet("2012305", 24)));
-        assertEquals(0, cashGlBefore.subtract(w.balance()).compareTo(glNet(HandoverRules.account(53), 24)));
+        assertEquals(0, cashGlBefore.subtract(w.balance()).compareTo(glNet(cashAccounts.cash(1, 53, tellerNumber), 24)));
         assertEquals(0, jdbc.queryForObject("SELECT COALESCE(-SUM(AMT), 0) FROM sldtl WHERE SL_BRCODE = 1 AND SL_CLIENTID = ? AND SLC_CODE = 29 AND SLT_CODE = 1 AND REF_NO = ? AND SLE_CODE = 11",
             BigDecimal.class, w.clientId(), w.refNo()).signum(), "the whole balance was paid");
 
@@ -188,7 +189,7 @@ class VoucherPayoutTest {
                 JOIN access_trans r ON r.USERID = a.AccessID AND r.BR_CODE = a.AccessBR_CODE AND r.TR_CODE = 10 AND r.CAN_NEW = 1
                 JOIN access_trans w ON w.USERID = a.AccessID AND w.BR_CODE = a.AccessBR_CODE AND w.TR_CODE = 24 AND w.CAN_NEW = 1
                 WHERE a.AccessCurrAssign LIKE '%Teller%' AND COALESCE(a.AccessIsHeadCashier, 0) = 0 AND COALESCE(a.AccessIsDisabled, 0) = 0
-                  AND a.AccessTellerNumber > 0 AND a.AccessBR_CODE = 1 AND COALESCE(a.AccessCanAccessFrontOffice, 0) = 1 AND COALESCE(a.AccessDepartment, 0) > 0
+                  AND a.AccessTellerNumber IN (SELECT CTS_TypeCode FROM cts_type WHERE CTS_TypeActive LIKE '11%' AND CTS_TypeCode <> 99) AND a.AccessBR_CODE = 1 AND COALESCE(a.AccessCanAccessFrontOffice, 0) = 1 AND COALESCE(a.AccessDepartment, 0) > 0
                   AND a.AccessLevel <> 'SUPERADMIN' ORDER BY a.AccessID LIMIT 1
                 """);
         assumeTrue(!t.isEmpty(), "no teller who may add receipts and voucher payments");

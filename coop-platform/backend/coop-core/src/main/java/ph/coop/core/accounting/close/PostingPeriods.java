@@ -31,7 +31,7 @@ public final class PostingPeriods {
         String status = String.valueOf(p.get(0).get("status"));
         String words = status.toLowerCase().replace('_', ' ');
         return "The accounting period " + p.get(0).get("name") + " is " + words + ", so nothing can be posted dated " + date + "."
-                + ("SOFT_CLOSED".equals(status) ? " An accountant can reopen it under Accounting > Periods." : "");
+                + ("SOFT_CLOSED".equals(status) ? " An accountant can reopen it under Accounting > Accounting periods." : "");
     }
 
     /** Refuses (409) a posting dated in a closed year or a period that is not open. */

@@ -108,8 +108,8 @@ class LoginLockTest {
 
         mvc.perform(get("/api/me").with(httpBasic(person, PASSWORD))).andExpect(status().isOk());
         // the first wrong passwords say nothing about the count; from the fifth on each says how many tries are left, and the last says the sign-in is now locked
-        for (int i = 0; i < LoginAttempts.MAX_FAILURES - 1; i++) {
-            int left = LoginAttempts.MAX_FAILURES - 1 - i;
+        for (int i = 0; i < LoginAttempts.maxFailures() - 1; i++) {
+            int left = LoginAttempts.maxFailures() - 1 - i;
             var call = mvc.perform(get("/api/me").with(httpBasic(person, "wrong-" + i))).andExpect(status().isUnauthorized()).andExpect(header().doesNotExist("X-Auth-Reason"));
             if (left <= LoginAttempts.SHOW_COUNT_FROM) call.andExpect(header().string("X-Auth-Attempts-Left", String.valueOf(left)));
             else call.andExpect(header().doesNotExist("X-Auth-Attempts-Left"));
@@ -123,7 +123,7 @@ class LoginLockTest {
         assertTrue(attempts.unlock(person));
         mvc.perform(get("/api/me").with(httpBasic(person, PASSWORD))).andExpect(status().isOk());
         // unknown names are counted the same way, so the lock does not show which names exist
-        for (int i = 0; i < LoginAttempts.MAX_FAILURES; i++) mvc.perform(post("/api/me/password").with(httpBasic("nobody-of-that-name", "x" + i))).andExpect(status().isUnauthorized());
+        for (int i = 0; i < LoginAttempts.maxFailures(); i++) mvc.perform(post("/api/me/password").with(httpBasic("nobody-of-that-name", "x" + i))).andExpect(status().isUnauthorized());
         assertTrue(attempts.locked().containsKey("nobody-of-that-name"));
         attempts.unlock("nobody-of-that-name");
     }

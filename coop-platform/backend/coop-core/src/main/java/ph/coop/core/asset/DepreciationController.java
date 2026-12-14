@@ -81,7 +81,7 @@ class DepreciationController {
         for (Map.Entry<LocalDate, List<Due>> e : byPeriod(planner.due(through)).entrySet()) {
             BigDecimal sum = e.getValue().stream().map(Due::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
             String ref = AssetRules.depreciationReference(e.getKey());
-            Integer used = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_journal WHERE branch_code = ? AND reference = ?", Integer.class, InventorySupport.BRANCH, ref);
+            Integer used = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_journal WHERE branch_code = ? AND reference = ?", Integer.class, ph.coop.core.db.HomeBranch.code(), ref);
             periods.add(new PeriodPreview(e.getKey(), ref, e.getValue().size(), sum, used != null && used > 0));
             count += e.getValue().size();
             total = total.add(sum);
@@ -110,7 +110,7 @@ class DepreciationController {
             }
             BigDecimal sum = e.getValue().stream().map(Due::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
             String ref = AssetRules.depreciationReference(e.getKey());
-            long journal = journals.create(InventorySupport.BRANCH, ref, e.getKey(), "Depreciation for the month ended " + e.getKey() + " (" + e.getValue().size() + " assets)", auth.getName(), lines);
+            long journal = journals.create(ph.coop.core.db.HomeBranch.code(), ref, e.getKey(), "Depreciation for the month ended " + e.getKey() + " (" + e.getValue().size() + " assets)", auth.getName(), lines);
             for (Due d : e.getValue())
                 jdbc.update("INSERT INTO ecis_asset_depreciation (asset_id, period_end, amount, journal_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)", d.assetId(), d.periodEnd(), d.amount(), journal, auth.getName(), Timestamp.valueOf(support.now()));
             support.audit(auth, "asset.depreciation.run", "ecis_journal", ref, e.getValue().size() + " assets, " + sum.toPlainString());
@@ -125,6 +125,6 @@ class DepreciationController {
         return jdbc.query("""
                 SELECT d.period_end, COUNT(*), SUM(d.amount), MAX(j.reference), MAX(j.status) FROM ecis_asset_depreciation d JOIN ecis_asset a ON a.id = d.asset_id LEFT JOIN ecis_journal j ON j.id = d.journal_id
                 WHERE a.branch_code = ? GROUP BY d.period_end ORDER BY d.period_end DESC LIMIT 60
-                """, (rs, i) -> new RunRow(rs.getDate(1).toLocalDate(), rs.getInt(2), rs.getBigDecimal(3), rs.getString(4), rs.getString(5)), InventorySupport.BRANCH);
+                """, (rs, i) -> new RunRow(rs.getDate(1).toLocalDate(), rs.getInt(2), rs.getBigDecimal(3), rs.getString(4), rs.getString(5)), ph.coop.core.db.HomeBranch.code());
     }
 }

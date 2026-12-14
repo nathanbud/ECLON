@@ -1,4 +1,6 @@
-import { Alert, Box, Button, MenuItem, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { useMe } from './session'
+import { Box, Button, MenuItem, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import {
@@ -9,6 +11,7 @@ import { glass } from './glass'
 import MoneyField from './MoneyField'
 import { money } from './ui/format'
 import { ConfirmButton } from './ui/dialogs'
+import { notifyError } from './ui/notices'
 import { LoadingBlock } from './ui/Loading'
 
 const today = () => new Date().toLocaleDateString('en-CA')
@@ -21,6 +24,9 @@ const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toLocaleDat
  */
 export default function PenaltyWaiversTab() {
   const qc = useQueryClient()
+  // a bookkeeper asks for a waiver; approving and posting it are an accountant's or an administrator's
+  const me = useMe()
+  const reviews = me.admin || me.roles.some((r) => r.replace('ROLE_', '') === 'ACCOUNTANT')
   const [from, setFrom] = useState(daysAgo(90))
   const [to, setTo] = useState(today())
   const report = useQuery({ queryKey: ['penalty-waiver-report', from, to], queryFn: () => getPenaltyWaiverReport(from, to), retry: false })
@@ -33,7 +39,6 @@ export default function PenaltyWaiversTab() {
   const [account, setAccount] = useState('')
   const [reason, setReason] = useState('')
   const [note, setNote] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const clientId = Number(clientText) || 0
   const loans = useQuery({ queryKey: ['waiver-loans', clientId], queryFn: () => getLoans(1, clientId, false), enabled: clientId > 0, retry: false })
   const loan = (loans.data?.loans ?? []).find((l) => `${l.typeCode}/${l.refNo}` === loanKey)
@@ -43,52 +48,51 @@ export default function PenaltyWaiversTab() {
 
   const ask = useMutation({ meta: { done: 'Sent for approval.' },
     mutationFn: () => askPenaltyWaiver(req!),
-    onSuccess: () => { setError(null); void qc.invalidateQueries({ queryKey: ['penalty-waiver-check'] }) },
-    onError: (e) => setError((e as Error).message),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['penalty-waiver-check'] }) },
+    onError: (e) => notifyError((e as Error).message),
   })
   const post = useMutation({
     mutationFn: () => postPenaltyWaiver(req!),
     onSuccess: (p) => {
-      setError(null); setNote(`Posted. Journal ${p.documentNo}: ${money(p.amount)} penalty waived.`); setAmount(''); setReason(''); setLoanKey('')
+      setNote(`Posted. Journal ${p.documentNo}: ${money(p.amount)} penalty waived.`); setAmount(''); setReason(''); setLoanKey('')
       void qc.invalidateQueries({ queryKey: ['penalty-waiver-check'] })
     },
-    onError: (e) => setError((e as Error).message),
+    onError: (e) => notifyError((e as Error).message),
   })
   const decide = useMutation({ meta: { done: (_, v) => ((v as { approve: boolean }).approve ? 'Waiver approved.' : 'Waiver rejected.') },
     mutationFn: (v: { id: number; approve: boolean }) => decidePenaltyWaiver(v.id, v.approve, v.approve ? 'approved' : 'rejected from the waiver list'),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ['penalty-waiver-pending'] }) },
-    onError: (e) => setError((e as Error).message),
+    onError: (e) => notifyError((e as Error).message),
   })
 
   const rows = report.data?.rows ?? []
   return (
     <Box sx={{ display: 'grid', gap: 2 }}>
       {note && <Alert severity="success" onClose={() => setNote(null)}>{note}</Alert>}
-      {error && <Alert severity="error" onClose={() => setError(null)}>{error}</Alert>}
 
       <LoadingBlock q={pending} what="the waivers waiting" />
       {(pending.data ?? []).length > 0 && (
         <Box sx={(t) => ({ p: 1.5, ...glass(t) })}>
-          <Typography sx={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', mb: 0.75 }} color="text.secondary">Waivers waiting for your approval</Typography>
+          <Typography variant="overline" sx={{ display: 'block', mb: 0.75 }} color="text.secondary">Waivers waiting for your approval</Typography>
           {(pending.data ?? []).map((p) => (
             <Box key={p.id} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 0.5 }}>
-              <Typography sx={{ fontSize: 13, flex: 1 }}>{p.requested_by}: {p.description} · <b>{money(p.amount)}</b></Typography>
-              <Button size="small" variant="contained" disabled={decide.isPending} onClick={() => decide.mutate({ id: p.id, approve: true })}>Approve</Button>
-              <Button size="small" disabled={decide.isPending} onClick={() => decide.mutate({ id: p.id, approve: false })}>Reject</Button>
+              <Typography sx={{ flex: 1 }}>{p.requested_by}: {p.description} · <b>{money(p.amount)}</b></Typography>
+              {reviews && <Button size="small" variant="contained" disabled={decide.isPending} onClick={() => decide.mutate({ id: p.id, approve: true })}>Approve</Button>}
+              {reviews && <Button size="small" disabled={decide.isPending} onClick={() => decide.mutate({ id: p.id, approve: false })}>Reject</Button>}
             </Box>
           ))}
         </Box>
       )}
 
       <Box sx={(t) => ({ p: 1.5, ...glass(t) })}>
-        <Typography sx={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', mb: 0.75 }} color="text.secondary">Penalties waived at the window</Typography>
+        <Typography variant="overline" sx={{ display: 'block', mb: 0.75 }} color="text.secondary">Penalties waived at the window</Typography>
         <Box sx={{ display: 'flex', gap: 1, mb: 1, alignItems: 'center', flexWrap: 'wrap' }}>
           <TextField size="small" type="date" label="From" value={from} onChange={(e) => setFrom(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
           <TextField size="small" type="date" label="To" value={to} onChange={(e) => setTo(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
-          {report.data && <Typography sx={{ fontSize: 13 }}>{rows.length} payment{rows.length === 1 ? '' : 's'} · waived <b>{money(report.data.total)}</b></Typography>}
+          {report.data && <Typography>{rows.length} payment{rows.length === 1 ? '' : 's'} · waived <b>{money(report.data.total)}</b></Typography>}
         </Box>
         {report.isError && <Alert severity="error">{(report.error as Error).message}</Alert>}
-        {report.isSuccess && rows.length === 0 && <Typography sx={{ fontSize: 13 }} color="text.secondary">No payment in these dates charged less than the suggested penalty.</Typography>}
+        {report.isSuccess && rows.length === 0 && <Typography color="text.secondary">No payment in these dates charged less than the suggested penalty.</Typography>}
         {rows.length > 0 && (
           <Box sx={{ maxHeight: 300, overflow: 'auto' }}>
             <Table size="small" stickyHeader aria-label="Penalties waived">
@@ -113,8 +117,8 @@ export default function PenaltyWaiversTab() {
       </Box>
 
       <Box sx={(t) => ({ p: 1.5, ...glass(t) })}>
-        <Typography sx={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', mb: 0.75 }} color="text.secondary">Record a waiver in the books</Typography>
-        <Typography sx={{ fontSize: 12, mb: 1 }} color="text.secondary">
+        <Typography variant="overline" sx={{ display: 'block', mb: 0.75 }} color="text.secondary">Record a waiver in the books</Typography>
+        <Typography variant="body2" sx={{ mb: 1 }} color="text.secondary">
           This is the accountant&apos;s journal for a penalty that was waived. It does not change what the member owes; a different accountant or administrator has to approve it.
         </Typography>
         <Box sx={{ display: 'grid', gap: 1, maxWidth: 560 }}>
@@ -133,7 +137,9 @@ export default function PenaltyWaiversTab() {
           {s?.approval === 'PENDING' && <Alert severity="info">Waiting for another accountant or administrator to approve.</Alert>}
           {s?.approval === 'REJECTED' && <Alert severity="error">This was rejected. You can ask again.</Alert>}
           <Box>
-            {s?.approval === 'APPROVED'
+            {s?.approval === 'APPROVED' && !reviews
+              ? <Alert severity="info">Approved. An accountant or administrator posts it.</Alert>
+              : s?.approval === 'APPROVED'
               ? <ConfirmButton variant="contained" disabled={!s.ready || post.isPending} onConfirm={() => post.mutate()} title="Post the penalty waiver?" confirmLabel="Post the waiver"
                   message={<>It waives <b>{money(Number(amount) || 0)}</b> of penalty on loan {loanKey} and charges it to account {account}, dated today. This cannot be edited afterwards.</>}>
                   {post.isPending ? 'Posting…' : 'Post the waiver'}

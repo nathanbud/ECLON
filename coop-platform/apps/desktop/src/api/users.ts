@@ -59,7 +59,8 @@ export interface TransactionPermissions {
   keys: string[]
   canEdit: boolean
   editNote?: string | null
-  rows: { code: number; name: string; allowed: boolean[] }[]
+  /** shortCode as the old system printed it (CV); group from the old module number; usedIn: where this application reads the rights, null if nowhere yet. */
+  rows: { code: number; name: string; allowed: boolean[]; shortCode: string; group: string; usedIn: string | null }[]
 }
 
 export const getUserProfile = (username: string) => getJson<UserProfile>(`/api/admin/users/${encodeURIComponent(username)}/profile`)

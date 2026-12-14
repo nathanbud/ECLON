@@ -78,6 +78,7 @@ class ChequeReturnPostingTest {
         overrides.decide(ask.id(), new OverrideController.Decision(true, "bank returned it"), boss);
         assertTrue(returns.check(req, head).ready());
 
+        long glIdBefore = jdbc.queryForObject("SELECT COALESCE(MAX(GLTransID), 0) FROM gltrans", Long.class);
         var posted = returns.post(req, head);
         assertEquals(0, c.amount().compareTo(posted.amount()));
 
@@ -102,6 +103,17 @@ class ChequeReturnPostingTest {
         assertEquals(0, c.amount().compareTo(balanceBefore.subtract(balanceAfter)), "the savings balance went down by the cheque");
         Integer cleared = jdbc.queryForObject("SELECT CKISCLEARED FROM transck WHERE CKTR_BRCODE = 1 AND CKTR_YEAR = ? AND CKTR_CODE = 10 AND CKTR_CTLNO = ? AND CKSEQ_NO = ?", Integer.class, c.year(), c.ctlNo(), c.seq());
         assertEquals(1, cleared);
+        // the journal as written (golden snapshot of its format: the posting engine must write the same)
+        ph.coop.core.accounting.ledger.LedgerSnapshot.assertMatches("cheque-return", ph.coop.core.accounting.ledger.LedgerSnapshot.voucherShape(jdbc, 1, posted.year(), 1, 1, posted.controlNo(), glIdBefore,
+            List.of(ph.coop.core.accounting.ledger.LedgerSnapshot.ph("ctl", posted.controlNo(), "tr_ctlno", "dttr_ctlno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("docNo", posted.documentNo(), "tr_docno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("client", c.clientId(), "tr_clientid", "clientiddt", "sl_clientid"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("type", c.typeCode(), "dtslt_code", "slt_code"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("ref", c.refNo(), "dtref_no", "ref_no"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("head", headId, "dtencdby", "dtpostby"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("approver", ((Number) dt.get(0).get("DTAPPRVBY")).intValue(), "dtapprvby"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("dept", ((Number) dt.get(0).get("DTDEPT")).intValue(), "dtdept", "gltransdept"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("savingsGl", dt.get(0).get("DTACCT_CODE"), "dtacct_code", "gltransacct_code"))));
 
         // once only
         assertTrue(returns.find(cheque.number(), head).stream().anyMatch((x) -> x.ctlNo() == req.ctlNo() && x.returned()));

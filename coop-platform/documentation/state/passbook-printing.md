@@ -32,3 +32,7 @@ Foldable savings passbook, 8 inches high by 5 1/2 wide; columns Date, Reference,
 
 - Share capital and loan passbooks (the old system printed them too; same table).
 - Printing goes through the Windows print window (the PDF at actual size); no direct printer commands. The passbook printer's model is not known yet.
+
+## As summarised in CLAUDE.md until 2026-12-02
+
+- **Passbook printing (savings)**: Front Office > Passbook (`PassbookPanel`, `PassbookController`, `/api/front-office/passbooks`, `PassbookRules`, `PassbookPdf` with OpenPDF): prints the entries after the old `passbk` row's last printed one, a page at a time on the 5 1/2 x 8 in foldable passbook, and moves that row on only when the teller confirms the page printed right; reprint, new passbook (balance forwarded) and position correction with a reason (the last two head cashier or administrator); layout in `ecis_passbook_layout` with a test page (default not yet checked on the real printer); history in `ecis_passbook_print` (PostgreSQL `V028` applied, MySQL `V065` not). Full detail: `coop-platform/documentation/state/passbook-printing.md`.

@@ -40,3 +40,7 @@ Switching an area off (super administrators, reason, audited `feature.switched`;
 
 3. One Lists screen to add, rename, switch off and delete unused entries of every standard list and the member types.
 4. Branches and the holiday calendar screens.
+
+## As summarised in CLAUDE.md until 2026-12-02
+
+- **One application, several cooperatives** (2026-11-21): each database is its own cooperative (`coop` and `coop_bgempc` differ, and bgempc offers no savings), so nothing about `coop` is assumed elsewhere. **Member defaults** (Settings > Membership > Member defaults, `MemberDefaults`, `MemberDefaultsController`, `/api/member-defaults` and `/api/admin/member-defaults`, super administrators change): default department, default office and the member types registered, in `ecis_setting` (PostgreSQL `V037` stored the old built-in 2 / 1 / Regular and Associate where they exist; MySQL `V074` not); registration refuses clearly when one is not chosen. SL Controls no longer fall back to `coop`'s list (only on MySQL). **Features** (Settings > System > Features, `FeatureRules`, `Features`, `FeatureGuard`, `FeatureController`, super administrators switch): savings, passbook, time deposits, loans, dividends, POS, inventory, purchasing, fixed assets, CIC; off = hidden (`/api/me` `featuresOff`, `featureAllows` in `nav/screens.tsx`, `ui/features.ts`), refused (409 `FEATURE_OFF`) and its accounts no longer open; default on. Full detail: `coop-platform/documentation/state/multi-cooperative.md`.

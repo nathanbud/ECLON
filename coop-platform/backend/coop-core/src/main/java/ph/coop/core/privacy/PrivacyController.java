@@ -156,7 +156,7 @@ public class PrivacyController {
             case "incidents" -> {
                 if (creating) { values.put("reported_by", auth.getName()); values.put("created_at", now); }
                 Object detected = values.get("detected_at");
-                if (detected instanceof Timestamp t) values.put("notify_by", Timestamp.valueOf(t.toLocalDateTime().plusHours(PrivacyRegisters.NOTIFY_HOURS)));
+                if (detected instanceof Timestamp t) values.put("notify_by", Timestamp.valueOf(t.toLocalDateTime().plusHours(ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.BREACH_NOTIFY_HOURS))));
             }
             case "retention" -> { if (Integer.valueOf(1).equals(values.get("confirmed"))) { values.put("confirmed_by", auth.getName()); values.put("confirmed_at", now); } }
             default -> { }

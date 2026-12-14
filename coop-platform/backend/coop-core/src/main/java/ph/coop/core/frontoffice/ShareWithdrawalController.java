@@ -1,13 +1,9 @@
 package ph.coop.core.frontoffice;
 
 
-import ph.coop.core.accounting.close.PostingPeriods;
 import ph.coop.core.audit.AuditLog;import java.math.BigDecimal;
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -51,9 +47,11 @@ class ShareWithdrawalController {
     private final Clock clock;
     private final TransactionTemplate tx;
     private final ph.coop.core.member.KycGate kyc;
+    private final ph.coop.core.accounting.ledger.Ledger ledger;
 
     ShareWithdrawalController(FrontOfficeAccess access, MemberLedgerPoster poster, JdbcTemplate jdbc, Db db, Clock clock, PlatformTransactionManager txm,
-                              ph.coop.core.member.KycGate kyc, ph.coop.core.businessday.BusinessDay businessDay) {
+                              ph.coop.core.member.KycGate kyc, ph.coop.core.businessday.BusinessDay businessDay, ph.coop.core.accounting.ledger.Ledger ledger) {
+        this.ledger = ledger;
 
         this.businessDay = businessDay;
         this.kyc = kyc;
@@ -70,7 +68,7 @@ class ShareWithdrawalController {
         Perms perms = access.of(auth);
         access.requireNew(perms, ShareWithdrawalRules.CASH_VOUCHER);
         Person p = poster.person(auth.getName());
-        if (p.dept() <= 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Your account has no department set, so this cannot be encoded (every entry carries the department of the person who makes it). Ask an administrator to set your department in Settings > Users, then try again.");
+        if (p.dept() <= 0) throw ph.coop.core.web.AccessNeeded.department("Your account has no department set, so this cannot be encoded (every entry carries the department of the person who makes it). Request it here, or ask an administrator to set your department in Settings > Users, then try again.");
         if (req.amount() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter an amount above zero.");
         if (req.amount().stripTrailingZeros().scale() > 2) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An amount can have at most 2 decimal places (centavos). Round it and try again.");
         BigDecimal amount = req.amount().setScale(2, java.math.RoundingMode.UNNECESSARY);
@@ -93,28 +91,16 @@ class ShareWithdrawalController {
             String shareGl = poster.glAccount(branch, SHARE, req.typeCode(), PRINCIPAL, a.status());
             String payableGl = poster.glAccount(branch, PAYABLE, 1, PRINCIPAL, payableStatus);
 
-            LocalDateTime now = LocalDateTime.now(clock).withNano(0);
-            LocalDate day = businessDay.postingDate(branch);
-            int year = day.getYear();
-            PostingPeriods.requireOpen(jdbc, branch, day);
-            long ctl = db.nextControlNumber(branch, MODULE, ShareWithdrawalRules.CASH_VOUCHER, year);
-            String docNo = SharePaymentRules.documentNo(null, ctl);
             String explanation = req.explanation() == null || req.explanation().isBlank() ? "SC WITHDRAWAL" : req.explanation().trim();
-            explanation = explanation.substring(0, Math.min(explanation.length(), 200));
-            jdbc.update("""
-                    INSERT INTO transsum (TR_BRCODE, TR_YEAR, TR_MODULE, TR_CODE, TR_CTLNO, TR_DOCNO, TR_DATE, TR_TIME, TR_CLIENTID, BATCH_NO, EXPLANATION, IS_FO, DATETIMEADDED)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
-                    """, branch, year, MODULE, ShareWithdrawalRules.CASH_VOUCHER, ctl, docNo, day.toString(), now.format(DateTimeFormatter.ofPattern("HH:mm:ss")), req.clientId(),
-                day.format(DateTimeFormatter.BASIC_ISO_DATE), explanation, Timestamp.valueOf(now));
-            String sql = """
-                    INSERT INTO transdt (DTTR_BRCODE, DTTR_YEAR, DTTR_MODULE, DTTR_CODE, DTTR_CTLNO, DTSEQ_NO, DTDEPT, DTACCT_CODE, ClientIDDT, DTSLC_CODE, DTSLT_CODE, DTREF_NO,
-                      DTSLE_CODE, DTCTS_NUM, DTSL_DATE, DTADJ_FLAG, DTAMT, DTENCDBY, DTUPD_TAG, DTCHECKISRELEASE, DTISTRANSIT, DTISUNDENTIFIED)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 0, 0, 0)
-                    """;
-            jdbc.update(sql, branch, year, MODULE, ShareWithdrawalRules.CASH_VOUCHER, ctl, 0, p.dept(), shareGl, req.clientId(), SHARE, req.typeCode(),
-                req.refNo(), PRINCIPAL, a.status(), day.toString(), amount, p.id(), PENDING);
-            jdbc.update(sql, branch, year, MODULE, ShareWithdrawalRules.CASH_VOUCHER, ctl, 1, p.dept(), payableGl, req.clientId(), PAYABLE, 1,
-                payable.get(0), PRINCIPAL, payableStatus, day.toString(), amount.negate(), p.id(), PENDING);
+            // the posting engine writes the waiting Cash Voucher: the share capital debited, the member's vouchers payable credited
+            String key = ph.coop.core.accounting.ledger.RequestKeys.current("share-withdrawal", auth.getName());
+            var written = ledger.encodeWaiting(new ph.coop.core.accounting.ledger.WaitingVoucher(key == null ? "share-withdrawal/" + java.util.UUID.randomUUID() : key, auth.getName(), branch,
+                ShareWithdrawalRules.CASH_VOUCHER, req.clientId(), explanation, p.id(), List.of(
+                    new ph.coop.core.accounting.ledger.WaitingVoucher.Line(shareGl, p.dept(), SHARE, req.typeCode(), req.refNo(), PRINCIPAL, a.status(), ph.coop.core.accounting.ledger.Money.of(amount)),
+                    new ph.coop.core.accounting.ledger.WaitingVoucher.Line(payableGl, p.dept(), PAYABLE, 1, payable.get(0), PRINCIPAL, payableStatus, ph.coop.core.accounting.ledger.Money.of(amount.negate())))));
+            int year = written.year();
+            long ctl = written.controlNo();
+            String docNo = written.documentNo();
             AuditLog.write(jdbc, auth.getName(), "share.withdrawal.encode", "transsum", branch + "/" + year + "/" + MODULE + "/" + ShareWithdrawalRules.CASH_VOUCHER + "/" + ctl, null, "client " + req.clientId() + " type " + req.typeCode() + " ref " + req.refNo() + " amount " + amount.toPlainString() + " doc " + docNo, null);
             return new Encoded(branch, year, ctl, docNo, req.clientId(), c.name(), amount, a.balance().subtract(a.held()).subtract(pending).subtract(amount));
         });

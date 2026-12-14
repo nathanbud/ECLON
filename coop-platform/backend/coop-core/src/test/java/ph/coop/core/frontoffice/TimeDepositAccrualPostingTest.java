@@ -127,7 +127,17 @@ class TimeDepositAccrualPostingTest {
         assertThrows(ResponseStatusException.class, () -> accruals.post(v.year(), v.controlNo(), as(approver)));
         assertThrows(ResponseStatusException.class, () -> accruals.post(v.year(), v.controlNo(), as(encoder)));
         BigDecimal glBefore = jdbc.queryForObject("SELECT COALESCE(SUM(GLTransDR_AMT), 0) FROM gltrans WHERE GLTransBR_CODE = 1 AND GLTransTR_DATE = '2026-04-30' AND GLTransTR_CODE = 52 AND GLTransACCT_CODE = '50105'", BigDecimal.class);
+        long glIdBefore = jdbc.queryForObject("SELECT COALESCE(MAX(GLTransID), 0) FROM gltrans", Long.class);
         assertEquals("POSTED", accruals.post(v.year(), v.controlNo(), as(poster)).status());
+        // the voucher as posted (golden snapshot of its format: the posting engine must write the same)
+        Map<String, Object> who = jdbc.queryForMap("SELECT DTENCDBY, DTAPPRVBY, DTPOSTBY FROM transdt WHERE DTTR_BRCODE = 1 AND DTTR_YEAR = ? AND DTTR_MODULE = 8 AND DTTR_CODE = 52 AND DTTR_CTLNO = ? AND DTSEQ_NO = 1",
+            v.year(), v.controlNo());
+        ph.coop.core.accounting.ledger.LedgerSnapshot.assertMatches("td-accrual", ph.coop.core.accounting.ledger.LedgerSnapshot.batchShape(jdbc, 1, v.year(), 8, 52, v.controlNo(), glIdBefore,
+            java.util.List.of(ph.coop.core.accounting.ledger.LedgerSnapshot.ph("ctl", v.controlNo(), "tr_ctlno", "dttr_ctlno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("docNo", v.documentNo(), "tr_docno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("encoder", who.values().toArray()[0], "dtencdby"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("approver", who.values().toArray()[1], "dtapprvby"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("poster", who.values().toArray()[2], "dtpostby"))));
 
         // the certificate ledger got one event 71 row for each certificate line, dated the period end, with no tender type
         Integer certLines = (int) dt.stream().filter((l) -> l.get("DTSLC_CODE") != null).count();

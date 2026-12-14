@@ -58,7 +58,7 @@ class BusinessDayPostingTest {
                 SELECT a.AccessUserName, a.AccessTellerNumber FROM access a
                 JOIN access_trans r ON r.USERID = a.AccessID AND r.BR_CODE = a.AccessBR_CODE AND r.TR_CODE = 10 AND r.CAN_NEW = 1
                 WHERE a.AccessCurrAssign LIKE '%Teller%' AND COALESCE(a.AccessIsHeadCashier, 0) = 0 AND COALESCE(a.AccessIsDisabled, 0) = 0
-                  AND a.AccessTellerNumber > 0 AND a.AccessBR_CODE = 1 AND COALESCE(a.AccessCanAccessFrontOffice, 0) = 1 AND COALESCE(a.AccessDepartment, 0) > 0
+                  AND a.AccessTellerNumber IN (SELECT CTS_TypeCode FROM cts_type WHERE CTS_TypeActive LIKE '11%' AND CTS_TypeCode <> 99) AND a.AccessBR_CODE = 1 AND COALESCE(a.AccessCanAccessFrontOffice, 0) = 1 AND COALESCE(a.AccessDepartment, 0) > 0
                   AND a.AccessLevel <> 'SUPERADMIN' ORDER BY a.AccessID LIMIT 1
                 """);
         assumeTrue(!t.isEmpty(), "no teller who may take deposits");
@@ -144,9 +144,12 @@ class BusinessDayPostingTest {
         LocalDate today = openable(LocalDate.now());
         start(today);
         savings.deposit(deposit("100.00"), as(teller));
+        // the unearned interest step posts under the person running End Day, which this test's administrator is not (UnearnedInterestJobTest covers it)
+        jdbc.update("DELETE FROM ecis_setting WHERE setting_key = 'loans.earn_unearned_interest'");
+        jdbc.update("INSERT INTO ecis_setting (setting_key, setting_value, updated_by, updated_at) VALUES ('loans.earn_unearned_interest', 'false', 'test', CURRENT_TIMESTAMP)");
         var state = days.runJobs(admin);
         assumeTrue(state.available(), "no end-of-day tables in this database");
-        assertEquals(5, state.steps().size());
+        assertEquals(7, state.steps().size());
         assertTrue(state.steps().stream().allMatch((s) -> "DONE".equals(s.status())), state.steps().toString());
         var balances = state.steps().stream().filter((s) -> s.key().equals("balances")).findFirst().orElseThrow();
         assertTrue(balances.result().contains("savings"), balances.result());

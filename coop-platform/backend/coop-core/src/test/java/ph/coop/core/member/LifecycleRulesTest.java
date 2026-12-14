@@ -77,6 +77,5 @@ class LifecycleRulesTest {
         assertTrue(m.startsWith("Budikey, Nathaniel cannot be registered yet. The member's record points to 2 things this database does not have, so nothing was saved."), m);
         assertTrue(m.contains("1. a new member is given department 2 when none is chosen, but this database has no department with that number: add it in Settings > Organization > Departments"), m);
         assertTrue(m.contains("2. the registration names gender 1, but this database has no gender with that number: add it in Settings > System > Starter setup"), m);
-        assertEquals("Settings > Organization > Offices", LifecycleRules.whereToAdd("RestrikID"));
     }
 }

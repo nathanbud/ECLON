@@ -37,7 +37,7 @@ import ph.coop.core.report.Reports.Table;
 @Component
 class LoanReports implements Provider, ph.coop.core.connection.OnConnectionSwitch {
 
-    private static final int BRANCH = 1, CLASS = 12, LIST_LIMIT = 500;
+    private static final int CLASS = 12, LIST_LIMIT = 500;
     private static final Set<String> NONE = Set.of();
     private static final Map<Integer, String> STATUS = Map.of(11, "Current", 12, "Past due", 13, "In litigation", 14, "Restructured");
     private static final int[] BOUNDS = {0, 30, 60, 90, 180, 365};
@@ -73,7 +73,7 @@ class LoanReports implements Provider, ph.coop.core.connection.OnConnectionSwitc
 
     private Map<Integer, String> typeNames() {
         Map<Integer, String> out = new HashMap<>();
-        jdbc.query("SELECT SLTypeSLT_CODE, SLTypeM_DESC FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ?", (rs) -> { out.put(rs.getInt(1), rs.getString(2)); }, BRANCH, CLASS);
+        jdbc.query("SELECT SLTypeSLT_CODE, SLTypeM_DESC FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ?", (rs) -> { out.put(rs.getInt(1), rs.getString(2)); }, ph.coop.core.db.HomeBranch.code(), CLASS);
         return out;
     }
 
@@ -89,16 +89,16 @@ class LoanReports implements Provider, ph.coop.core.connection.OnConnectionSwitc
         jdbc.query("""
                 SELECT SL_CLIENTID, SLT_CODE, REF_NO, SUM(AMT), SUM(CASE WHEN AMT > 0 THEN AMT ELSE 0 END) FROM sldtl
                 WHERE SL_BRCODE = ? AND SLC_CODE = ? AND SLE_CODE = 11 AND TR_DATE <= ? GROUP BY SL_CLIENTID, SLT_CODE, REF_NO HAVING SUM(AMT) > 0.004
-                """, (rs) -> { ledger.put(new Key(rs.getInt(1), rs.getInt(2), rs.getInt(3)), new BigDecimal[] {rs.getBigDecimal(4), rs.getBigDecimal(5)}); }, BRANCH, CLASS, asOf);
+                """, (rs) -> { ledger.put(new Key(rs.getInt(1), rs.getInt(2), rs.getInt(3)), new BigDecimal[] {rs.getBigDecimal(4), rs.getBigDecimal(5)}); }, ph.coop.core.db.HomeBranch.code(), CLASS, asOf);
         Map<Key, Object[]> info = new HashMap<>();
         jdbc.query("SELECT ClientIDLoan, LoanSLT_CODE, LoanREF_NO, LoanSTATUS, LoanMAT_DATE FROM loan WHERE LoanBR_CODE = ? AND LoanSLC_CODE = ?",
-            (rs) -> { info.put(new Key(rs.getInt(1), rs.getInt(2), rs.getInt(3)), new Object[] {rs.getInt(4), rs.getDate(5) == null ? null : rs.getDate(5).toLocalDate()}); }, BRANCH, CLASS);
+            (rs) -> { info.put(new Key(rs.getInt(1), rs.getInt(2), rs.getInt(3)), new Object[] {rs.getInt(4), rs.getDate(5) == null ? null : rs.getDate(5).toLocalDate()}); }, ph.coop.core.db.HomeBranch.code(), CLASS);
         Map<Key, List<Due>> dues = new HashMap<>();
         if (withArrears) {
             jdbc.query("SELECT CLIENTID, SLT_CODE, REF_NO, DUEDATE, COALESCE(PRINDUE, 0), COALESCE(INTDUE, 0) FROM amortsched WHERE BR_CODE = ? AND SLC_CODE = ? ORDER BY CLIENTID, SLT_CODE, REF_NO, DUEDATE", (rs) -> {
                 Key k = new Key(rs.getInt(1), rs.getInt(2), rs.getInt(3));
                 if (ledger.containsKey(k)) dues.computeIfAbsent(k, x -> new ArrayList<>()).add(new Due(rs.getDate(4).toLocalDate(), rs.getBigDecimal(5), rs.getBigDecimal(6)));
-            }, BRANCH, CLASS);
+            }, ph.coop.core.db.HomeBranch.code(), CLASS);
         }
         List<Pos> out = new ArrayList<>();
         for (Map.Entry<Key, BigDecimal[]> e : ledger.entrySet()) {
@@ -118,7 +118,7 @@ class LoanReports implements Provider, ph.coop.core.connection.OnConnectionSwitc
             List<Integer> part = ids.subList(from, Math.min(ids.size(), from + 400));
             String marks = String.join(",", java.util.Collections.nCopies(part.size(), "?"));
             List<Object> args = new ArrayList<>();
-            args.add(BRANCH);
+            args.add(ph.coop.core.db.HomeBranch.code());
             args.addAll(part);
             jdbc.query("SELECT ClientID, COALESCE(NULLIF(AccountName, ''), CONCAT_WS(', ', LName, FName)) FROM client WHERE ClientIDBrCode = ? AND ClientID IN (" + marks + ")", (rs) -> { out.put(rs.getInt(1), rs.getString(2)); }, args.toArray());
         }
@@ -212,7 +212,7 @@ class LoanReports implements Provider, ph.coop.core.connection.OnConnectionSwitc
                 BigDecimal[] t = {BigDecimal.ZERO};
                 long[] n = {0};
                 jdbc.query("SELECT SLT_CODE, COUNT(*), SUM(AMT) FROM sldtl WHERE SL_BRCODE = ? AND SLC_CODE = ? AND SLE_CODE = 11 AND AMT > 0 AND TR_DATE >= ? AND TR_DATE <= ? GROUP BY SLT_CODE ORDER BY SUM(AMT) DESC",
-                    (rs) -> { n[0] += rs.getLong(2); t[0] = t[0].add(rs.getBigDecimal(3)); rows.add(row(typeName(types, rs.getInt(1)), rs.getLong(2), rs.getBigDecimal(3), rs.getBigDecimal(3).divide(BigDecimal.valueOf(rs.getLong(2)), 2, java.math.RoundingMode.HALF_UP))); }, BRANCH, CLASS, p[0], p[1]);
+                    (rs) -> { n[0] += rs.getLong(2); t[0] = t[0].add(rs.getBigDecimal(3)); rows.add(row(typeName(types, rs.getInt(1)), rs.getLong(2), rs.getBigDecimal(3), rs.getBigDecimal(3).divide(BigDecimal.valueOf(rs.getLong(2)), 2, java.math.RoundingMode.HALF_UP))); }, ph.coop.core.db.HomeBranch.code(), CLASS, p[0], p[1]);
                 return new Table(List.of(text("type", "Loan type"), number("loans", "Releases"), money("amount", "Amount released"), money("average", "Average")), rows, row("Total", n[0], t[0], n[0] == 0 ? BigDecimal.ZERO : t[0].divide(BigDecimal.valueOf(n[0]), 2, java.math.RoundingMode.HALF_UP)),
                     "Counts every debit to a loan's principal in the period (a release; a pay-off and renewal appears as a release of the new loan and a payment of the old one).");
             }),
@@ -224,7 +224,7 @@ class LoanReports implements Provider, ph.coop.core.connection.OnConnectionSwitc
                     BigDecimal[] x = by.computeIfAbsent(rs.getInt(1), k -> new BigDecimal[] {BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
                     int slot = rs.getInt(2) == 11 ? 0 : rs.getInt(2) == 23 ? 1 : 2;
                     x[slot] = x[slot].add(rs.getBigDecimal(3));
-                }, BRANCH, CLASS, p[0], p[1]);
+                }, ph.coop.core.db.HomeBranch.code(), CLASS, p[0], p[1]);
                 BigDecimal[] t = {BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO};
                 List<List<Object>> rows = new ArrayList<>();
                 by.entrySet().stream().sorted((x, y) -> y.getValue()[0].add(y.getValue()[1]).compareTo(x.getValue()[0].add(x.getValue()[1]))).forEach((e) -> {
@@ -240,9 +240,9 @@ class LoanReports implements Provider, ph.coop.core.connection.OnConnectionSwitc
                 Map<Integer, String> types = typeNames();
                 Map<Integer, BigDecimal[]> by = new LinkedHashMap<>();
                 jdbc.query("SELECT SLT_CODE, SUM(COALESCE(PRINDUE, 0) + COALESCE(INTDUE, 0)) FROM amortsched WHERE BR_CODE = ? AND SLC_CODE = ? AND DUEDATE >= ? AND DUEDATE <= ? GROUP BY SLT_CODE",
-                    (rs) -> { by.computeIfAbsent(rs.getInt(1), k -> new BigDecimal[] {BigDecimal.ZERO, BigDecimal.ZERO})[0] = rs.getBigDecimal(2); }, BRANCH, CLASS, p[0], p[1]);
+                    (rs) -> { by.computeIfAbsent(rs.getInt(1), k -> new BigDecimal[] {BigDecimal.ZERO, BigDecimal.ZERO})[0] = rs.getBigDecimal(2); }, ph.coop.core.db.HomeBranch.code(), CLASS, p[0], p[1]);
                 jdbc.query("SELECT SLT_CODE, SUM(-AMT) FROM sldtl WHERE SL_BRCODE = ? AND SLC_CODE = ? AND SLE_CODE IN (11, 23) AND AMT < 0 AND TR_DATE >= ? AND TR_DATE <= ? GROUP BY SLT_CODE",
-                    (rs) -> { by.computeIfAbsent(rs.getInt(1), k -> new BigDecimal[] {BigDecimal.ZERO, BigDecimal.ZERO})[1] = rs.getBigDecimal(2); }, BRANCH, CLASS, p[0], p[1]);
+                    (rs) -> { by.computeIfAbsent(rs.getInt(1), k -> new BigDecimal[] {BigDecimal.ZERO, BigDecimal.ZERO})[1] = rs.getBigDecimal(2); }, ph.coop.core.db.HomeBranch.code(), CLASS, p[0], p[1]);
                 BigDecimal[] t = {BigDecimal.ZERO, BigDecimal.ZERO};
                 List<List<Object>> rows = new ArrayList<>();
                 by.entrySet().stream().sorted((x, y) -> y.getValue()[0].compareTo(x.getValue()[0])).forEach((e) -> {

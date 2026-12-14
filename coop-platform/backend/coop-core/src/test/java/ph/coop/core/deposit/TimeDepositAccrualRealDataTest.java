@@ -66,7 +66,7 @@ class TimeDepositAccrualRealDataTest {
     }
 
     private void compare(Group group, LocalDate to, double minimum) {
-        Map<String, BigDecimal> old = old(to, group.types());
+        Map<String, BigDecimal> old = old(to, run.types(group));
         Plan plan = run.plan(1, group, to);
         int same = 0, off = 0, extra = 0;
         List<String> sample = new java.util.ArrayList<>();

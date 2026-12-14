@@ -71,14 +71,14 @@ class LoanReleaseStatusTest {
     void theListKeepsApprovedOnesOnlyUntilAWhileAfterRelease() {
         List<Integer> branches = jdbc.queryForList("SELECT DISTINCT BR_CODE FROM loanapp ORDER BY BR_CODE LIMIT 1", Integer.class);
         assumeTrue(!branches.isEmpty(), "no loan applications");
-        LocalDate releasedSince = LocalDate.now().minusDays(LoanApplicationWorkflowController.RELEASED_SHOWN_DAYS);
+        LocalDate releasedSince = LocalDate.now().minusDays(ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.LOAN_RELEASED_SHOWN_DAYS));
         for (var it : workflow.pending(staff(branches.get(0)))) {
             assertTrue(it.status() == 1 || it.status() == 2 || it.status() == 3, "only applications on their way: " + it.status());
             if (it.status() != 3) continue;
             assertNotNull(it.approvedOn());
             if ("POSTED".equals(it.releaseStatus())) {
                 assertNotNull(it.releasedOn());
-                assertFalse(LocalDate.parse(it.releasedOn()).isBefore(releasedSince), "released more than " + LoanApplicationWorkflowController.RELEASED_SHOWN_DAYS + " days ago");
+                assertFalse(LocalDate.parse(it.releasedOn()).isBefore(releasedSince), "released more than " + ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.LOAN_RELEASED_SHOWN_DAYS) + " days ago");
             }
         }
     }

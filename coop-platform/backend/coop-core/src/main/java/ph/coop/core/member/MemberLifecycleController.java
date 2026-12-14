@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -37,6 +36,8 @@ import ph.coop.core.db.Db;
 @RestController
 @RequestMapping("/api/member-requests")
 public class MemberLifecycleController {
+    /** Injected, not the static lookup: each server (or test setup) reads its own settings. */
+    @org.springframework.beans.factory.annotation.Autowired private ph.coop.core.config.Policies policies;
 
     public record Request(long id, int branchCode, String kind, Integer clientId, String summary, String status, String requestedBy,
                           String requestedAt, String decidedBy, String decidedAt, String decisionNote, Map<String, String> payload) {}
@@ -60,6 +61,9 @@ public class MemberLifecycleController {
     /** A request to add, change or remove one beneficiary. {@code action} is ADD, EDIT or REMOVE; {@code benefId} names the row for the last two; {@code note} is the reason for a removal. */
     public record BeneficiaryRequest(int branchCode, int clientId, String action, Long benefId, String name, Integer relation, String dateOfBirth, String occupation, Integer type, String note) {}
 
+    /** A request to add or remove one additional contact. {@code action} is ADD or REMOVE; {@code contactId} names the contact to remove; {@code note} is the reason for a removal. */
+    public record ContactRequest(int branchCode, int clientId, String action, Long contactId, String kind, String value, String label, String note) {}
+
     private static final String SELECT = "SELECT id, branch_code, kind, client_id, summary, status, requested_by, requested_at, decided_by, decided_at, decision_note, payload FROM ecis_member_request";
 
     private final JdbcTemplate jdbc;
@@ -67,27 +71,27 @@ public class MemberLifecycleController {
     private final LookupController lookups;
     private final ObjectMapper json;
     private final TransactionTemplate tx;
-    private final boolean enabled;
     private final MembershipPolicyController policy;
     private final ClientDetailController details;
     private final BiometricStaging staging;
     private final BeneficiaryChanges beneficiaries;
+    private final MemberContacts contacts;
     private final SlControlController slControls;
     private final MemberDefaults defaults;
 
     MemberLifecycleController(JdbcTemplate jdbc, Db db, LookupController lookups, ObjectMapper json, PlatformTransactionManager txManager, MembershipPolicyController policy, ClientDetailController details, BiometricStaging staging, BeneficiaryChanges beneficiaries,
-                              SlControlController slControls, MemberDefaults defaults,
-                              @Value("${coop.edit.enabled:false}") boolean enabled) {
+                              MemberContacts contacts,
+                              SlControlController slControls, MemberDefaults defaults) {
         this.jdbc = jdbc;
         this.db = db;
         this.lookups = lookups;
         this.json = json;
         this.tx = new TransactionTemplate(txManager);
-        this.enabled = enabled;
         this.policy = policy;
         this.details = details;
         this.staging = staging;
         this.beneficiaries = beneficiaries;
+        this.contacts = contacts;
         this.slControls = slControls;
         this.defaults = defaults;
     }
@@ -215,6 +219,20 @@ public class MemberLifecycleController {
         });
     }
 
+    /** Asks to add or remove one of a member's additional contacts. A Membership Officer other than the requester decides; nothing is added or removed until then. */
+    @PostMapping("/contacts")
+    @PreAuthorize("hasAuthority('PERM_MEMBER_EDIT')")
+    public Request contact(@RequestBody ContactRequest req, Authentication auth) {
+        requireAvailable();
+        return tx.execute((s) -> {
+            var prepared = contacts.prepare(new MemberContacts.Change(req.branchCode(), req.clientId(), req.action(), req.contactId(), req.kind(), req.value(), req.label(), req.note()));
+            long id = db.insertReturningId("INSERT INTO ecis_member_request (branch_code, kind, client_id, summary, payload, status, requested_by, requested_at) VALUES (?, 'CONTACT', ?, ?, ?, 'PENDING', ?, NOW())", "id",
+                req.branchCode(), req.clientId(), prepared.summary().length() > 160 ? prepared.summary().substring(0, 160) : prepared.summary(), write(prepared.payload()), auth.getName());
+            audit(auth.getName(), "MEMBER_CONTACT_REQUESTED", req.branchCode() + "-" + req.clientId(), null, prepared.summary(), "Request #" + id);
+            return load(id);
+        });
+    }
+
     @PostMapping("/reactivations")
     @PreAuthorize("hasAuthority('PERM_MEMBER_EDIT')")
     public Request reactivate(@RequestBody Reactivate req, Authentication auth) {
@@ -263,6 +281,8 @@ public class MemberLifecycleController {
                 done = "Member " + clientId + " opened";
             } else if (r.kind().equals("BENEF")) {
                 done = beneficiaries.apply(r.branchCode(), r.clientId(), r.payload(), id, r.requestedBy(), auth.getName());
+            } else if (r.kind().equals("CONTACT")) {
+                done = contacts.apply(r.branchCode(), r.clientId(), r.payload(), id, r.requestedBy(), auth.getName());
             } else if (r.kind().equals("REACTIVATE")) {
                 reactivateMember(r, auth.getName());
                 done = "Member " + r.clientId() + " reactivated";
@@ -330,7 +350,7 @@ public class MemberLifecycleController {
 
         List<String> cols = new ArrayList<>(List.of("ClientIDBrCode", "ClientID", "ClientIDChkDgt", "DateOpened", "AccountType", "ClientType", "AccountStatus", "AlertLevel", "EncdBy"));
         List<Object> args = new ArrayList<>(List.of(branch, clientId, LifecycleRules.checkDigit(clientId), today.toString(), 1, clientType, 1, 1, user.get(0)));
-        // the department and office: the ones chosen, else this cooperative's defaults (Settings > Membership > Member defaults)
+        // the department: the one chosen, else this cooperative's defaults (Settings > Membership > Member defaults)
         String who = fields.get("LName") + ", " + fields.get("FName");
         if (fields.get("ClientDEPT") == null || fields.get("ClientDEPT").isBlank()) {
             Integer d = defaults.department();
@@ -338,18 +358,12 @@ public class MemberLifecycleController {
             cols.add("ClientDEPT");
             args.add(d);
         }
-        if (fields.get("RestrikID") == null || fields.get("RestrikID").isBlank()) {
-            Integer o = defaults.office();
-            if (o == null) throw bad(LifecycleRules.noDefault(who, "office"));
-            cols.add("RestrikID");
-            args.add(o);
-        }
         for (var e : fields.entrySet()) {
             if (!ClientDetailController.EDITABLE.containsKey(e.getKey()) || e.getKey().equals("ClientType") || e.getKey().equals("AccountType")) continue;
             cols.add(e.getKey());
             args.add(e.getValue());
         }
-        // everything the row points to must exist here (a new database may lack departments, offices or a standard list): one clear refusal naming them all
+        // everything the row points to must exist here (a new database may lack departments or a standard list): one clear refusal naming them all
         List<LifecycleRules.Missing> missing = missingLinks(cols, args, fields.keySet());
         if (!missing.isEmpty()) throw bad(LifecycleRules.missingLinks(fields.get("LName") + ", " + fields.get("FName"), missing));
         jdbc.update("INSERT INTO client (" + String.join(", ", cols) + ") VALUES (" + "?, ".repeat(cols.size() - 1) + "?)", args.toArray());
@@ -379,7 +393,7 @@ public class MemberLifecycleController {
             if (n != null && n > 0) continue;
             String column = fk.columns().get(fk.columns().size() - 1);
             var spec = ClientDetailController.EDITABLE.get(column);
-            String what = column.equalsIgnoreCase("RestrikID") ? "office" : column.equalsIgnoreCase("ClientDEPT") ? "department"
+            String what = column.equalsIgnoreCase("ClientDEPT") ? "department"
                 : spec != null ? spec.label().toLowerCase(java.util.Locale.ROOT) : column;
             boolean byDefault = chosen.stream().noneMatch((c) -> c.equalsIgnoreCase(column));
             out.add(new LifecycleRules.Missing(what, String.valueOf(values.get(column)), byDefault, LifecycleRules.whereToAdd(column)));
@@ -496,7 +510,7 @@ public class MemberLifecycleController {
     // ---- helpers ------------------------------------------------------------------------------------------------
 
     private void requireAvailable() {
-        if (!enabled || !db.allTablesExist("ecis_audit_log", "ecis_member_request")) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Changes are switched off on this server, so nothing can be saved. Ask your administrator to switch editing on (the server setting COOP_EDIT_ENABLED).");
+        if (!policies.on(ph.coop.core.config.Policies.PROFILE_EDITS) || !db.allTablesExist("ecis_audit_log", "ecis_member_request")) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Changes are switched off on this server, so nothing can be saved. Ask your administrator to switch editing on (the server setting COOP_EDIT_ENABLED).");
     }
 
     private Map<String, String> cleanFields(Map<String, String> raw) {
@@ -509,7 +523,7 @@ public class MemberLifecycleController {
             if (spec == null || e.getKey().equals("ClientType") || e.getKey().equals("AccountType")) throw bad("The field '" + e.getKey() + "' cannot be given here.");
             Map<Integer, String> lookup = spec.how() == null ? null : lookups.all().get(spec.how());
             try {
-                String v = EditRules.normalize(spec.label(), spec.kind(), lookup, lengths.get(spec.column()), e.getValue());
+                String v = EditRules.check(spec.column(), spec.label(), spec.kind(), lookup, lengths.get(spec.column()), e.getValue());
                 if (v != null) out.put(spec.column(), v);
             } catch (IllegalArgumentException ex) {
                 problems.add(ex.getMessage());

@@ -19,6 +19,15 @@ class MemberSearchStatusTest {
     @Autowired JdbcTemplate jdbc;
 
     @Test
+    void nothingTypedGivesTheRealNumberOfMembersNotJustThePage() {
+        // the search window shows this total ("12 active members"); one row is asked for, and the total must not be that page plus one
+        long active = jdbc.queryForObject("SELECT COUNT(*) FROM client WHERE AccountStatus = 1", Long.class);
+        long everyone = jdbc.queryForObject("SELECT COUNT(*) FROM client", Long.class);
+        assertEquals(active, controller.search("", 0, 1, false).getTotalElements());
+        assertEquals(everyone, controller.search("", 0, 1, true).getTotalElements());
+    }
+
+    @Test
     void aNameSearchListsActiveMembersUnlessInactiveAreAskedFor() {
         var closed = jdbc.queryForList("SELECT LName, ClientIDBrCode, ClientID FROM client WHERE AccountStatus = 3 AND LName IS NOT NULL LIMIT 3000")
             .stream().filter((r) -> String.valueOf(r.get("LName")).matches("[A-Za-z]{5,}")).limit(1).toList();

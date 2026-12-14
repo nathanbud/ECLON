@@ -34,6 +34,11 @@ describe('accessChanges', () => {
     expect(c.changed.map((x) => x.text)).toEqual(['Level: USER → ADMIN'])
   })
 
+  it('says nothing when an update of the app stops listing a setting', () => {
+    const after = before.filter((i) => i.key !== 'TRANS:10:CAN_POST' && i.key !== 'AccessCanApproveLoanApplication')
+    expect(anyChange(accessChanges(before, after))).toBe(false)
+  })
+
   it('says nothing when nothing changed', () => {
     expect(anyChange(accessChanges(before, before.map((i) => ({ ...i }))))).toBe(false)
   })

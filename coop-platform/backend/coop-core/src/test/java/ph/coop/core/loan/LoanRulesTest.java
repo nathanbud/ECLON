@@ -131,4 +131,17 @@ class LoanRulesTest {
         assertEquals(0, BigDecimal.ZERO.compareTo(LoanRules.penalty(DUES, d("6175"), d("36"), asOf)));
         assertEquals(0, BigDecimal.ZERO.compareTo(LoanRules.penalty(DUES, BigDecimal.ZERO, d("36"), LocalDate.of(2026, 2, 28))));
     }
+
+    @Test
+    void interestTakenInAdvancePaysTheScheduleUpToTheInstalmentItCovers() {
+        List<Due> dues = List.of(
+            new Due(LocalDate.of(2026, 1, 15), BigDecimal.ZERO, BigDecimal.ZERO),
+            new Due(LocalDate.of(2026, 2, 15), new BigDecimal("3000"), new BigDecimal("1000.00")),
+            new Due(LocalDate.of(2026, 3, 15), new BigDecimal("3000"), new BigDecimal("670.00")),
+            new Due(LocalDate.of(2026, 4, 15), new BigDecimal("4000"), new BigDecimal("340.00")));
+        assertNull(LoanRules.advanceCoveredTo(dues, BigDecimal.ZERO));
+        assertEquals(LocalDate.of(2026, 4, 15), LoanRules.advanceCoveredTo(dues, new BigDecimal("2010.00")), "all of it: paid to maturity");
+        assertEquals(LocalDate.of(2026, 2, 15), LoanRules.advanceCoveredTo(dues, new BigDecimal("1500.00")), "the first instalment only");
+        assertEquals(LocalDate.of(2026, 1, 15), LoanRules.advanceCoveredTo(dues, new BigDecimal("500.00")), "not a whole instalment: from release as before");
+    }
 }

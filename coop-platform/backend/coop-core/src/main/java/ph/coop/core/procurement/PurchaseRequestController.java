@@ -81,12 +81,12 @@ class PurchaseRequestController {
 
     @GetMapping
     List<Summary> list(@RequestParam(required = false) String status) {
-        return jdbc.query(SUMMARY + " WHERE r.branch_code = ? AND (CAST(? AS CHAR) IS NULL OR r.status = ?) ORDER BY r.id DESC LIMIT 300", PurchaseRequestController::map, ProcurementSupport.BRANCH, status, status).stream().map(this::withWorkflow).toList();
+        return jdbc.query(SUMMARY + " WHERE r.branch_code = ? AND (CAST(? AS CHAR) IS NULL OR r.status = ?) ORDER BY r.id DESC LIMIT 300", PurchaseRequestController::map, ph.coop.core.db.HomeBranch.code(), status, status).stream().map(this::withWorkflow).toList();
     }
 
     @GetMapping("/{id}")
     Detail get(@PathVariable long id) {
-        List<Summary> s = jdbc.query(SUMMARY + " WHERE r.branch_code = ? AND r.id = ?", PurchaseRequestController::map, ProcurementSupport.BRANCH, id);
+        List<Summary> s = jdbc.query(SUMMARY + " WHERE r.branch_code = ? AND r.id = ?", PurchaseRequestController::map, ph.coop.core.db.HomeBranch.code(), id);
         if (s.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That purchase request was not found; it may have been cancelled or the number mistyped. Reload the list and open it from there.");
         List<LineIn> lines = jdbc.query("SELECT description, unit, quantity, est_cost FROM ecis_purchase_request_line WHERE request_id = ? ORDER BY line_no",
             (rs, i) -> new LineIn(rs.getString(1), rs.getString(2), rs.getBigDecimal(3), rs.getBigDecimal(4)), id);
@@ -105,7 +105,7 @@ class PurchaseRequestController {
         long id = db.insertReturningId("""
                 INSERT INTO ecis_purchase_request (branch_code, request_no, request_date, needed_by, purpose, status, requested_by, created_at)
                 VALUES (?, ?, ?, ?, ?, 'SUBMITTED', ?, ?)
-                """, "id", ProcurementSupport.BRANCH, no, today, in.neededBy(), in.purpose().trim(), auth.getName(), Timestamp.valueOf(support.now()));
+                """, "id", ph.coop.core.db.HomeBranch.code(), no, today, in.neededBy(), in.purpose().trim(), auth.getName(), Timestamp.valueOf(support.now()));
         int n = 0;
         for (Line l : lines) jdbc.update("INSERT INTO ecis_purchase_request_line (request_id, line_no, description, unit, quantity, est_cost) VALUES (?, ?, ?, ?, ?, ?)",
             id, ++n, l.description().trim(), l.unit().trim(), l.quantity(), l.price());
@@ -115,7 +115,7 @@ class PurchaseRequestController {
 
     private Summary decide(long id, String to, Decision in, Authentication auth) {
         support.requireApprover(auth);
-        List<Summary> found = jdbc.query(SUMMARY + " WHERE r.branch_code = ? AND r.id = ? FOR UPDATE", PurchaseRequestController::map, ProcurementSupport.BRANCH, id);
+        List<Summary> found = jdbc.query(SUMMARY + " WHERE r.branch_code = ? AND r.id = ? FOR UPDATE", PurchaseRequestController::map, ph.coop.core.db.HomeBranch.code(), id);
         if (found.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That purchase request was not found; it may have been cancelled or the number mistyped. Reload the list and open it from there.");
         Summary r = found.get(0);
         if (!r.status().equals("SUBMITTED")) throw new ResponseStatusException(HttpStatus.CONFLICT, "This request is already " + r.status().toLowerCase() + ".");
@@ -155,7 +155,7 @@ class PurchaseRequestController {
     @PostMapping("/{id}/cancel")
     @Transactional
     Summary cancel(@PathVariable long id, @RequestBody Decision in, Authentication auth) {
-        List<Summary> found = jdbc.query(SUMMARY + " WHERE r.branch_code = ? AND r.id = ? FOR UPDATE", PurchaseRequestController::map, ProcurementSupport.BRANCH, id);
+        List<Summary> found = jdbc.query(SUMMARY + " WHERE r.branch_code = ? AND r.id = ? FOR UPDATE", PurchaseRequestController::map, ph.coop.core.db.HomeBranch.code(), id);
         if (found.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That purchase request was not found; it may have been cancelled or the number mistyped. Reload the list and open it from there.");
         Summary r = found.get(0);
         if (!support.isAdmin(auth) && !r.requestedBy().equalsIgnoreCase(auth.getName())) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the person who made the request can withdraw it.");

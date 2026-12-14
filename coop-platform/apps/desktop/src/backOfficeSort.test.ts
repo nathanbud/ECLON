@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SORT, describeSort, entryStep, nextSort, sortEntries } from './backOfficeSort'
+import { DEFAULT_SORT, describeSort, entryStep, filterEntries, filtersSet, NO_FILTER, nextSort, sortEntries, yearsOf } from './backOfficeSort'
 
 const e = (id: number, reference: string, date: string, total: number, status: string, createdBy: string, description = '') =>
   ({ id, reference, date, total, status, createdBy, description })
@@ -49,5 +49,24 @@ describe('sorting the Back Office entries', () => {
 
   it('puts each status at its step: draft, review, posting, then posted; cancelled is outside the steps', () => {
     expect(['DRAFT', 'FOR_REVIEW', 'APPROVED', 'POSTED', 'CANCELLED'].map(entryStep)).toEqual([0, 1, 2, 3, null])
+  })
+})
+
+describe('filtering the Back Office entries (Find)', () => {
+  const by = (f: Partial<typeof NO_FILTER>) => filterEntries(list, { ...NO_FILTER, ...f }).map((x) => x.id)
+  it('keeps everything with no filter, and counts the filters set', () => {
+    expect(by({})).toEqual([1, 2, 3, 4])
+    expect(filtersSet(NO_FILTER)).toBe(0)
+    expect(filtersSet({ ...NO_FILTER, year: '2026', explanation: 'rent' })).toBe(2)
+  })
+  it('filters on the year, the number, a date range taken whole, the explanation and the status', () => {
+    expect(yearsOf([...list, { date: '2025-12-31' }])).toEqual(['2026', '2025'])
+    expect(by({ number: 'gj-0' })).toEqual([1, 2, 3, 4])
+    expect(by({ number: '0010' })).toEqual([2])
+    expect(by({ from: '2026-11-01', to: '2026-11-03' })).toEqual([1, 2, 3])
+    expect(by({ to: '2026-10-31' })).toEqual([4])
+    expect(by({ explanation: 'RENT' })).toEqual([2])
+    expect(by({ status: 'POSTED', year: '2026' })).toEqual([1])
+    expect(by({ year: '2025' })).toEqual([])
   })
 })

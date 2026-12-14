@@ -66,6 +66,7 @@ class LoanDeductionStepTest {
     void setUp() {
         assumeTrue(steps.available(), "V025 (the Deduction switch and step table) has not been applied");
         assumeTrue(db.canInsertInto("loanapp", "loan", "amortsched", "loandeduc", "comaker", "slmastersum"), "V016 has not been applied");
+        ph.coop.core.loan.LendingTestPolicies.otherRulesOnly(jdbc);
         List<String> staff = jdbc.queryForList("SELECT AccessUserName FROM access WHERE COALESCE(AccessIsDisabled, 0) = 0 AND AccessBR_CODE = 1 AND AccessLevel <> 'SUPERADMIN' ORDER BY AccessID LIMIT 3", String.class);
         assumeTrue(staff.size() == 3, "need three staff in branch 1");
         // three people, each given exactly one step (rolled back)

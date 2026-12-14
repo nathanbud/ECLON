@@ -30,7 +30,7 @@ One cashier encodes and posts it in one step (`DTENCDBY` = `DTPOSTBY`, no approv
 * Refused: account not active (status 15 in `osl`), closed or unapproved client, nothing in the account, and **not enough cash in the cashier's own drawer** (new rule of the app: the drawer must hold the amount; the old system is not known to check; the head cashier hands cash over first on the Cash Handover tab).
 * **Over the cashier's limit** (the smaller of `AccessDisbursementLimit` and `AccessMaxWithdrawal`): a supervisor must allow it first, asked through `ecis_fo_override` with kind `VOUCHER_DISB_LIMIT`, the same flow as a savings withdrawal; the approval is spent once (`used_ref`, audit action `voucher.payout.override.used`).
 * The account row in `osl` is locked while paying, so two cashiers cannot pay the same balance twice.
-* Screen: Front Office > Disburse > **Pay out vouchers payable** (`VoucherPayoutPanel`): the people waiting, a client-number lookup, and a dialog showing the balance, the drawer cash, the problems and the supervisor request.
+* Screen: Front Office > Disbursements > **Pay out vouchers payable** (`VoucherPayoutPanel`): the people waiting, a client-number lookup, and a dialog showing the balance, the drawer cash, the problems and the supervisor request.
 * Tested by `VoucherPayoutTest` (rules; a seeded credit paid out and compared with the old rows, repeat refused; the limit approval spent once; the waiting list). The tests credit an account themselves because the real vouchers are all paid; everything rolls back.
 
 ## Not built

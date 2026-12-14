@@ -49,7 +49,7 @@ class HandoverPostingTest {
     void people() {
         List<Map<String, Object>> h = jdbc.queryForList("""
                 SELECT AccessUserName, AccessBR_CODE, AccessTellerNumber FROM access
-                WHERE AccessIsHeadCashier = 1 AND AccessTellerNumber > 0 AND COALESCE(AccessIsDisabled, 0) = 0 AND AccessLevel <> 'SUPERADMIN'
+                WHERE AccessIsHeadCashier = 1 AND AccessTellerNumber IN (SELECT CTS_TypeCode FROM cts_type WHERE CTS_TypeActive LIKE '11%' AND CTS_TypeCode <> 99) AND COALESCE(AccessIsDisabled, 0) = 0 AND AccessLevel <> 'SUPERADMIN'
                   AND COALESCE(AccessCanAccessFrontOffice, 0) = 1 AND COALESCE(AccessDepartment, 0) > 0 ORDER BY AccessID LIMIT 1
                 """);
         assumeTrue(!h.isEmpty(), "no head cashier in this database");
@@ -60,7 +60,7 @@ class HandoverPostingTest {
                 SELECT a.AccessID, a.AccessUserName, a.AccessTellerNumber FROM access a
                 JOIN access_trans x ON x.USERID = a.AccessID AND x.BR_CODE = a.AccessBR_CODE AND x.TR_CODE = 32 AND x.CAN_NEW = 1
                 WHERE a.AccessCurrAssign LIKE '%Teller%' AND a.AccessCurrAssign NOT LIKE '%Cashier%' AND COALESCE(a.AccessIsHeadCashier, 0) = 0
-                  AND COALESCE(a.AccessIsDisabled, 0) = 0 AND a.AccessTellerNumber > 0 AND a.AccessBR_CODE = ?
+                  AND COALESCE(a.AccessIsDisabled, 0) = 0 AND a.AccessTellerNumber IN (SELECT CTS_TypeCode FROM cts_type WHERE CTS_TypeActive LIKE '11%' AND CTS_TypeCode <> 99) AND a.AccessBR_CODE = ?
                   AND COALESCE(a.AccessCanAccessFrontOffice, 0) = 1 AND COALESCE(a.AccessDepartment, 0) > 0 ORDER BY a.AccessID LIMIT 1
                 """, branch);
         assumeTrue(!t.isEmpty(), "no teller who may add transfers in this database");
@@ -182,6 +182,30 @@ class HandoverPostingTest {
         assertEquals(53, ((Number) l.get(1).get("DTSLE_CODE")).intValue());
         assertEquals(tellerNumber, ((Number) l.get(1).get("DTCTS_NUM")).intValue());
         assertEquals(tellerId, ((Number) l.get(1).get("DTAPPRVBY")).intValue());
+        // every column of every row, as the hand-off has always been written (golden snapshot: the posting engine must write the same)
+        LocalDate day = LocalDate.parse(String.valueOf(jdbc.queryForObject("SELECT TR_DATE FROM transsum WHERE TR_BRCODE = ? AND TR_YEAR = ? AND TR_MODULE = 4 AND TR_CODE = 32 AND TR_CTLNO = ?",
+            Object.class, branch, LocalDate.now().getYear(), accepted.ctlNo())).substring(0, 10));
+        int headId = ((Number) l.get(0).get("DTENCDBY")).intValue();
+        String fromGl = (String) l.get(0).get("DTACCT_CODE"), toGl = (String) l.get(1).get("DTACCT_CODE");
+        int dept = jdbc.queryForObject("SELECT DTDEPT FROM transdt WHERE DTTR_BRCODE = ? AND DTTR_YEAR = ? AND DTTR_MODULE = 4 AND DTTR_CODE = 32 AND DTTR_CTLNO = ? AND DTSEQ_NO = 0",
+            Integer.class, branch, day.getYear(), accepted.ctlNo());
+        String snap = ph.coop.core.accounting.ledger.LedgerSnapshot.take(jdbc,
+            new ph.coop.core.accounting.ledger.LedgerSnapshot.Where(branch, day.getYear(), 4, 32, accepted.ctlNo(), day, 32, List.of(fromGl, toGl)),
+            List.of(ph.coop.core.accounting.ledger.LedgerSnapshot.ph("ctl", accepted.ctlNo(), "tr_ctlno", "dttr_ctlno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("docNo", String.format("*%07d", accepted.ctlNo()), "tr_docno"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("year", day.getYear(), "tr_year", "dttr_year"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("day", day, "tr_date", "gltranstr_date"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("batch", day.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE), "batch_no"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("branch", branch, "tr_brcode", "dttr_brcode", "gltransbr_code"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("head", headId, "dtencdby", "dtpostby"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("teller", tellerId, "dtapprvby"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("headNo", headNumber, "dtcts_num", "dtcts_num2"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("tellerNo", tellerNumber, "dtcts_num", "dtcts_num2"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("dept", dept, "dtdept", "gltransdept"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("explanation", "Cash transfer: " + head.label() + " to " + teller.label() + " - integration test", "explanation"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("fromGl", fromGl, "dtacct_code", "gltransacct_code"),
+                ph.coop.core.accounting.ledger.LedgerSnapshot.ph("toGl", toGl, "dtacct_code", "gltransacct_code")));
+        ph.coop.core.accounting.ledger.LedgerSnapshot.assertMatches("cash-handoff", snap);
 
         // It cannot be accepted twice.
         assertThrows(ResponseStatusException.class, () -> handover.accept(second.id(), new Count(Map.of(2, 1)), as(tellerName)));

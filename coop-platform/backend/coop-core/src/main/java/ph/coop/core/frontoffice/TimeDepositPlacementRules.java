@@ -1,5 +1,6 @@
 package ph.coop.core.frontoffice;
 
+import ph.coop.core.config.Policies;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -14,9 +15,10 @@ import java.util.Map;
 final class TimeDepositPlacementRules {
 
     /** The certificate fee of the old window: credited to 442202 "Other income - certificates" on the same receipt (346 of 359 placements in 2026; 10.00 and 50.00 are rarer). */
-    static final BigDecimal CERTIFICATE_FEE = new BigDecimal("25.00");
-    static final String FEE_ACCOUNT = "442202";
-    static final BigDecimal MAX_RATE = new BigDecimal("20");
+    /** The highest yearly rate a placement or renewal may have (Settings > System > Policies). */
+    static BigDecimal maxRate() {
+        return Policies.decimalNow(Policies.TD_MAX_RATE);
+    }
     static final int MAX_TERM_DAYS = 3660;
 
     private TimeDepositPlacementRules() {}
@@ -52,7 +54,7 @@ final class TimeDepositPlacementRules {
         else if (!terms.containsKey(termDays)) p.add("No " + termDays + "-day term has been used for this type. Choose one of: " + terms.keySet().stream().sorted().map(String::valueOf).reduce((a, b) -> a + ", " + b).orElse("none") + ".");
         if (rate == null || rate.signum() <= 0) p.add("Enter the interest rate.");
         else {
-            if (rate.compareTo(MAX_RATE) > 0) p.add("The rate cannot be above " + MAX_RATE.toPlainString() + "% a year.");
+            if (rate.compareTo(maxRate()) > 0) p.add("The rate cannot be above " + maxRate().toPlainString() + "% a year.");
             if (rate.stripTrailingZeros().scale() > 5) p.add("The rate can have at most 5 decimal places.");
         }
         return p;

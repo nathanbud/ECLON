@@ -1,10 +1,25 @@
 import { CssBaseline, ThemeProvider, alpha, createTheme } from '@mui/material'
 import { LIGHT } from './glass'
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { accentOf, DEFAULT_ACCENT, isAccent, ON_DARK_ACCENT, type AccentId } from './accents'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { materializeIn } from './motion'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
+/**
+ * The look: Classic (coloured tiles, icon squares, the green wash), Minimal (flat canvas, paper tiles, plain icons) or Modern (Apple's grouped style: a light grey
+ * canvas, white cards with soft shadows and no edges, segmented tabs, app-icon tiles, large titles). Kept on this computer.
+ */
+export type AppLook = 'classic' | 'minimal' | 'modern'
+const LOOKS: readonly AppLook[] = ['classic', 'minimal', 'modern']
+
+declare module '@mui/material/styles' {
+  interface Theme { look: AppLook; minimal: boolean; modern: boolean }
+  interface ThemeOptions { look?: AppLook; minimal?: boolean; modern?: boolean }
+}
 
 const KEY = 'coop.themeMode'
+const LOOK_KEY = 'coop.look'
+const readLook = (): AppLook => { try { const v = localStorage.getItem(LOOK_KEY); return LOOKS.includes(v as AppLook) ? (v as AppLook) : 'classic' } catch { return 'classic' } }
 const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI Variable", "Segoe UI", Inter, Roboto, sans-serif'
 
 // Apple system colours as [light, dark], used for tiles and accents.
@@ -19,8 +34,10 @@ export type Tint = keyof typeof tint
 export const RADIUS = 5
 /** Corner radius of the surfaces controls sit on (cards and panels); menus and dialogs are derived from it below. */
 export const SURFACE_RADIUS = 10
+/** The Modern look's cards and grouped lists: rounder, as on macOS and iOS. */
+export const MODERN_RADIUS = 14
 /** The inner padding of every input, select and text area in the app (top and bottom, left and right, in pixels). Change it here and nowhere else. */
-export const INPUT_PAD = { y: 5, x: 10 } as const
+export const INPUT_PAD = { y: 7, x: 10 } as const
 const inputPad = `${INPUT_PAD.y}px ${INPUT_PAD.x}px`
 
 /**
@@ -29,7 +46,7 @@ const inputPad = `${INPUT_PAD.y}px ${INPUT_PAD.x}px`
  */
 export const TYPE = { caption: 11, footnote: 12, body: 13, headline: 15, title3: 17, title2: 20, title1: 22, large: 26, largeTitle: 28, display: 34 } as const
 /** The height of a one-line control: an input, a select and a button are all this tall, so they line up in a row. */
-export const CONTROL_H = 28
+export const CONTROL_H = 32
 const LINE = CONTROL_H - 2 * INPUT_PAD.y // the text line inside a control, at body size
 /** The same line as a multiple of the font size, so a field that sets larger type (the member finder, the sign-in form) grows with it and descenders are not cut. */
 const LINE_EM = LINE / TYPE.body
@@ -48,14 +65,55 @@ function readStored(): ThemeMode {
   return 'system'
 }
 
-const Ctx = createContext<{ mode: ThemeMode; resolved: 'light' | 'dark'; setMode: (m: ThemeMode) => void }>(
-  { mode: 'system', resolved: 'light', setMode: () => {} })
+const DEFAULT_KEY = 'coop.accent.default'
+const personalKey = (user: string) => `coop.accent.user.${user.toLowerCase()}`
+const readAccent = (key: string): AccentId | null => {
+  try { const v = localStorage.getItem(key); return isAccent(v) ? v : null } catch { return null }
+}
+
+interface ThemeCtx {
+  mode: ThemeMode; resolved: 'light' | 'dark'; setMode: (m: ThemeMode) => void
+  look: AppLook; setLook: (l: AppLook) => void
+  /** the colour in use: the person's own choice, else the cooperative's default */
+  accent: AccentId
+  /** the cooperative's default (set by an administrator), and the person's own choice (null: follow the default) */
+  orgAccent: AccentId; personalAccent: AccentId | null
+  /** who is signed in (null when no one): their own choice is read back for them */
+  setAccentUser: (user: string | null) => void
+  setPersonalAccent: (a: AccentId | null) => void
+  /** what the server says the default is (remembered on this computer for the sign-in screen) */
+  setOrgAccent: (a: AccentId) => void
+}
+
+const Ctx = createContext<ThemeCtx>({
+  mode: 'system', resolved: 'light', setMode: () => {}, look: 'classic', setLook: () => {}, accent: DEFAULT_ACCENT, orgAccent: DEFAULT_ACCENT, personalAccent: null,
+  setAccentUser: () => {}, setPersonalAccent: () => {}, setOrgAccent: () => {},
+})
 
 export const useThemeMode = () => useContext(Ctx)
 
 export function AppThemeProvider({ children }: { children: ReactNode }) {
   const [mode, setModeState] = useState<ThemeMode>(readStored)
+  const [look, setLookState] = useState<AppLook>(readLook)
+  const setLook = useCallback((l: AppLook) => {
+    setLookState(l)
+    try { localStorage.setItem(LOOK_KEY, l) } catch { /* storage unavailable */ }
+  }, [])
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
+  const [orgAccent, setOrgAccentState] = useState<AccentId>(() => readAccent(DEFAULT_KEY) ?? DEFAULT_ACCENT)
+  const [user, setUser] = useState<string | null>(null)
+  const [personalAccent, setPersonalState] = useState<AccentId | null>(null)
+  const setAccentUser = useCallback((u: string | null) => { setUser(u); setPersonalState(u ? readAccent(personalKey(u)) : null) }, [])
+  const setPersonalAccent = useCallback((a: AccentId | null) => {
+    setPersonalState(a)
+    if (!user) return
+    try { if (a) localStorage.setItem(personalKey(user), a); else localStorage.removeItem(personalKey(user)) } catch { /* storage unavailable */ }
+  }, [user])
+  const setOrgAccent = useCallback((a: AccentId) => {
+    setOrgAccentState(a)
+    try { localStorage.setItem(DEFAULT_KEY, a) } catch { /* storage unavailable */ }
+  }, [])
+  const accentId = personalAccent ?? orgAccent
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
@@ -63,6 +121,20 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
     mq.addEventListener('change', on)
     return () => mq.removeEventListener('change', on)
   }, [])
+
+  // Another window of the app (a loan application, Loan Setup, a person's account…) changed the colour, light or dark, or the look: follow it, so every
+  // open window looks the same. Windows share this computer's saved choices, and the browser tells the others when one of them is changed.
+  useEffect(() => {
+    const on = (e: StorageEvent) => {
+      if (e.storageArea !== localStorage) return
+      if (e.key === KEY) setModeState(readStored())
+      else if (e.key === LOOK_KEY) setLookState(readLook())
+      else if (e.key === DEFAULT_KEY) setOrgAccentState(readAccent(DEFAULT_KEY) ?? DEFAULT_ACCENT)
+      else if (user && e.key === personalKey(user)) setPersonalState(readAccent(personalKey(user)))
+    }
+    window.addEventListener('storage', on)
+    return () => window.removeEventListener('storage', on)
+  }, [user])
 
   const resolved = mode === 'system' ? (systemDark ? 'dark' : 'light') : mode
   const setMode = (m: ThemeMode) => {
@@ -72,8 +144,11 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
 
   const theme = useMemo(() => {
     const dark = resolved === 'dark'
-    const accent = dark ? '#0A84FF' : '#0A6CDC'
+    const accent = dark ? accentOf(accentId).dark : accentOf(accentId).light // the chosen colour (accents.ts); the dark theme's carries dark text
     const danger = dark ? '#FF453A' : '#FF3B30'
+    // Amber that can carry text: on the light theme Apple's #FF9500 reaches only 2.1:1 as text or under white text, so warnings use a deeper amber
+    // (4.96:1 on paper, 4.7:1 on the canvas, white on it 5.2:1). The bright one stays in `tint.orange` for decoration.
+    const warn = dark ? '#FF9F0A' : '#A85800'
     const ink = dark ? '#F5F5F7' : '#1D1D1F'
     const secondary = dark ? '#98989D' : '#636366'
     const line = dark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.09)'           // dividers and quiet edges
@@ -90,11 +165,12 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
     const tip = dark ? 'rgba(72,72,76,0.97)' : 'rgba(38,38,40,0.94)'
     const itemSx = { fontSize: TYPE.body, lineHeight: `${LINE + 2}px`, minHeight: CONTROL_H, padding: '4px 8px', margin: '0 4px', borderRadius: RADIUS }
     return createTheme({
+      look, minimal: look === 'minimal', modern: look === 'modern',
       palette: {
         mode: resolved,
-        primary: { main: accent },
+        primary: dark ? { main: accent, contrastText: ON_DARK_ACCENT } : { main: accent, contrastText: '#fff' },
         success: { main: dark ? '#30D158' : '#34C759' },
-        warning: { main: dark ? '#FF9F0A' : '#FF9500' },
+        warning: { main: warn },
         error: { main: danger },
         background: { default: dark ? '#000000' : LIGHT.canvas, paper: dark ? '#1C1C1E' : LIGHT.paper },
         text: { primary: ink, secondary },
@@ -113,14 +189,17 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
         subtitle1: { fontSize: TYPE.headline, fontWeight: 500, lineHeight: 1.4 },
         subtitle2: { fontSize: TYPE.body, fontWeight: 600, lineHeight: 1.4 },
         body1: { fontSize: TYPE.body, lineHeight: 1.45, letterSpacing: 0 },
-        body2: { fontSize: TYPE.footnote, lineHeight: 1.4, letterSpacing: 0 },
-        caption: { fontSize: TYPE.caption, lineHeight: 1.35, letterSpacing: 0 },
+        body2: { fontSize: TYPE.footnote, lineHeight: 1.4, letterSpacing: '0.005em' },
+        caption: { fontSize: TYPE.caption, lineHeight: 1.35, letterSpacing: '0.01em' },
         overline: { fontSize: TYPE.caption, fontWeight: 600, lineHeight: 1.35, letterSpacing: '0.06em', textTransform: 'uppercase' },
         button: { fontSize: TYPE.body, textTransform: 'none', fontWeight: 500, letterSpacing: 0 },
       },
       components: {
         MuiCssBaseline: {
           styleOverrides: {
+            // The browser draws its own controls (the calendar icon of a date field and the calendar it opens, time and month pickers) for this scheme,
+            // so in dark mode the icon is white instead of black on the dark field.
+            html: { colorScheme: dark ? 'dark' : 'light' },
             body: { fontSize: TYPE.body, lineHeight: 1.45, WebkitFontSmoothing: 'antialiased', MozOsxFontSmoothing: 'grayscale', textRendering: 'optimizeLegibility' },
             '::selection': { backgroundColor: alpha(accent, dark ? 0.5 : 0.24) },
             // Thin scroll bars, as on macOS.
@@ -142,7 +221,9 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
           },
         },
         MuiPaper: { styleOverrides: { root: { backgroundImage: 'none' }, rounded: { borderRadius: RADIUS } } },
-        MuiCard: { styleOverrides: { root: { borderRadius: SURFACE_RADIUS, boxShadow: 'none', border: `1px solid ${line}` } } },
+        MuiCard: { styleOverrides: { root: look === 'modern'
+          ? { borderRadius: MODERN_RADIUS, border: 'none', boxShadow: dark ? '0 0 0 1px rgba(255,255,255,0.08)' : '0 1px 2px rgba(0,0,0,0.04), 0 4px 16px rgba(0,0,0,0.06)' }
+          : { borderRadius: SURFACE_RADIUS, boxShadow: 'none', border: `1px solid ${line}` } } },
 
         // ---- buttons: no ripple and no lift; a press darkens, and the keyboard focus shows as a ring ----
         MuiButtonBase: {
@@ -160,8 +241,8 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
               // top it all but disappeared.)
               '&.Mui-disabled': { opacity: 0.42 },
               variants: [
-                ...([['primary', accent], ['error', danger], ['success', dark ? '#30D158' : '#34C759'], ['warning', dark ? '#FF9F0A' : '#FF9500']] as const).flatMap(([color, c]) => [
-                  { props: { variant: 'contained' as const, color }, style: { '&.Mui-disabled': { color: '#fff', backgroundColor: c } } },
+                ...([['primary', accent], ['error', danger], ['success', dark ? '#30D158' : '#34C759'], ['warning', warn]] as const).flatMap(([color, c]) => [
+                  { props: { variant: 'contained' as const, color }, style: { '&.Mui-disabled': { color: color === 'primary' && dark ? ON_DARK_ACCENT : '#fff', backgroundColor: c } } },
                   { props: { variant: 'text' as const, color }, style: { '&.Mui-disabled': { color: c } } },
                   { props: { variant: 'outlined' as const, color }, style: { '&.Mui-disabled': { color: color === 'primary' ? ink : c, borderColor: color === 'primary' ? edge : alpha(c, 0.5) } } },
                 ]),
@@ -273,6 +354,12 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
         },
         MuiAutocomplete: {
           styleOverrides: {
+            // MUI pads the box around a picker's input (6px small, 9px medium) on top of the input's own padding, so a picker stood taller than the fields
+            // beside it; the box gets none and the input the same INPUT_PAD as every other field (the right side keeps room for the arrow and clear button)
+            inputRoot: {
+              '&.MuiOutlinedInput-root, &.MuiOutlinedInput-root.MuiInputBase-sizeSmall': { paddingTop: 0, paddingBottom: 0, paddingLeft: 0 },
+              '&.MuiOutlinedInput-root .MuiAutocomplete-input, &.MuiOutlinedInput-root.MuiInputBase-sizeSmall .MuiAutocomplete-input': { padding: `${INPUT_PAD.y}px ${INPUT_PAD.x}px` },
+            },
             paper: { borderRadius: SURFACE_RADIUS - 2, boxShadow: floating },
             listbox: { padding: '4px 0' },
             option: { ...itemSx },
@@ -303,18 +390,32 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
             arrow: { color: tip },
           },
         },
-        MuiTabs: { styleOverrides: { root: { minHeight: 34 }, indicator: { height: 2, borderRadius: 1 } } },
+        // Modern: tabs are a segmented control (a grey track, the open one a raised white pill), as in macOS and iOS.
+        MuiTabs: { styleOverrides: look === 'modern'
+          ? {
+              root: { minHeight: 30, padding: 2, borderRadius: RADIUS + 3, backgroundColor: fillStrong, width: 'fit-content', maxWidth: '100%' },
+              indicator: { height: '100%', borderRadius: RADIUS + 1, backgroundColor: dark ? '#636366' : LIGHT.card, boxShadow: '0 1px 2px rgba(0,0,0,0.12), 0 0 0 0.5px rgba(0,0,0,0.04)' },
+            }
+          : { root: { minHeight: 34 }, indicator: { height: 2, borderRadius: 1 } } },
         MuiTab: {
           styleOverrides: {
             root: {
               minHeight: 34, minWidth: 0, padding: '6px 14px', fontSize: TYPE.body, fontWeight: 500, letterSpacing: 0, textTransform: 'none', color: secondary,
               '&.Mui-selected': { fontWeight: 600 },
+              ...(look === 'modern' ? { minHeight: 26, padding: '3px 14px', zIndex: 1, '&.Mui-selected': { fontWeight: 600, color: ink } } : {}),
               '&.Mui-focusVisible': { outlineOffset: -3 },
             },
           },
         },
         MuiLinearProgress: { styleOverrides: { root: { height: 4, borderRadius: 2 }, bar: { borderRadius: 2 } } },
         MuiDivider: { styleOverrides: { root: { borderColor: line } } },
+
+        // A table row that opens something (tabIndex 0) shows the keyboard where it is: an accent outline inside the row and a light tint.
+        MuiTableRow: {
+          styleOverrides: {
+            root: { '&[tabindex]:not([tabindex="-1"]):focus-visible': { outline: `2px solid ${accent}`, outlineOffset: -2, backgroundColor: alpha(accent, dark ? 0.16 : 0.07) } },
+          },
+        },
 
         // ---- tables ----
         MuiTableCell: {
@@ -324,7 +425,17 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
           },
         },
         MuiTablePagination: { styleOverrides: { root: { fontSize: TYPE.footnote }, selectLabel: { fontSize: TYPE.footnote }, displayedRows: { fontSize: TYPE.footnote } } },
-        MuiAlert: { styleOverrides: { root: { fontSize: TYPE.body, lineHeight: 1.45, padding: '2px 12px', borderRadius: RADIUS }, icon: { fontSize: 18, marginRight: 8 } } },
+        MuiAlert: {
+          styleOverrides: {
+            root: {
+              fontSize: TYPE.body, lineHeight: 1.45, padding: '2px 12px', borderRadius: RADIUS,
+              // A word button in a notice (Business Day, Show details) is outlined in the notice's own colour, so it reads as a button and not as more of the message.
+              // The border takes the place of a pixel of padding, so it is the same size as any other button.
+              '& .MuiButton-text': { border: '1px solid color-mix(in srgb, currentColor 55%, transparent)', padding: '3px 11px', '&:hover': { borderColor: 'currentColor' } },
+            },
+            icon: { fontSize: 18, marginRight: 8 },
+          },
+        },
         MuiAlertTitle: { styleOverrides: { root: { fontSize: TYPE.body, fontWeight: 600, marginBottom: 2 } } },
 
         // ---- windows over the screen ----
@@ -335,22 +446,24 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
             paper: {
               borderRadius: SURFACE_RADIUS + 2,
               boxShadow: dark ? '0 0 0 0.5px rgba(255,255,255,0.16), 0 24px 70px rgba(0,0,0,0.6)' : '0 0 0 0.5px rgba(0,0,0,0.12), 0 24px 70px rgba(0,0,0,0.22)',
-              animation: 'coop-pop 260ms cubic-bezier(0.22, 1, 0.36, 1) both', '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+              ...materializeIn,
             },
           },
         },
         MuiDialogTitle: { styleOverrides: { root: { fontSize: TYPE.title3, fontWeight: 600, letterSpacing: '-0.01em', lineHeight: 1.3 } } },
+        // A dialog's dividers (DialogContent dividers): the edge of a control, so the line under the title and above the buttons is plainly seen.
+        MuiDialogContent: { styleOverrides: { dividers: { borderTopColor: edge, borderBottomColor: edge } } },
         MuiDialogContentText: { styleOverrides: { root: { fontSize: TYPE.body, color: secondary } } },
         MuiBackdrop: { styleOverrides: { root: { '&:not(.MuiBackdrop-invisible)': { backgroundColor: dark ? 'rgba(0,0,0,0.5)' : 'rgba(0,0,0,0.26)' } } } },
         MuiSnackbarContent: { styleOverrides: { root: { fontSize: TYPE.body, borderRadius: SURFACE_RADIUS - 2 } } },
       },
     })
-  }, [resolved])
+  }, [resolved, accentId, look])
 
   useEffect(() => { document.documentElement.dataset.theme = resolved }, [resolved])
 
   return (
-    <Ctx.Provider value={{ mode, resolved, setMode }}>
+    <Ctx.Provider value={{ mode, resolved, setMode, look, setLook, accent: accentId, orgAccent, personalAccent, setAccentUser, setPersonalAccent, setOrgAccent }}>
       <ThemeProvider theme={theme}>
         <CssBaseline />
         {children}

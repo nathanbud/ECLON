@@ -25,26 +25,6 @@ final class HandoverRules {
         String label() { return (event == VAULT ? "Vault" : event == CASHIER ? "Cashier" : "Teller") + " " + number; }
     }
 
-    /** The ledger account each kind of drawer keeps its cash in. */
-    static String account(int event) {
-        return switch (event) {
-            case VAULT -> "10001";   // Cash in vault
-            case CASHIER -> "10002"; // Cash on hand - cashiers
-            case TELLER -> "10003";  // Cash on hand - tellers
-            default -> throw new IllegalArgumentException("Unknown drawer type " + event);
-        };
-    }
-
-    /** The account each kind of drawer keeps its cheques in ("Coci"); the vault's cheques carry event 51 instead of 50. */
-    static String chequeAccount(int event) {
-        return switch (event) {
-            case VAULT -> "100111";
-            case CASHIER -> "100112";
-            case TELLER -> "100113";
-            default -> throw new IllegalArgumentException("Unknown drawer type " + event);
-        };
-    }
-
     static int chequeEvent(int event) { return event == VAULT ? 51 : event; }
 
     /** Legacy type: 31 "Cash Transfer From" when the cash comes out of the vault, otherwise 32 "Cash Transfer To". */

@@ -1,4 +1,5 @@
 import { getJson, http, send, errorFrom } from './http'
+import { saveDownload } from '../ui/download'
 
 export interface Member {
   id: { branchCode: number; clientId: number }
@@ -25,10 +26,11 @@ export interface Member {
   accountType: number | null
   alertLevel: number | null
   department: number | null
-  profession: string | null
   religion: number | null
   mailingAddress: number | null
   dosriTag: number | null
+  /** When the member attended the Pre-Membership Education Seminar (yyyy-mm-dd). */
+  pmesDate?: string | null
   includeHealthCare: number | null
   monthlyIncome: string | null
   zipCode: string | null
@@ -184,7 +186,7 @@ export const unlockUser = (username: string) => send<LockedUser>('POST', `/api/a
 // ---- member lifecycle: register and close (maker-checker) ------------------------------------------------------------
 
 export interface MemberRequest {
-  id: number; branchCode: number; kind: 'REGISTER' | 'CLOSE' | 'REACTIVATE' | 'BENEF'; clientId: number | null; summary: string; status: string
+  id: number; branchCode: number; kind: 'REGISTER' | 'CLOSE' | 'REACTIVATE' | 'BENEF' | 'CONTACT'; clientId: number | null; summary: string; status: string
   requestedBy: string; requestedAt: string; decidedBy: string | null; decidedAt: string | null; decisionNote: string | null; payload: Record<string, string>
 }
 export const listMemberRequests = (status = 'PENDING') => getJson<MemberRequest[]>(`/api/member-requests?status=${status}`)
@@ -294,12 +296,5 @@ export const approveMemberImport = (id: number) => send<ImportBatch>('POST', `/a
 export const rejectMemberImport = (id: number, note: string) => send<ImportBatch>('POST', `/api/member-imports/${id}/reject`, { note })
 export const withdrawMemberImport = (id: number) => send<ImportBatch>('POST', `/api/member-imports/${id}/withdraw`, {})
 export async function downloadMemberImportTemplate(kind: 'xlsx' | 'csv' = 'xlsx'): Promise<void> {
-  const res = await http(kind === 'xlsx' ? '/api/member-imports/template' : '/api/member-imports/template.csv')
-  if (!res.ok) throw new Error(await errorFrom(res))
-  const url = URL.createObjectURL(await res.blob())
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `members-template.${kind}`
-  a.click()
-  URL.revokeObjectURL(url)
+  await saveDownload(`members-template.${kind}`, () => http(kind === 'xlsx' ? '/api/member-imports/template' : '/api/member-imports/template.csv'))
 }

@@ -21,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 class AmortizationTest {
 
     @Autowired AmortizationController amortization;
+    @Autowired LoanSetupController setup;
 
     private static AmortizationController.Try trial(int kind, String amount, int months, int mode, String rate, LocalDate release, Integer dayCount) {
         return new AmortizationController.Try(kind, new BigDecimal(amount), months, mode, new BigDecimal(rate), release, dayCount);
@@ -28,12 +29,18 @@ class AmortizationTest {
 
     @Test void theKindsAreListedWithWhatIsMappedAndWhoUsesThem() {
         var kinds = amortization.kinds();
-        assertEquals(6, kinds.size());
         var dim = kinds.stream().filter((k) -> k.id() == 1).findFirst().orElseThrow();
         var ann = kinds.stream().filter((k) -> k.id() == 3).findFirst().orElseThrow();
-        var line = kinds.stream().filter((k) -> k.id() == 2).findFirst().orElseThrow();
         assertTrue(dim.supported() && ann.supported());
-        assertTrue(!line.supported() && line.formula().startsWith("Not mapped"));
+        // a kind the program cannot work out is listed only while something uses it
+        assertTrue(kinds.stream().allMatch((k) -> k.supported() || !k.types().isEmpty() || k.loans() > 0));
+        kinds.stream().filter((k) -> !k.supported()).forEach((k) -> assertTrue(k.formula().startsWith("Not mapped")));
+        assertTrue(AmortizationController.shown(true, 0, 0) && AmortizationController.shown(false, 1, 0) && AmortizationController.shown(false, 0, 3));
+        assertTrue(!AmortizationController.shown(false, 0, 0));
+        // the loan type form offers the same: Diminishing Balance and Annuity, and nothing the program cannot work out unless a type already has it
+        var offered = setup.lists().amortizations().stream().map(LoanSetupController.Option::id).toList();
+        assertTrue(offered.contains(1) && offered.contains(3));
+        assertTrue(offered.stream().allMatch((id) -> id == 1 || id == 3 || kinds.stream().anyMatch((k) -> k.id() == id && !k.types().isEmpty())), "offered " + offered);
         assertTrue(dim.loans() > 1000 && ann.loans() > 1000, "real loan counts");
         assertTrue(!dim.types().isEmpty());
     }
