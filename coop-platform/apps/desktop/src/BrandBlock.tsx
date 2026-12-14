@@ -5,31 +5,28 @@ import { brand } from './brand'
 import { appVersion, versionLabel } from './version'
 import { Logo } from './TopBar'
 
-const streak = keyframes`0% { transform: translateX(-120%); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateX(260%); opacity: 0; }`
+// Each light crosses in the first part of its cycle, then rests unseen, so at most one or two are ever in view.
+const streak = keyframes`0% { transform: translateX(-100%); opacity: 0; } 12% { opacity: 1; } 50% { opacity: 1; } 62% { transform: translateX(330%); opacity: 0; } 100% { transform: translateX(330%); opacity: 0; }`
 
-/** Thin lights streaking from left to right behind the sign-in logo, at different heights and speeds, fading at the edges. Decorative only; none for people who ask for less motion. */
-const STREAKS: { top: number; len: number; thick: number; seconds: number; delay: number; strength: number }[] = [
-  { top: 18, len: 38, thick: 2, seconds: 4.8, delay: 0, strength: 1 },
-  { top: 31, len: 26, thick: 1, seconds: 3.6, delay: -1.7, strength: 0.7 },
-  { top: 44, len: 46, thick: 3, seconds: 5.6, delay: -3.1, strength: 0.7 },
-  { top: 56, len: 30, thick: 1, seconds: 4.2, delay: -0.9, strength: 1 },
-  { top: 68, len: 40, thick: 2, seconds: 5.0, delay: -2.6, strength: 0.7 },
-  { top: 81, len: 24, thick: 1, seconds: 3.9, delay: -4.2, strength: 0.7 },
+/** A few faint hairlines drifting left to right behind the sign-in logo, slowly and at different times, fading at the edges. Decorative only; none for people who ask for less motion. */
+const STREAKS: { top: number; len: number; seconds: number; delay: number; strength: number }[] = [
+  { top: 30, len: 30, seconds: 9, delay: 0, strength: 0.45 },
+  { top: 52, len: 22, seconds: 11, delay: -4.5, strength: 0.3 },
+  { top: 71, len: 26, seconds: 10, delay: -7.5, strength: 0.38 },
 ]
 
 function Aura({ size }: { size: number }) {
   return (
     <Box aria-hidden sx={{
       position: 'absolute', left: '50%', top: '50%', width: size * 2.4, height: size * 1.2, transform: 'translate(-50%, -50%)', pointerEvents: 'none', zIndex: 0, overflow: 'hidden',
-      mask: 'radial-gradient(ellipse 50% 50% at center, #000 35%, transparent 100%)', WebkitMask: 'radial-gradient(ellipse 50% 50% at center, #000 35%, transparent 100%)',
+      mask: 'radial-gradient(ellipse 50% 50% at center, #000 30%, transparent 100%)', WebkitMask: 'radial-gradient(ellipse 50% 50% at center, #000 30%, transparent 100%)',
       '@media (prefers-reduced-motion: reduce)': { display: 'none' },
     }}>
       {STREAKS.map((l, i) => (
         <Box key={i} sx={(t) => ({
-          position: 'absolute', left: 0, top: `${l.top}%`, width: `${l.len}%`, height: l.thick, borderRadius: l.thick,
-          background: `linear-gradient(90deg, transparent, ${alpha(t.palette.primary.main, l.strength)} 70%, #fff)`, opacity: 0, filter: 'blur(0.4px)',
-          boxShadow: `0 0 ${6 + l.thick * 3}px ${alpha(t.palette.primary.main, l.strength)}`,
-          animation: `${streak} ${l.seconds}s cubic-bezier(.45,.05,.55,.95) ${l.delay}s infinite`,
+          position: 'absolute', left: 0, top: `${l.top}%`, width: `${l.len}%`, height: '1px',
+          background: `linear-gradient(90deg, transparent, ${alpha(t.palette.primary.main, l.strength)} 80%, transparent)`, opacity: 0,
+          animation: `${streak} ${l.seconds}s cubic-bezier(.4,0,.6,1) ${l.delay}s infinite`,
         })} />
       ))}
     </Box>
