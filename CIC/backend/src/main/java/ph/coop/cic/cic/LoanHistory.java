@@ -89,7 +89,7 @@ public class LoanHistory {
     public void recordEarlierBatches() {
         int n = 0;
         for (Long id : jdbc.queryForList("""
-                SELECT b.id FROM cic_batch b WHERE b.status IN ('SUBMITTED', 'RESULT', 'RECONCILED')
+                SELECT b.id FROM cic_batch b WHERE b.status = 'SUBMITTED'
                 AND NOT EXISTS (SELECT 1 FROM cic_loan_history h WHERE h.batch_id = b.id) ORDER BY b.cut_off_date, b.id
                 """, Long.class)) {
             n += record(id);

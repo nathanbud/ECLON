@@ -84,9 +84,9 @@ export const getMember = (importId: number | null, branch: number, memberNo: num
   getJson<MemberDetail>(`/api/members/${branch}/${memberNo}${importId ? `?importId=${importId}` : ''}`)
 
 // ---- batches ------------------------------------------------------------------------------------------------------------
-export type CicStatus = 'DRAFT' | 'GENERATED' | 'VALIDATED' | 'APPROVED' | 'SUBMITTED' | 'RESULT' | 'RECONCILED'
+export type CicStatus = 'DRAFT' | 'GENERATED' | 'VALIDATED' | 'APPROVED' | 'SUBMITTED'
 export const CIC_WORDS: Record<string, string> = {
-  DRAFT: 'Draft', GENERATED: 'Records made', VALIDATED: 'Checked', APPROVED: 'Final', SUBMITTED: 'Generate File', RESULT: 'CIC reply received', RECONCILED: 'Reply matched',
+  DRAFT: 'Draft', GENERATED: 'Records made', VALIDATED: 'Checked', APPROVED: 'Final', SUBMITTED: 'Generate File',
   ERROR: 'Error', WARNING: 'Warning', VALID: 'Valid',
 }
 export interface CicBatch {
@@ -112,8 +112,6 @@ export const generateBatch = (id: number, sample: number) => send<CicBatch>('POS
 export const validateBatch = (id: number) => send<CicBatch>('POST', `/api/cic/batches/${id}/validate`, {})
 export const approveBatch = (id: number, excludeErrors: boolean, note: string) => send<CicBatch>('POST', `/api/cic/batches/${id}/approve`, { excludeErrors, note })
 export const submitBatch = (id: number, reference: string) => send<CicBatch>('POST', `/api/cic/batches/${id}/submit`, { reference })
-export const resultBatch = (id: number, accepted: number, rejected: number, note: string) => send<CicBatch>('POST', `/api/cic/batches/${id}/response`, { accepted, rejected, note })
-export const reconcileBatch = (id: number) => send<CicBatch>('POST', `/api/cic/batches/${id}/reconcile`, {})
 export const correctionBatch = (id: number) => send<CicBatch>('POST', `/api/cic/batches/${id}/correction`, {})
 export const listRecords = (id: number, type: string, status: string, page: number) =>
   getJson<{ total: number; items: CicRecord[] }>(`/api/cic/batches/${id}/records?type=${type}&status=${status}&page=${page}&size=25`)

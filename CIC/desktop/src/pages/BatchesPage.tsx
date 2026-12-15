@@ -6,13 +6,13 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { FiArrowLeft, FiDownload, FiLock, FiPlus } from 'react-icons/fi'
 import {
   approveBatch, correctionBatch, createBatch, downloadBatchFile, generateBatch, getBatch, getCicKey, getSettings, listBatches, listFindings, listRecords, listSubmissionTypes,
-  reconcileBatch, resultBatch, submitBatch, validateBatch, CIC_WORDS, type CicBatch, type CicFinding, type CicKey, type CicRecord, type CicStatus,
+  submitBatch, validateBatch, CIC_WORDS, type CicBatch, type CicFinding, type CicKey, type CicRecord, type CicStatus,
 } from '../api'
 import { useNotice } from '../notices'
 import { card, MONO, RADIUS } from '../theme'
 import { Figure, Pager, Table, type Column } from '../ui/Table'
 
-const STEPS: CicStatus[] = ['DRAFT', 'GENERATED', 'VALIDATED', 'APPROVED', 'SUBMITTED', 'RESULT', 'RECONCILED']
+const STEPS: CicStatus[] = ['DRAFT', 'GENERATED', 'VALIDATED', 'APPROVED', 'SUBMITTED']
 const today = () => new Date().toISOString().slice(0, 10)
 const tone = (s: string) => (s === 'ERROR' ? 'error' : s === 'WARNING' ? 'warning' : 'success')
 const n = (v: number) => v.toLocaleString('en-PH')
@@ -81,8 +81,6 @@ function NextStep({ b, busy, act, keyInfo }: { b: CicBatch; busy: boolean; act: 
   const [excludeErrors, setExcludeErrors] = useState(false)
   const [remark, setRemark] = useState('')
   const [reference, setReference] = useState('')
-  const [counts, setCounts] = useState({ accepted: '', rejected: '' })
-  const sent = b.subjects + b.installment_contracts + b.other_contracts - b.excluded
   const download = () => act(async () => `Saved ${await downloadBatchFile(b.id)}.`)
   const noKey = !keyInfo?.ready ? 'No CIC key is set yet. An administrator adds it in Settings.'
     : keyInfo.expired ? `The CIC key expired on ${keyInfo.expires}. An administrator adds the CIC's current key in Settings.` : ''
@@ -131,29 +129,7 @@ function NextStep({ b, busy, act, keyInfo }: { b: CicBatch; busy: boolean; act: 
       )
       break
     case 'SUBMITTED':
-      title = 'Record the CIC’s reply'
-      body = (
-        <Stack {...row}>
-          <TextField label="Accepted" value={counts.accepted} onChange={(e) => setCounts({ ...counts, accepted: e.target.value.replace(/\D/g, '') })} sx={{ width: 120 }} />
-          <TextField label="Rejected" value={counts.rejected} onChange={(e) => setCounts({ ...counts, rejected: e.target.value.replace(/\D/g, '') })} sx={{ width: 120 }} />
-          <Typography variant="body2" color="text.secondary">of {n(sent)} sent</Typography>
-          <Button variant="contained" disabled={busy || !counts.accepted || !counts.rejected} onClick={() => act(() => resultBatch(b.id, Number(counts.accepted), Number(counts.rejected), remark), 'The CIC’s reply is recorded.')}>Record the reply</Button>
-          {sendFile(false)}
-        </Stack>
-      )
-      break
-    case 'RESULT':
-      title = 'Match the reply with what was sent'
-      body = (
-        <Stack {...row}>
-          <Button variant="contained" disabled={busy} onClick={() => act(() => reconcileBatch(b.id), 'The reply matches what was sent.')}>Reconcile</Button>
-          <Button disabled={busy} onClick={() => act(() => correctionBatch(b.id), 'Correction batch made.')}>Start a correction batch</Button>
-          {sendFile(false)}
-        </Stack>
-      )
-      break
-    case 'RECONCILED':
-      title = 'Done: the CIC’s reply matches what was sent'
+      title = 'Done: the file is generated and its CIC reference recorded'
       body = (
         <Stack {...row}>
           {sendFile(true)}
@@ -172,7 +148,7 @@ function NextStep({ b, busy, act, keyInfo }: { b: CicBatch; busy: boolean; act: 
 
 /**
  * CIC submission (copied from the Coop Platform). One person with CIC access takes a batch through every step: make it, generate its records from the import of its cut-off
- * date, read what the check found, make the file final, download it encrypted and send it, record the CIC's reference and reply, and reconcile. Every step is audited.
+ * date, read what the check found, make the file final, download it encrypted and send it, and record the CIC's reference. Every step is audited.
  */
 export default function BatchesPage({ admin, onSettings }: { admin: boolean; onSettings: () => void }) {
   const qc = useQueryClient()
@@ -251,7 +227,7 @@ export default function BatchesPage({ admin, onSettings }: { admin: boolean; onS
               {b.corrects_batch_id ? ' · correction batch' : ''}
             </Typography>
           </Box>
-          <Stepper activeStep={b.status === 'RECONCILED' ? STEPS.length : stepAt + 1} alternativeLabel aria-label="Steps" sx={{ mb: 2 }}>
+          <Stepper activeStep={b.status === 'SUBMITTED' ? STEPS.length : stepAt + 1} alternativeLabel aria-label="Steps" sx={{ mb: 2 }}>
             {STEPS.map((s) => <Step key={s} completed={STEPS.indexOf(s) <= stepAt}><StepLabel>{word(s)}</StepLabel></Step>)}
           </Stepper>
           {b.status !== 'DRAFT' && (

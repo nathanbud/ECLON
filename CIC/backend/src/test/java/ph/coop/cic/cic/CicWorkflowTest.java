@@ -116,13 +116,10 @@ class CicWorkflowTest {
         assertTrue(gpg.getHeaders().getFirst("Content-Disposition").endsWith(".zip.gpg\""));
         assertFalse(new String(gpg.getBody(), StandardCharsets.ISO_8859_1).contains("CO008840"), "nothing readable in the encrypted file");
 
-        int sent = unzip(cic.file(id, false, officer).getBody()).split("\r\n", -1).length - 2;
         assertEquals("SUBMITTED", cic.submit(id, new CicController.Submission("CIC-REC-1"), officer).get("status"));
-        assertEquals("RESULT", cic.response(id, new CicController.Result(sent - 1, 1, "one rejected"), officer).get("status"));
-        assertEquals("RECONCILED", cic.reconcile(id, officer).get("status"));
         assertEquals("DRAFT", cic.correction(id, officer).get("status"));
         for (String action : new String[] {"import.created", "cic.batch.generated", "cic.batch.validated", "cic.batch.approved", "cic.key.set", "cic.file.downloaded",
-            "cic.batch.submitted", "cic.batch.result", "cic.batch.reconciled", "cic.batch.correction"}) {
+            "cic.batch.submitted", "cic.batch.correction"}) {
             Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM cic_audit_log WHERE action = ?", Integer.class, action);
             assertTrue(n != null && n > 0, action + " is audited");
         }
