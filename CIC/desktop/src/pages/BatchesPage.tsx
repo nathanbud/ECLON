@@ -3,7 +3,7 @@ import {
 } from '@mui/material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from 'react'
-import { FiDownload, FiLock, FiPlus } from 'react-icons/fi'
+import { FiArrowLeft, FiDownload, FiLock, FiPlus } from 'react-icons/fi'
 import {
   approveBatch, correctionBatch, createBatch, downloadBatchFile, generateBatch, getBatch, getCicKey, getSettings, listBatches, listFindings, listRecords, listSubmissionTypes,
   reconcileBatch, resultBatch, submitBatch, validateBatch, CIC_WORDS, type CicBatch, type CicFinding, type CicKey, type CicRecord, type CicStatus,
@@ -180,6 +180,8 @@ export default function BatchesPage({ admin, onSettings }: { admin: boolean; onS
   const cicKey = useQuery({ queryKey: ['cic-key'], queryFn: getCicKey })
   const [selected, setSelected] = useState<number | null>(null)
   const [making, setMaking] = useState(false)
+  /** the list of batches, or the open batch's work area */
+  const [pane, setPane] = useState<'list' | 'batch'>('list')
   const [tab, setTab] = useState<'findings' | 'records' | 'log'>('findings')
   const [type, setType] = useState('')
   const [rstatus, setRstatus] = useState('')
@@ -191,7 +193,7 @@ export default function BatchesPage({ admin, onSettings }: { admin: boolean; onS
   const records = useQuery({ queryKey: ['records', id, type, rstatus, page, b?.status], queryFn: () => listRecords(id as number, type, rstatus, page), enabled: id !== null && tab === 'records' })
   const findings = useQuery({ queryKey: ['findings', id, b?.status, b?.validated_at], queryFn: () => listFindings(id as number), enabled: id !== null && tab === 'findings' })
 
-  const open = (nb: CicBatch) => { setSelected(nb.id); setPage(0); qc.setQueryData(['batch', nb.id], nb) }
+  const open = (nb: CicBatch) => { setSelected(nb.id); setPage(0); setPane('batch'); qc.setQueryData(['batch', nb.id], nb) }
   const run = useMutation({
     mutationFn: async ({ f }: { f: () => Promise<CicBatch | string>; done?: string }) => f(),
     onSuccess: (r, { done }) => {
@@ -224,15 +226,23 @@ export default function BatchesPage({ admin, onSettings }: { admin: boolean; onS
         {admin && <Button size="small" onClick={onSettings}>Settings</Button>}
       </Box>
 
-      <Box component="section" aria-label="Batches" sx={{ ...card, p: 2, mb: 2 }}>
-        {batches.error && <Alert severity="error">{(batches.error as Error).message}</Alert>}
-        {batches.data && <Table rows={batches.data} columns={BATCH_COLUMNS} rowKey={(r) => String(r.id)} label="Batches" maxHeight={240} selected={id === null ? null : String(id)}
-          onRowClick={(r) => { setSelected(r.id); setPage(0) }} empty="No batches yet. Import the cooperative's data first, then choose New batch." />}
-      </Box>
+      <Tabs value={pane === 'batch' && b ? 'batch' : 'list'} onChange={(_, v: typeof pane) => setPane(v)} aria-label="Batches or the open batch" sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}>
+        <Tab value="list" label={`All batches${batches.data ? ` (${batches.data.length})` : ''}`} />
+        <Tab value="batch" disabled={!b} label={b ? `${b.ref} · ${word(b.status)}` : 'Open batch'} />
+      </Tabs>
 
-      {b && (
+      {(pane === 'list' || !b) && (
+        <Box component="section" aria-label="Batches" sx={{ ...card, p: 2 }}>
+          {batches.error && <Alert severity="error">{(batches.error as Error).message}</Alert>}
+          {batches.data && <Table rows={batches.data} columns={BATCH_COLUMNS} rowKey={(r) => String(r.id)} label="Batches" maxHeight={560} selected={id === null ? null : String(id)}
+            onRowClick={(r) => { setSelected(r.id); setPage(0); setPane('batch') }} empty="No batches yet. Import the cooperative's data first, then choose New batch." />}
+        </Box>
+      )}
+
+      {pane === 'batch' && b && (
         <Box component="section" aria-labelledby="batch-title" sx={{ ...card, p: 2 }}>
           <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, mb: 1.5, flexWrap: 'wrap' }}>
+            <Button size="small" startIcon={<FiArrowLeft />} onClick={() => setPane('list')} sx={{ alignSelf: 'center', mr: 0.5 }}>All batches</Button>
             <Typography id="batch-title" variant="h5" component="h2">{b.ref}</Typography>
             <Typography variant="body2" color="text.secondary">
               cut-off {b.cut_off_date} · provider {b.provider_code} · made by {b.created_by}{b.importRef ? ` · data ${b.importRef}` : ''}{b.approved_by ? ` · made final by ${b.approved_by}` : ''}
