@@ -105,7 +105,7 @@ public class MemberController {
                 """, subject)) {
             sent.put((String) r.get("contract_no"), plain(r));
         }
-        // what the CIC was told about each of the member's loans, batch by batch (written when a batch is recorded as submitted), newest first
+        // what the CIC was told about each of the member's loans, batch by batch (written when a batch reaches Generate File), newest first
         Map<String, List<Map<String, Object>>> told = new LinkedHashMap<>();
         for (Map<String, Object> h : jdbc.queryForList("""
                 SELECT h.contract_no, h.cut_off_date, b.ref, h.balance, h.past_due_principal, h.days_past_due, h.status, h.paid_off_on, h.standing,
@@ -133,7 +133,7 @@ public class MemberController {
             return row;
         }).toList();
         List<Map<String, Object>> batches = jdbc.queryForList("""
-                SELECT b.id, b.ref, b.cut_off_date, b.status, b.submitted_at, b.submission_reference,
+                SELECT b.id, b.ref, b.cut_off_date, b.status, b.submitted_at,
                        MAX(CASE WHEN r.record_type = 'ID' THEN r.status END) AS subject_status,
                        COUNT(*) FILTER (WHERE r.record_type <> 'ID') AS contracts,
                        COUNT(*) FILTER (WHERE r.status = 'ERROR') AS errors,

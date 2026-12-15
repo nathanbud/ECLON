@@ -10,7 +10,7 @@ import BatchesPage from './BatchesPage'
 const batch = {
   id: 7, ref: 'CIC-2026-0007', submission_type: 0, cut_off_date: '2025-11-30', provider_code: 'CO008840', version: '1.0', remarks: null, status: 'VALIDATED',
   created_by: 'officer', created_at: '2026-12-15T10:00', subjects: 3, installment_contracts: 3, other_contracts: 1, errors: 2, warnings: 1, excluded: 0,
-  approved_by: null, approved_at: null, submitted_by: null, submitted_at: null, submission_reference: null, corrects_batch_id: null, importRef: 'IMP-2026-0001',
+  approved_by: null, approved_at: null, submitted_by: null, submitted_at: null, corrects_batch_id: null, importRef: 'IMP-2026-0001',
   logs: { MEMBERS: [], LOANS: [], FILES: [] }, mappingVersion: 'CSDF-1', mappingConfirmed: false, unverified: ['a', 'b'],
 }
 const answers: Record<string, unknown> = {

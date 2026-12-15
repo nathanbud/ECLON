@@ -63,7 +63,6 @@ const BATCH_COLUMNS: Column<MemberBatch>[] = [
   { key: 'subj', label: 'Member record', value: (b) => (b.subject_status ? <Chip size="small" variant="outlined" color={tone(b.subject_status)} label={CIC_WORDS[b.subject_status]} /> : '') },
   { key: 'c', label: 'Loan records', align: 'right', value: (b) => b.contracts },
   { key: 'x', label: 'Left out', value: (b) => (b.excluded ? 'Yes' : '') },
-  { key: 'sub', label: 'CIC reference', value: (b) => b.submission_reference ?? '' },
 ]
 
 /** The details the CIC receives about the member, with a note when no ID number is on file. */
@@ -129,7 +128,7 @@ function Detail({ importId, branch, memberNo }: { importId: number | null; branc
             Sent to the CIC: {chosen.loan_type_name ?? `Type ${chosen.loan_type}`} ref {chosen.reference_no} <Box component="span" sx={{ ...MONO, color: 'text.secondary' }}>{chosen.contract_no}</Box>
           </Typography>
           <Table rows={chosen.history} columns={HISTORY_COLUMNS} rowKey={(h) => `${h.ref}-${h.cut_off_date}`} label="Loan history" maxHeight={240}
-            empty="Not in any submitted batch yet. The history starts when a batch carrying it is recorded as submitted." />
+            empty="Not in any batch that reached Generate File yet. The history starts there." />
         </Box>
       )}
       <Box>

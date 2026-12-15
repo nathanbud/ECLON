@@ -72,7 +72,7 @@ export interface LoanSent {
   paid_off_on: string | null; standing: 'OPEN' | 'CLOSED'; loan_type: number; loan_type_name: string | null; reference_no: number; amount: number
 }
 export interface MemberBatch {
-  id: number; ref: string; cut_off_date: string; status: CicStatus; submitted_at: string | null; submission_reference: string | null
+  id: number; ref: string; cut_off_date: string; status: CicStatus; submitted_at: string | null
   subject_status: 'VALID' | 'WARNING' | 'ERROR' | null; contracts: number; errors: number; warnings: number; excluded: boolean
 }
 export interface MemberDetail {
@@ -92,7 +92,7 @@ export const CIC_WORDS: Record<string, string> = {
 export interface CicBatch {
   id: number; ref: string; submission_type: number; cut_off_date: string; provider_code: string; version: string; remarks: string | null; status: CicStatus
   created_by: string; created_at: string; subjects: number; installment_contracts: number; other_contracts: number; errors: number; warnings: number; excluded: number
-  approved_by: string | null; approved_at: string | null; submitted_by: string | null; submitted_at: string | null; submission_reference: string | null; corrects_batch_id: number | null
+  approved_by: string | null; approved_at: string | null; submitted_by: string | null; submitted_at: string | null; corrects_batch_id: number | null
   validated_at?: string | null; generated_at?: string | null
   logs?: Record<'MEMBERS' | 'LOANS' | 'FILES', string[]>; importRef?: string | null
   mappingVersion?: string; mappingConfirmed?: boolean; unverified?: string[]
@@ -111,7 +111,7 @@ export const createBatch = (b: { submissionType: string; cutOffDate: string; ver
 export const generateBatch = (id: number, sample: number) => send<CicBatch>('POST', `/api/cic/batches/${id}/generate?sample=${sample}`, {})
 export const validateBatch = (id: number) => send<CicBatch>('POST', `/api/cic/batches/${id}/validate`, {})
 export const approveBatch = (id: number, excludeErrors: boolean, note: string) => send<CicBatch>('POST', `/api/cic/batches/${id}/approve`, { excludeErrors, note })
-export const submitBatch = (id: number, reference: string) => send<CicBatch>('POST', `/api/cic/batches/${id}/submit`, { reference })
+export const submitBatch = (id: number) => send<CicBatch>('POST', `/api/cic/batches/${id}/submit`, {})
 export const correctionBatch = (id: number) => send<CicBatch>('POST', `/api/cic/batches/${id}/correction`, {})
 export const listRecords = (id: number, type: string, status: string, page: number) =>
   getJson<{ total: number; items: CicRecord[] }>(`/api/cic/batches/${id}/records?type=${type}&status=${status}&page=${page}&size=25`)

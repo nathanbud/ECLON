@@ -74,7 +74,7 @@ class LoanHistoryTest {
         importFile("2025-11-30", sample("loans.csv"));
         long nov = sendBatch("2025-11-30");
         cic.approve(nov, new CicController.Approval(true, "ok"), officer);
-        cic.submit(nov, new CicController.Submission("CIC-NOV"), officer);
+        cic.submit(nov, officer);
         Map<String, String> kept = Map.copyOf(jdbc.query("SELECT contract_no, standing FROM cic_loan_history WHERE batch_id = ?",
             (rs) -> { Map<String, String> m = new java.util.HashMap<>(); while (rs.next()) m.put(rs.getString(1), rs.getString(2)); return m; }, nov));
         assertEquals(contracts(nov).size(), kept.size(), "every loan the batch carried is kept");

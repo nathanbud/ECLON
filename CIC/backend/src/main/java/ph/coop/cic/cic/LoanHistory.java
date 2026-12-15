@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * What the CIC was told about each loan ({@code cic_loan_history}), written when a batch is recorded as submitted. The next batch reads it: a loan the CIC still has
+ * What the CIC was told about each loan ({@code cic_loan_history}), written when a batch reaches Generate File. The next batch reads it: a loan the CIC still has
  * open and that is now paid off is sent closed even if a month was missed, a loan already sent closed is not sent again, and a loan the CIC has open that is missing
  * from the new import is pointed out.
  */

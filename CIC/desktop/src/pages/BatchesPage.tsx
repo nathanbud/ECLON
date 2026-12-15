@@ -25,7 +25,6 @@ const BATCH_COLUMNS: Column<CicBatch>[] = [
   { key: 'records', label: 'Records', align: 'right', value: (r) => n(r.subjects + r.installment_contracts + r.other_contracts) },
   { key: 'errors', label: 'With errors', align: 'right', value: (r) => n(r.errors) },
   { key: 'by', label: 'Made by', value: (r) => r.created_by },
-  { key: 'ciref', label: 'CIC reference', value: (r) => r.submission_reference ?? '' },
 ]
 const FINDING_COLUMNS: Column<CicFinding>[] = [
   { key: 'sev', label: 'Kind', width: 90, value: (f) => <Chip size="small" color={tone(f.severity)} label={word(f.severity)} /> },
@@ -80,7 +79,6 @@ function NextStep({ b, busy, act, keyInfo }: { b: CicBatch; busy: boolean; act: 
   const [sample, setSample] = useState('')
   const [excludeErrors, setExcludeErrors] = useState(false)
   const [remark, setRemark] = useState('')
-  const [reference, setReference] = useState('')
   const download = () => act(async () => `Saved ${await downloadBatchFile(b.id)}.`)
   const noKey = !keyInfo?.ready ? 'No CIC key is set yet. An administrator adds it in Settings.'
     : keyInfo.expired ? `The CIC key expired on ${keyInfo.expires}. An administrator adds the CIC's current key in Settings.` : ''
@@ -119,17 +117,16 @@ function NextStep({ b, busy, act, keyInfo }: { b: CicBatch; busy: boolean; act: 
       )
       break
     case 'APPROVED':
-      title = 'Download the encrypted file, send it to the CIC, then record its reference'
+      title = 'Download the encrypted file for the CIC, then finish with Generate File'
       body = (
         <Stack {...row}>
           {sendFile(true)}
-          <TextField label="CIC reference or receipt" value={reference} onChange={(e) => setReference(e.target.value)} sx={{ width: 240 }} />
-          <Button variant="contained" disabled={busy || !reference.trim()} onClick={() => act(() => submitBatch(b.id, reference), 'Recorded as sent to the CIC.')}>Record as submitted</Button>
+          <Button variant="contained" disabled={busy} onClick={() => act(() => submitBatch(b.id), 'File generated. Its loans are kept in the loan history.')}>Generate File</Button>
         </Stack>
       )
       break
     case 'SUBMITTED':
-      title = 'Done: the file is generated and its CIC reference recorded'
+      title = 'Done: the file is generated'
       body = (
         <Stack {...row}>
           {sendFile(true)}
@@ -148,7 +145,7 @@ function NextStep({ b, busy, act, keyInfo }: { b: CicBatch; busy: boolean; act: 
 
 /**
  * CIC submission (copied from the Coop Platform). One person with CIC access takes a batch through every step: make it, generate its records from the import of its cut-off
- * date, read what the check found, make the file final, download it encrypted and send it, and record the CIC's reference. Every step is audited.
+ * date, read what the check found, make the file final, download it encrypted for the CIC, and finish with Generate File. Every step is audited.
  */
 export default function BatchesPage({ admin, onSettings }: { admin: boolean; onSettings: () => void }) {
   const qc = useQueryClient()
@@ -238,7 +235,6 @@ export default function BatchesPage({ admin, onSettings }: { admin: boolean; onS
               <Figure label="With errors" value={n(b.errors)} tone={b.errors > 0 ? 'error' : undefined} />
               <Figure label="With warnings" value={n(b.warnings)} tone={b.warnings > 0 ? 'warning' : undefined} />
               {b.excluded > 0 && <Figure label="Left out of the file" value={n(b.excluded)} />}
-              {b.submission_reference && <Figure label="CIC reference" value={b.submission_reference} />}
             </Box>
           )}
           {!b.mappingConfirmed && b.status !== 'DRAFT' && (
