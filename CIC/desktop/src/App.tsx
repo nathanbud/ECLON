@@ -1,7 +1,7 @@
-import { Box, Button, Tab, Tabs, Typography } from '@mui/material'
+import { Box, Tab, Tabs, Typography } from '@mui/material'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { getMe, ROLE_WORDS, type Me } from './api'
+import { getMe, type Me } from './api'
 import { signedIn, signOut, whenSignedOut } from './http'
 import AuditPage from './pages/AuditPage'
 import BatchesPage from './pages/BatchesPage'
@@ -12,6 +12,7 @@ import SettingsPage from './pages/SettingsPage'
 import SignInPage from './pages/SignInPage'
 import UsersPage from './pages/UsersPage'
 import { LIGHT } from './theme'
+import { UserMenu } from './ui/UserMenu'
 
 type View = 'batches' | 'members' | 'imports' | 'settings' | 'users' | 'audit' | 'password'
 
@@ -44,9 +45,7 @@ export default function App() {
         <Tabs value={view === 'password' ? false : view} onChange={(_, v: View) => setView(v)} sx={{ flex: 1 }} aria-label="Screens">
           {tabs.map(([v, label]) => <Tab key={v} value={v} label={label} />)}
         </Tabs>
-        <Typography variant="body2" color="text.secondary">{me.fullName} · {ROLE_WORDS[me.role]}</Typography>
-        <Button size="small" onClick={() => setView('password')}>Password</Button>
-        <Button size="small" onClick={() => out(null)}>Sign out</Button>
+        <UserMenu me={me} onPassword={() => setView('password')} onSignOut={() => out(null)} />
       </Box>
       <Box component="main" sx={{ p: { xs: 2, md: 3 } }}>
         {view === 'batches' && <BatchesPage admin={me.admin} onSettings={() => setView('settings')} />}
