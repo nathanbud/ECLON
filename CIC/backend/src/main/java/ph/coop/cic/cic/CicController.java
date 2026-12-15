@@ -288,12 +288,22 @@ public class CicController {
         return Map.of("total", total, "items", items);
     }
 
-    /** What validation found, worst first; {@code record} limits it to one record. */
+    /**
+     * What validation found, worst first; {@code record} limits it to one record. Each finding about a record carries the member it is about (member number and name, from the
+     * batch's import: the subject key is the branch in two digits and the member number in nine).
+     */
     @GetMapping("/batches/{id}/findings")
     public List<Map<String, Object>> findings(@PathVariable long id, @RequestParam(required = false) Long record) {
         one(id);
-        return jdbc.queryForList("SELECT v.severity, v.field, v.message, v.record_id, r.record_type, r.subject_key, r.contract_no FROM cic_validation v LEFT JOIN cic_record r ON r.id = v.record_id "
-            + "WHERE v.batch_id = ?" + (record == null ? "" : " AND v.record_id = " + record) + " ORDER BY v.severity, v.id LIMIT 500", id);
+        return jdbc.queryForList("""
+                SELECT v.severity, v.field, v.message, v.record_id, r.record_type, r.subject_key, r.contract_no, m.branch, m.member_no,
+                       NULLIF(concat_ws(' ', concat_ws(', ', m.last_name, m.first_name), m.middle_name, m.suffix), '') AS member_name
+                FROM cic_validation v
+                LEFT JOIN cic_record r ON r.id = v.record_id
+                LEFT JOIN cic_batch b ON b.id = v.batch_id
+                LEFT JOIN cic_import_borrower m ON m.import_id = b.import_id AND r.subject_key ~ '^[0-9]{11}$'
+                     AND m.branch = CAST(substr(r.subject_key, 1, 2) AS integer) AND m.member_no = CAST(substr(r.subject_key, 3) AS integer)
+                WHERE v.batch_id = ?""" + (record == null ? "" : " AND v.record_id = " + record) + " ORDER BY v.severity, v.id LIMIT 500", id);
     }
 
     /**

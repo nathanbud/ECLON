@@ -29,7 +29,9 @@ const BATCH_COLUMNS: Column<CicBatch>[] = [
 ]
 const FINDING_COLUMNS: Column<CicFinding>[] = [
   { key: 'sev', label: 'Kind', width: 90, value: (f) => <Chip size="small" color={tone(f.severity)} label={word(f.severity)} /> },
-  { key: 'rec', label: 'Record', value: (f) => (f.record_type ? `${f.record_type} ${f.contract_no ?? f.subject_key}` : 'Whole batch') },
+  { key: 'member', label: 'Member no.', value: (f) => (f.member_no != null ? <Box component="span" sx={MONO}>{f.branch}-{f.member_no}</Box> : '') },
+  { key: 'name', label: 'Name', value: (f) => f.member_name ?? (f.record_type ? '' : 'Whole batch') },
+  { key: 'rec', label: 'Record', value: (f) => (f.record_type ? <>{f.record_type} <Box component="span" sx={MONO}>{f.contract_no ?? f.subject_key}</Box></> : '') },
   { key: 'field', label: 'About', value: (f) => f.field },
   { key: 'msg', label: 'What is wrong', value: (f) => f.message },
 ]

@@ -97,6 +97,13 @@ class MemberControllerTest {
         @SuppressWarnings("unchecked") Map<String, Object> last = (Map<String, Object>) ((List<Map<String, Object>>) after.get("loans")).get(0).get("last_sent");
         assertNotNull(last, "the paid-off loan went in the batch");
 
+        List<Map<String, Object>> found = cic.findings(batch, null).stream().filter((f) -> f.get("record_id") != null).toList();
+        assertTrue(!found.isEmpty(), "the sample has findings about records");
+        for (Map<String, Object> f : found) {
+            assertNotNull(f.get("member_no"), "a finding names the member: " + f);
+            assertNotNull(f.get("member_name"), "and their name: " + f);
+        }
+
         var e = assertThrows(ResponseStatusException.class, () -> members.member(1, 999999, id));
         assertTrue(e.getReason().contains("is not in import"), e.getReason());
     }
