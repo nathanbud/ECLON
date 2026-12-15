@@ -117,6 +117,8 @@ export const listRecords = (id: number, type: string, status: string, page: numb
   getJson<{ total: number; items: CicRecord[] }>(`/api/cic/batches/${id}/records?type=${type}&status=${status}&page=${page}&size=25`)
 export const listFindings = (id: number) => getJson<CicFinding[]>(`/api/cic/batches/${id}/findings`)
 /** The batch's file: the zip (PREVIEW_ before it is final) or, once final, the zip encrypted to the CIC's key (.zip.gpg). Resolves to where it was saved. */
+/** The batch's data as Excel, to read and check (never sent to the CIC). */
+export const downloadBatchExcel = (id: number) => saveDownload(() => http(`/api/cic/batches/${id}/excel`), `cic-${id}.xlsx`)
 export const downloadBatchFile = (id: number, encrypted = false) =>
   saveDownload(() => http(`/api/cic/batches/${id}/file${encrypted ? '?encrypted=true' : ''}`), encrypted ? `cic-${id}.zip.gpg` : `cic-${id}.zip`)
 

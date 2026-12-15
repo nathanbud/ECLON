@@ -103,6 +103,18 @@ class CicWorkflowTest {
         assertTrue(lines.stream().anyMatch((l) -> l.startsWith("CI|") && l.contains("|0112210000004100|") && l.contains("|CL|")), "the paid-off loan goes closed");
         assertTrue(lines.stream().anyMatch((l) -> l.startsWith("CN|") && l.contains("|46|")));
 
+        var excel = cic.excel(id, officer);
+        assertTrue(excel.getHeaders().getFirst("Content-Disposition").matches(".*PREVIEW_CO008840_CSDF_\\d{14}\\.xlsx\"$"), "named like the file, a preview before it is final");
+        try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new ByteArrayInputStream(excel.getBody()))) {
+            assertEquals(List.of("Summary", "Borrowers", "Loans", "Findings", "CSDF lines"), java.util.stream.IntStream.range(0, wb.getNumberOfSheets()).mapToObj(wb::getSheetName).toList());
+            assertEquals(3, wb.getSheet("Borrowers").getLastRowNum(), "a row per ID record");
+            assertEquals(4, wb.getSheet("Loans").getLastRowNum(), "a row per CI and CN record");
+            assertEquals("Dela Cruz", wb.getSheet("Borrowers").getRow(1).getCell(5).getStringCellValue(), "names from the import, in member number order");
+            assertEquals(lines.size(), wb.getSheet("CSDF lines").getLastRowNum(), "the file's lines, header to footer");
+            assertEquals("HD", wb.getSheet("CSDF lines").getRow(1).getCell(0).getStringCellValue());
+        }
+        assertEquals("AA", BatchWorkbook.letters(27));
+
         if (((Number) made.get("errors")).intValue() > 0) assertThrows(ResponseStatusException.class, () -> cic.approve(id, new CicController.Approval(false, null), officer));
         assertEquals("APPROVED", cic.approve(id, new CicController.Approval(true, "ok"), officer).get("status"));
         assertThrows(ResponseStatusException.class, () -> cic.file(id, true, officer), "no key yet");

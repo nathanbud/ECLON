@@ -3,9 +3,9 @@ import {
 } from '@mui/material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from 'react'
-import { FiArrowLeft, FiDownload, FiLock, FiPlus } from 'react-icons/fi'
+import { FiArrowLeft, FiDownload, FiGrid, FiLock, FiPlus } from 'react-icons/fi'
 import {
-  approveBatch, correctionBatch, createBatch, downloadBatchFile, generateBatch, getBatch, getCicKey, getSettings, listBatches, listFindings, listRecords, listSubmissionTypes,
+  approveBatch, correctionBatch, createBatch, downloadBatchExcel, downloadBatchFile, generateBatch, getBatch, getCicKey, getSettings, listBatches, listFindings, listRecords, listSubmissionTypes,
   submitBatch, validateBatch, CIC_WORDS, type CicBatch, type CicFinding, type CicKey, type CicRecord, type CicStatus,
 } from '../api'
 import { useNotice } from '../notices'
@@ -80,12 +80,14 @@ function NextStep({ b, busy, act, keyInfo }: { b: CicBatch; busy: boolean; act: 
   const [excludeErrors, setExcludeErrors] = useState(false)
   const [remark, setRemark] = useState('')
   const download = () => act(async () => `Saved ${await downloadBatchFile(b.id)}.`)
+  const excel = <Button disabled={busy} onClick={() => act(async () => `Saved ${await downloadBatchExcel(b.id)}.`)} startIcon={<FiGrid />}>Excel (.xlsx)</Button>
   const noKey = !keyInfo?.ready ? 'No CIC key is set yet. An administrator adds it in Settings.'
     : keyInfo.expired ? `The CIC key expired on ${keyInfo.expires}. An administrator adds the CIC's current key in Settings.` : ''
   const sendFile = (main: boolean) => (<>
     <Button variant={main ? 'outlined' : 'text'} disabled={busy || !!noKey} title={noKey || undefined} startIcon={<FiLock />}
       onClick={() => act(async () => `Saved ${await downloadBatchFile(b.id, true)}, encrypted to the CIC's key.`)}>Download for the CIC (.gpg)</Button>
     <Button disabled={busy} onClick={download} startIcon={<FiDownload />}>Download .zip (not encrypted)</Button>
+    {excel}
   </>)
   const row = { direction: 'row', spacing: 1, useFlexGap: true, sx: { flexWrap: 'wrap', alignItems: 'center' } } as const
 
@@ -111,6 +113,7 @@ function NextStep({ b, busy, act, keyInfo }: { b: CicBatch; busy: boolean; act: 
           {b.errors > 0 && <FormControlLabel control={<Checkbox checked={excludeErrors} onChange={(e) => setExcludeErrors(e.target.checked)} />} label={`Leave out the ${n(b.errors)} records with errors`} />}
           <Button variant="contained" disabled={busy || !b.mappingConfirmed || (b.errors > 0 && !excludeErrors)} onClick={() => act(() => approveBatch(b.id, excludeErrors, remark), 'The file is final. Download it and send it to the CIC.')}>Make final</Button>
           <Button disabled={busy} onClick={download} startIcon={<FiDownload />}>Download preview</Button>
+          {excel}
           <Button disabled={busy} onClick={() => act(() => generateBatch(b.id, Number(sample) || 0), 'Records made again from the import.')}>Generate again</Button>
           <Button disabled={busy} onClick={() => act(() => validateBatch(b.id), 'Checked again.')}>Check again</Button>
         </Stack>

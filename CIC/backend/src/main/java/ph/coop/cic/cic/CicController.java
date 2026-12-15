@@ -47,12 +47,14 @@ public class CicController {
     private final Settings settings;
     private final CicSource source;
     private final LoanHistory history;
+    private final BatchWorkbook workbook;
 
-    CicController(JdbcTemplate jdbc, Settings settings, CicSource source, LoanHistory history) {
+    CicController(JdbcTemplate jdbc, Settings settings, CicSource source, LoanHistory history, BatchWorkbook workbook) {
         this.jdbc = jdbc;
         this.settings = settings;
         this.source = source;
         this.history = history;
+        this.workbook = workbook;
     }
 
     private long insertId(String sql, Object... args) {
@@ -408,13 +410,8 @@ public class CicController {
             key = keyRow();
             if (key == null) throw conflict("No CIC public key is set, so the file cannot be encrypted. An administrator adds it in Settings, CIC public key. Nothing was downloaded.");
         }
-        String provider = String.valueOf(b.get("provider_code"));
-        LocalDate fileDate = LocalDate.parse(String.valueOf(b.get("cut_off_date")));
-        List<String> lines = new ArrayList<>();
-        lines.add(Csdf1.header(provider, fileDate, String.valueOf(b.get("version")), ((Number) b.get("submission_type")).intValue(), String.valueOf(b.get("remarks") == null ? "" : b.get("remarks"))).line());
-        lines.addAll(jdbc.queryForList("SELECT line FROM cic_record WHERE batch_id = ? AND excluded = 0 ORDER BY " + TYPE_ORDER.replace("r.", "") + ", seq", String.class, id));
-        lines.add(Csdf1.footer(provider, fileDate, lines.size() - 1).line());
-        String base = provider + "_CSDF_" + ((Timestamp) jdbc.queryForObject("SELECT COALESCE(generated_at, created_at) FROM cic_batch WHERE id = ?", Timestamp.class, id)).toLocalDateTime().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+        List<String> lines = fileLines(id, b);
+        String base = baseName(id, b);
         String zipName = (final_ ? "" : "PREVIEW_") + base + ".zip";
         byte[] body = zip(base, String.join("\r\n", lines));
         String name = zipName, kind = "application/zip", note = final_ ? null : "preview";
@@ -435,6 +432,46 @@ public class CicController {
             .header("X-Content-Type-Options", "nosniff")
             .contentType(org.springframework.http.MediaType.parseMediaType(kind))
             .body(body);
+    }
+
+    /**
+     * The batch's data as an Excel workbook to read and check (Summary, Borrowers, Loans, Findings, and the file's lines a field per cell), named like the file with .xlsx.
+     * Never sent to the CIC; it holds the same members' details as the file.
+     */
+    @GetMapping("/batches/{id}/excel")
+    @Transactional
+    public org.springframework.http.ResponseEntity<byte[]> excel(@PathVariable long id, Authentication auth) {
+        Map<String, Object> b = one(id);
+        require(b, "The Excel file", "GENERATED", "VALIDATED", "APPROVED", "SUBMITTED");
+        boolean final_ = ORDER.indexOf(status(b)) >= ORDER.indexOf("APPROVED");
+        List<String> lines = fileLines(id, b);
+        String base = (final_ ? "" : "PREVIEW_") + baseName(id, b);
+        byte[] body = workbook.build(b, base + ".zip", lines, findings(id, null));
+        String name = base + ".xlsx";
+        log(id, "FILES", "Excel " + name + " downloaded by " + auth.getName() + ".");
+        AuditLog.write(jdbc, auth.getName(), "cic.excel.downloaded", "cic_batch", String.valueOf(b.get("ref")), null, name + ", " + (lines.size() - 2) + " records", null);
+        return org.springframework.http.ResponseEntity.ok()
+            .header("Content-Disposition", "attachment; filename=\"" + name + "\"")
+            .header("X-Content-Type-Options", "nosniff")
+            .contentType(org.springframework.http.MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+            .body(body);
+    }
+
+    /** The file's lines: the header, the records kept in the file (ID, then CI, then CN), and the footer. */
+    private List<String> fileLines(long id, Map<String, Object> b) {
+        String provider = String.valueOf(b.get("provider_code"));
+        LocalDate fileDate = LocalDate.parse(String.valueOf(b.get("cut_off_date")));
+        List<String> lines = new ArrayList<>();
+        lines.add(Csdf1.header(provider, fileDate, String.valueOf(b.get("version")), ((Number) b.get("submission_type")).intValue(), String.valueOf(b.get("remarks") == null ? "" : b.get("remarks"))).line());
+        lines.addAll(jdbc.queryForList("SELECT line FROM cic_record WHERE batch_id = ? AND excluded = 0 ORDER BY " + TYPE_ORDER.replace("r.", "") + ", seq", String.class, id));
+        lines.add(Csdf1.footer(provider, fileDate, lines.size() - 1).line());
+        return lines;
+    }
+
+    /** {provider}_CSDF_{yyyyMMddHHmmss}, from when the records were made. */
+    private String baseName(long id, Map<String, Object> b) {
+        return b.get("provider_code") + "_CSDF_" + ((Timestamp) jdbc.queryForObject("SELECT COALESCE(generated_at, created_at) FROM cic_batch WHERE id = ?", Timestamp.class, id))
+            .toLocalDateTime().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
     }
 
     /** The CIC's naming, as in every file the cooperative submitted: {provider}_CSDF_{yyyyMMddHHmmss}.zip holding {provider}_CSDF_{yyyyMMddHHmmss}.txt at its root. */
