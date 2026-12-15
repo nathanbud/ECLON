@@ -1,0 +1,66 @@
+import { Alert, Box, Button, Collapse, Link, TextField, Typography } from '@mui/material'
+import { useQuery } from '@tanstack/react-query'
+import { useState, type FormEvent } from 'react'
+import { doSetup, getMe, getSetup, type Me } from '../api'
+import { getServer, setServer, signIn, signOut } from '../http'
+import { ACCENT, card } from '../theme'
+
+/**
+ * Sign-in, and on a new installation the first administrator (made only on the computer the server runs on). The server address can be changed here and is kept on this computer.
+ */
+export default function SignInPage({ onSignedIn, reason }: { onSignedIn: (me: Me) => void; reason?: string | null }) {
+  const [server, setServerText] = useState(getServer())
+  const [showServer, setShowServer] = useState(false)
+  const setup = useQuery({ queryKey: ['setup', server], queryFn: getSetup, retry: false })
+  const [form, setForm] = useState({ username: '', password: '', fullName: '', confirm: '' })
+  const [error, setError] = useState<string | null>(reason ?? null)
+  const [busy, setBusy] = useState(false)
+  const first = setup.data?.needed === true
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    if (first && form.password !== form.confirm) { setError('The two passwords are not the same.'); return }
+    setBusy(true)
+    try {
+      if (first) await doSetup({ username: form.username, fullName: form.fullName, password: form.password })
+      signIn(form.username.trim(), form.password)
+      onSignedIn(await getMe())
+    } catch (x) {
+      signOut()
+      setError(x instanceof Error ? x.message : String(x))
+      void setup.refetch()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Box component="main" sx={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', p: 2 }}>
+      <Box component="form" onSubmit={submit} sx={{ ...card, p: 4, width: 'min(420px, 100%)', display: 'grid', gap: 1.75 }}>
+        <Box>
+          <Typography variant="h4" component="h1">CIC Submission</Typography>
+          <Typography variant="body2" color="text.secondary">{first ? 'New installation: make the first administrator.' : 'Sign in to continue.'}</Typography>
+        </Box>
+        {setup.error && <Alert severity="error">{(setup.error as Error).message}</Alert>}
+        {first && <TextField label="Full name" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required />}
+        <TextField label="User name" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} autoFocus required autoComplete="username" />
+        <TextField label="Password" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required
+          autoComplete={first ? 'new-password' : 'current-password'} helperText={first ? 'At least 10 characters' : undefined} />
+        {first && <TextField label="Password again" type="password" value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })} required autoComplete="new-password" />}
+        {error && <Alert severity="error">{error}</Alert>}
+        <Button type="submit" variant="contained" disabled={busy || !form.username || !form.password}>{first ? 'Make administrator and sign in' : 'Sign in'}</Button>
+        <Box>
+          <Link component="button" type="button" variant="body2" onClick={() => setShowServer(!showServer)} sx={{ color: ACCENT }}>Server: {server || 'this computer (development)'}</Link>
+          <Collapse in={showServer}>
+            <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
+              <TextField label="Server address" value={server} onChange={(e) => setServerText(e.target.value)} placeholder="http://localhost:8095" fullWidth />
+              <Button onClick={() => { setServer(server); setServerText(getServer()); void setup.refetch() }}>Use</Button>
+            </Box>
+          </Collapse>
+        </Box>
+        <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>Version {__APP_VERSION__} · Developed By: NSK Tech</Typography>
+      </Box>
+    </Box>
+  )
+}

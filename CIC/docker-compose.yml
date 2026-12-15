@@ -1,0 +1,48 @@
+# The CIC app's own PostgreSQL (and, with --profile app, its server).
+#   docker compose up -d                 database only (for running the server from Maven or the jar)
+#   docker compose --profile app up -d   database and server
+# Set CIC_DB_PASSWORD in CIC/.env (git-ignored) first; see README.md.
+name: cic
+
+services:
+  db:
+    image: postgres:16
+    container_name: cic-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: cic
+      POSTGRES_USER: cic
+      POSTGRES_PASSWORD: ${CIC_DB_PASSWORD:?Set CIC_DB_PASSWORD in CIC/.env}
+    ports:
+      - "127.0.0.1:${CIC_DB_PORT:-5450}:5432"
+    volumes:
+      - cic-data:/var/lib/postgresql/data
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cic -d cic"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  server:
+    profiles: ["app"]
+    build: ./backend
+    container_name: cic-server
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      CIC_DB_HOST: db
+      CIC_DB_PORT: 5432
+      CIC_DB_PASSWORD: ${CIC_DB_PASSWORD}
+      SERVER_ADDRESS: 0.0.0.0
+      CIC_LOG_FILE: /app/logs/cic-server.log
+    ports:
+      - "127.0.0.1:${CIC_SERVER_PORT:-8095}:8095"
+    volumes:
+      - cic-logs:/app/logs
+
+volumes:
+  cic-data:
+  cic-logs:

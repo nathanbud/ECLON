@@ -1,0 +1,140 @@
+package ph.coop.cic.cic;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.ZipInputStream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import ph.coop.cic.imports.ImportController;
+
+/** Import the sample files, then one CIC officer takes a batch through every step; the file is encrypted to a test CIC key and opened again. Rolled back. */
+@SpringBootTest
+@ActiveProfiles("test")
+@EnabledIfEnvironmentVariable(named = "CIC_DB_PASSWORD", matches = ".+")
+@Transactional
+class CicWorkflowTest {
+
+    @Autowired CicController cic;
+    @Autowired ImportController imports;
+    @Autowired JdbcTemplate jdbc;
+
+    private final Authentication officer = new TestingAuthenticationToken("officer", "x", "ROLE_CIC_OFFICER");
+    private final Authentication admin = new TestingAuthenticationToken("boss", "x", "ROLE_ADMIN");
+
+    @BeforeEach
+    void ready() {
+        SecurityContextHolder.getContext().setAuthentication(officer);
+        jdbc.update("UPDATE cic_setting SET value = 'CO008840' WHERE key = 'provider_code'");
+        jdbc.update("UPDATE cic_setting SET value = 'true' WHERE key = 'mapping_confirmed'");
+        jdbc.update("UPDATE cic_key SET active = false WHERE active");
+    }
+
+    private static MockMultipartFile file(String part, String name) throws Exception {
+        return new MockMultipartFile(part, name, "text/csv", Files.readAllBytes(Path.of("../samples", name)));
+    }
+
+    private Map<String, Object> importSamples() throws Exception {
+        return imports.upload("2025-11-30", null, file("borrowers", "borrowers.csv"), file("loans", "loans.csv"), "test", officer);
+    }
+
+    private long batch() {
+        return ((Number) cic.create(new CicController.NewBatch("Standard", "2025-11-30", "1.0", "test"), officer).get("id")).longValue();
+    }
+
+    static String unzip(byte[] zip) throws Exception {
+        try (ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(zip))) {
+            assertTrue(z.getNextEntry().getName().endsWith(".txt"));
+            return new String(z.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    @Test
+    void withoutAnImportOfTheCutOffThereIsNothingToGenerate() {
+        long id = batch();
+        var e = assertThrows(ResponseStatusException.class, () -> cic.generate(id, 0, officer));
+        assertTrue(e.getReason().contains("Import the cooperative's file"), e.getReason());
+    }
+
+    @Test
+    void aFileWithProblemsIsNotImported() {
+        long before = jdbc.queryForObject("SELECT COUNT(*) FROM cic_import", Long.class);
+        var r = imports.upload("2025-11-30", null, new MockMultipartFile("borrowers", "b.csv", "text/csv", "branch,member_no\n1,x\n".getBytes()),
+            new MockMultipartFile("loans", "l.csv", "text/csv", "branch\n1\n".getBytes()), null, officer);
+        assertEquals(false, r.get("imported"));
+        assertEquals(before, jdbc.queryForObject("SELECT COUNT(*) FROM cic_import", Long.class));
+    }
+
+    @Test
+    void oneOfficerTakesTheBatchThroughEveryStepAndEachIsAudited() throws Exception {
+        Map<String, Object> imp = importSamples();
+        assertEquals(true, imp.get("imported"), imp.toString());
+        long id = batch();
+        Map<String, Object> made = cic.generate(id, 0, officer);
+        assertEquals("VALIDATED", made.get("status"));
+        assertEquals(3L, ((Number) made.get("subjects")).longValue());
+        assertEquals(3L, ((Number) made.get("installment_contracts")).longValue(), "two open and one paid off");
+        assertEquals(1L, ((Number) made.get("other_contracts")).longValue(), "the lump-sum loan");
+        assertTrue(String.valueOf(made.get("importRef")).startsWith("IMP-"));
+
+        String preview = unzip(cic.file(id, false, officer).getBody());
+        List<String> lines = List.of(preview.split("\r\n", -1));
+        assertTrue(lines.get(0).startsWith("HD|CO008840|30112025|"));
+        assertEquals("FT|CO008840|30112025|7", lines.get(lines.size() - 1));
+        assertTrue(lines.stream().anyMatch((l) -> l.startsWith("CI|") && l.contains("|0112210000004100|") && l.contains("|CL|")), "the paid-off loan goes closed");
+        assertTrue(lines.stream().anyMatch((l) -> l.startsWith("CN|") && l.contains("|46|")));
+
+        if (((Number) made.get("errors")).intValue() > 0) assertThrows(ResponseStatusException.class, () -> cic.approve(id, new CicController.Approval(false, null), officer));
+        assertEquals("APPROVED", cic.approve(id, new CicController.Approval(true, "ok"), officer).get("status"));
+        assertThrows(ResponseStatusException.class, () -> cic.file(id, true, officer), "no key yet");
+
+        var ring = CicPgpTest.keyRing("CIC Test <cic-test@example.invalid>", new java.util.Date(), 0);
+        String pub = CicPgpTest.armored(ring.generatePublicKeyRing());
+        SecurityContextHolder.getContext().setAuthentication(admin);
+        assertEquals(true, cic.setKey(new CicController.KeyIn(pub), admin).get("ready"));
+        SecurityContextHolder.getContext().setAuthentication(officer);
+        var gpg = cic.file(id, true, officer);
+        assertTrue(gpg.getHeaders().getFirst("Content-Disposition").endsWith(".zip.gpg\""));
+        assertFalse(new String(gpg.getBody(), StandardCharsets.ISO_8859_1).contains("CO008840"), "nothing readable in the encrypted file");
+
+        int sent = unzip(cic.file(id, false, officer).getBody()).split("\r\n", -1).length - 2;
+        assertEquals("SUBMITTED", cic.submit(id, new CicController.Submission("CIC-REC-1"), officer).get("status"));
+        assertEquals("RESULT", cic.response(id, new CicController.Result(sent - 1, 1, "one rejected"), officer).get("status"));
+        assertEquals("RECONCILED", cic.reconcile(id, officer).get("status"));
+        assertEquals("DRAFT", cic.correction(id, officer).get("status"));
+        for (String action : new String[] {"import.created", "cic.batch.generated", "cic.batch.validated", "cic.batch.approved", "cic.key.set", "cic.file.downloaded",
+            "cic.batch.submitted", "cic.batch.result", "cic.batch.reconciled", "cic.batch.correction"}) {
+            Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM cic_audit_log WHERE action = ?", Integer.class, action);
+            assertTrue(n != null && n > 0, action + " is audited");
+        }
+        assertThrows(Exception.class, () -> jdbc.update("DELETE FROM cic_audit_log"), "the audit log is insert-only");
+    }
+
+    @Test
+    void theMappingMustBeConfirmedBeforeTheFileIsFinal() throws Exception {
+        importSamples();
+        jdbc.update("UPDATE cic_setting SET value = 'false' WHERE key = 'mapping_confirmed'");
+        long id = batch();
+        cic.generate(id, 0, officer);
+        assertThrows(ResponseStatusException.class, () -> cic.approve(id, new CicController.Approval(true, null), officer));
+    }
+}

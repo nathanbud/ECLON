@@ -1,0 +1,7 @@
+# mvn test: the second database in the CIC container (docker/initdb), never the real one. CIC_DB_PASSWORD comes from the environment (scripts/test-server.ps1 reads .env).
+spring:
+  datasource:
+    url: jdbc:postgresql://${CIC_DB_HOST:localhost}:${CIC_DB_PORT:5450}/cic_test
+logging:
+  file:
+    name: target/test.log

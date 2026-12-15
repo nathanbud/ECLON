@@ -1,0 +1,37 @@
+# CIC Submission server. Every value can be set from the environment (CIC_DB_HOST, CIC_DB_PASSWORD, SERVER_PORT ...).
+server:
+  port: ${SERVER_PORT:8095}
+  # Loopback only by default: the desktop app on this PC talks to it. Set SERVER_ADDRESS=0.0.0.0 to serve other PCs (and put HTTPS in front).
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  error:
+    include-message: always
+
+spring:
+  application:
+    name: cic-server
+  datasource:
+    url: jdbc:postgresql://${CIC_DB_HOST:localhost}:${CIC_DB_PORT:5450}/${CIC_DB_NAME:cic}
+    username: ${CIC_DB_USER:cic}
+    password: ${CIC_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${CIC_DB_POOL:8}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 60MB
+      max-request-size: 120MB
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+logging:
+  file:
+    name: ${CIC_LOG_FILE:logs/cic-server.log}

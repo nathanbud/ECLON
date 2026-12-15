@@ -126,6 +126,7 @@ The Vite proxy sends `/api` to the backend on :8090. `apps/desktop/.env.local` h
 
 Besides `coop-platform/`, this directory contains:
 - `ECIS.pdf` — "Enterprise Cooperative Information System: Software/System Engineer Step-by-Step Implementation Guide" (27 pages). It is the blueprint for the planned system. Extract its text with `pypdf` (Python) rather than the Read tool's PDF mode, which needs `pdftoppm` (not installed here).
+- `CIC/` — stand-alone CIC submission app (own Spring Boot server, Tauri desktop, Docker PostgreSQL `cic-postgres` on 5450, own users and audit); data comes from an imported file, not the coop databases. Mapping and checks copied from `ph.coop.core.cic`: a fix to one belongs in both. See `CIC/README.md`.
 - `db.txt` — local database connection notes (port 3311 plus a password). Treat it as a secret: never copy its contents into code, docs, commits, or this file. Read it only when connection details are needed, and prefer env vars or config that is not committed.
 
 

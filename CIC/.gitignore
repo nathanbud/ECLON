@@ -1,0 +1,7 @@
+# secrets
+.env
+# real submission files and imports hold members' personal data
+*_CSDF_*
+data/
+backend/logs/
+logs/
