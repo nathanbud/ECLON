@@ -27,6 +27,8 @@ A separate app that makes a cooperative's CIC (Credit Information Corporation) s
 
 Data imports → New batch (cut-off date) → Generate records (from the newest import of that cut-off) → Check → Make final (the mapping must be confirmed; records with errors can be left out) → Download for the CIC (`.zip.gpg`) → Record as submitted → Record the reply → Reconcile, or start a correction batch. Each step is recorded in the audit log. Loans paid off since the last batch sent go once, as closed.
 
+**Members** (read only): the borrowers of an import (the newest unless another cut-off is chosen), found by name or member number, or only those with open or past-due loans. A member shows the details the CIC receives (with a note when there is no TIN, SSS, PhilHealth or GSIS number), each loan with its CIC contract number and what the last batch sent about it, and the batches that carried the member. Nothing is changed there: a wrong detail is corrected in the cooperative's own system and comes back with the next import.
+
 ## People
 
 - **Administrator**: users, settings, CIC key, removing an unused import, audit log, and every step of a batch.

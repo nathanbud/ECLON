@@ -48,6 +48,33 @@ export async function uploadImport(cutOffDate: string, files: { workbook?: File;
 export const removeImport = (id: number, reason: string) => send<{ removed: string }>('DELETE', `/api/imports/${id}`, { reason })
 export const downloadTemplate = () => saveDownload(() => http('/api/imports/template'), 'CIC_import_template.xlsx')
 
+// ---- members: read only, from an import ------------------------------------------------------------------------------
+export interface ImportRef { id: number; ref: string; cut_off_date: string; borrowers: number; loans: number }
+export interface MemberRow {
+  branch: number; member_no: number; last_name: string | null; first_name: string | null; middle_name: string | null; suffix: string | null; birth_date: string | null; tin: string | null
+  loans: number; open_loans: number; balance: number; past_due: number; days_past_due: number
+}
+export type MemberShow = 'all' | 'open' | 'pastdue'
+export const listMembers = (importId: number | null, q: string, show: MemberShow, page: number) =>
+  getJson<{ import: ImportRef | null; total: number; items: MemberRow[] }>(
+    `/api/members?${new URLSearchParams({ ...(importId ? { importId: String(importId) } : {}), q, show, page: String(page), size: '50' })}`)
+export interface MemberLoan {
+  loan_type: number; loan_type_name: string | null; reference_no: number; contract_no: string; cic_contract_type: number | null; amount: number; balance: number
+  released_on: string; matures_on: string | null; payment_mode: number; status: number | null; last_payment_on: string | null; last_payment_amount: number | null
+  paid_off_on: string | null; instalments: number | null; instalment_amount: number | null; next_due_on: string | null; next_due_amount: number | null
+  overdue_instalments: number | null; past_due_principal: number | null; days_past_due: number | null
+  last_sent: { ref: string; cut_off_date: string; status: 'VALID' | 'WARNING' | 'ERROR'; excluded: number; batch_status: CicStatus } | null
+}
+export interface MemberBatch {
+  id: number; ref: string; cut_off_date: string; status: CicStatus; submitted_at: string | null; submission_reference: string | null
+  subject_status: 'VALID' | 'WARNING' | 'ERROR' | null; contracts: number; errors: number; warnings: number; excluded: boolean
+}
+export interface MemberDetail {
+  import: ImportRef; subject_key: string; member: Record<string, string | number | null>; loans: MemberLoan[]; batches: MemberBatch[]
+}
+export const getMember = (importId: number | null, branch: number, memberNo: number) =>
+  getJson<MemberDetail>(`/api/members/${branch}/${memberNo}${importId ? `?importId=${importId}` : ''}`)
+
 // ---- batches ------------------------------------------------------------------------------------------------------------
 export type CicStatus = 'DRAFT' | 'GENERATED' | 'VALIDATED' | 'APPROVED' | 'SUBMITTED' | 'RESULT' | 'RECONCILED'
 export const CIC_WORDS: Record<string, string> = {

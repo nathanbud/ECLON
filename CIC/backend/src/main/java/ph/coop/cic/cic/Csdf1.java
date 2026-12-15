@@ -81,12 +81,12 @@ public final class Csdf1 {
     // ---- keys -----------------------------------------------------------------------------------------------------
 
     /** How a record names its subject: the branch in two digits and the client number in nine ("01000100523"). */
-    static String subjectKey(int branch, int clientId) {
+    public static String subjectKey(int branch, int clientId) {
         return String.format("%02d%09d", branch, clientId);
     }
 
     /** How a contract is numbered, as in the November 2025 file: the branch in two digits, the loan class 12, the loan type in two and the reference number in ten. */
-    static String contractNo(int branch, int typeCode, long refNo) {
+    public static String contractNo(int branch, int typeCode, long refNo) {
         return String.format("%02d12%02d%010d", branch, typeCode, refNo);
     }
 
