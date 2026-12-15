@@ -46,11 +46,13 @@ public class CicController {
     private final JdbcTemplate jdbc;
     private final Settings settings;
     private final CicSource source;
+    private final LoanHistory history;
 
-    CicController(JdbcTemplate jdbc, Settings settings, CicSource source) {
+    CicController(JdbcTemplate jdbc, Settings settings, CicSource source, LoanHistory history) {
         this.jdbc = jdbc;
         this.settings = settings;
         this.source = source;
+        this.history = history;
     }
 
     private long insertId(String sql, Object... args) {
@@ -160,7 +162,8 @@ public class CicController {
         LocalDate cutOff = LocalDate.parse(String.valueOf(b.get("cut_off_date")));
         String provider = String.valueOf(b.get("provider_code"));
         LocalDate fileDate = cutOff; // the submitted files carry the month-end cut-off as their file date
-        // loans paid off since the last batch sent to the CIC (or, before the first, since the cut-off's month began) go once more, closed
+        // a paid-off loan goes once more, closed: when the CIC still has it open (the loan history), or, for one it has no record of, when it was paid off since the last
+        // batch sent (before the first, since the cut-off's month began); never when the CIC was already told it is closed
         List<java.sql.Date> sent = jdbc.queryForList("SELECT MAX(cut_off_date) FROM cic_batch WHERE id <> ? AND cut_off_date < ? AND status IN ('SUBMITTED', 'RESULT', 'RECONCILED')",
             java.sql.Date.class, id, java.sql.Date.valueOf(cutOff));
         LocalDate paidAfter = sent.isEmpty() || sent.get(0) == null ? cutOff.withDayOfMonth(1).minusDays(1) : sent.get(0).toLocalDate();
@@ -170,7 +173,16 @@ public class CicController {
             + " from. Import the cooperative's file as at " + cutOff + " in Data imports, then generate again. Nothing was changed.");
         long importId = ((Number) imports.get(0).get("id")).longValue();
         String importRef = String.valueOf(imports.get(0).get("ref"));
-        List<Csdf1.Loan> open = source.loans(importId, sample), paidOff = source.paidOff(importId, paidAfter, cutOff, sample);
+        Map<String, LoanHistory.Sent> told = history.before(cutOff);
+        List<Csdf1.Loan> open = source.loans(importId, sample), paidOff = new ArrayList<>();
+        int stillOpen = 0;
+        for (Csdf1.Loan l : source.paidOff(importId, cutOff)) {
+            if (sample > 0 && paidOff.size() >= sample) break;
+            LoanHistory.Sent t = told.get(Csdf1.contractNo(l.branch(), l.typeCode(), l.refNo()));
+            if (t != null && LoanHistory.CLOSED.equals(t.standing())) continue;
+            if (t != null) stillOpen++;
+            if (t != null || l.closedOn().isAfter(paidAfter)) paidOff.add(l);
+        }
         List<Csdf1.Loan> loans = new ArrayList<>(open);
         loans.addAll(paidOff);
         List<Csdf1.Subject> subjects = source.subjects(importId, loans);
@@ -198,7 +210,7 @@ public class CicController {
         String ref = String.valueOf(b.get("ref"));
         log(id, "MEMBERS", ids + " borrowers read from import " + importRef + ".");
         log(id, "LOANS", ci + " installment and " + cn + " lump-sum loans on " + cutOff + (sample > 0 ? " (sample of " + sample + ")" : "") + ".");
-        if (!paidOff.isEmpty()) log(id, "LOANS", paidOff.size() + " of them paid off after " + paidAfter + ", sent as closed.");
+        if (!paidOff.isEmpty()) log(id, "LOANS", paidOff.size() + " of them paid off, sent as closed" + (stillOpen > 0 ? " (" + stillOpen + " the CIC still had open)" : "") + ".");
         AuditLog.write(jdbc, auth.getName(), "cic.batch.generated", "cic_batch", ref, null, ids + " ID, " + ci + " CI, " + cn + " CN records, cut-off " + cutOff + ", from " + importRef, sample > 0 ? "sample " + sample : null);
         if (orphans > 0) log(id, "LOANS", orphans + " loans have no borrower in the import.");
         validateBatch(id, auth.getName(), cutOff, provider, orphans);
@@ -230,11 +242,33 @@ public class CicController {
         }
         jdbc.batchUpdate("UPDATE cic_record SET status = ? WHERE id = ?", statuses);
         if (orphans > 0) findings.add(new Object[] {id, null, "ERROR", "Borrowers", orphans + " loans belong to a member who is not in the import's borrowers."});
+        String missing = missingFromImport(id, cutOff);
+        if (missing != null) findings.add(new Object[] {id, null, "WARNING", "Loans", missing});
         for (String u : Csdf1.UNVERIFIED) findings.add(new Object[] {id, null, "WARNING", "Mapping " + Csdf1.VERSION, u});
         jdbc.batchUpdate("INSERT INTO cic_validation (batch_id, record_id, severity, field, message) VALUES (?, ?, ?, ?, ?)", findings);
         jdbc.update("UPDATE cic_batch SET errors = ?, warnings = ?, validated_at = ?, status = 'VALIDATED' WHERE id = ?", errors + (orphans > 0 ? 1 : 0), warnings, Timestamp.valueOf(LocalDateTime.now()), id);
         log(id, "FILES", "Validated: " + errors + " records with errors, " + warnings + " with warnings.");
         AuditLog.write(jdbc, user, "cic.batch.validated", "cic_batch", String.valueOf(jdbc.queryForObject("SELECT ref FROM cic_batch WHERE id = ?", String.class, id)), null, errors + " errors, " + warnings + " warnings", null);
+    }
+
+    /**
+     * Loans the CIC still has open (from the batches sent before) that are not in this batch's import at all, so this batch neither updates nor closes them. Null when there
+     * are none. A warning, not an error: the rest of the file is right, and the cooperative adds them to its next export (paid off with the date, or with their balance).
+     */
+    private String missingFromImport(long id, LocalDate cutOff) {
+        Long importId = jdbc.queryForObject("SELECT import_id FROM cic_batch WHERE id = ?", Long.class, id);
+        if (importId == null) return null;
+        java.util.Set<String> inImport = source.contracts(importId);
+        List<LoanHistory.Sent> gone = history.before(cutOff).values().stream()
+            .filter((t) -> LoanHistory.OPEN.equals(t.standing()) && !inImport.contains(t.contractNo()))
+            .sorted(java.util.Comparator.comparing(LoanHistory.Sent::contractNo)).toList();
+        if (gone.isEmpty()) return null;
+        String list = String.join("; ", gone.stream().limit(10).map((t) -> "member " + t.branch() + "-" + t.memberNo() + " " + (t.loanTypeName() == null ? "loan" : t.loanTypeName())
+            + " ref " + t.referenceNo() + " (sent open in " + t.batchRef() + ")").toList());
+        String msg = gone.size() + " loan" + (gone.size() == 1 ? " the CIC still has open is" : "s the CIC still has open are") + " not in this import, so the CIC is not told they changed: "
+            + list + (gone.size() > 10 ? "; and " + (gone.size() - 10) + " more (Members shows them)" : "")
+            + ". Add them to the cooperative's export, paid off with the date or with their balance, and import again.";
+        return msg.length() > 1000 ? msg.substring(0, 997) + "..." : msg;
     }
 
     @GetMapping("/batches/{id}/records")
@@ -420,6 +454,8 @@ public class CicController {
         if (reference.isEmpty() || reference.length() > 80) throw bad("Give the reference or receipt the CIC issued (up to 80 characters).");
         jdbc.update("UPDATE cic_batch SET status = 'SUBMITTED', submitted_by = ?, submitted_at = ?, submission_reference = ? WHERE id = ?", auth.getName(), Timestamp.valueOf(LocalDateTime.now()), reference, id);
         log(id, "FILES", "Recorded as submitted to the CIC by " + auth.getName() + ", reference " + reference + ".");
+        int kept = history.record(id);
+        if (kept > 0) log(id, "LOANS", kept + " loans kept in the loan history as sent.");
         AuditLog.write(jdbc, auth.getName(), "cic.batch.submitted", "cic_batch", String.valueOf(b.get("ref")), "APPROVED", "SUBMITTED", reference);
         return get(id);
     }

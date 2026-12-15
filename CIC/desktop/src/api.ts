@@ -64,6 +64,12 @@ export interface MemberLoan {
   paid_off_on: string | null; instalments: number | null; instalment_amount: number | null; next_due_on: string | null; next_due_amount: number | null
   overdue_instalments: number | null; past_due_principal: number | null; days_past_due: number | null
   last_sent: { ref: string; cut_off_date: string; status: 'VALID' | 'WARNING' | 'ERROR'; excluded: number; batch_status: CicStatus } | null
+  history: LoanSent[]
+}
+/** What the CIC was told about a loan in one submitted batch (the loan history). */
+export interface LoanSent {
+  contract_no: string; cut_off_date: string; ref: string; balance: number; past_due_principal: number | null; days_past_due: number | null; status: number | null
+  paid_off_on: string | null; standing: 'OPEN' | 'CLOSED'; loan_type: number; loan_type_name: string | null; reference_no: number; amount: number
 }
 export interface MemberBatch {
   id: number; ref: string; cut_off_date: string; status: CicStatus; submitted_at: string | null; submission_reference: string | null
@@ -71,6 +77,8 @@ export interface MemberBatch {
 }
 export interface MemberDetail {
   import: ImportRef; subject_key: string; member: Record<string, string | number | null>; loans: MemberLoan[]; batches: MemberBatch[]
+  /** loans the CIC was last told are open that this import does not have */
+  missing: (LoanSent & { history: LoanSent[] })[]
 }
 export const getMember = (importId: number | null, branch: number, memberNo: number) =>
   getJson<MemberDetail>(`/api/members/${branch}/${memberNo}${importId ? `?importId=${importId}` : ''}`)

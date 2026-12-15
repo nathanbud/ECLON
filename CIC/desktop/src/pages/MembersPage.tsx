@@ -1,7 +1,7 @@
 import { Alert, Box, Chip, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { CIC_WORDS, getMember, listImports, listMembers, type MemberBatch, type MemberLoan, type MemberRow, type MemberShow } from '../api'
+import { CIC_WORDS, getMember, listImports, listMembers, type LoanSent, type MemberBatch, type MemberLoan, type MemberRow, type MemberShow } from '../api'
 import { card, MONO } from '../theme'
 import { Pager, Table, type Column } from '../ui/Table'
 
@@ -46,6 +46,16 @@ const LOAN_COLUMNS: Column<MemberLoan>[] = [
     : <Typography variant="body2" color="text.secondary">Not yet</Typography>) },
 ]
 
+const HISTORY_COLUMNS: Column<LoanSent>[] = [
+  { key: 'cut', label: 'Cut-off', value: (h) => h.cut_off_date },
+  { key: 'ref', label: 'Batch', value: (h) => h.ref },
+  { key: 'bal', label: 'Balance', align: 'right', value: (h) => money(h.balance) },
+  { key: 'pd', label: 'Past due', align: 'right', value: (h) => ((h.past_due_principal ?? 0) > 0 ? money(h.past_due_principal) : '') },
+  { key: 'dpd', label: 'Days past due', align: 'right', value: (h) => ((h.days_past_due ?? 0) > 0 ? h.days_past_due : '') },
+  { key: 'st', label: 'Sent as', value: (h) => (h.standing === 'CLOSED' ? `Closed${h.paid_off_on ? `, paid off ${h.paid_off_on}` : ''}`
+    : h.status === 13 ? 'Open, written off' : h.status === 14 ? 'Open, in litigation' : 'Open') },
+]
+
 const BATCH_COLUMNS: Column<MemberBatch>[] = [
   { key: 'ref', label: 'Batch', value: (b) => b.ref },
   { key: 'cut', label: 'Cut-off', value: (b) => b.cut_off_date },
@@ -59,9 +69,11 @@ const BATCH_COLUMNS: Column<MemberBatch>[] = [
 /** The details the CIC receives about the member, with a note when no ID number is on file. */
 function Detail({ importId, branch, memberNo }: { importId: number | null; branch: number; memberNo: number }) {
   const q = useQuery({ queryKey: ['member', importId, branch, memberNo], queryFn: () => getMember(importId, branch, memberNo) })
+  const [loanKey, setLoanKey] = useState<string | null>(null)
   if (q.error) return <Alert severity="error">{(q.error as Error).message}</Alert>
   if (!q.data) return <Typography variant="body2" color="text.secondary">Loading…</Typography>
   const m = q.data.member
+  const chosen = q.data.loans.find((l) => l.contract_no === loanKey) ?? q.data.missing.find((l) => l.contract_no === loanKey) ?? null
   const text = (k: string) => (m[k] == null || m[k] === '' ? null : String(m[k]))
   const ids = IDS.filter(([k]) => text(k))
   const address = [text('street'), text('barangay'), text('city'), text('province')].filter(Boolean).join(', ')
@@ -95,8 +107,31 @@ function Detail({ importId, branch, memberNo }: { importId: number | null; branc
       </Box>
       <Box>
         <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>Loans ({q.data.loans.length})</Typography>
-        <Table rows={q.data.loans} columns={LOAN_COLUMNS} rowKey={(l) => l.contract_no} label="Loans" empty="No loans in this import." maxHeight={320} />
+        {q.data.missing.length > 0 && (
+          <Alert severity="warning" sx={{ mb: 1 }}>
+            The CIC still has {q.data.missing.length === 1 ? 'this loan' : 'these loans'} open, but {q.data.missing.length === 1 ? 'it is' : 'they are'} not in this import,
+            so the next batch neither updates nor closes {q.data.missing.length === 1 ? 'it' : 'them'}:{' '}
+            {q.data.missing.map((l, i) => (
+              <Box component="button" type="button" key={l.contract_no} onClick={() => setLoanKey(l.contract_no)}
+                sx={{ font: 'inherit', color: 'inherit', textDecoration: 'underline', background: 'none', border: 0, p: 0, cursor: 'pointer' }}>
+                {l.loan_type_name ?? `Type ${l.loan_type}`} ref {l.reference_no} (last sent {l.cut_off_date}){i < q.data.missing.length - 1 ? ', ' : ''}
+              </Box>
+            ))}. Add {q.data.missing.length === 1 ? 'it' : 'them'} to the cooperative&apos;s export, paid off with the date or with the balance.
+          </Alert>
+        )}
+        <Table rows={q.data.loans} columns={LOAN_COLUMNS} rowKey={(l) => l.contract_no} label="Loans" empty="No loans in this import." maxHeight={320}
+          selected={loanKey} onRowClick={(l) => setLoanKey(l.contract_no === loanKey ? null : l.contract_no)} />
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Choose a loan to see what the CIC was told about it, batch by batch.</Typography>
       </Box>
+      {chosen && (
+        <Box>
+          <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>
+            Sent to the CIC: {chosen.loan_type_name ?? `Type ${chosen.loan_type}`} ref {chosen.reference_no} <Box component="span" sx={{ ...MONO, color: 'text.secondary' }}>{chosen.contract_no}</Box>
+          </Typography>
+          <Table rows={chosen.history} columns={HISTORY_COLUMNS} rowKey={(h) => `${h.ref}-${h.cut_off_date}`} label="Loan history" maxHeight={240}
+            empty="Not in any submitted batch yet. The history starts when a batch carrying it is recorded as submitted." />
+        </Box>
+      )}
       <Box>
         <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>Batches that carried this member</Typography>
         <Table rows={q.data.batches} columns={BATCH_COLUMNS} rowKey={(b) => String(b.id)} label="Batches" empty="None yet." maxHeight={220} />

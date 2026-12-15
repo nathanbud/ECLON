@@ -7,6 +7,7 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Component;
 import ph.coop.cic.cic.Csdf1.Loan;
 import ph.coop.cic.cic.Csdf1.Subject;
@@ -47,10 +48,17 @@ class CicSource {
         return jdbc.query(LOAN_COLUMNS + " AND balance > 0" + LOAN_ORDER + (limit > 0 ? " LIMIT " + limit : ""), (rs, i) -> loan(rs, false), importId);
     }
 
-    /** Loans paid off after {@code after} and by the cut-off: each is sent once, closed (CISA rules 4.5A: corrected within 15 days of payment). */
-    List<Loan> paidOff(long importId, LocalDate after, LocalDate cutOff, int limit) {
-        return jdbc.query(LOAN_COLUMNS + " AND balance = 0 AND paid_off_on > ? AND paid_off_on <= ?" + LOAN_ORDER + (limit > 0 ? " LIMIT " + limit : ""),
-            (rs, i) -> loan(rs, true), importId, Date.valueOf(after), Date.valueOf(cutOff));
+    /** Every loan of the import paid off by the cut-off, closed; the batch keeps those the CIC has not been told are closed (see {@link LoanHistory}). */
+    List<Loan> paidOff(long importId, LocalDate cutOff) {
+        return jdbc.query(LOAN_COLUMNS + " AND balance = 0 AND paid_off_on IS NOT NULL AND paid_off_on <= ?" + LOAN_ORDER, (rs, i) -> loan(rs, true), importId, Date.valueOf(cutOff));
+    }
+
+    /** The CIC contract numbers of every loan in the import, paid off or not. */
+    java.util.Set<String> contracts(long importId) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        jdbc.query("SELECT branch, loan_type, reference_no FROM cic_import_loan WHERE import_id = ?",
+            (RowCallbackHandler) (rs) -> out.add(Csdf1.contractNo(rs.getInt("branch"), rs.getInt("loan_type"), rs.getLong("reference_no"))), importId);
+        return out;
     }
 
     private static Loan loan(ResultSet rs, boolean closed) throws SQLException {

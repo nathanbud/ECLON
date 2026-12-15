@@ -105,14 +105,33 @@ public class MemberController {
                 """, subject)) {
             sent.put((String) r.get("contract_no"), plain(r));
         }
+        // what the CIC was told about each of the member's loans, batch by batch (written when a batch is recorded as submitted), newest first
+        Map<String, List<Map<String, Object>>> told = new LinkedHashMap<>();
+        for (Map<String, Object> h : jdbc.queryForList("""
+                SELECT h.contract_no, h.cut_off_date, b.ref, h.balance, h.past_due_principal, h.days_past_due, h.status, h.paid_off_on, h.standing,
+                       h.loan_type, h.loan_type_name, h.reference_no, h.amount
+                FROM cic_loan_history h JOIN cic_batch b ON b.id = h.batch_id
+                WHERE h.branch = ? AND h.member_no = ? AND h.cut_off_date <= ?
+                ORDER BY h.contract_no, h.cut_off_date DESC, h.batch_id DESC
+                """, branch, memberNo, java.sql.Date.valueOf(String.valueOf(imp.get("cut_off_date"))))) {
+            told.computeIfAbsent((String) h.get("contract_no"), (k) -> new ArrayList<>()).add(plain(h));
+        }
         List<Map<String, Object>> loans = new ArrayList<>();
         for (Map<String, Object> l : jdbc.queryForList("SELECT * FROM cic_import_loan WHERE import_id = ? AND branch = ? AND member_no = ? ORDER BY released_on DESC, loan_type, reference_no", id, branch, memberNo)) {
             Map<String, Object> row = plain(l);
             String contract = Csdf1.contractNo(branch, ((Number) l.get("loan_type")).intValue(), ((Number) l.get("reference_no")).longValue());
             row.put("contract_no", contract);
             row.put("last_sent", sent.get(contract));
+            row.put("history", told.getOrDefault(contract, List.of()));
+            told.remove(contract);
             loans.add(row);
         }
+        // loans the CIC was last told are open that this import does not have: the next batch neither updates nor closes them
+        List<Map<String, Object>> missing = told.values().stream().filter((h) -> "OPEN".equals(h.get(0).get("standing"))).map((h) -> {
+            Map<String, Object> row = new LinkedHashMap<>(h.get(0));
+            row.put("history", h);
+            return row;
+        }).toList();
         List<Map<String, Object>> batches = jdbc.queryForList("""
                 SELECT b.id, b.ref, b.cut_off_date, b.status, b.submitted_at, b.submission_reference,
                        MAX(CASE WHEN r.record_type = 'ID' THEN r.status END) AS subject_status,
@@ -130,6 +149,7 @@ public class MemberController {
         out.put("subject_key", subject);
         out.put("member", plain(m.get(0)));
         out.put("loans", loans);
+        out.put("missing", missing);
         out.put("batches", batches);
         return out;
     }
