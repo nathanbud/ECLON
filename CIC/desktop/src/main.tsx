@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import { NoticeProvider } from './notices'
 import { theme } from './theme'
+import { DownloadProgress } from './ui/DownloadProgress'
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } })
 
@@ -15,6 +16,7 @@ createRoot(document.getElementById('root')!).render(
       <QueryClientProvider client={client}>
         <NoticeProvider>
           <App />
+          <DownloadProgress />
         </NoticeProvider>
       </QueryClientProvider>
     </ThemeProvider>

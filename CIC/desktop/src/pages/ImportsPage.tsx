@@ -93,7 +93,7 @@ export default function ImportsPage({ admin }: { admin: boolean }) {
     <Box sx={{ maxWidth: 1180, mx: 'auto', display: 'grid', gap: 2 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
         <Typography variant="h4" component="h1" sx={{ flex: 1 }}>Data imports</Typography>
-        <Button startIcon={<FiDownload />} onClick={() => downloadTemplate().then((p) => note.done(`Saved ${p}.`), note.error)}>Import template (.xlsx)</Button>
+        <Button startIcon={<FiDownload />} onClick={() => downloadTemplate().catch(note.error)}>Import template (.xlsx)</Button>
       </Box>
 
       <Box component="section" aria-labelledby="new-import" sx={{ ...card, p: 2 }}>
