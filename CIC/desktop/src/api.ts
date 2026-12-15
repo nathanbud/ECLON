@@ -86,7 +86,7 @@ export const getMember = (importId: number | null, branch: number, memberNo: num
 // ---- batches ------------------------------------------------------------------------------------------------------------
 export type CicStatus = 'DRAFT' | 'GENERATED' | 'VALIDATED' | 'APPROVED' | 'SUBMITTED' | 'RESULT' | 'RECONCILED'
 export const CIC_WORDS: Record<string, string> = {
-  DRAFT: 'Draft', GENERATED: 'Records made', VALIDATED: 'Checked', APPROVED: 'Final', SUBMITTED: 'Sent to the CIC', RESULT: 'CIC reply received', RECONCILED: 'Reply matched',
+  DRAFT: 'Draft', GENERATED: 'Records made', VALIDATED: 'Checked', APPROVED: 'Final', SUBMITTED: 'Generate File', RESULT: 'CIC reply received', RECONCILED: 'Reply matched',
   ERROR: 'Error', WARNING: 'Warning', VALID: 'Valid',
 }
 export interface CicBatch {
