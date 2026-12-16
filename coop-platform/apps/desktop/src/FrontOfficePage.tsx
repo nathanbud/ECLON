@@ -24,6 +24,7 @@ import { WaitingVouchersPanel } from './WaitingVouchersPanel'
 import DraftPostDialog from './DraftPostDialog'
 import DrawerOpen from './DrawerOpen'
 import { TimeDepositAccrualPanel } from './TimeDepositAccrualPanel'
+import { SavingsInterestPanel } from './SavingsInterestPanel'
 import { OverrideAsk, OverridesCard } from './Overrides'
 import { usePulse } from './pulse'
 import ReceiptDialog from './Receipt'
@@ -57,10 +58,11 @@ const GROUPS: { key: string; label: string; tabs: string[] }[] = [
   { key: 'cash', label: 'Cash', tabs: ['receipt', 'encashment', 'otc', 'handover', 'bank'] },
   { key: 'sales', label: 'Sales', tabs: ['sales', 'salesReturn'] },
   { key: 'td', label: 'Time Deposits', tabs: ['tdmaturity', 'tdaccrual'] },
+  { key: 'savings', label: 'Savings', tabs: ['savingsinterest'] },
 ]
 /** Tabs that open an entry form (the others are panels with their own screens). Receipt is for other receipts (fees, rent, collections). */
 /** Areas of the window that belong to an area a cooperative can switch off (Settings > System > Features). */
-const GROUP_FEATURE: Record<string, Feature> = { passbook: 'passbook', td: 'timedeposits' }
+const GROUP_FEATURE: Record<string, Feature> = { passbook: 'passbook', td: 'timedeposits', savings: 'savings' }
 const FORM_TABS = ['receipt', 'encashment', 'otc', 'bank', 'sales', 'salesReturn']
 /** Left out of the window: member withdrawals are posted in the Teller area, dividends on Accounting > Dividends. */
 const HIDDEN_TABS = ['withdrawal', 'dividend']
@@ -688,6 +690,8 @@ export default function FrontOfficePage({ onBusinessDay }: { onBusinessDay?: () 
           ? <><LoanReleasePanel /><WaitingVouchersPanel /><VoucherPayoutPanel /></>
           : tab === 'tdaccrual'
           ? <TimeDepositAccrualPanel />
+          : tab === 'savingsinterest'
+          ? <SavingsInterestPanel />
           : tab === 'tdmaturity'
           ? <TimeDepositNoticesPanel />
           : tab === 'accounts'
@@ -706,7 +710,7 @@ export default function FrontOfficePage({ onBusinessDay }: { onBusinessDay?: () 
                   quickSide={quickSide} onQuickAdd={quickAdd}
                 />
               )}
-      {!summary && tab !== 'passbook' && tab !== 'accounts' && tab !== 'handover' && tab !== 'tdmaturity' && tab !== 'tdaccrual' && tab !== 'dividend' && shown.kind === 'none' && (
+      {!summary && tab !== 'passbook' && tab !== 'accounts' && tab !== 'handover' && tab !== 'tdmaturity' && tab !== 'tdaccrual' && tab !== 'savingsinterest' && tab !== 'dividend' && shown.kind === 'none' && (
         <Typography variant="body2" sx={{ textAlign: 'center', flexShrink: 0 }} color="text.secondary">
           {hasFind ? `Press ${MOD}F to find a transaction` : ''}{hasFind && canNewHere ? ' or ' : ''}{canNewHere ? `${MOD}N to start a draft.` : ''}
         </Typography>

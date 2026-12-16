@@ -195,6 +195,17 @@ export const encodeAccrual = (b: { group: AccrualGroup; to: string; types: numbe
 export const approveAccrual = (year: number, controlNo: number) => send<AccrualVoucher>('POST', `/api/front-office/time-deposit-accruals/${year}/${controlNo}/approve`)
 export const postAccrual = (year: number, controlNo: number) => send<AccrualVoucher>('POST', `/api/front-office/time-deposit-accruals/${year}/${controlNo}/post`)
 
+/** Quarterly interest on savings (the old "Interest on Deposits (Computer Generated)"): previewed, encoded, then approved and posted by two others. */
+export interface SavingsInterestType { typeCode: number; type: string; rate: number; accounts: number; total: number; expenseAccount: string; vouchers: number }
+export interface SavingsInterestHeld { clientId: number; typeCode: number; refNo: number; interest: number; reason: string }
+export interface SavingsInterestSummary { quarterEnd: string; from: string; alreadyEncoded: boolean; types: SavingsInterestType[]; accounts: number; total: number; heldCount: number; held: SavingsInterestHeld[] }
+const SI = '/api/front-office/savings-interest'
+export const getSavingsInterestPreview = (quarterEnd: string) => getJson<SavingsInterestSummary>(`${SI}/preview?quarterEnd=${quarterEnd}`)
+export const getSavingsInterestVouchers = (quarterEnd: string) => getJson<AccrualVoucher[]>(`${SI}/vouchers?quarterEnd=${quarterEnd}`)
+export const encodeSavingsInterest = (quarterEnd: string) => send<AccrualVoucher[]>('POST', `${SI}/encode`, { quarterEnd })
+export const approveSavingsInterest = (year: number, controlNo: number) => send<AccrualVoucher>('POST', `${SI}/${year}/${controlNo}/approve`)
+export const postSavingsInterest = (year: number, controlNo: number) => send<AccrualVoucher>('POST', `${SI}/${year}/${controlNo}/post`)
+
 // ---- annual dividend and patronage refund (module 6, type 54) -------------------------------------------------------
 export interface DividendMemberAmounts { clientId: number; mutualBenefit?: number | null; hospitalization?: number | null }
 export interface DividendStatutory { name: string; percent: number }

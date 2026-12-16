@@ -15,7 +15,7 @@ As of 2026-11-19. Modules follow the ECIS.pdf boundaries.
 | [Organization](#organization) | Partly built | Branch picker, Business Day |
 | [Membership](#membership) | Built | Client Profile |
 | [Share capital](#share-capital) | Built | Profile > Share Capital, Front Office > Teller |
-| [Savings](#savings) | Built | Profile > Savings, Front Office > Teller, Passbook |
+| [Savings](#savings) | Built | Profile > Savings, Front Office > Teller, Passbook, Savings Interest |
 | [Time deposits](#time-deposits) | Built | Front Office > Teller, TD Maturities, TD Accruals |
 | [Loans](#loans) | Built (penalty rule unconfirmed) | Loan Module, Loan Setup |
 | [Cash and teller](#cash-and-teller) | Built | Front Office; Settings > Front Office > Teller Limits |

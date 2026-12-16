@@ -212,7 +212,7 @@ class UserProfileController {
         Map.entry(31, "Front Office > Cash > Cash Handover"), Map.entry(32, "Front Office > Cash > Cash Handover"),
         Map.entry(33, "Front Office > Cash > Bank Trans"), Map.entry(35, "Front Office > Cash > Bank Trans"),
         Map.entry(41, "Front Office > Sales"), Map.entry(42, "Front Office > Sales > Sales Return"),
-        Map.entry(52, "Front Office > Time Deposits > TD Accruals"), Map.entry(54, "Accounting > Dividends"));
+        Map.entry(52, "Front Office > Time Deposits > TD Accruals"), Map.entry(53, "Front Office > Savings > Savings Interest"), Map.entry(54, "Accounting > Dividends"));
 
     /** The rights on a transaction type this application reads (FrontOfficeAccess): Find to see them, New to make them. */
     static final List<String> TRANSACTION_COLUMNS = List.of("CAN_FIND", "CAN_NEW");

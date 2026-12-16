@@ -38,6 +38,7 @@ public class FrontOfficeAccess {
         new TabDef("salesReturn", "Sales Return", List.of(42)),
         new TabDef("tdmaturity", "TD Maturities", List.of()),
         new TabDef("tdaccrual", "TD Accruals", List.of()),
+        new TabDef("savingsinterest", "Savings Interest", List.of()),
         new TabDef("dividend", "Dividends", List.of()));
 
     /** Every type the window handles. */

@@ -44,7 +44,7 @@ class SavingsInterestController {
 
     private static final int MODULE = 8, CODE = 53, PENDING = 2, POSTED = 1, CHUNK = 7000;
 
-    record TypeRow(int typeCode, BigDecimal rate, int accounts, BigDecimal total, String expenseAccount, int vouchers) {}
+    record TypeRow(int typeCode, String type, BigDecimal rate, int accounts, BigDecimal total, String expenseAccount, int vouchers) {}
 
     record HeldRow(int clientId, int typeCode, int refNo, BigDecimal interest, String reason) {}
 
@@ -124,7 +124,7 @@ class SavingsInterestController {
         BigDecimal total = BigDecimal.ZERO;
         for (int t : count.keySet()) {
             int n = count.get(t)[0];
-            types.add(new TypeRow(t, plan.rates().get(t), n, sum.get(t), SavingsInterestRun.expenseAccount(), (n + CHUNK - 1) / CHUNK));
+            types.add(new TypeRow(t, typeName(t), plan.rates().get(t), n, sum.get(t), SavingsInterestRun.expenseAccount(), (n + CHUNK - 1) / CHUNK));
             total = total.add(sum.get(t));
         }
         List<HeldRow> held = plan.held().stream().limit(50).map((h) -> new HeldRow(h.clientId(), h.typeCode(), h.refNo(), h.interest(), h.reason())).toList();
@@ -179,8 +179,12 @@ class SavingsInterestController {
         });
     }
 
+    private String typeName(int type) {
+        return jdbc.queryForList("SELECT SLTypeM_DESC FROM sltype WHERE SLTypeBR_CODE = 1 AND SLTypeSLC_CODE = 22 AND SLTypeSLT_CODE = ?", String.class, type).stream().findFirst().orElse("type " + type);
+    }
+
     private String explanation(Plan plan, int type) {
-        String name = jdbc.queryForList("SELECT SLTypeM_DESC FROM sltype WHERE SLTypeBR_CODE = 1 AND SLTypeSLC_CODE = 22 AND SLTypeSLT_CODE = ?", String.class, type).stream().findFirst().orElse("type " + type);
+        String name = typeName(type);
         DateTimeFormatter f = DateTimeFormatter.ofPattern("MM/dd/yyyy");
         return "Interest on Deposits (Computer Generated) - A.D.B. Computed for the period :: " + plan.from().format(f) + " to " + plan.to().format(f) + " :: Parameters: " + name
             + " Int. Rate: " + plan.rates().get(type).setScale(2).toPlainString() + "% p.a. W/Tax Rate: 0.0000% p.a. MinADB: " + SavingsInterestRun.minimumAdb().setScale(4).toPlainString() + " IntExpAcct: " + SavingsInterestRun.expenseAccount();
