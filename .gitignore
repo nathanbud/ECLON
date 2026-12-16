@@ -51,3 +51,6 @@ pics/CIC/**/*.txt
 
 # real CIC submission files and other member data kept for reference: never commit
 pics/CIC/
+
+# graphify knowledge graph (local, rebuilt on demand)
+graphify-out/
