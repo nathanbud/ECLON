@@ -101,8 +101,7 @@ Required env vars: `DB_USER`, `DB_PASSWORD`, `DEV_API_USER`, `DEV_API_PASSWORD`.
 - **Audit**: `ecis_audit_log` is insert-only for the app, stamped to the millisecond with where it came from, sealed in chains (`AuditSeals`). Documents: PDFs with JasperReports, Excel with POI; the loan worksheet matches the old system (penalty columns unconfirmed). [audit-and-compliance.md](coop-platform/documentation/state/audit-and-compliance.md)
 - **CIC submission**: one person with CIC access (administrator, accountant, or the CIC officer role) takes a batch through every step, no second approver (owner's choice 2026-12-11); the file sent is the zip encrypted to the CIC's public key (`.zip.gpg`, Bouncy Castle, as Kleopatra did by hand); the CIC's provider code and public key are set by an administrator in Settings > Compliance and Audit > CIC settings (provider code is policy `cic.provider_code`); the file layout mapping is unconfirmed (`coop.cic.mapping-confirmed`). [cic-submission-phase-11.md](coop-platform/documentation/state/cic-submission-phase-11.md)
 - **Data privacy** (Settings > Data privacy): requests, incidents, retention; deadlines must be confirmed against the Data Privacy Act before production. [data-privacy-ecis-pdf-phase-19-built.md](coop-platform/documentation/state/data-privacy-ecis-pdf-phase-19-built.md)
-- **Backup** (Settings > System > Backup): runs `scripts/backup-app-data.ps1` (`ecis_` tables and the biometric key only); no restore screen on purpose. [databases.md](coop-platform/documentation/state/databases.md)
-- Back up the app's own data with `scripts/backup-app-data.ps1` (PostgreSQL by default, `-Engine mysql` for the old database; all `ecis_` tables + the biometric key, into git-ignored `backups/`); see `documentation/release-readiness.md` for what is in place and what is still open before go-live.
+- **Backup** (Settings > System > Backup): runs `scripts/backup-app-data.ps1` (`ecis_` tables and the biometric key only); no restore screen on purpose; from the command line add `-Engine mysql` for the old database (into git-ignored `backups/`); `documentation/release-readiness.md` lists what is still open before go-live. [databases.md](coop-platform/documentation/state/databases.md)
 - Run the whole backend suite with `scripts/test-all.ps1` (sets a small connection pool; `-SkipRealData` skips the `realdata`-tagged tests). `iaccs_sim` is a tiny sample, not a test copy.
 
 ### Desktop commands (`coop-platform/apps/desktop`, Tauri 2 + React + MUI + TanStack Query)
@@ -115,9 +114,7 @@ npx tauri dev          # run as a desktop window (needs Rust; first build is slo
 npx tauri build        # Windows installers: src-tauri/target/release/bundle/nsis/*-setup.exe and msi/*.msi
 ```
 
-**Installer**: `npx tauri build` makes both a setup .exe (NSIS, installs for all users, needs administrator rights) and an .msi (for IT to push to many PCs), with the WebView2 installer embedded so it works offline. App ID `ph.coop.platform` (do not change it: it decides where each PC keeps its saved servers and settings, and the MSI upgrade code in `tauri.conf.json` must stay the same so a new version replaces the old). The icon is the four-square logo, made from a 1024 px PNG with `npx tauri icon`. The installers are not code-signed yet, so Windows SmartScreen warns on first run. The installed app talks to `http://localhost:8090` until a server is added in the sign-in screen's Connection window.
-
-**Rust side** (`src-tauri/src/lib.rs`, kept thin on purpose: the business rules stay on the server): the `print_silent` command, `save_to_coop_folder` / `open_saved_file` (`src/files.rs`: files go to `Desktop\Coop_System` in a folder per kind (PDF, Excel, CSV, Text, Images, Data, Zip, Other; CIC submission files in CIC), made when first needed, never overwritten (`name (2).ext`); only that folder's files can be opened from the app), plus single instance (a second launch focuses the running window), window state (the main window only: size, position, maximized), and a log file in `%LOCALAPPDATA%\ph.coop.platform\logs` (warnings and up in the installed app, 2 MB x 5). A Content Security Policy is set in `tauri.conf.json` (scripts only from the app; any http/https server for the API and logos, since the server address is chosen at sign-in; `devCsp` off for Vite). A new outside resource (font, script, frame) must be added to it, or it is blocked in the installed app only.
+**Installer and Rust side** (NSIS + MSI, App ID `ph.coop.platform` never changes, `Desktop\Coop_System` files, Content Security Policy: a new outside font, script or frame must be added to it): [desktop-app.md](coop-platform/documentation/state/desktop-app.md)
 
 The Vite proxy sends `/api` to the backend on :8090. `apps/desktop/.env.local` holds the bootstrap sign-in (`VITE_DEV_API_USER`/`PASSWORD`) that `run-backend.ps1` reads.
 
@@ -130,53 +127,14 @@ Besides `coop-platform/`, this directory contains:
 - `db.txt` — local database connection notes (port 3311 plus a password). Treat it as a secret: never copy its contents into code, docs, commits, or this file. Read it only when connection details are needed, and prefer env vars or config that is not committed.
 
 
-## Planned system (from ECIS.pdf)
+## Rules from the ECIS guide (`ECIS.pdf`)
 
-A cooperative management platform covering membership, share capital, savings, loans, teller/cash, accounting/GL, treasury, procurement, inventory, POS, fixed assets, CIC (credit information) reporting, documents, workflow, audit, notifications and BI.
-
-**Stack**
-- Desktop client: Tauri 2 + React + TypeScript + MUI, TanStack Query, React Hook Form + Zod, Zustand only where client state is needed.
-- Backend: Java LTS + Spring Boot, Spring Security, Spring Data JPA/Hibernate, Flyway, MapStruct, Bean Validation, OpenAPI, JUnit + Testcontainers.
-- Data and infrastructure: PostgreSQL as the system of record. Keycloak (auth), Redis, Kafka, Camunda (workflow), MinIO (documents), JasperReports. Prometheus, Grafana, Loki and OpenTelemetry for observability. Docker, with GitHub Actions for CI/CD and Trivy/OWASP for scanning.
-
-**Architecture**: a modular monolith that can later split into microservices. The planned module boundaries are: organization, security, membership, share, savings, loan, cash, accounting, treasury, procurement, inventory, sales, fixedasset, document, workflow, cic, notification, audit, reporting. Keep modules decoupled so they can be extracted.
-
-**Planned layout** (`coop-platform/`): `apps/desktop`, `apps/admin-web`, `backend/coop-core`, `infrastructure/{docker,postgres,keycloak,redis,kafka,minio}`, `database/{migrations,seed}`, `documentation`, `scripts`, `.github/workflows`. The dev environment should start with a single `docker compose up -d`. Git flow uses `main`, `develop`, `feature/*`, `release/*` and `hotfix/*`.
-
-## Non-negotiable rules from the guide
-
-These constrain any design or code you write:
+The app is a modular monolith: keep modules (membership, loan, accounting, cic, ...) decoupled. These constrain any design or code you write:
 - **Single source of truth**: one member master, one GL, one transaction history, one inventory ledger, one loan subledger.
 - **Posted financial transactions are immutable.** Fix them with POSTED → REVERSAL → CORRECTED TRANSACTION, never by editing.
 - **Double-entry**: every applicable transaction must produce balanced entries (total debits = total credits) before posting.
 - **Maker-checker**: CREATE → REVIEW → APPROVE → POST.
 - **Segregation of duties**: teller ≠ teller supervisor, loan processor ≠ loan approver, journal creator ≠ journal approver.
 - **Audit trail** on every change: user, timestamp, action, entity, previous and new values, reference number, IP and device or session where applicable, approval info, and the reason for any correction or reversal.
-- **Permissions** are dotted strings (e.g. `loan.application.approve`, `accounting.period.close`, `cic.submit`) mapped to roles managed in Keycloak.
+- **Permissions** are dotted strings (e.g. `loan.application.approve`, `accounting.period.close`, `cic.submit`).
 - Security (authn/z, encryption, logging, backup, privacy) is designed into each module, not added later.
-
-## Build order
-
-The guide defines phases 0–20 and says not to skip ahead of the foundation. In order:
-1. Requirements
-2. Architecture
-3. Project foundation
-4. IAM and security
-5. Organization
-6. Member master
-7. Accounting core
-8. Share capital
-9. Savings
-10. Cash/teller
-11. Loans
-12. CIC integration
-13. Procurement
-14. Inventory
-15. POS
-16. Fixed assets
-17. Reporting
-18. Data warehouse/BI
-19. UAT
-20. Production, then operations
-
-Accounting core (phase 6) must exist before the money-handling modules that post to it.
