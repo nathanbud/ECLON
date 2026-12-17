@@ -3,7 +3,9 @@ import { AccountWithTitle } from './ui/AccountWithTitle'
 import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { approveLoanRelease, getLoanRelease, getLoanReleases, postLoanRelease, type LoanReleaseVoucher } from './api'
+import { approveLoanRelease, getFoSetup, getLoanRelease, getLoanReleases, postLoanRelease, type AccessRequest, type FoSetup, type LoanReleaseVoucher } from './api'
+import { CASH_VOUCHER, mayCreate, typeName } from './tellerRights'
+import { RequestAccess } from './ui/RequestAccess'
 import { money } from './FoTransactionForm'
 import { glass } from './glass'
 import { ConfirmButton } from './ui/dialogs'
@@ -11,11 +13,22 @@ import { notifyError } from './ui/notices'
 import { LoadingBlock } from './ui/Loading'
 import { AboutNote } from './appleUi'
 
+/** What the person lacks to approve or post a release (New on Cash Voucher, through front office access and a department), as a request; null when nothing. */
+function releaseNeed(setup: FoSetup | undefined): { kind: AccessRequest['kind']; trCode: number | null; what: string } | null {
+  if (!setup) return null
+  if (!setup.canAccess) return { kind: 'FRONT_OFFICE', trCode: null, what: 'front office access' }
+  if (!setup.defaultDept || setup.defaultDept <= 0) return { kind: 'DEPARTMENT', trCode: null, what: 'a department on your account' }
+  if (!mayCreate(setup, CASH_VOUCHER)) return { kind: 'TRANSACTION', trCode: CASH_VOUCHER, what: `New on ${typeName(setup, CASH_VOUCHER)} (transaction type ${CASH_VOUCHER})` }
+  return null
+}
+
 const statusColor = (s: LoanReleaseVoucher['status']) => (s === 'POSTED' ? 'success' : s === 'APPROVED' ? 'info' : 'warning')
 
 /** Loan release vouchers the old system encoded: approve one, then a third person posts it. The server decides who may do which. */
 export function LoanReleasePanel() {
   const qc = useQueryClient()
+  const { data: setup } = useQuery({ queryKey: ['fo-setup'], queryFn: getFoSetup, staleTime: 5 * 60_000 })
+  const need = releaseNeed(setup)
   const list = useQuery({ queryKey: ['loan-releases'], queryFn: getLoanReleases, refetchInterval: 30_000, retry: false })
   const [open, setOpen] = useState<LoanReleaseVoucher | null>(null)
   const detail = useQuery({ queryKey: ['loan-release', open?.year, open?.controlNo], queryFn: () => getLoanRelease(open!.year, open!.controlNo), enabled: !!open })
@@ -68,15 +81,21 @@ export function LoanReleasePanel() {
               </TableBody>
             </Table>
           )}
+          {need && (v?.status === 'WAITING FOR APPROVAL' || v?.status === 'APPROVED') && (
+            <Alert severity="info" sx={{ mt: 1 }}>
+              You are not granted to {v.status === 'APPROVED' ? 'post' : 'approve'} loan releases: it needs {need.what}. Request it, and an administrator decides.
+              <RequestAccess kind={need.kind} trCode={need.trCode} what={need.what} />
+            </Alert>
+          )}
           <AboutNote sx={{ mt: 1 }}>
             The person who encoded a voucher cannot approve it, and the approver cannot post it. Posting writes the loan ledger entries dated today.
           </AboutNote>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setOpen(null)}>Close</Button>
-          {v?.status === 'WAITING FOR APPROVAL' && <Button variant="contained" disabled={act.isPending || !!detail.data?.problems.length} onClick={() => act.mutate({ kind: 'approve', r: v })}>Approve</Button>}
+          {v?.status === 'WAITING FOR APPROVAL' && <Button variant="contained" disabled={act.isPending || !!need || !!detail.data?.problems.length} onClick={() => act.mutate({ kind: 'approve', r: v })}>Approve</Button>}
           {v?.status === 'APPROVED' && (
-            <ConfirmButton variant="contained" color="success" disabled={act.isPending || !!detail.data?.problems.length} onConfirm={() => act.mutate({ kind: 'post', r: v })} title="Post the loan release?"
+            <ConfirmButton variant="contained" color="success" disabled={act.isPending || !!need || !!detail.data?.problems.length} onConfirm={() => act.mutate({ kind: 'post', r: v })} title="Post the loan release?"
               message={<>It releases the loan of <b>{money(v.loanAmount)}</b> to {v.clientName ?? `client ${v.clientId}`} and writes the loan ledger entries dated today. This cannot be edited afterwards.</>}>Post release</ConfirmButton>
           )}
         </DialogActions>
