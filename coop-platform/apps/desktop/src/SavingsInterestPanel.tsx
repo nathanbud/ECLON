@@ -10,6 +10,7 @@ import { LoadingBlock } from './ui/Loading'
 import { DataGrid } from './ui/DataGrid'
 import type { GridColumn } from './ui/gridRules'
 import { AboutNote } from './appleUi'
+import { BatchVoucherRows } from './BatchVoucherRows'
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
@@ -27,14 +28,8 @@ export function endedQuarters(today = new Date()): string[] {
   return out
 }
 
-const STATUS: Record<AccrualVoucher['status'], { label: string; color: 'warning' | 'info' | 'success' }> = {
-  'WAITING FOR APPROVAL': { label: 'Waiting for approval', color: 'warning' },
-  APPROVED: { label: 'Approved', color: 'info' },
-  POSTED: { label: 'Posted', color: 'success' },
-}
-
 const HELD_COLUMNS: GridColumn<SavingsInterestHeld>[] = [
-  { key: 'member', label: 'Member', type: 'number', value: (h) => h.clientId, width: 110 },
+  { key: 'member', label: 'Member', value: (h) => String(h.clientId), width: 110 },
   { key: 'account', label: 'Account', value: (h) => `${h.typeCode}-${h.refNo}`, width: 110 },
   { key: 'interest', label: 'Interest', type: 'money', value: (h) => h.interest, width: 120 },
   { key: 'reason', label: 'Why it is held back', value: (h) => h.reason },
@@ -105,27 +100,9 @@ export function SavingsInterestPanel() {
             )}
         </Box>
       )}
-      {(vouchers.data ?? []).length > 0 && (
-        <>
-          <Typography variant="overline" component="h3" sx={{ display: 'block', mb: 0.5 }} color="text.secondary">Vouchers for this quarter</Typography>
-          {vouchers.data!.map((v) => (
-            <Box key={`${v.year}-${v.controlNo}`} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 0.9, borderTop: '1px solid', borderColor: 'divider' }}>
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography>{v.documentNo} · {names.get(v.typeCode) ?? `Type ${v.typeCode}`} · {money(v.total)}</Typography>
-                <Typography variant="body2" color="text.secondary">{v.lines.toLocaleString()} lines</Typography>
-              </Box>
-              <Chip size="small" variant="outlined" color={STATUS[v.status].color} label={STATUS[v.status].label} />
-              {v.status === 'WAITING FOR APPROVAL' && (
-                <Button size="small" variant="contained" aria-label={`Approve voucher ${v.documentNo}`} disabled={act.isPending} onClick={() => act.mutate({ kind: 'approve', r: v })}>Approve</Button>
-              )}
-              {v.status === 'APPROVED' && (
-                <ConfirmButton size="small" variant="contained" color="success" aria-label={`Post voucher ${v.documentNo}`} disabled={act.isPending} onConfirm={() => act.mutate({ kind: 'post', r: v })} title={`Post interest voucher ${v.documentNo}?`}
-                  message={<>It credits <b>{money(v.total)}</b> of interest in {v.lines.toLocaleString()} lines. A posted voucher cannot be edited.</>}>Post</ConfirmButton>
-              )}
-            </Box>
-          ))}
-        </>
-      )}
+      <BatchVoucherRows heading="Vouchers for this quarter" vouchers={vouchers.data ?? []} names={names} kind="interest" busy={act.isPending}
+        onAct={(kind, r) => act.mutate({ kind, r })}
+        postMessage={(v) => <>It credits <b>{money(v.total)}</b> of interest in {v.lines.toLocaleString()} lines. A posted voucher cannot be edited.</>} />
     </Box>
   )
 }

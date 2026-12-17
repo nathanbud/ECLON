@@ -5,10 +5,10 @@ import { useState } from 'react'
 import { approveAccrual, encodeAccrual, getAccrualPreview, getAccrualVouchers, postAccrual, type AccrualGroup, type AccrualVoucher } from './api'
 import { money } from './FoTransactionForm'
 import { glass } from './glass'
-import { ConfirmButton } from './ui/dialogs'
 import { notifyError } from './ui/notices'
 import { LoadingBlock } from './ui/Loading'
 import { AboutNote } from './appleUi'
+import { BatchVoucherRows } from './BatchVoucherRows'
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
@@ -19,7 +19,6 @@ function defaultDate(group: AccrualGroup) {
   return `${now.getFullYear() - 1}-12-31`
 }
 
-const statusColor = (s: AccrualVoucher['status']) => (s === 'POSTED' ? 'success' : s === 'APPROVED' ? 'info' : 'warning')
 
 /**
  * Interest accrued on time deposit certificates, as the old "Accrued Interest on Deposits (Computer Generated)": Lock In certificates to each month end, Short Term
@@ -81,25 +80,9 @@ export function TimeDepositAccrualPanel() {
           {pending.length > 0 && <Button sx={{ mt: 1 }} variant="contained" disabled={encode.isPending} onClick={() => encode.mutate()}>Encode vouchers</Button>}
         </Box>
       )}
-      {(vouchers.data ?? []).length > 0 && (
-        <>
-          <Typography variant="overline" sx={{ display: 'block', mb: 0.5 }} color="text.secondary">Vouchers for this date</Typography>
-          {vouchers.data!.map((v) => (
-            <Box key={`${v.year}-${v.controlNo}`} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 0.9, borderTop: '1px solid', borderColor: 'divider' }}>
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography>{v.documentNo} · {names.get(v.typeCode) ?? `Type ${v.typeCode}`} · {money(v.total)}</Typography>
-                <Typography variant="body2" color="text.secondary">{v.lines} lines</Typography>
-              </Box>
-              <Chip size="small" variant="outlined" color={statusColor(v.status)} label={v.status === 'WAITING FOR APPROVAL' ? 'Waiting for approval' : v.status === 'APPROVED' ? 'Approved' : 'Posted'} />
-              {v.status === 'WAITING FOR APPROVAL' && <Button size="small" variant="contained" disabled={act.isPending} onClick={() => act.mutate({ kind: 'approve', r: v })}>Approve</Button>}
-              {v.status === 'APPROVED' && (
-                <ConfirmButton size="small" variant="contained" color="success" disabled={act.isPending} onConfirm={() => act.mutate({ kind: 'post', r: v })} title={`Post accrual voucher ${v.documentNo}?`}
-                  message={<>It writes <b>{money(v.total)}</b> of accrued interest in {v.lines.toLocaleString()} lines. A posted voucher cannot be edited.</>}>Post</ConfirmButton>
-              )}
-            </Box>
-          ))}
-        </>
-      )}
+      <BatchVoucherRows heading="Vouchers for this date" vouchers={vouchers.data ?? []} names={names} kind="accrual" busy={act.isPending}
+        onAct={(kind, r) => act.mutate({ kind, r })}
+        postMessage={(v) => <>It writes <b>{money(v.total)}</b> of accrued interest in {v.lines.toLocaleString()} lines. A posted voucher cannot be edited.</>} />
     </Box>
   )
 }
