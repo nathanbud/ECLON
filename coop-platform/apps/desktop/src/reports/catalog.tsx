@@ -34,11 +34,13 @@ export interface Entry {
 export const AGING = 'aging'
 export const PAR = 'par'
 export const RECONCILIATION = 'sl-reconciliation'
-export const OWN = [AGING, PAR, RECONCILIATION]
+export const LISTING = 'transaction-listing'
+export const OWN = [AGING, PAR, RECONCILIATION, LISTING]
 
 const OWN_ENTRIES: Entry[] = [
   { id: AGING, group: 'Receivables', title: 'Aging of receivables', note: 'Loans and receivables owed, aged by PAR or maturity, grouped and filtered.', category: 'financial', icon: <FiClock />, info: null },
   { id: PAR, group: 'Receivables', title: 'Portfolio at Risk', note: 'PAR, ages with the allowance for probable losses, loan types and DOSRI (CDA MC 2024-07).', category: 'compliance', icon: <FiShield />, info: null },
+  { id: LISTING, group: 'Transactions', title: 'Transaction listing', note: 'Ledger lines of a period by type, GL account and posting tag, grouped with totals.', category: 'financial', icon: <FiList />, info: null },
   { id: RECONCILIATION, group: 'Accounting', title: 'SL reconciliation', note: 'Each control account against the members’ accounts that post to it.', category: 'compliance', icon: <FiRefreshCw />, info: null },
 ]
 

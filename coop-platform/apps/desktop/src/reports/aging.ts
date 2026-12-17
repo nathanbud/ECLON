@@ -3,7 +3,10 @@ import type { AgingLine, AgingRequest, AgingResult } from '../api/receivables'
 /** Pure helpers for the aging of receivables screen: which lines show when groups are folded, the CSV file, and the remembered choices. */
 
 /** A line's place in the tree: the indexes of the groups above it. Lines come in tree order (a group, then what is inside it), the total last. */
-export function parents(lines: AgingLine[]): number[][] {
+/** Works for any tree of lines with a kind and a level (the transaction listing uses it too). */
+type TreeLine = Pick<AgingLine, 'level'> & { kind: string }
+
+export function parents(lines: TreeLine[]): number[][] {
   const stack: number[] = []
   return lines.map((l, i) => {
     if (l.kind === 'total') return []
@@ -15,7 +18,7 @@ export function parents(lines: AgingLine[]): number[][] {
 }
 
 /** The lines to show: a line inside a folded group is hidden. Returns the indexes. */
-export function visible(lines: AgingLine[], folded: Set<number>): number[] {
+export function visible(lines: TreeLine[], folded: Set<number>): number[] {
   const up = parents(lines)
   const out: number[] = []
   lines.forEach((_, i) => { if (!up[i].some((p) => folded.has(p))) out.push(i) })
@@ -23,7 +26,7 @@ export function visible(lines: AgingLine[], folded: Set<number>): number[] {
 }
 
 /** Every group's index (to fold or unfold them all), or only those at one level. */
-export function groupIndexes(lines: AgingLine[], level?: number): number[] {
+export function groupIndexes(lines: TreeLine[], level?: number): number[] {
   return lines.flatMap((l, i) => (l.kind === 'group' && (level === undefined || l.level === level) ? [i] : []))
 }
 

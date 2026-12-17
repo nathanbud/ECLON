@@ -116,6 +116,29 @@ class ReportsTest {
         assertThrows(ResponseStatusException.class, () -> reports.people(new TestingAuthenticationToken("pos", "x", "ROLE_POS_CASHIER")));
     }
 
+    @Autowired TransactionListingController listing;
+
+    @Test
+    void theTransactionListingAgreesWithTheRegisterAndBalances() {
+        LocalDate from = LocalDate.parse("2025-03-01"), to = LocalDate.parse("2025-03-31");
+        var all = listing.run(new TransactionListingController.Request(from, to, List.of(), List.of(), List.of(), null, null, null, null), admin());
+        assumeTrue(!all.cut(), "the month has more lines than the listing returns");
+        assertFalse(all.lines().isEmpty(), "the test month has transactions");
+        BigDecimal debit = BigDecimal.ZERO, credit = BigDecimal.ZERO;
+        for (var l : all.lines()) {
+            debit = debit.add(l.debit());
+            credit = credit.add(l.credit());
+            assertEquals(TransactionListingController.GROUPINGS.keySet(), l.by().keySet(), "every line has a value for every grouping");
+        }
+        assertEquals(0, debit.compareTo(credit), "every transaction balances, so the lines do");
+        assertEquals(0, debit.compareTo(money(run("transaction-register", "from", "2025-03-01", "to", "2025-03-31").totals().get(6))), "the register's amount is the debits");
+
+        var nonZero = listing.run(new TransactionListingController.Request(from, to, List.of(), List.of(), List.of(1), "<>", BigDecimal.ZERO, null, null), admin());
+        assertTrue(nonZero.lines().stream().allMatch((l) -> l.tag().startsWith("1 ") && l.debit().add(l.credit()).signum() != 0), "posted, non-zero lines only");
+        assertThrows(ResponseStatusException.class, () -> listing.run(new TransactionListingController.Request(from, to, null, null, null, "; DROP", BigDecimal.ONE, null, null), admin()));
+        assertThrows(ResponseStatusException.class, () -> listing.options(new TestingAuthenticationToken("t", "x", "ROLE_TELLER")));
+    }
+
     @Test
     void badParametersAreRefused() {
         assertThrows(ResponseStatusException.class, () -> run("members-growth", "from", "2026-02-30"));

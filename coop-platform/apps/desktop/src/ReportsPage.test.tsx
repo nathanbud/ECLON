@@ -48,9 +48,9 @@ describe('Reports', () => {
     show()
     expect(await screen.findByRole('button', { name: 'Open Daily sales' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Reports' })).toBeInTheDocument()
-    expect(screen.getByText('7 reports open to you')).toBeInTheDocument()
+    expect(screen.getByText('8 reports open to you')).toBeInTheDocument()
     const groups = within(screen.getByRole('main')).getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
-    expect(groups).toEqual(['Receivables', 'Accounting', 'Loans', 'Membership', 'Point of sale'])
+    expect(groups).toEqual(['Receivables', 'Transactions', 'Accounting', 'Loans', 'Membership', 'Point of sale'])
     expect(within(menu()).getByRole('list', { name: 'Receivables' })).toHaveTextContent(/Aging of receivables.*Portfolio at Risk/)
   })
 
@@ -72,7 +72,7 @@ describe('Reports', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Search reports' }), 'stock')
     expect(screen.getByRole('status')).toHaveTextContent('No report matches')
     await userEvent.click(screen.getByRole('button', { name: 'Show all reports' }))
-    expect(screen.getAllByRole('button', { name: /^Open / })).toHaveLength(7)
+    expect(screen.getAllByRole('button', { name: /^Open / })).toHaveLength(8)
   })
 
   it('opens a server report from its card with its form, runs it and goes back through the trail', async () => {

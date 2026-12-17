@@ -7,9 +7,10 @@ import type { View } from './Dashboard'
 import { appBackground, glass } from './glass'
 import { useMe } from './session'
 import ReceivablesAging from './reports/ReceivablesAging'
+import TransactionListing from './reports/TransactionListing'
 import SlReconciliation from './reports/SlReconciliation'
 import PortfolioAtRisk from './reports/PortfolioAtRisk'
-import { AGING, byGroup, catalog, CATEGORIES, filterCatalog, OWN, PAR, RECONCILIATION, type Category, type Entry } from './reports/catalog'
+import { AGING, byGroup, catalog, CATEGORIES, filterCatalog, LISTING, OWN, PAR, RECONCILIATION, type Category, type Entry } from './reports/catalog'
 import { recentReports, rememberReport } from './reports/recent'
 import { notifyError } from './ui/notices'
 import { UserPicker } from './ui/UserPicker'
@@ -225,6 +226,7 @@ export default function ReportsPage({ onOpen, initialTab }: { onOpen: (v: View) 
                     {picked.id === AGING && <ReceivablesAging />}
                     {picked.id === PAR && <PortfolioAtRisk />}
                     {picked.id === RECONCILIATION && <SlReconciliation />}
+                    {picked.id === LISTING && <TransactionListing />}
                   </Box>
                 )}
             </>
