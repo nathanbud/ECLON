@@ -58,6 +58,19 @@ class ReportController {
         return out;
     }
 
+    record Person(String username, String name) {}
+
+    /** The system users, for a report that asks for one (a "user" parameter): for whoever may run such a report, sign-in name and name only. */
+    @GetMapping("/people")
+    List<Person> people(Authentication auth) {
+        boolean asks = reports.values().stream().anyMatch((r) -> may(auth, r) && r.info().params().stream().anyMatch((p) -> "user".equals(p.type())));
+        if (!asks) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "None of the reports you may run asks for a person, so the list of users is not shown.");
+        Map<String, Person> out = new LinkedHashMap<>(); // a person set up in more than one branch is listed once
+        jdbc.query("SELECT AccessUserName, CONCAT_WS(' ', AccessFName, AccessLName) FROM access WHERE AccessUserName IS NOT NULL AND AccessUserName <> '' ORDER BY AccessUserName, AccessBR_CODE",
+            (rs) -> { out.putIfAbsent(rs.getString(1).trim().toLowerCase(), new Person(rs.getString(1).trim(), rs.getString(2) == null ? "" : rs.getString(2).trim())); });
+        return new ArrayList<>(out.values());
+    }
+
     @GetMapping("/{id}")
     Result run(@PathVariable String id, @RequestParam Map<String, String> params, Authentication auth) {
         Report r = reports.get(id);

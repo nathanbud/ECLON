@@ -8,7 +8,7 @@ import static ph.coop.core.report.Reports.numberParam;
 import static ph.coop.core.report.Reports.of;
 import static ph.coop.core.report.Reports.row;
 import static ph.coop.core.report.Reports.text;
-import static ph.coop.core.report.Reports.textParam;
+import static ph.coop.core.report.Reports.userParam;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -72,7 +72,7 @@ class TransactionReports implements Provider {
     public List<Report> reports() {
         LocalDate today = LocalDate.now(clock);
         var params = List.of(dateParam("from", "From", today.withDayOfMonth(1)), dateParam("to", "To", today),
-            numberParam("type", "Transaction type (optional)", ""), textParam("user", "Encoded, approved or posted by (optional, sign-in name)", ""));
+            numberParam("type", "Transaction type (optional)", ""), userParam("user", "Encoded, approved or posted by (optional)"));
         return List.of(
             of("transaction-register", "Transactions", "Transaction register",
                 "Every transaction in a period, one per line: date, type, control and document number, member, explanation, amount, status and who encoded, approved and posted it.",

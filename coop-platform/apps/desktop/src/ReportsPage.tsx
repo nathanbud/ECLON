@@ -12,6 +12,7 @@ import PortfolioAtRisk from './reports/PortfolioAtRisk'
 import { AGING, byGroup, catalog, CATEGORIES, filterCatalog, OWN, PAR, RECONCILIATION, type Category, type Entry } from './reports/catalog'
 import { recentReports, rememberReport } from './reports/recent'
 import { notifyError } from './ui/notices'
+import { UserPicker } from './ui/UserPicker'
 import { DataGrid } from './ui/DataGrid'
 import type { GridColumn } from './ui/gridRules'
 import { Loading, LoadingBlock } from './ui/Loading'
@@ -59,7 +60,9 @@ function ServerReport({ entry }: { entry: Entry }) {
       <Card title="Choices" className="no-print">
         <Box component="form" onSubmit={(e) => { e.preventDefault(); if (!run.isPending) run.mutate() }}
           sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', rowGap: 1.5, alignItems: 'flex-start' }}>
-          {info.params.map((p) => (
+          {info.params.map((p) => p.type === 'user' ? (
+            <UserPicker key={p.name} label={p.label} value={values[p.name] ?? ''} onChange={(v) => setValues((s) => ({ ...s, [p.name]: v }))} />
+          ) : (
             <TextField key={p.name} size="small" label={p.label} type={p.type === 'date' ? 'date' : 'text'} value={values[p.name] ?? ''} onChange={(e) => setValues({ ...values, [p.name]: e.target.value })}
               slotProps={p.type === 'date' ? { inputLabel: { shrink: true } } : undefined} sx={{ width: p.type === 'date' ? 170 : 220 }} />
           ))}

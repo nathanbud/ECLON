@@ -19,6 +19,7 @@ const REPORTS: ReportInfo[] = [
   { id: 'members-status', group: 'Membership', title: 'Members by status', description: 'How many members are active, dormant, closed.', params: [] },
   { id: 'daily-sales', group: 'POS', title: 'Daily sales', description: 'Sales per day.', params: [] },
 ]
+const REGISTER: ReportInfo = { id: 'transaction-register', group: 'Transactions', title: 'Transaction register', description: 'Every transaction.', params: [{ name: 'user', label: 'Encoded, approved or posted by (optional)', type: 'user', defaultValue: '' }] }
 const run = vi.fn()
 let reports: () => Promise<ReportInfo[]> = async () => REPORTS
 vi.mock('./api', async (orig) => ({
@@ -26,6 +27,7 @@ vi.mock('./api', async (orig) => ({
   listReports: () => reports(),
   runReport: (id: string, p: Record<string, string>) => run(id, p),
   logExport: vi.fn(async () => {}),
+  listReportPeople: async () => [{ username: 'ana', name: 'Ana Cruz' }, { username: 'ben', name: 'Ben Reyes' }],
 }))
 
 function show(initialTab: string | null = null) {
@@ -85,6 +87,21 @@ describe('Reports', () => {
     expect(await screen.findByRole('cell', { name: 'Regular' })).toBeInTheDocument()
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Where you are' })).getByRole('button', { name: 'Reports' }))
     expect(screen.getByRole('heading', { level: 1, name: 'Reports' })).toBeInTheDocument()
+  })
+
+  it('offers the list of system users in a person box on F2, and runs the report for the one chosen', async () => {
+    reports = async () => [REGISTER]
+    run.mockResolvedValue({ info: REGISTER, table: { columns: [], rows: [], totals: null, note: null }, ranAt: '2026-12-17T10:00:00', ranBy: 'acct' })
+    show()
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Transaction register' }))
+    const box = screen.getByRole('combobox', { name: 'Encoded, approved or posted by (optional)' })
+    await userEvent.click(box)
+    await userEvent.keyboard('{Escape}')
+    await userEvent.keyboard('{F2}')
+    await userEvent.click(await screen.findByRole('option', { name: /ben/ }))
+    expect(box).toHaveValue('ben')
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }))
+    expect(run).toHaveBeenCalledWith('transaction-register', { user: 'ben' })
   })
 
   it('lays an opened report out as its header, a Choices card that Enter runs, and a Result card with the row count', async () => {

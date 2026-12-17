@@ -3,12 +3,14 @@ import { apiUrl } from './server'
 import { saveDownload } from '../ui/download'
 
 // ---- reports (guide phase 20) ---------------------------------------------------------------------------------------------
-export interface ReportParam { name: string; label: string; type: 'date' | 'number' | 'text'; defaultValue: string }
+export interface ReportParam { name: string; label: string; type: 'date' | 'number' | 'text' | 'user'; defaultValue: string }
 export interface ReportInfo { id: string; group: string; title: string; description: string; params: ReportParam[] }
 export interface ReportColumn { key: string; label: string; type: 'text' | 'money' | 'number' | 'percent' | 'date' }
 export interface ReportTable { columns: ReportColumn[]; rows: (string | number | null)[][]; totals: (string | number | null)[] | null; note: string | null }
 export interface ReportResult { info: ReportInfo; table: ReportTable; ranAt: string; ranBy: string }
 export const listReports = () => getJson<ReportInfo[]>('/api/reports')
+/** The system users, for a report's person box (F2). */
+export const listReportPeople = () => getJson<{ username: string; name: string }[]>('/api/reports/people')
 export const runReport = (id: string, params: Record<string, string>) => {
   const q = Object.entries(params).filter(([, v]) => v !== '').map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&')
   return getJson<ReportResult>(`/api/reports/${id}${q ? `?${q}` : ''}`)

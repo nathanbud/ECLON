@@ -111,6 +111,12 @@ class ReportsTest {
     }
 
     @Test
+    void thePeopleListIsForThoseWhoRunAReportThatAsksForAPerson() {
+        assertTrue(!reports.people(admin()).isEmpty(), "the users are listed");
+        assertThrows(ResponseStatusException.class, () -> reports.people(new TestingAuthenticationToken("pos", "x", "ROLE_POS_CASHIER")));
+    }
+
+    @Test
     void badParametersAreRefused() {
         assertThrows(ResponseStatusException.class, () -> run("members-growth", "from", "2026-02-30"));
         assertThrows(ResponseStatusException.class, () -> run("daily-sales", "from", "2026-05-01", "to", "2026-04-01"));

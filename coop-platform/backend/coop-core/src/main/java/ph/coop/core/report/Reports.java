@@ -19,7 +19,7 @@ public final class Reports {
 
     private Reports() {}
 
-    /** A parameter a report asks for: type is "date", "number" or "text"; a blank default means the user must give it or it is optional. */
+    /** A parameter a report asks for: type is "date", "number", "text" or "user" (a sign-in name); a blank default means the user must give it or it is optional. */
     public record Param(String name, String label, String type, String defaultValue) {}
 
     /** A column: type is "text", "money", "number", "percent" or "date" (the screen formats by it). */
@@ -126,6 +126,11 @@ public final class Reports {
 
     public static Param numberParam(String name, String label, String def) {
         return new Param(name, label, "number", def == null ? "" : def);
+    }
+
+    /** A system user's sign-in name; the screen offers the list of users (F2). */
+    public static Param userParam(String name, String label) {
+        return new Param(name, label, "user", "");
     }
 
     public static Param textParam(String name, String label, String def) {
