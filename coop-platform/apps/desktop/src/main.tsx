@@ -3,12 +3,13 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { installArrowNavigation } from './arrowNavigation'
-import { adoptSessionFromMainWindow, KYC_ROUTE, menuKeyInDetachedWindow, LOAN_APP_ROUTE, LOAN_SETUP_ROUTE, LOAN_VIEW_ROUTE, PAR_ROUTE, revealThisWindow, USER_ROUTE } from './detachedWindow'
+import { adoptSessionFromMainWindow, KYC_ROUTE, menuKeyInDetachedWindow, LOAN_APP_ROUTE, LOAN_SETUP_ROUTE, LISTING_ROUTE, LOAN_VIEW_ROUTE, PAR_ROUTE, revealThisWindow, USER_ROUTE } from './detachedWindow'
 import KycWindow from './KycWindow'
 import LoanApplicationWindow from './LoanApplicationWindow'
 import LoanSetupWindow from './LoanSetupWindow'
 import LoanWindow from './LoanWindow'
 import ParWindow from './reports/ParWindow'
+import ListingWindow from './reports/ListingWindow'
 import CloseOnEscape from './nav/CloseOnEscape'
 import { SessionGate } from './session'
 import UserWindow from './UserWindow'
@@ -26,7 +27,8 @@ const isLoanView = window.location.hash.startsWith(`${LOAN_VIEW_ROUTE}?`)
 const isKyc = window.location.hash.startsWith(`${KYC_ROUTE}?`)
 const isPar = window.location.hash.startsWith(`${PAR_ROUTE}?`)
 const isUser = window.location.hash.startsWith(`${USER_ROUTE}?`)
-const detached = isSetup || isLoanView || isKyc || isPar || isUser || window.location.hash.startsWith(LOAN_APP_ROUTE)
+const isListing = window.location.hash.startsWith(`${LISTING_ROUTE}?`)
+const detached = isSetup || isLoanView || isKyc || isPar || isListing || isUser || window.location.hash.startsWith(LOAN_APP_ROUTE)
 if (detached) document.documentElement.dataset.win = 'pre'
 
 // A detached form window starts without a sign-in, so it asks the main window for it before showing anything.
@@ -36,7 +38,7 @@ if (detached) document.documentElement.dataset.win = 'pre'
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <AppThemeProvider>
-          {detached ? <SessionGate>{isUser ? <UserWindow /> : isLoanView ? <LoanWindow /> : <WindowFrame>{isSetup ? <LoanSetupWindow /> : isKyc ? <KycWindow /> : isPar ? <ParWindow /> : <LoanApplicationWindow />}</WindowFrame>}{!isUser && <CloseOnEscape what={isSetup ? 'Loan Setup' : isLoanView ? 'loan' : isKyc ? 'KYC' : isPar ? 'Portfolio at Risk' : 'loan application'} />}</SessionGate> : <App />}
+          {detached ? <SessionGate>{isUser ? <UserWindow /> : isLoanView ? <LoanWindow /> : <WindowFrame>{isSetup ? <LoanSetupWindow /> : isKyc ? <KycWindow /> : isPar ? <ParWindow /> : isListing ? <ListingWindow /> : <LoanApplicationWindow />}</WindowFrame>}{!isUser && <CloseOnEscape what={isSetup ? 'Loan Setup' : isLoanView ? 'loan' : isKyc ? 'KYC' : isPar ? 'Portfolio at Risk' : isListing ? 'transaction listing' : 'loan application'} />}</SessionGate> : <App />}
           <Notices />
           <DownloadProgress />
         </AppThemeProvider>

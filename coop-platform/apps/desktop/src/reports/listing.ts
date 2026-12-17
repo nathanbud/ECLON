@@ -1,4 +1,4 @@
-import type { ListingLine } from '../api/transactionListing'
+import type { ListingLine, ListingRequest } from '../api/transactionListing'
 
 /** Pure helpers for the transaction listing: nesting the lines into groups with their totals, and the CSV file. */
 
@@ -56,4 +56,30 @@ export function listingCsv(title: string, note: string, rows: ListingRow[], expl
       String(r.debit), String(r.credit), r.kind === 'line' ? '' : String(r.count), l?.tag ?? '', l?.people ?? '']
   })
   return [cell(title), cell(note), '', head.map(cell).join(','), ...body.map((x) => x.map(cell).join(','))].join('\r\n')
+}
+
+/** The choices of a run: what the server reads, and how the window shows it. */
+export interface ListingForm extends ListingRequest {
+  title: string
+  showExplanation: boolean
+  groupBy: string[]
+  /** the groupings' names, in order, for the headings */
+  groupLabels: string[]
+  totalsOnly: boolean
+}
+
+/** The part the server reads. */
+export function toListingRequest(f: ListingForm): ListingRequest {
+  const { title: _t, showExplanation: _s, groupBy: _g, groupLabels: _l, totalsOnly: _o, ...req } = f
+  return req
+}
+
+/** The choices from a report window's address (#/transaction-listing?f=…), or null when they are missing or broken. */
+export function readListingForm(hash: string): ListingForm | null {
+  try {
+    const f = JSON.parse(new URLSearchParams(hash.split('?')[1] ?? '').get('f') ?? 'null') as ListingForm | null
+    return f && typeof f.from === 'string' && typeof f.to === 'string' && Array.isArray(f.groupBy) && Array.isArray(f.groupLabels) ? f : null
+  } catch {
+    return null
+  }
 }

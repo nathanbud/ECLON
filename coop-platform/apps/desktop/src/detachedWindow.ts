@@ -1,6 +1,7 @@
 import { adoptCredentials, currentCredentials } from './api'
 import { MENU_BLOCKERS, menuKey } from './nav/menuKey'
 import { unsavedWork } from './leaveGuard'
+import type { ListingForm } from './reports/listing'
 
 const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
@@ -25,6 +26,9 @@ export const USER_SIZE = { w: 1240, h: 820 }
 
 export const PAR_ROUTE = '#/par'
 export const PAR_SIZE = { w: 1180, h: 780 }
+
+export const LISTING_ROUTE = '#/transaction-listing'
+export const LISTING_SIZE = { w: 1280, h: 820 }
 
 export const SEARCH_SIZE = { w: 560, h: 640 }
 export const FORM_SIZE = { w: 1120, h: 780 }
@@ -130,6 +134,23 @@ export function openParWindow(part: ParPart, branchCode: number, asOf: string): 
       url: `index.html${hash}`, title, visible: false, width: PAR_SIZE.w, height: PAR_SIZE.h, minWidth: 640, minHeight: 420, decorations: false, center: true,
     })
     w.once('tauri://error', (e) => console.error('Could not open the portfolio at risk window', e))
+  })
+  return true
+}
+
+/**
+ * Opens the transaction listing's result in a window of its own for the choices given (Run report); a window per run, so several can sit side by side.
+ * Returns false when the window could not be opened.
+ */
+export function openListingWindow(form: ListingForm): boolean {
+  const hash = `${LISTING_ROUTE}?${new URLSearchParams({ f: JSON.stringify(form) })}`
+  const title = `${form.title} (${form.from} to ${form.to})`
+  if (!inTauri) return window.open(`${window.location.pathname}${hash}`, '_blank', `popup,width=${LISTING_SIZE.w},height=${LISTING_SIZE.h}`) != null
+  import('@tauri-apps/api/webviewWindow').then(({ WebviewWindow }) => {
+    const w = new WebviewWindow(`listing-${Date.now()}`, {
+      url: `index.html${hash}`, title, visible: false, width: LISTING_SIZE.w, height: LISTING_SIZE.h, minWidth: 720, minHeight: 480, decorations: false, center: true,
+    })
+    w.once('tauri://error', (e) => console.error('Could not open the transaction listing window', e))
   })
   return true
 }

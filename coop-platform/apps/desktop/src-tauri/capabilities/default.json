@@ -9,6 +9,7 @@
     "loanview-*",
     "kyc-*",
     "par-*",
+    "listing-*",
     "user-*"
   ],
   "permissions": [
