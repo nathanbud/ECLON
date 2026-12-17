@@ -225,9 +225,10 @@ class ReportsTest {
             assertTrue(!some.rows().isEmpty() && some.rows().size() <= all.rows().size());
             assertTrue(some.rows().stream().allMatch((r) -> ((String) r.get(1)).toLowerCase().contains(part.toLowerCase())));
             String status = (String) all.rows().get(0).get(2);
-            assertTrue(run("members-listing", "status", status).rows().stream().allMatch((r) -> status.equals(r.get(2))));
+            assertTrue(run("members-listing", "status", status.toUpperCase()).rows().stream().allMatch((r) -> status.equals(r.get(2))), "a status is found whatever its case");
         }
         assertEquals("Cruz, Ana B Jr.", MembershipReports.memberName("Cruz ", "Ana", "B", "Jr.", null));
+        assertEquals("Dela Cruz, Juan Bautista III", MembershipReports.memberName("DELA CRUZ", "JUAN", "BAUTISTA", "III", null));
         assertEquals("Farmers Group", MembershipReports.memberName(" ", null, null, null, "Farmers Group"));
     }
 

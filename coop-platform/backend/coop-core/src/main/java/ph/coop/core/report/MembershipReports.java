@@ -62,7 +62,7 @@ class MembershipReports implements Provider {
                         """, (rs, i) -> new Object[] {rs.getString(1), rs.getLong(2)}, ph.coop.core.db.HomeBranch.code());
                 long total = data.stream().mapToLong((d) -> (Long) d[1]).sum();
                 List<List<Object>> rows = new ArrayList<>();
-                for (Object[] d : data) rows.add(row(d[0], d[1], pct(BigDecimal.valueOf((Long) d[1]), BigDecimal.valueOf(total))));
+                for (Object[] d : data) rows.add(row(ProperCase.address((String) d[0]), d[1], pct(BigDecimal.valueOf((Long) d[1]), BigDecimal.valueOf(total))));
                 long dead = jdbc.queryForObject("SELECT COUNT(*) FROM client WHERE ClientIDBrCode = ? AND DateDeceased IS NOT NULL", Long.class, ph.coop.core.db.HomeBranch.code());
                 return new Table(List.of(text("status", "Status"), number("members", "Members"), percent("share", "Share")), rows, row("Total", total, new BigDecimal("100.00")),
                     dead + " of these members are recorded as deceased. Applicants (New) and disapproved ones are listed apart from active members.");
@@ -148,14 +148,14 @@ class MembershipReports implements Provider {
             List<String> address = new ArrayList<>();
             for (String k : new String[] {"ResAddHouseNo", "ResAddStreet", "ResAddSubdivision", "ResAddBarangay", "ResAddCity", "ResAddProvince"}) {
                 String v = rs.getString(k);
-                if (v != null && !v.isBlank()) address.add(v.trim());
+                if (v != null && !v.isBlank()) address.add(ProperCase.address(v));
             }
             BigDecimal[] h = held.getOrDefault(id, new BigDecimal[] {BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
             for (int i = 0; i < sum.length; i++) sum[i] = sum[i].add(h[i]);
             rows.add(row(id, who, st, rs.getTimestamp("DateOpened") == null ? null : rs.getTimestamp("DateOpened").toLocalDateTime().toLocalDate().toString(),
                 word(genders, rs.getObject("Gender"), ""), born == null ? null : born.toString(),
                 born == null || born.isAfter(asOf) ? null : Period.between(born, asOf).getYears(), word(civil, rs.getObject("CivilStatus"), ""),
-                String.join(", ", address), trim(rs.getString("CellNum")), trim(rs.getString("EmailAddress")), word(depts, rs.getObject("ClientDEPT"), ""),
+                String.join(", ", address), trim(rs.getString("CellNum")), trim(rs.getString("EmailAddress")).toLowerCase(Locale.ROOT), word(depts, rs.getObject("ClientDEPT"), ""),
                 h[0], h[1], h[2], h[4].intValue(), h[3]));
         }, br);
         return new Table(List.of(number("id", "Member no."), text("name", "Name"), text("status", "Status"), date("joined", "Joined"), text("gender", "Gender"),
@@ -169,7 +169,7 @@ class MembershipReports implements Provider {
 
     private Map<Integer, String> lookup(String sql) {
         Map<Integer, String> out = new HashMap<>();
-        jdbc.query(sql, (rs) -> { if (rs.getString(2) != null) out.put(rs.getInt(1), rs.getString(2).trim()); });
+        jdbc.query(sql, (rs) -> { if (rs.getString(2) != null) out.put(rs.getInt(1), ProperCase.address(rs.getString(2))); });
         return out;
     }
 
@@ -183,14 +183,17 @@ class MembershipReports implements Provider {
         return s == null ? "" : s.trim();
     }
 
-    /** "Last, First Middle Suffix", or the account name of a member that is not a person. */
+    /**
+     * "Last, First Middle Suffix" in proper case ({@link ProperCase#name}), or the account name of a member that is not a person, kept as typed (its acronyms
+     * are not names).
+     */
     static String memberName(String last, String first, String middle, String suffix, String account) {
-        String l = trim(last), f = trim(first);
+        String l = ProperCase.name(trim(last)), f = ProperCase.name(trim(first)), m = ProperCase.name(trim(middle)), x = ProperCase.name(trim(suffix));
         if (l.isEmpty() && f.isEmpty()) return trim(account).isEmpty() ? "(no name)" : trim(account);
         StringBuilder b = new StringBuilder(l);
         if (!f.isEmpty()) b.append(l.isEmpty() ? "" : ", ").append(f);
-        if (!trim(middle).isEmpty()) b.append(' ').append(trim(middle));
-        if (!trim(suffix).isEmpty()) b.append(' ').append(trim(suffix));
+        if (!m.isEmpty()) b.append(' ').append(m);
+        if (!x.isEmpty()) b.append(' ').append(x);
         return b.toString();
     }
 }
