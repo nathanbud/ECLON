@@ -1,7 +1,7 @@
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Typography } from '@mui/material'
 import { useEffect, useState, type ReactNode } from 'react'
 import { closeThisWindow } from '../detachedWindow'
-import { appBackground } from '../glass'
+import { appBackground, printPlain } from '../glass'
 import { unsavedWork } from '../leaveGuard'
 import { titleBar } from '../titleBar'
 import { useThisWindow } from '../thisWindow'
@@ -41,14 +41,14 @@ export default function WindowFrame({ title, tools, children }: { title?: string
   }, [])
 
   return (
-    <Box sx={(t) => ({ height: '100dvh', display: 'flex', flexDirection: 'column', background: appBackground(t) })}>
-      <Box component="nav" aria-label="Title bar" {...DRAG} sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 1, pl: 1.5, pr: 0, flexShrink: 0, ...titleBar(t) })}>
+    <Box sx={(t) => ({ height: '100dvh', display: 'flex', flexDirection: 'column', background: appBackground(t), ...printPlain })}>
+      <Box component="nav" aria-label="Title bar" className="no-print" {...DRAG} sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 1, pl: 1.5, pr: 0, flexShrink: 0, ...titleBar(t) })}>
         <Typography {...DRAG} variant="subtitle2" component="span" noWrap sx={{ minWidth: 0, flexShrink: 1 }}>{title ?? named}</Typography>
         {tools}
         <Box {...DRAG} sx={{ flex: 1, alignSelf: 'stretch' }} />
         <WindowButtons maximized={frame.maximized} onMinimize={frame.onMinimize} onMaximize={frame.onMaximize} onClose={close} />
       </Box>
-      <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>{children}</Box>
+      <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', ...printPlain }}>{children}</Box>
       <Dialog open={asking != null} onClose={() => setAsking(null)} maxWidth="xs" fullWidth aria-labelledby="close-frame-title">
         <DialogTitle id="close-frame-title">Close this window?</DialogTitle>
         <DialogContent><DialogContentText>{asking}</DialogContentText></DialogContent>

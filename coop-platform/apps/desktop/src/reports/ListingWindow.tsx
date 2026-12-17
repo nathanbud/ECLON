@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { FiChevronDown, FiChevronRight, FiDownload, FiFileText, FiGrid, FiPrinter, FiRefreshCw } from 'react-icons/fi'
 import { logExport } from '../api/privacy'
 import { downloadListing, runListing, type ListingResult } from '../api/transactionListing'
-import { appBackground, glass } from '../glass'
+import { appBackground, glass, printPlain } from '../glass'
 import { Alert } from '../ui/Alert'
 import { saveDownload } from '../ui/download'
 import { money } from '../ui/format'
@@ -31,7 +31,7 @@ export default function ListingWindow() {
   useEffect(() => { document.title = form ? `${form.title} (${form.from} to ${form.to})` : 'Transaction listing' }, [form])
 
   return (
-    <Box component="main" sx={(t) => ({ minHeight: '100%', p: 2, display: 'flex', flexDirection: 'column', gap: 1.5, background: appBackground(t) })}>
+    <Box component="main" sx={(t) => ({ minHeight: '100%', p: 2, display: 'flex', flexDirection: 'column', gap: 1.5, background: appBackground(t), ...printPlain })}>
       {!form
         ? <Alert severity="error">This window was opened without the report&apos;s choices. Close it and press Run report again in Reports &gt; Transaction listing.</Alert>
         : (
@@ -41,7 +41,7 @@ export default function ListingWindow() {
                 {run.isFetching && run.data ? 'Running…' : 'Refresh'}
               </Button>
             </Box>
-            <Box sx={(t) => ({ flex: 1, minHeight: 0, overflow: 'auto', p: 1.5, ...glass(t) })}>
+            <Box sx={(t) => ({ flex: 1, minHeight: 0, overflow: 'auto', p: 1.5, ...glass(t), ...printPlain })}>
               <LoadingBlock q={run} what="the transaction listing" />
               {run.data && <Result r={run.data} rows={rows} form={form} folded={folded} setFolded={setFolded} showAll={showAll} onShowAll={() => setShowAll(true)} />}
             </Box>

@@ -90,3 +90,14 @@ export function glass(t: Theme, { elevated = false }: { elevated?: boolean } = {
       : (elevated ? '0 1px 2px rgba(20,50,35,0.05), 0 4px 12px rgba(20,50,35,0.05)' : '0 1px 1px rgba(20,50,35,0.04)'),
   } as const
 }
+
+/**
+ * On paper a window's surfaces are plain: no background, glass, shadow, padding or scrolling, black on white (white is paper, DESIGN.md), so printing a
+ * report window prints only the report and all of it, not a box cut at the window's height.
+ */
+export const printPlain = {
+  '@media print': {
+    background: 'none', backdropFilter: 'none', boxShadow: 'none', border: 0, p: 0, m: 0,
+    overflow: 'visible', height: 'auto', minHeight: 0, maxHeight: 'none', color: '#000', bgcolor: '#fff',
+  },
+} as const

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { FiPrinter, FiRefreshCw } from 'react-icons/fi'
 import { getPortfolioAtRisk } from '../api/par'
 import { PAR_PART_TITLES, type ParPart } from '../detachedWindow'
-import { appBackground, glass } from '../glass'
+import { appBackground, glass, printPlain } from '../glass'
 import { Alert } from '../ui/Alert'
 import { LoadingBlock } from '../ui/Loading'
 import { AgeView, DosriView, PastDueView, TypesView } from './parViews'
@@ -41,7 +41,7 @@ export default function ParWindow() {
   const listHeight = Math.max(240, height - 190)
 
   return (
-    <Box component="main" sx={(t) => ({ minHeight: '100%', p: 2, display: 'flex', flexDirection: 'column', gap: 1.5, background: appBackground(t) })}>
+    <Box component="main" sx={(t) => ({ minHeight: '100%', p: 2, display: 'flex', flexDirection: 'column', gap: 1.5, background: appBackground(t), ...printPlain })}>
       {!valid
         ? <Alert severity="error">This window was opened without a part of the report, a branch or a date. Close it and open it again from Reports &gt; Portfolio at Risk.</Alert>
         : (
@@ -58,7 +58,7 @@ export default function ParWindow() {
                 <Button startIcon={<FiPrinter />} disabled={!r} onClick={() => window.print()}>Print</Button>
               </Box>
             </Box>
-            <Box sx={(t) => ({ flex: 1, minHeight: 0, overflow: 'auto', p: 1.5, ...glass(t) })}>
+            <Box sx={(t) => ({ flex: 1, minHeight: 0, overflow: 'auto', p: 1.5, ...glass(t), ...printPlain })}>
               <LoadingBlock q={run} what="the portfolio at risk" />
               {r && (
                 <Box id="report-result">
