@@ -201,6 +201,37 @@ class ReportsTest {
     }
 
     @Test
+    void theMembershipListingHasEveryMemberWithTheirBalancesAndItsTotalsAddUp() {
+        Table all = run("members-listing", "asOf", "2025-03-31");
+        long members = jdbc.queryForObject("SELECT COUNT(*) FROM client WHERE ClientIDBrCode = ?", Long.class, ph.coop.core.db.HomeBranch.code());
+        assertEquals(members, all.rows().size(), "one row per member of the office");
+        assertEquals(17, all.columns().size());
+        // each money column's total is the sum of its rows (share capital, savings, time deposits, loan balance)
+        for (int c : new int[] {12, 13, 14, 16}) {
+            final int col = c;
+            BigDecimal sum = all.rows().stream().map((r) -> money(r.get(col))).reduce(BigDecimal.ZERO, BigDecimal::add);
+            assertEquals(0, sum.compareTo(money(all.totals().get(col))), all.columns().get(col).label());
+        }
+        // the savings column is the savings ledger's credit balance for the office's members on that date
+        BigDecimal ledger = jdbc.queryForObject("""
+                SELECT COALESCE(-SUM(d.AMT), 0) FROM sldtl d WHERE d.SL_BRCODE = ? AND d.SLC_CODE = 22 AND d.SLE_CODE = 11 AND d.TR_DATE <= ?
+                  AND EXISTS (SELECT 1 FROM client c WHERE c.ClientIDBrCode = d.SL_BRCODE AND c.ClientID = d.SL_CLIENTID)
+                """, BigDecimal.class, ph.coop.core.db.HomeBranch.code(), java.sql.Date.valueOf("2025-03-31"));
+        assertEquals(0, ledger.setScale(2, java.math.RoundingMode.HALF_UP).compareTo(money(all.totals().get(13)).setScale(2, java.math.RoundingMode.HALF_UP)), "savings agree with the ledger");
+        if (!all.rows().isEmpty()) {
+            String who = (String) all.rows().get(0).get(1);
+            String part = who.substring(0, Math.min(4, who.length()));
+            Table some = run("members-listing", "asOf", "2025-03-31", "name", part.toLowerCase());
+            assertTrue(!some.rows().isEmpty() && some.rows().size() <= all.rows().size());
+            assertTrue(some.rows().stream().allMatch((r) -> ((String) r.get(1)).toLowerCase().contains(part.toLowerCase())));
+            String status = (String) all.rows().get(0).get(2);
+            assertTrue(run("members-listing", "status", status).rows().stream().allMatch((r) -> status.equals(r.get(2))));
+        }
+        assertEquals("Cruz, Ana B Jr.", MembershipReports.memberName("Cruz ", "Ana", "B", "Jr.", null));
+        assertEquals("Farmers Group", MembershipReports.memberName(" ", null, null, null, "Farmers Group"));
+    }
+
+    @Test
     void badParametersAreRefused() {
         assertThrows(ResponseStatusException.class, () -> run("members-growth", "from", "2026-02-30"));
         assertThrows(ResponseStatusException.class, () -> run("daily-sales", "from", "2026-05-01", "to", "2026-04-01"));
