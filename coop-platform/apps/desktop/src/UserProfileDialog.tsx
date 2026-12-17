@@ -414,8 +414,13 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
                 ? <UserRolesPanel key={username} username={username} roles={profile.roles} enabled={profile.enabled} self={self} editing={editing} />
                 : key === 'transaction-types' ? (
                   <TransactionTypesPanel username={username} changes={trans} editing={editing} change={setTrans} />
+                ) : key === 'receivables' ? (
+                  // the loan steps and working alone side by side; one under the other in a narrow window
+                  <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '12px', alignItems: 'start' }}>
+                    <Sections sections={profile.tabs[key] ?? []} />
+                    <LoansAloneCard username={username} enabled={profile.enabled} self={self} editing={editing} />
+                  </Box>
                 ) : <Sections sections={profile.tabs[key] ?? []} />}
-              {key === 'receivables' && <LoansAloneCard username={username} enabled={profile.enabled} self={self} editing={editing} />}
               {key !== 'transaction-types' && (
                 <Typography variant="body2" sx={{ mt: 2 }} color="text.secondary">
                   Changes saved here are recorded in the audit log.
