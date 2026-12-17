@@ -64,8 +64,10 @@ public class ServerErrors {
      */
     @ExceptionHandler(AuthorizationDeniedException.class)
     public ResponseEntity<Map<String, Object>> roleNeeded(AuthorizationDeniedException ex, HttpServletRequest request) throws AuthorizationDeniedException {
-        AccessNeeded need = ex.getAuthorizationResult() instanceof ExpressionAuthorizationDecision d
-            ? AccessNeeded.role(d.getExpression().getExpressionString(), UserAccountController.GRANTABLE_ROLES) : null;
+        String check = ex.getAuthorizationResult() instanceof ExpressionAuthorizationDecision d ? d.getExpression().getExpressionString() : null;
+        Principal who = request.getUserPrincipal();
+        LOG.info("Refused {} {} for {}: {}", request.getMethod(), request.getRequestURI(), who == null ? "nobody" : who.getName(), check);
+        AccessNeeded need = check == null ? null : AccessNeeded.role(check, UserAccountController.GRANTABLE_ROLES);
         if (need == null) throw ex;
         return accessNeeded(need, request);
     }
