@@ -203,7 +203,7 @@ function Signed() {
             {view === 'loansetup' && <LoanSetupPage key="types" />}
             {view === 'amortization' && <LoanSetupPage key="amortization" initialTab="amortization" />}
             {view === 'settings' && <SettingsPage onOpen={(v, t) => navigate(v, t, true)} />}
-            {view === 'frontoffice' && <FrontOfficePage onBusinessDay={() => navigate('businessday')} />}
+            {view === 'frontoffice' && <FrontOfficePage key={tab ?? ''} initialTab={tab} onBusinessDay={() => navigate('businessday')} />}
             {view === 'loans' && <LoanModulePage />}
             {view === 'procurement' && <ProcurementPage key={tab ?? ''} initialTab={tab} />}
             {view === 'inventory' && <InventoryPage key={tab ?? ''} initialTab={tab} />}

@@ -212,14 +212,14 @@ class InboxController implements ph.coop.core.connection.OnConnectionSwitch {
 
         // release vouchers (Cash Voucher, type 21: loan releases, share withdrawals, time deposit pay-outs) approved by one person and posted by another
         if (st != null && st.frontOffice() && st.mayNew().contains(21)) {
-            out.addAll(vouchers(st, 2, 21, "release voucher", "frontoffice", null, "AND NOT (1 = 1 " + GENERAL + ")"));
+            out.addAll(vouchers(st, 2, 21, "release voucher", "frontoffice", "disburse", "AND NOT (1 = 1 " + GENERAL + ")"));
             // general Cash Vouchers (an expense to pay someone), and Check Vouchers paid by the cooperative's cheque: the same three people
-            out.addAll(vouchers(st, 2, 21, "cash voucher", "frontoffice", null, GENERAL));
+            out.addAll(vouchers(st, 2, 21, "cash voucher", "frontoffice", "disburse", GENERAL));
         }
-        if (st != null && st.frontOffice() && st.mayNew().contains(22)) out.addAll(vouchers(st, 2, 22, "check voucher", "frontoffice", null, GENERAL));
+        if (st != null && st.frontOffice() && st.mayNew().contains(22)) out.addAll(vouchers(st, 2, 22, "check voucher", "frontoffice", "disburse", GENERAL));
         // dividend vouchers, and time deposit accruals, approved by a second person and posted by a third
         if (st != null && st.mayNew().contains(54)) out.addAll(vouchers(st, 6, 54, "dividend voucher", "dividends", null));
-        if (st != null && st.mayNew().contains(52)) out.addAll(vouchers(st, 8, 52, "accrual voucher", "frontoffice", null));
+        if (st != null && st.mayNew().contains(52)) out.addAll(vouchers(st, 8, 52, "accrual voucher", "frontoffice", "tdaccrual"));
 
         // dividend distributions: to review (not the preparer), and approved ones whose vouchers are not made yet
         if ((admin || (st != null && st.mayNew().contains(54))) && has("ecis_distribution_batch")) {

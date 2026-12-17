@@ -239,14 +239,14 @@ function BusinessDayNotice({ onOpen }: { onOpen?: () => void }) {
   return null
 }
 
-export default function FrontOfficePage({ onBusinessDay }: { onBusinessDay?: () => void } = {}) {
+export default function FrontOfficePage({ onBusinessDay, initialTab }: { onBusinessDay?: () => void; initialTab?: string } = {}) {
   const qc = useQueryClient()
   const me = useMe()
   const off = useFeaturesOff()
   const { data: setup, error, isLoading } = useQuery({ queryKey: ['fo-setup'], queryFn: getFoSetup, staleTime: 5 * 60_000 })
   const { data: lk } = useQuery({ queryKey: ['lookups'], queryFn: getLookups, staleTime: 300_000 /* re-read every 5 minutes, like the server, so a value added to a lookup table appears */ })
 
-  const [tab, setTab] = useState('accounts')
+  const [tab, setTab] = useState(initialTab ?? 'accounts')
   const [shown, setShown] = useState<Shown>({ kind: 'none' })
   const [form, setForm] = useState<FoForm | null>(null)
   const [dirty, setDirty] = useState(false)

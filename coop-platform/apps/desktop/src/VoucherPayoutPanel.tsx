@@ -39,7 +39,7 @@ export function VoucherPayoutPanel() {
         {lookup !== null && <Button onClick={() => { setLookup(null); setClientText('') }}>Show those waiting</Button>}
       </Box>
       {found.error && lookup !== null && <Alert severity="error" sx={{ mb: 1 }}>{(found.error as Error).message}</Alert>}
-      {rows.length === 0 && <Typography sx={{ py: 2 }} color="text.secondary">{lookup !== null ? 'This member has no money waiting in a vouchers-payable account.' : 'Nobody has money waiting from a recent voucher. Look a member up by member number.'}</Typography>}
+      {rows.length === 0 && <Typography sx={{ py: 2 }} color="text.secondary">{lookup !== null ? 'This member has no money waiting in a vouchers-payable account.' : 'Nobody has money waiting yet. A loan shows here once its release voucher is posted (Loan releases waiting, on the left). Or look a member up by member number.'}</Typography>}
       {rows.map((r) => (
         <Box key={`${r.clientId}-${r.refNo}`} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 0.9, borderTop: '1px solid', borderColor: 'divider' }}>
           <Box sx={{ flex: 1, minWidth: 0 }}>
