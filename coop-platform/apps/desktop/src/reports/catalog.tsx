@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import {
+  FiRepeat,
   FiActivity, FiAlertTriangle, FiArchive, FiBarChart2, FiBox, FiCalendar, FiCheckSquare, FiClock, FiDatabase, FiFileText, FiGrid, FiLayers, FiList,
   FiPackage, FiPercent, FiRefreshCw, FiRotateCcw, FiSettings, FiShield, FiShoppingCart, FiTag, FiTrendingDown, FiTrendingUp, FiUserCheck, FiUsers,
 } from 'react-icons/fi'
@@ -45,6 +46,7 @@ const ICONS: Record<string, ReactNode> = {
   'general-ledger': <FiList />, 'journal-listing': <FiFileText />, 'fixed-assets-vs-ledger': <FiCheckSquare />,
   'loan-portfolio': <FiTrendingUp />, 'loan-status': <FiActivity />, 'loan-par': <FiAlertTriangle />, 'loan-delinquent': <FiTrendingDown />,
   'loan-maturity': <FiCalendar />, 'loan-releases': <PesoIcon />, 'loan-payments': <FiArchive />, 'loan-collection': <FiPercent />,
+  'transaction-register': <FiRepeat />, 'transactions-by-type': <FiLayers />,
   'members-status': <FiUserCheck />, 'members-growth': <FiUsers />,
   'stock-balance': <FiBox />, 'stock-movement': <FiLayers />, 'low-stock': <FiAlertTriangle />, 'stock-valuation': <FiDatabase />, 'count-variance': <FiCheckSquare />,
   'daily-sales': <FiShoppingCart />, 'sales-by-product': <FiPackage />, 'sales-by-store': <FiBarChart2 />, 'pos-discounts': <FiTag />, 'pos-returns': <FiRotateCcw />,
@@ -53,7 +55,7 @@ const ICONS: Record<string, ReactNode> = {
 
 /** Reports a regulator or auditor asks for: they check the books against the members' accounts or rate the portfolio's risk. */
 const COMPLIANCE = new Set(['loan-par', 'loan-delinquent', 'fixed-assets-vs-ledger'])
-const FINANCIAL_GROUPS = new Set(['Accounting', 'Loans', 'Receivables', 'Savings', 'Share capital'])
+const FINANCIAL_GROUPS = new Set(['Accounting', 'Loans', 'Receivables', 'Savings', 'Share capital', 'Transactions'])
 
 export function categoryOf(id: string, group: string): Category {
   if (COMPLIANCE.has(id)) return 'compliance'

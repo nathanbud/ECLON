@@ -100,6 +100,17 @@ class ReportsTest {
     }
 
     @Test
+    void theTransactionRegisterAndItsSummaryByTypeAgree() {
+        String[] month = {"from", "2025-03-01", "to", "2025-03-31"};
+        Table reg = run("transaction-register", month), byType = run("transactions-by-type", month);
+        wellFormed(reg);
+        wellFormed(byType);
+        assertEquals(reg.rows().size(), ((Number) byType.totals().get(1)).intValue(), "one transaction per register line");
+        assertEquals(0, money(reg.totals().get(6)).compareTo(money(byType.totals().get(3))), "the same amount");
+        assertThrows(ResponseStatusException.class, () -> run("transaction-register", "type", "abc"));
+    }
+
+    @Test
     void badParametersAreRefused() {
         assertThrows(ResponseStatusException.class, () -> run("members-growth", "from", "2026-02-30"));
         assertThrows(ResponseStatusException.class, () -> run("daily-sales", "from", "2026-05-01", "to", "2026-04-01"));
