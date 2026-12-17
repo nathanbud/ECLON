@@ -178,6 +178,29 @@ class ReportsTest {
     }
 
     @Test
+    void everyReportSavesAsExcelAndPdfWithTheServersTotals() throws Exception {
+        Map<String, String> month = Map.of("from", "2025-03-01", "to", "2025-03-31");
+        Table reg = run("transaction-register", "from", "2025-03-01", "to", "2025-03-31");
+        var xlsx = reports.file("transaction-register", "xlsx", month, admin());
+        try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(xlsx.getBody()))) {
+            var sheet = book.getSheetAt(0);
+            assertEquals(org.apache.poi.ss.usermodel.HorizontalAlignment.CENTER, sheet.getRow(0).getCell(0).getCellStyle().getAlignment(), "the letterhead is centred");
+            var totals = sheet.getRow(sheet.getLastRowNum() - (reg.note() == null || reg.note().isBlank() ? 0 : 2));
+            assertEquals("Total", totals.getCell(0).getStringCellValue());
+            assertEquals(money(reg.totals().get(6)).doubleValue(), totals.getCell(6).getNumericCellValue(), 0.005, "the file's total is the report's");
+        }
+        // every report the administrator sees makes a PDF with its defaults (the loan reports scan the whole loan ledger, so they are left to their own test)
+        for (var info : reports.list(admin())) {
+            if (info.group().equals("Loans")) continue;
+            Map<String, String> defaults = new HashMap<>();
+            if (info.id().equals("general-ledger")) defaults.put("account", "10001");
+            var pdf = reports.file(info.id(), "pdf", defaults, admin());
+            assertEquals("%PDF", new String(pdf.getBody(), 0, 4, java.nio.charset.StandardCharsets.US_ASCII), info.id());
+        }
+        assertEquals("From: 2025-03-01 · To: 2025-03-31", ReportController.choices(reports.list(admin()).stream().filter((i) -> i.id().equals("transaction-register")).findFirst().orElseThrow(), month));
+    }
+
+    @Test
     void badParametersAreRefused() {
         assertThrows(ResponseStatusException.class, () -> run("members-growth", "from", "2026-02-30"));
         assertThrows(ResponseStatusException.class, () -> run("daily-sales", "from", "2026-05-01", "to", "2026-04-01"));

@@ -9,6 +9,8 @@ import ReportsPage from './ReportsPage'
 
 let me: Partial<Me> = { username: 'acct', name: 'Accountant', roles: ['ROLE_ACCOUNTANT'], admin: false, branchCode: 1 }
 vi.mock('./session', () => ({ useMe: () => me as Me }))
+const openReport = vi.fn((..._a: unknown[]) => true)
+vi.mock('./detachedWindow', () => ({ openReportWindow: (...a: unknown[]) => openReport(...a) }))
 vi.mock('./reports/PortfolioAtRisk', () => ({ default: () => <h1>Portfolio at Risk</h1> }))
 vi.mock('./reports/ReceivablesAging', () => ({ default: () => <h1>Aging of receivables</h1> }))
 vi.mock('./reports/SlReconciliation', () => ({ default: () => <h1>SL reconciliation</h1> }))
@@ -41,6 +43,7 @@ describe('Reports', () => {
     me = { username: 'acct', name: 'Accountant', roles: ['ROLE_ACCOUNTANT'], admin: false, branchCode: 1 }
     reports = async () => REPORTS
     run.mockReset()
+    openReport.mockClear()
     localStorage.clear()
   })
 
@@ -75,23 +78,21 @@ describe('Reports', () => {
     expect(screen.getAllByRole('button', { name: /^Open / })).toHaveLength(8)
   })
 
-  it('opens a server report from its card with its form, runs it and goes back through the trail', async () => {
-    run.mockResolvedValue({ info: REPORTS[0], table: { columns: [{ key: 'type', label: 'Loan type', type: 'text' }, { key: 'bal', label: 'Outstanding', type: 'money' }], rows: [['Regular', 1500]], totals: null, note: null }, ranAt: '2026-12-11T09:00:00', ranBy: 'acct' })
+  it('opens a server report from its card with its form, opens it in a report window and goes back through the trail', async () => {
     show()
     await userEvent.click(await screen.findByRole('button', { name: 'Open Loan portfolio and outstanding balance' }))
     expect(screen.getByRole('heading', { level: 1, name: 'Loan portfolio and outstanding balance' })).toBeInTheDocument()
     expect(within(menu()).getByRole('button', { name: 'Loan portfolio and outstanding balance' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByLabelText('As of')).toHaveValue('2026-12-11')
-    await userEvent.click(screen.getByRole('button', { name: 'Run' }))
-    expect(run).toHaveBeenCalledWith('loan-portfolio', { asOf: '2026-12-11' })
-    expect(await screen.findByRole('cell', { name: 'Regular' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Run report' }))
+    expect(openReport).toHaveBeenCalledWith({ kind: 'server', id: 'loan-portfolio', title: 'Loan portfolio and outstanding balance', params: { asOf: '2026-12-11' } })
+    expect(run).not.toHaveBeenCalled()
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Where you are' })).getByRole('button', { name: 'Reports' }))
     expect(screen.getByRole('heading', { level: 1, name: 'Reports' })).toBeInTheDocument()
   })
 
   it('offers the list of system users in a person box on F2, and runs the report for the one chosen', async () => {
     reports = async () => [REGISTER]
-    run.mockResolvedValue({ info: REGISTER, table: { columns: [], rows: [], totals: null, note: null }, ranAt: '2026-12-17T10:00:00', ranBy: 'acct' })
     show()
     await userEvent.click(await screen.findByRole('button', { name: 'Open Transaction register' }))
     const box = screen.getByRole('combobox', { name: 'Encoded, approved or posted by (optional)' })
@@ -100,22 +101,22 @@ describe('Reports', () => {
     await userEvent.keyboard('{F2}')
     await userEvent.click(await screen.findByRole('option', { name: /ben/ }))
     expect(box).toHaveValue('ben')
-    await userEvent.click(screen.getByRole('button', { name: 'Run' }))
-    expect(run).toHaveBeenCalledWith('transaction-register', { user: 'ben' })
+    await userEvent.click(screen.getByRole('button', { name: 'Run report' }))
+    expect(openReport).toHaveBeenCalledWith(expect.objectContaining({ id: 'transaction-register', params: { user: 'ben' } }))
   })
 
-  it('lays an opened report out as its header, a Choices card that Enter runs, and a Result card with the row count', async () => {
-    run.mockResolvedValue({ info: REPORTS[0], table: { columns: [{ key: 'type', label: 'Loan type', type: 'text' }], rows: [['Regular'], ['Salary']], totals: null, note: null }, ranAt: '2026-12-11T09:00:00', ranBy: 'acct' })
+  it('lays an opened report out as its header and a Choices card that Enter runs, and says so when the window cannot open', async () => {
     show()
     await userEvent.click(await screen.findByRole('button', { name: 'Open Loan portfolio and outstanding balance' }))
     const trail = screen.getByRole('navigation', { name: 'Where you are' })
     expect(trail).toHaveTextContent('Reports')
     expect(trail).toHaveTextContent('Loans')
-    expect(within(screen.getByRole('region', { name: 'Result' })).getByRole('status')).toHaveTextContent('Not run yet')
+    expect(screen.getByRole('region', { name: 'Choices' })).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText('As of'), '{Enter}')
-    expect(run).toHaveBeenCalledWith('loan-portfolio', { asOf: '2026-12-11' })
-    expect(await screen.findByRole('region', { name: 'Result · 2 rows' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Run again' })).toBeInTheDocument()
+    expect(openReport).toHaveBeenCalledWith(expect.objectContaining({ id: 'loan-portfolio', params: { asOf: '2026-12-11' } }))
+    openReport.mockReturnValueOnce(false)
+    await userEvent.type(screen.getByLabelText('As of'), '{Enter}')
+    expect(await screen.findByText(/The report window could not be opened/)).toBeInTheDocument()
   })
 
   it('keeps the reports opened last at the top of the list, for this person on this computer', async () => {

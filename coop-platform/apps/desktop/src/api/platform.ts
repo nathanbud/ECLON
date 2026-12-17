@@ -11,9 +11,20 @@ export interface ReportResult { info: ReportInfo; table: ReportTable; ranAt: str
 export const listReports = () => getJson<ReportInfo[]>('/api/reports')
 /** The system users, for a report's person box (F2). */
 export const listReportPeople = () => getJson<{ username: string; name: string }[]>('/api/reports/people')
-export const runReport = (id: string, params: Record<string, string>) => {
+/** The choices as a query string, the blank ones left out. */
+const reportQuery = (params: Record<string, string>) => {
   const q = Object.entries(params).filter(([, v]) => v !== '').map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&')
-  return getJson<ReportResult>(`/api/reports/${id}${q ? `?${q}` : ''}`)
+  return q ? `?${q}` : ''
+}
+export const runReport = (id: string, params: Record<string, string>) => getJson<ReportResult>(`/api/reports/${id}${reportQuery(params)}`)
+/**
+ * A report as an Excel workbook or a PDF (legal paper, landscape) for the same choices; the server runs it again, so the file holds its figures. Written to the export
+ * log and the audit log. Also serves the reports with an address of their own (`par`, `sl-reconciliation`), saved as {@code fileName}. Resolves to the file name.
+ */
+export async function downloadReport(id: string, params: Record<string, string>, kind: 'xlsx' | 'pdf', fileName = id): Promise<string> {
+  const name = `${fileName}.${kind}`
+  await saveDownload(name, () => http(`/api/reports/${id}/${kind}${reportQuery(params)}`))
+  return name
 }
 
 // ---- documents (guide phase 16) --------------------------------------------------------------------------------------------

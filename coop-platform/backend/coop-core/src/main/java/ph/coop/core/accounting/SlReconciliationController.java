@@ -11,14 +11,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import ph.coop.core.audit.AuditLog;
+import ph.coop.core.db.Db;
+import ph.coop.core.report.ReportFiles;
+import ph.coop.core.report.TableDocuments;
 
 /**
  * SL to control account reconciliation (Reports > Accounting): for every member account type whose principal posts to the chart (glcontrol, event 11),
@@ -42,11 +47,13 @@ class SlReconciliationController {
 
     private final JdbcTemplate jdbc;
     private final Clock clock;
+    private final Db db;
     private final Map<String, Kept> kept = new ConcurrentHashMap<>();
 
-    SlReconciliationController(JdbcTemplate jdbc, Clock clock) {
+    SlReconciliationController(JdbcTemplate jdbc, Clock clock, Db db) {
         this.jdbc = jdbc;
         this.clock = clock;
+        this.db = db;
     }
 
     private static void check(Authentication auth) {
@@ -71,6 +78,18 @@ class SlReconciliationController {
         AuditLog.write(jdbc, auth.getName(), "report.run", "report", REPORT_ID, null,
             "branch " + branchCode + ", as of " + day + " -> " + r.groups().size() + " groups, " + r.unreconciled() + " unreconciled", null);
         return r;
+    }
+
+    /** The reconciliation as an Excel workbook or a PDF for the branch and date; reuses a run of the last ten minutes, as the window does. */
+    @GetMapping("/{kind:xlsx|pdf}")
+    ResponseEntity<byte[]> file(@PathVariable String kind, @RequestParam(defaultValue = "1") int branchCode, @RequestParam(required = false) LocalDate asOf, Authentication auth) {
+        Response r = run(branchCode, asOf, false, auth);
+        var table = SlReconciliationTables.of(r);
+        String ran = "Run by " + r.ranBy() + " on " + r.ranAt().toString().replace('T', ' ');
+        var heading = new TableDocuments.Heading("SL reconciliation", List.of("As of " + r.asOf() + " · branch " + r.branch(), ran), table.note(), "SL reconciliation · " + ran);
+        var letterhead = ReportFiles.letterhead(jdbc, db);
+        byte[] bytes = kind.equals("pdf") ? TableDocuments.pdf(table, heading, letterhead) : TableDocuments.xlsx(table, heading, letterhead);
+        return ReportFiles.send(jdbc, clock, auth.getName(), REPORT_ID, "SL reconciliation", kind, r.groups().size(), "branch " + r.branch() + ", as of " + r.asOf(), bytes);
     }
 
     private Response compute(int branch, LocalDate day, String by) {

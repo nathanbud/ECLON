@@ -73,13 +73,3 @@ export function toListingRequest(f: ListingForm): ListingRequest {
   const { title: _t, showExplanation: _s, groupBy: _g, groupLabels: _l, totalsOnly: _o, ...req } = f
   return req
 }
-
-/** The choices from a report window's address (#/transaction-listing?f=…), or null when they are missing or broken. */
-export function readListingForm(hash: string): ListingForm | null {
-  try {
-    const f = JSON.parse(new URLSearchParams(hash.split('?')[1] ?? '').get('f') ?? 'null') as ListingForm | null
-    return f && typeof f.from === 'string' && typeof f.to === 'string' && Array.isArray(f.groupBy) && Array.isArray(f.groupLabels) ? f : null
-  } catch {
-    return null
-  }
-}

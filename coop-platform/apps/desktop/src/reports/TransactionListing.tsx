@@ -3,12 +3,13 @@ import { useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { FiExternalLink, FiX } from 'react-icons/fi'
 import { getListingOptions, type ListingCode, type ListingOptions } from '../api/transactionListing'
-import { openListingWindow } from '../detachedWindow'
+import { openReportWindow } from '../detachedWindow'
 import { LoadingBlock } from '../ui/Loading'
 import { notifyError } from '../ui/notices'
 import { ScreenTitle } from '../appleUi'
 import { isListKey } from '../ui/listKey'
 import type { ListingForm as Form } from './listing'
+import { NO_REPORT_WINDOW } from './window/route'
 
 const MAX_GROUPS = 3
 /** The choices being edited; the grouping names are added when the report runs. */
@@ -17,7 +18,7 @@ type Edit = Omit<Form, 'groupLabels'>
 /**
  * Transaction listing (Reports > Transactions), the old system's TRANSACTION LISTING FILTER ({@code pics/transaction.png}) rebuilt: a period, report title, amount
  * filter, explanation, transaction types, GL accounts and posting tags, up to three nested groupings and Show totals only. Run report opens the result in a window
- * of its own at once (`ListingWindow`), one window per run, so several can be compared side by side.
+ * of its own at once (`window/ListingWindow`), one window per run, so several can be compared side by side.
  */
 export default function TransactionListing() {
   const options = useQuery({ queryKey: ['transaction-listing-options'], queryFn: getListingOptions, staleTime: 5 * 60_000 })
@@ -34,7 +35,7 @@ function ListingScreen({ options }: { options: ListingOptions }) {
   const set = (patch: Partial<Edit>) => setForm((f) => ({ ...f, ...patch }))
   const go = () => {
     const groupLabels = form.groupBy.map((g) => options.groupings.find((x) => x.key === g)?.label ?? g)
-    if (!openListingWindow({ ...form, groupLabels })) notifyError(new Error('The report window could not be opened. Allow pop-ups for this app and press Run report again; nothing was run.'))
+    if (!openReportWindow({ kind: 'listing', form: { ...form, groupLabels } })) notifyError(new Error(NO_REPORT_WINDOW))
   }
 
   return (

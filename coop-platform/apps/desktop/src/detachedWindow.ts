@@ -1,7 +1,7 @@
 import { adoptCredentials, currentCredentials } from './api'
 import { MENU_BLOCKERS, menuKey } from './nav/menuKey'
 import { unsavedWork } from './leaveGuard'
-import type { ListingForm } from './reports/listing'
+import { reportWindowHash, reportWindowTitle, type ReportWindowRequest } from './reports/window/route'
 
 const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
@@ -27,11 +27,28 @@ export const USER_SIZE = { w: 1240, h: 820 }
 export const PAR_ROUTE = '#/par'
 export const PAR_SIZE = { w: 1180, h: 780 }
 
-export const LISTING_ROUTE = '#/transaction-listing'
-export const LISTING_SIZE = { w: 1280, h: 820 }
+export { REPORT_ROUTE } from './reports/window/route'
+export const REPORT_SIZE = { w: 1280, h: 820 }
 
 export const SEARCH_SIZE = { w: 560, h: 640 }
 export const FORM_SIZE = { w: 1120, h: 780 }
+
+interface Size { w: number; h: number }
+
+/**
+ * Opens a window of the app at {@code hash}: a frameless Tauri window labelled {@code <label>-<time>} (the label must be allowed in src-tauri/capabilities), or a pop-up in
+ * a browser. It starts hidden and shows itself once drawn (revealThisWindow). Returns false when the browser blocked the pop-up.
+ */
+function openAppWindow(label: string, hash: string, title: string, size: Size, min: Size, what: string): boolean {
+  if (!inTauri) return window.open(`${window.location.pathname}${hash}`, '_blank', `popup,width=${size.w},height=${size.h}`) != null
+  import('@tauri-apps/api/webviewWindow').then(({ WebviewWindow }) => {
+    const w = new WebviewWindow(`${label}-${Date.now()}`, {
+      url: `index.html${hash}`, title, visible: false, width: size.w, height: size.h, minWidth: min.w, minHeight: min.h, decorations: false, center: true,
+    })
+    w.once('tauri://error', (e) => console.error(`Could not open the ${what} window`, e))
+  })
+  return true
+}
 
 interface Start { branchCode?: number; clientId?: number; typeCode?: number; applicationId?: number }
 
@@ -100,15 +117,7 @@ export function openKycWindow(member: { branchCode: number; clientId: number }):
  * Cancel, colour, window buttons) as its title bar. Returns false when the window could not be opened; the caller then shows it inside the app.
  */
 export function openUserWindow(username: string): boolean {
-  const hash = `${USER_ROUTE}?${new URLSearchParams({ u: username })}`
-  if (!inTauri) return window.open(`${window.location.pathname}${hash}`, '_blank', `popup,width=${USER_SIZE.w},height=${USER_SIZE.h}`) != null
-  import('@tauri-apps/api/webviewWindow').then(({ WebviewWindow }) => {
-    const w = new WebviewWindow(`user-${Date.now()}`, {
-      url: `index.html${hash}`, title: `Account: ${username}`, visible: false, width: USER_SIZE.w, height: USER_SIZE.h, minWidth: 760, minHeight: 520, decorations: false, center: true,
-    })
-    w.once('tauri://error', (e) => console.error('Could not open the account window', e))
-  })
-  return true
+  return openAppWindow('user', `${USER_ROUTE}?${new URLSearchParams({ u: username })}`, `Account: ${username}`, USER_SIZE, { w: 760, h: 520 }, 'account')
 }
 
 /** Tells the main window that a person's account was changed in a window of its own, so the Users list refreshes. */
@@ -127,32 +136,15 @@ export const PAR_PART_TITLES: Record<ParPart, string> = { age: 'By age', types: 
  */
 export function openParWindow(part: ParPart, branchCode: number, asOf: string): boolean {
   const hash = `${PAR_ROUTE}?${new URLSearchParams({ v: part, b: String(branchCode), d: asOf })}`
-  const title = `Portfolio at Risk: ${PAR_PART_TITLES[part]} (${asOf})`
-  if (!inTauri) return window.open(`${window.location.pathname}${hash}`, '_blank', `popup,width=${PAR_SIZE.w},height=${PAR_SIZE.h}`) != null
-  import('@tauri-apps/api/webviewWindow').then(({ WebviewWindow }) => {
-    const w = new WebviewWindow(`par-${part}-${Date.now()}`, {
-      url: `index.html${hash}`, title, visible: false, width: PAR_SIZE.w, height: PAR_SIZE.h, minWidth: 640, minHeight: 420, decorations: false, center: true,
-    })
-    w.once('tauri://error', (e) => console.error('Could not open the portfolio at risk window', e))
-  })
-  return true
+  return openAppWindow(`par-${part}`, hash, `Portfolio at Risk: ${PAR_PART_TITLES[part]} (${asOf})`, PAR_SIZE, { w: 640, h: 420 }, 'portfolio at risk')
 }
 
 /**
- * Opens the transaction listing's result in a window of its own for the choices given (Run report); a window per run, so several can sit side by side.
- * Returns false when the window could not be opened.
+ * Run report, on every report screen: opens the report in a window of its own for the choices given; the window runs it, with Refresh, its files (Excel, PDF, CSV)
+ * and Print. A window per run, so several can sit side by side. Returns false when the window could not be opened (nothing was run).
  */
-export function openListingWindow(form: ListingForm): boolean {
-  const hash = `${LISTING_ROUTE}?${new URLSearchParams({ f: JSON.stringify(form) })}`
-  const title = `${form.title} (${form.from} to ${form.to})`
-  if (!inTauri) return window.open(`${window.location.pathname}${hash}`, '_blank', `popup,width=${LISTING_SIZE.w},height=${LISTING_SIZE.h}`) != null
-  import('@tauri-apps/api/webviewWindow').then(({ WebviewWindow }) => {
-    const w = new WebviewWindow(`listing-${Date.now()}`, {
-      url: `index.html${hash}`, title, visible: false, width: LISTING_SIZE.w, height: LISTING_SIZE.h, minWidth: 720, minHeight: 480, decorations: false, center: true,
-    })
-    w.once('tauri://error', (e) => console.error('Could not open the transaction listing window', e))
-  })
-  return true
+export function openReportWindow(request: ReportWindowRequest): boolean {
+  return openAppWindow('report', reportWindowHash(request), reportWindowTitle(request), REPORT_SIZE, { w: 720, h: 480 }, 'report')
 }
 
 /** Tells the main window that a member's KYC record was saved in a KYC window, so the teller's KYC sign refreshes. */

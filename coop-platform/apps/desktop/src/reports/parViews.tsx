@@ -7,7 +7,7 @@ import { RADIUS } from '../theme'
 import { DataGrid } from '../ui/DataGrid'
 import { money, nameCase, tabular } from '../ui/format'
 import type { GridColumn } from '../ui/gridRules'
-import { bucketColor } from './ReceivablesAging'
+import { bucketColor } from './bucketColor'
 
 /** The Portfolio at Risk report's parts, shown in its tabs and each in a window of its own (`ParWindow`). */
 

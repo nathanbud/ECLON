@@ -30,15 +30,11 @@ describe('transaction listing rows', () => {
   })
 })
 
-describe('the report window address', () => {
-  it('carries the choices to the window and back, and sends the server only what it reads', async () => {
-    const { readListingForm, toListingRequest } = await import('./listing')
+describe('the listing request', () => {
+  it('sends the server only what it reads', async () => {
+    const { toListingRequest } = await import('./listing')
     const form = { from: '2025-03-01', to: '2025-03-31', types: [10], accounts: ['101'], tags: [1], amountOp: '<>', amount: 0, explanation: null,
       encodedBy: [42], approvedBy: [], postedBy: [], title: 'Transactions listing', showExplanation: true, groupBy: ['type'], groupLabels: ['Transaction type'], totalsOnly: false }
-    const back = readListingForm(`#/transaction-listing?${new URLSearchParams({ f: JSON.stringify(form) })}`)
-    expect(back).toEqual(form)
-    expect(Object.keys(toListingRequest(back!)).sort()).toEqual(['accounts', 'amount', 'amountOp', 'approvedBy', 'encodedBy', 'explanation', 'from', 'postedBy', 'tags', 'to', 'types'])
-    expect(readListingForm('#/transaction-listing?f=%7Bbroken')).toBeNull()
-    expect(readListingForm('#/transaction-listing')).toBeNull()
+    expect(Object.keys(toListingRequest(form)).sort()).toEqual(['accounts', 'amount', 'amountOp', 'approvedBy', 'encodedBy', 'explanation', 'from', 'postedBy', 'tags', 'to', 'types'])
   })
 })

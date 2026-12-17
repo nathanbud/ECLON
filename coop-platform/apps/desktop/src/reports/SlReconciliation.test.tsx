@@ -5,9 +5,14 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SlReconciliation as Result } from '../api'
 import { AppThemeProvider } from '../theme'
 import SlReconciliation from './SlReconciliation'
+import ReconWindow from './window/ReconWindow'
 
+const download = vi.fn(async (..._a: unknown[]) => 'sl-reconciliation.pdf')
 const fetchIt = vi.fn<(b: number, d: string, fresh: boolean) => Promise<Result>>()
-vi.mock('../api', async (orig) => ({ ...(await orig<typeof import('../api')>()), getSlReconciliation: (b: number, d: string, f: boolean) => fetchIt(b, d, f), getBranches: async () => [{ code: 1, name: 'Main Office' }] }))
+vi.mock('../api', async (orig) => ({ ...(await orig<typeof import('../api')>()), getSlReconciliation: (b: number, d: string, f: boolean) => fetchIt(b, d, f), downloadReport: (...a: unknown[]) => download(...a), getBranches: async () => [{ code: 1, name: 'Main Office' }] }))
+const openReport = vi.fn((..._a: unknown[]) => true)
+vi.mock('../detachedWindow', () => ({ openReportWindow: (...a: unknown[]) => openReport(...a) }))
+vi.mock('../api/privacy', () => ({ logExport: vi.fn(async () => undefined) }))
 vi.mock('../session', () => ({ useMe: () => ({ username: 'acct', name: 'Accountant', roles: ['ACCOUNTANT'], canEdit: false, canApprove: false, admin: false, mustChangePassword: false, branchCode: 1 }) }))
 
 const result: Result = {
@@ -20,17 +25,25 @@ const result: Result = {
   ],
 }
 
-function show() {
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AppThemeProvider><SlReconciliation /></AppThemeProvider></QueryClientProvider>)
+function wrap(ui: React.ReactNode) {
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AppThemeProvider>{ui}</AppThemeProvider></QueryClientProvider>)
 }
+/** The report window as Run report opens it. */
+const show = () => wrap(<ReconWindow branch={1} asOf="2026-11-20" />)
 
 // Each test sets its own answer (no mockReset before each; see SchemaStatusNotice.test.tsx).
 describe('SL reconciliation', () => {
+  it('Run report opens the report in a window of its own for the branch and date, and runs nothing here', async () => {
+    wrap(<SlReconciliation />)
+    await userEvent.click(screen.getByRole('button', { name: 'Run report' }))
+    expect(openReport).toHaveBeenCalledWith({ kind: 'recon', branch: 1, asOf: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
+    expect(fetchIt).not.toHaveBeenCalled()
+  })
+
   it('runs for the branch and date, and puts the groups that do not reconcile first, opened', async () => {
     fetchIt.mockResolvedValue(result)
     show()
-    await userEvent.click(screen.getByRole('button', { name: 'Run' }))
-    expect(fetchIt).toHaveBeenCalledWith(1, expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), false)
+    expect(fetchIt).toHaveBeenCalledWith(1, '2026-11-20', false)
     expect(await screen.findByText('1 of 2 groups does not reconcile')).toBeInTheDocument()
     const table = screen.getByRole('table', { name: 'SL reconciliation' })
     expect(within(table).getByText('Savings Deposit: SD - Regular')).toBeInTheDocument()
@@ -42,19 +55,25 @@ describe('SL reconciliation', () => {
     expect(await screen.findByRole('table', { name: 'Details of Loans Receivable: Salary Loan' })).toHaveTextContent('Salary loan - current')
   })
 
-  it('says so when everything reconciles, and Run again asks for a fresh run', async () => {
+  it('says so when everything reconciles, and Refresh asks for a fresh run', async () => {
     fetchIt.mockResolvedValue({ ...result, unreconciled: 0, totalDifference: 0, groups: [result.groups[1]] })
     show()
-    await userEvent.click(screen.getByRole('button', { name: 'Run' }))
     expect(await screen.findByText('The group reconciles')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Run again' }))
-    expect(fetchIt).toHaveBeenLastCalledWith(1, expect.any(String), true)
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+    expect(fetchIt).toHaveBeenLastCalledWith(1, '2026-11-20', true)
+  })
+
+  it('saves Excel and PDF from the server for the branch and date of the window', async () => {
+    fetchIt.mockResolvedValue(result)
+    show()
+    await userEvent.click(await screen.findByRole('button', { name: 'PDF' }))
+    expect(download).toHaveBeenLastCalledWith('sl-reconciliation', { branchCode: '1', asOf: '2026-11-20' }, 'pdf', 'sl-reconciliation-2026-11-20')
+    expect(screen.getByRole('button', { name: 'Excel' })).toBeInTheDocument()
   })
 
   it('shows the server\'s reason when it refuses', async () => {
     fetchIt.mockImplementation(() => Promise.reject(new Error('Only administrators and accountants can run the SL reconciliation.')))
     show()
-    await userEvent.click(screen.getByRole('button', { name: 'Run' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Only administrators and accountants')
   })
 })

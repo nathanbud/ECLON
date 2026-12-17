@@ -10,15 +10,20 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import ph.coop.core.audit.AuditLog;
 import ph.coop.core.config.Policies;
+import ph.coop.core.db.Db;
+import ph.coop.core.report.ReportFiles;
+import ph.coop.core.report.TableDocuments;
 
 /**
  * Portfolio at Risk (Reports > Loans > Portfolio at Risk): the loan portfolio's PAR as CDA MC 2024-07 asks for it, from {@link LoanAging} (open loans of a
@@ -42,12 +47,30 @@ class PortfolioAtRiskController {
     private final Clock clock;
     private final LoanAging aging;
     private final Policies policies;
+    private final Db db;
 
-    PortfolioAtRiskController(JdbcTemplate jdbc, Clock clock, LoanAging aging, Policies policies) {
+    PortfolioAtRiskController(JdbcTemplate jdbc, Clock clock, LoanAging aging, Policies policies, Db db) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.aging = aging;
         this.policies = policies;
+        this.db = db;
+    }
+
+    /**
+     * The report as an Excel workbook (a sheet each for the summary, ages, loan types, DOSRI over 60 days and past-due loans) or a PDF with them one after another;
+     * worked out again here, so the file holds the server's figures.
+     */
+    @GetMapping("/{kind:xlsx|pdf}")
+    ResponseEntity<byte[]> file(@PathVariable String kind, @RequestParam(defaultValue = "1") int branchCode, @RequestParam(required = false) LocalDate asOf, Authentication auth) {
+        Response r = run(branchCode, asOf, auth);
+        var sections = PortfolioAtRiskTables.of(r);
+        String ran = "Run by " + r.ranBy() + " on " + r.ranAt().withNano(0).toString().replace('T', ' ');
+        var heading = new TableDocuments.Heading("Portfolio at Risk", List.of("As of " + r.asOf() + " · branch " + r.branchCode()
+            + " · loans aged by how late their oldest unpaid instalment is (CDA MC 2024-07)", ran), null, "Portfolio at Risk · " + ran);
+        var letterhead = ReportFiles.letterhead(jdbc, db);
+        byte[] bytes = kind.equals("pdf") ? TableDocuments.pdf(sections, heading, letterhead) : TableDocuments.xlsx(sections, heading, letterhead);
+        return ReportFiles.send(jdbc, clock, auth.getName(), REPORT_ID, "Portfolio at Risk", kind, r.result().pastDue().size(), "branch " + r.branchCode() + ", as of " + r.asOf(), bytes);
     }
 
     @GetMapping

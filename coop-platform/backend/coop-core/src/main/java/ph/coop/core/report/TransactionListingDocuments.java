@@ -5,7 +5,6 @@ import com.lowagie.text.DocumentException;
 import com.lowagie.text.Element;
 import com.lowagie.text.Font;
 import com.lowagie.text.PageSize;
-import com.lowagie.text.Paragraph;
 import com.lowagie.text.Phrase;
 import com.lowagie.text.pdf.BaseFont;
 import com.lowagie.text.pdf.PdfPCell;
@@ -177,21 +176,7 @@ final class TransactionListingDocuments {
             XSSFSheet sheet = book.createSheet("Transactions");
             List<String> heads = heads(v);
             int debitCol = heads.indexOf("Debit"), at = 0;
-            // the letterhead, title and run lines are centred across the table's width (each merged over its columns); the table keeps its own alignment
-            title.setAlignment(HorizontalAlignment.CENTER);
-            note.setAlignment(HorizontalAlignment.CENTER);
-            List<String[]> top = new ArrayList<>();
-            top.add(new String[] {h.coopName(), "title"});
-            if (!h.officeName().isBlank() || !h.address().isBlank()) top.add(new String[] {join(h.officeName(), h.address()), "note"});
-            top.add(new String[] {v.title(), "title"});
-            top.add(new String[] {v.note(), "note"});
-            top.add(new String[] {"Run by " + v.ranBy() + " on " + v.ranAt(), "note"});
-            for (String[] line : top) {
-                text(sheet.createRow(at), 0, line[0], line[1].equals("title") ? title : note);
-                if (heads.size() > 1) sheet.addMergedRegion(new CellRangeAddress(at, at, 0, heads.size() - 1));
-                at++;
-            }
-            at++;
+            at = ReportFiles.heading(sheet, heads.size(), h, v.title(), List.of(v.note(), "Run by " + v.ranBy() + " on " + v.ranAt()), title, note);
             int headRow = at;
             Row hr = sheet.createRow(at++);
             for (int c = 0; c < heads.size(); c++) text(hr, c, heads.get(c), c >= debitCol && c <= debitCol + 1 || v.totalsOnly() && c == 1 ? headRight : head);
@@ -258,12 +243,6 @@ final class TransactionListingDocuments {
         }
     }
 
-    private static String join(String... parts) {
-        List<String> out = new ArrayList<>();
-        for (String p : parts) if (p != null && !p.isBlank()) out.add(p);
-        return String.join(" · ", out);
-    }
-
     // ---- PDF --------------------------------------------------------------------------------------------------------------------
 
     private static final float MARGIN = 28f, PAD = 2f, SIZE = 7f;
@@ -291,24 +270,7 @@ final class TransactionListingDocuments {
             doc.addTitle(v.title());
             doc.addCreator("Coop Platform");
             doc.open();
-            // the letterhead, title and run lines are centred; the table keeps its own alignment
-            Paragraph coop = new Paragraph(h.coopName(), new Font(boldFace, 13));
-            coop.setAlignment(Element.ALIGN_CENTER);
-            doc.add(coop);
-            String office = join(h.officeName(), h.address());
-            if (!office.isBlank()) {
-                Paragraph o = new Paragraph(office, new Font(regular, 8, Font.NORMAL, MUTED));
-                o.setAlignment(Element.ALIGN_CENTER);
-                doc.add(o);
-            }
-            Paragraph t = new Paragraph(v.title().toUpperCase(Locale.ROOT), new Font(boldFace, 12));
-            t.setAlignment(Element.ALIGN_CENTER);
-            t.setSpacingBefore(6);
-            doc.add(t);
-            Paragraph n = new Paragraph(v.note() + "\nRun by " + v.ranBy() + " on " + v.ranAt(), new Font(regular, 7.5f, Font.NORMAL, MUTED));
-            n.setAlignment(Element.ALIGN_CENTER);
-            n.setSpacingAfter(6);
-            doc.add(n);
+            ReportFiles.heading(doc, h, v.title(), List.of(v.note(), "Run by " + v.ranBy() + " on " + v.ranAt()), regular, boldFace, MUTED);
 
             PdfPTable table = new PdfPTable(widths);
             table.setWidthPercentage(100);

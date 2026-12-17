@@ -41,6 +41,24 @@ class PortfolioAtRiskFlowTest {
     }
 
     @Test
+    void savesAsExcelWithASheetPerPartAndAsPdfWithTheSameFigures() throws Exception {
+        var auth = new TestingAuthenticationToken("tester", "x", "ROLE_ACCOUNTANT");
+        var r = par.run(1, null, auth);
+        try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(par.file("xlsx", 1, null, auth).getBody()))) {
+            assertEquals(java.util.List.of("Summary", "By age", "By loan type", "DOSRI over 60 days", "Past-due loans"),
+                java.util.stream.IntStream.range(0, book.getNumberOfSheets()).mapToObj(book::getSheetName).toList());
+            var summary = book.getSheet("Summary");
+            var outstanding = java.util.stream.StreamSupport.stream(summary.spliterator(), false)
+                .filter((row) -> row.getCell(0) != null && "Loans outstanding".equals(row.getCell(0).getStringCellValue())).findFirst().orElseThrow();
+            assertEquals(r.result().total().outstanding().doubleValue(), outstanding.getCell(1).getNumericCellValue(), 0.005, "the file's figure is the run's");
+        }
+        var pdf = par.file("pdf", 1, null, auth).getBody();
+        assertEquals("%PDF", new String(pdf, 0, 4, java.nio.charset.StandardCharsets.US_ASCII));
+        Integer logged = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'report.export' AND entity_id = ?", Integer.class, PortfolioAtRiskController.REPORT_ID);
+        assertTrue(logged >= 2, "both files are in the audit log");
+    }
+
+    @Test
     void othersAndFutureDatesAreRefused() {
         assertThrows(ResponseStatusException.class, () -> par.run(1, null, new TestingAuthenticationToken("teller", "x", "ROLE_USER")));
         assertThrows(ResponseStatusException.class, () -> par.run(1, LocalDate.now().plusDays(2), new TestingAuthenticationToken("tester", "x", "ROLE_ACCOUNTANT")));

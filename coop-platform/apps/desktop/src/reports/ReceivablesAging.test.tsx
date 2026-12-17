@@ -7,8 +7,12 @@ import { AppThemeProvider } from '../theme'
 import { forgetRequest } from './aging'
 import { Notices } from '../ui/notices'
 import ReceivablesAging from './ReceivablesAging'
+import AgingWindow from './window/AgingWindow'
+import { DEFAULT_REQUEST } from './aging'
 
 const run = vi.fn()
+const openReport = vi.fn((..._a: unknown[]) => true)
+vi.mock('../detachedWindow', () => ({ openReportWindow: (...a: unknown[]) => openReport(...a) }))
 const download = vi.fn()
 vi.mock('../api/receivables', async (orig) => ({
   ...(await orig<typeof import('../api/receivables')>()),
@@ -40,19 +44,25 @@ const RESULT: AgingResult = {
   note: 'Principal outstanding.', ranAt: '2026-04-24T10:00:00', ranBy: 'ana', accrual: false, penalty: false,
 }
 
-function show() {
+function wrap(ui: React.ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(<QueryClientProvider client={qc}><AppThemeProvider><ReceivablesAging /><Notices /></AppThemeProvider></QueryClientProvider>)
+  render(<QueryClientProvider client={qc}><AppThemeProvider>{ui}<Notices /></AppThemeProvider></QueryClientProvider>)
 }
+const show = () => wrap(<ReceivablesAging />)
+/** The report window as Run report opens it. */
+const showWindow = (request: Partial<AgingRequest> = {}) => wrap(<AgingWindow request={{ ...DEFAULT_REQUEST('2026-04-24'), groupBy: ['slclass'], ...request }} />)
+/** What Run report asked the window to run. */
+const opened = () => (openReport.mock.calls.at(-1)![0] as { kind: string; request: AgingRequest })
 
 describe('Aging of receivables', () => {
   beforeEach(() => {
     forgetRequest()
+    openReport.mockClear()
     run.mockReset().mockResolvedValue(RESULT)
     download.mockReset().mockResolvedValue('aging-of-receivables-2026-04-24.xlsx')
   })
 
-  it('sends the chosen basis, classes and groupings, then shows the summary and the groups', async () => {
+  it('Run report opens a window with the chosen basis, classes and groupings, and runs nothing here', async () => {
     show()
     await userEvent.click(await screen.findByRole('radio', { name: 'Maturity @' }))
     await userEvent.click(screen.getByRole('button', { name: 'Accts Receivable' }))
@@ -60,14 +70,21 @@ describe('Aging of receivables', () => {
     await userEvent.click(screen.getByLabelText('Remove SL type'))
     await userEvent.click(screen.getByRole('button', { name: 'Collector' }))
     await userEvent.click(screen.getByRole('button', { name: 'Run report' }))
-    expect(run).toHaveBeenCalledTimes(1)
-    const sent = run.mock.calls[0][0] as AgingRequest
+    expect(openReport).toHaveBeenCalledTimes(1)
+    expect(opened().kind).toBe('aging')
+    const sent = opened().request
     expect(sent.basis).toBe('MATURITY')
     expect(sent.classes).toEqual([12])
     expect(sent.groupBy).toEqual(['slclass', 'collector'])
     expect(sent.cutOff).toBe('2026-04-24')
+    expect(run).not.toHaveBeenCalled()
+  })
 
+  it('the window shows the summary and the groups, which fold', async () => {
+    showWindow({ basis: 'MATURITY' })
     expect(await screen.findByText('Outstanding principal')).toBeInTheDocument()
+    expect((run.mock.calls[0][0] as AgingRequest).basis).toBe('MATURITY')
+    expect(screen.getByText(/As of 2026-04-24 · aged by days past maturity/)).toBeInTheDocument()
     expect(screen.getAllByText('66.67%').length).toBeGreaterThan(0)
     const table = screen.getByRole('table', { name: 'Aging of receivables' })
     expect(within(table).getByText('Abad, Carl')).toBeInTheDocument()
@@ -76,12 +93,7 @@ describe('Aging of receivables', () => {
     expect(within(table).getByText('All receivables')).toBeInTheDocument()
   })
 
-  it('the accrued interest tab sends its choices and adds its columns and totals', async () => {
-    run.mockReset().mockResolvedValue({
-      ...RESULT, accrual: true, penalty: true,
-      lines: RESULT.lines.map((x) => (x.kind === 'account' && x.label === 'Abad, Carl' ? { ...x, interestDue: 123.45, penaltyDue: 10, totalDue: 2133.45 }
-        : x.kind === 'account' ? x : { ...x, interestDue: 123.45, interestAhead: 5, penaltyDue: 10, totalDue: 3133.45 })),
-    })
+  it('the accrued interest tab sends its choices to the window', async () => {
     show()
     await userEvent.click(await screen.findByRole('tab', { name: /Accrued interest/ }))
     const penalty = screen.getByRole('switch', { name: 'Include penalty (estimate)' })
@@ -90,9 +102,17 @@ describe('Aging of receivables', () => {
     await userEvent.click(penalty)
     await userEvent.click(screen.getByRole('switch', { name: 'Only accounts that owe interest or penalty' }))
     await userEvent.click(screen.getByRole('button', { name: 'Run report' }))
-    const sent = run.mock.calls[0][0] as AgingRequest
+    const sent = opened().request
     expect([sent.accruedInterest, sent.penalty, sent.owingOnly]).toEqual([true, true, true])
+  })
 
+  it('the window shows the accrued interest columns and totals', async () => {
+    run.mockReset().mockResolvedValue({
+      ...RESULT, accrual: true, penalty: true,
+      lines: RESULT.lines.map((x) => (x.kind === 'account' && x.label === 'Abad, Carl' ? { ...x, interestDue: 123.45, penaltyDue: 10, totalDue: 2133.45 }
+        : x.kind === 'account' ? x : { ...x, interestDue: 123.45, interestAhead: 5, penaltyDue: 10, totalDue: 3133.45 })),
+    })
+    showWindow({ accruedInterest: true, penalty: true })
     expect(await screen.findByText('Accrued interest due')).toBeInTheDocument()
     expect(screen.getByText('Penalty due (estimate)')).toBeInTheDocument()
     expect(screen.getByText('1 accounts owe interest')).toBeInTheDocument()
@@ -102,13 +122,9 @@ describe('Aging of receivables', () => {
     expect(within(table).getAllByText('3,133.45').length).toBe(2)
   })
 
-  it('makes the Excel and PDF files for the choices of the run on screen, and says why one failed', async () => {
-    show()
-    await userEvent.click(await screen.findByRole('radio', { name: 'Maturity @' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Run report' }))
+  it('the window makes the Excel and PDF files for its own choices, and says why one failed', async () => {
+    showWindow({ basis: 'MATURITY' })
     await screen.findByText('Outstanding principal')
-    // a choice changed after the run does not change what the files hold
-    await userEvent.click(screen.getByRole('radio', { name: 'PAR @' }))
     await userEvent.click(screen.getByRole('button', { name: 'Excel' }))
     expect(download).toHaveBeenCalledTimes(1)
     expect((download.mock.calls[0][0] as AgingRequest).basis).toBe('MATURITY')
@@ -127,10 +143,9 @@ describe('Aging of receivables', () => {
     expect(screen.getByRole('button', { name: 'Member department' })).toHaveAttribute('aria-disabled', 'true')
   })
 
-  it('shows why a run failed', async () => {
+  it('the window shows why a run failed', async () => {
     run.mockReset().mockRejectedValue(new Error('Only administrators and accountants can run the aging of receivables.'))
-    show()
-    await userEvent.click(await screen.findByRole('button', { name: 'Run report' }))
+    showWindow()
     expect(await screen.findByText(/Only administrators and accountants/)).toBeInTheDocument()
   })
 })

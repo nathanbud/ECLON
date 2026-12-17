@@ -1,8 +1,10 @@
 import { Box, Button, ButtonBase, Chip, Divider, Link, List, ListSubheader, TextField, Typography, alpha, type Theme } from '@mui/material'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from 'react'
-import { FiArrowLeft, FiBarChart2, FiChevronRight, FiClock, FiPieChart, FiPlay, FiPrinter } from 'react-icons/fi'
-import { listReports, logExport, runReport, type ReportColumn, type ReportResult } from './api'
+import { FiArrowLeft, FiBarChart2, FiChevronRight, FiClock, FiPieChart, FiPlay } from 'react-icons/fi'
+import { listReports } from './api'
+import { openReportWindow } from './detachedWindow'
+import { NO_REPORT_WINDOW } from './reports/window/route'
 import type { View } from './Dashboard'
 import { appBackground, glass } from './glass'
 import { useMe } from './session'
@@ -14,31 +16,12 @@ import { AGING, byGroup, catalog, CATEGORIES, filterCatalog, LISTING, OWN, PAR, 
 import { recentReports, rememberReport } from './reports/recent'
 import { notifyError } from './ui/notices'
 import { UserPicker } from './ui/UserPicker'
-import { DataGrid } from './ui/DataGrid'
-import type { GridColumn } from './ui/gridRules'
 import { Loading, LoadingBlock } from './ui/Loading'
 import { EASE, ScreenTitle, SearchField, Segmented } from './appleUi'
 import { REDUCED_MOTION } from './motion'
 import { RADIUS, SURFACE_RADIUS } from './theme'
 import { AreaTile, FoldButton, MenuRow } from './ui/SideMenu'
 import { useFoldedMenu } from './ui/foldedMenu'
-
-type Row = (string | number | null)[]
-
-/** A report's table in the app's data grid: sort, search, choose and resize columns, CSV of what is on screen, header and totals in view while it scrolls. */
-function ResultTable({ r }: { r: ReportResult }) {
-  const { columns: cols, rows, totals } = r.table
-  const columns = useMemo<GridColumn<Row>[]>(() => cols.map((c: ReportColumn, j) => ({ key: c.key, label: c.label, type: c.type, value: (row: Row) => row[j] })), [cols])
-  const footer = useMemo(() => (totals ? Object.fromEntries(cols.map((c, j) => [c.key, totals[j]])) : null), [cols, totals])
-  return (
-    <Box id="report-result">
-      <DataGrid rows={rows} columns={columns} rowKey={(_, i) => String(i)} label={r.info.title} maxHeight={560} totals={footer} storageKey={`report:${r.info.id}`}
-        exportName={r.info.id} exportTitle={[r.info.title, `Run by ${r.ranBy} on ${r.ranAt.replace('T', ' ').slice(0, 19)}`]} onExport={(_, n) => { void logExport('REPORT', r.info.id, n) }} emptyText="Nothing to show for these choices." />
-      {r.table.note && <Typography sx={{ mt: 1.5 }} color="text.secondary">{r.table.note}</Typography>}
-      <Typography variant="body2" sx={{ mt: 1 }} color="text.secondary">Run by {r.ranBy} on {r.ranAt.replace('T', ' ')}</Typography>
-    </Box>
-  )
-}
 
 /** A card on the report's page, with a small heading. */
 function Card({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
@@ -50,39 +33,24 @@ function Card({ title, children, className }: { title: string; children: ReactNo
   )
 }
 
-/** A server report: a Choices card with the form its parameters make (Enter runs it), then a Result card with the table. */
+/** A server report: a Choices card with the form its parameters make; Run report (or Enter) opens the report in a window of its own (`reports/window/ServerReportWindow`). */
 function ServerReport({ entry }: { entry: Entry }) {
   const info = entry.info!
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(info.params.map((p) => [p.name, p.defaultValue])))
-  const run = useMutation({ mutationFn: () => runReport(info.id, values), onError: notifyError })
-  const rows = run.data?.table.rows.length ?? 0
+  const go = () => { if (!openReportWindow({ kind: 'server', id: info.id, title: info.title, params: values })) notifyError(new Error(NO_REPORT_WINDOW)) }
   return (
-    <>
-      <Card title="Choices" className="no-print">
-        <Box component="form" onSubmit={(e) => { e.preventDefault(); if (!run.isPending) run.mutate() }}
-          sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', rowGap: 1.5, alignItems: 'flex-start' }}>
-          {info.params.map((p) => p.type === 'user' ? (
-            <UserPicker key={p.name} label={p.label} value={values[p.name] ?? ''} onChange={(v) => setValues((s) => ({ ...s, [p.name]: v }))} />
-          ) : (
-            <TextField key={p.name} size="small" label={p.label} type={p.type === 'date' ? 'date' : 'text'} value={values[p.name] ?? ''} onChange={(e) => setValues({ ...values, [p.name]: e.target.value })}
-              slotProps={p.type === 'date' ? { inputLabel: { shrink: true } } : undefined} sx={{ width: p.type === 'date' ? 170 : 220 }} />
-          ))}
-          {info.params.length === 0 && <Typography variant="body2" color="text.secondary" sx={{ alignSelf: 'center' }}>This report has no choices: it shows the figures as they are now.</Typography>}
-          <Button type="submit" variant="contained" startIcon={<FiPlay />} disabled={run.isPending}>{run.data ? 'Run again' : 'Run'}</Button>
-          {run.data && <Button startIcon={<FiPrinter />} onClick={() => window.print()}>Print</Button>}
-        </Box>
-      </Card>
-      <Card title={run.data ? `Result · ${rows} ${rows === 1 ? 'row' : 'rows'}` : 'Result'}>
-        {run.isPending && <><Loading what="the report" /><Typography variant="body2" sx={{ mt: 1 }} color="text.secondary">Loan reports read the whole loan ledger and can take 10 to 30 seconds.</Typography></>}
-        {!run.isPending && !run.data && (
-          <Box role="status" sx={{ py: 3, textAlign: 'center' }}>
-            <Typography variant="subtitle2" component="p">Not run yet</Typography>
-            <Typography variant="body2" color="text.secondary">{info.params.length ? 'Check the choices above and press Run (or Enter).' : 'Press Run to see the figures.'}</Typography>
-          </Box>
-        )}
-        {run.data && !run.isPending && <ResultTable r={run.data} />}
-      </Card>
-    </>
+    <Card title="Choices">
+      <Box component="form" onSubmit={(e) => { e.preventDefault(); go() }} sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', rowGap: 1.5, alignItems: 'flex-start' }}>
+        {info.params.map((p) => p.type === 'user' ? (
+          <UserPicker key={p.name} label={p.label} value={values[p.name] ?? ''} onChange={(v) => setValues((s) => ({ ...s, [p.name]: v }))} />
+        ) : (
+          <TextField key={p.name} size="small" label={p.label} type={p.type === 'date' ? 'date' : 'text'} value={values[p.name] ?? ''} onChange={(e) => setValues({ ...values, [p.name]: e.target.value })}
+            slotProps={p.type === 'date' ? { inputLabel: { shrink: true } } : undefined} sx={{ width: p.type === 'date' ? 170 : 220 }} />
+        ))}
+        {info.params.length === 0 && <Typography variant="body2" color="text.secondary" sx={{ alignSelf: 'center' }}>This report has no choices: it shows the figures as they are now.</Typography>}
+        <Button type="submit" variant="contained" startIcon={<FiPlay />}>Run report</Button>
+      </Box>
+    </Card>
   )
 }
 
