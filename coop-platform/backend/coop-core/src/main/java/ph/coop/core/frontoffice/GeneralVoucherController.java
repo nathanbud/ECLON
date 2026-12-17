@@ -110,7 +110,7 @@ class GeneralVoucherController {
             Detail d = load(perms, auth, code, year, controlNo);
             if (!d.problems().isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, String.join(" ", d.problems()));
             if (!"WAITING FOR APPROVAL".equals(d.voucher().status())) throw new ResponseStatusException(HttpStatus.CONFLICT, "This voucher is not waiting for approval.");
-            if (d.voucher().encodedBy() == p.id() && !single.has(auth.getName())) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You encoded this voucher, so someone else must approve it.");
+            if (d.voucher().encodedBy() == p.id() && !single.has(auth.getName(), SingleHandGrants.VOUCHER_APPROVE)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You encoded this voucher, so someone else must approve it.");
             ledger.approveWaiting(p.branch(), year, code, controlNo, p.id(), auth.getName());
         });
         return load(perms, auth, code, year, controlNo);
@@ -128,7 +128,7 @@ class GeneralVoucherController {
             Item v = d.voucher();
             if (!d.problems().isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, String.join(" ", d.problems()));
             if (!"APPROVED".equals(v.status())) throw new ResponseStatusException(HttpStatus.CONFLICT, "WAITING FOR APPROVAL".equals(v.status()) ? "This voucher cannot be posted yet because nobody has approved it. Another person with the right to approve vouchers must approve it first." : "This voucher is already posted.");
-            if ((v.approvedBy() != null && v.approvedBy() == p.id() || v.encodedBy() == p.id()) && !single.has(auth.getName()))
+            if ((v.approvedBy() != null && v.approvedBy() == p.id() || v.encodedBy() == p.id()) && !single.has(auth.getName(), SingleHandGrants.VOUCHER_POST))
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The person who encoded or approved a voucher cannot post it.");
             // savings paid by cheque: the balance is checked again when the money leaves
             for (Line l : d.lines()) {
@@ -163,9 +163,8 @@ class GeneralVoucherController {
         if (code == 22 && v.cheque() == null && !"POSTED".equals(v.status())) problems.add("This Check Voucher has no cheque recorded in this application, so it cannot be posted here.");
         boolean mine = perms.canNew(code);
         int me = perms.userId();
-        boolean alone = single.has(auth.getName());
-        boolean mayApprove = mine && "WAITING FOR APPROVAL".equals(v.status()) && (v.encodedBy() != me || alone) && problems.isEmpty();
-        boolean mayPost = mine && "APPROVED".equals(v.status()) && ((v.approvedBy() == null || v.approvedBy() != me) && v.encodedBy() != me || alone) && problems.isEmpty();
+        boolean mayApprove = mine && "WAITING FOR APPROVAL".equals(v.status()) && (v.encodedBy() != me || single.has(auth.getName(), SingleHandGrants.VOUCHER_APPROVE)) && problems.isEmpty();
+        boolean mayPost = mine && "APPROVED".equals(v.status()) && ((v.approvedBy() == null || v.approvedBy() != me) && v.encodedBy() != me || single.has(auth.getName(), SingleHandGrants.VOUCHER_POST)) && problems.isEmpty();
         return new Detail(v, lines, mayApprove, mayPost, problems);
     }
 

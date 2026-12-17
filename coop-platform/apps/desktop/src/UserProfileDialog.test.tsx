@@ -21,14 +21,14 @@ vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
   getUserProfile: vi.fn(async () => PROFILE),
   getUserTransactionTypes: vi.fn(async () => ({ columns: ['Find', 'New'], keys: ['CAN_FIND', 'CAN_NEW'], canEdit: false, editNote: null, rows: [] })),
-  listSingleHand: vi.fn(async () => [{ username: 'ben', reason: 'one-person office', grantedBy: 'ana', grantedAt: '2026-12-01' }]),
+  listSingleHand: vi.fn(async () => [{ username: 'ben', reason: 'one-person office', grantedBy: 'ana', grantedAt: '2026-12-01', steps: ['RELEASE_POST'] }]),
 }))
 vi.mock('./session', () => ({ useMe: () => ({ username: 'ana', roles: [], admin: true, branchCode: 1 }) }))
 
 const ben = { username: 'ben', name: 'BEN REYES', level: 'USER', enabled: true, canEdit: false, hasPassword: true, passwordState: 'ACTIVE', tempExpiresAt: null, roles: ['BOOKKEEPER'] } as AdminUser
 
 describe('a person’s window', () => {
-  it('lays out everything they may do by the work it is for, with roles and the Loans alone exception inside', async () => {
+  it('lays out everything they may do by the work it is for, with roles and working alone, step by step, inside', async () => {
     render(<QueryClientProvider client={new QueryClient()}><AppThemeProvider>
       <UserProfileDialog user={ben} onClose={() => {}} onSetPassword={() => {}} onNotice={() => {}} /><Notices />
     </AppThemeProvider></QueryClientProvider>)
@@ -41,7 +41,8 @@ describe('a person’s window', () => {
     expect(within(dialog).getByRole('switch', { name: 'Bookkeeper role' })).toBeChecked()
     await u.click(within(tabs).getByRole('tab', { name: 'Loans' }))
     expect(within(dialog).getByText('1 · Profiling')).toBeInTheDocument()
-    expect(await within(dialog).findByRole('switch', { name: 'Loans alone' })).toBeChecked()
+    expect(await within(dialog).findByRole('switch', { name: 'Alone: Post a loan release' })).toBeChecked()
+    expect(within(dialog).getByRole('switch', { name: 'Alone: Approve a loan release voucher' })).not.toBeChecked()
     expect(within(dialog).getByText('Allowed by ana: one-person office')).toBeInTheDocument()
   })
 })

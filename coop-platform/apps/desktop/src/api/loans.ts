@@ -172,9 +172,11 @@ export const verifyLoanApplication = (id: number) => send<LoanApplicationItem>('
 export const approveLoanApplication = (id: number, boardResolution?: string) =>
   send<{ applicationId: number; year: number; voucherControlNo: number; voucherDocumentNo: string }>('POST', `/api/loan-applications/${id}/approve`, { boardResolution: boardResolution ?? null })
 
-export interface SingleHandGrant { username: string; reason: string; grantedBy: string; grantedAt: string }
+/** steps: the steps this person may take alone (LoansAloneCard's ALONE_STEPS). */
+export interface SingleHandGrant { username: string; reason: string; grantedBy: string; grantedAt: string; steps: string[] }
 export const listSingleHand = () => getJson<SingleHandGrant[]>('/api/admin/single-hand-loans')
-export const grantSingleHand = (username: string, reason: string) => send<SingleHandGrant>('PUT', `/api/admin/single-hand-loans/${encodeURIComponent(username)}`, { reason })
+/** Sets the steps the person may take alone (empty: none); a reason is needed when a step is added. */
+export const grantSingleHand = (username: string, reason: string | null, steps: string[]) => send<SingleHandGrant>('PUT', `/api/admin/single-hand-loans/${encodeURIComponent(username)}`, { reason, steps })
 export const revokeSingleHand = (username: string) => send<void>('DELETE', `/api/admin/single-hand-loans/${encodeURIComponent(username)}`)
 export const cancelLoanApplication = (id: number, reason: string) => send<LoanApplicationItem>('POST', `/api/loan-applications/${id}/cancel`, { reason })
 export const disapproveLoanApplication = (id: number, reason: string) => send<LoanApplicationItem>('POST', `/api/loan-applications/${id}/disapprove`, { reason })

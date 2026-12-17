@@ -19,7 +19,7 @@ const USERS = [
 vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
   listUsers: vi.fn(async () => USERS),
-  listSingleHand: vi.fn(async () => [{ username: 'cora', reason: 'small office', grantedBy: 'ana', grantedAt: '2026-12-01' }]),
+  listSingleHand: vi.fn(async () => [{ username: 'cora', reason: 'small office', grantedBy: 'ana', grantedAt: '2026-12-01', steps: ['VOUCHER_POST'] }]),
   listLockedUsers: vi.fn(async () => [{ username: 'ben' }]),
   setUserEnabled: (...a: unknown[]) => setEnabled(...a),
 }))
@@ -167,14 +167,14 @@ describe('Users', () => {
     expect(screen.getByRole('switch', { name: 'Enabled, ana' })).toHaveAccessibleDescription('You cannot switch off your own account')
   })
 
-  it('lists the roles of each person and the Loans alone exception as chips, with no switches for them on the list', async () => {
+  it('lists the roles of each person and working alone as a chip, with no switches for them on the list', async () => {
     show()
     await screen.findByText('Ana Dela Cruz')
     const row = (name: string) => screen.getByRole('row', { name: new RegExp(`^Open ${name}'s account setup`) })
     expect(within(row('ben')).getByText('Membership Officer')).toBeInTheDocument()
     expect(within(row('dan')).getByText('Bookkeeper')).toBeInTheDocument()
-    expect(within(row('cora')).getByText('Loans alone')).toBeInTheDocument()
-    expect(screen.queryByRole('switch', { name: /Membership Officer|Loans alone/ })).toBeNull()
+    expect(within(row('cora')).getByText('Works alone')).toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: /Membership Officer|Alone:/ })).toBeNull()
   })
 
   it('shows the reason when the server refuses as a pop-up, not inside the page (which would push the list down)', async () => {

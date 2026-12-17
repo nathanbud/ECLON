@@ -117,7 +117,7 @@ export default function UsersPage({ onAuditLog }: { onAuditLog?: () => void } = 
           <Box sx={{ flex: 1, minWidth: 220 }}>
             <ScreenTitle title="Users">
               Add a person with New user. Select a person to open everything they may do in one window: their profile, roles (such as Membership Officer,
-              Accountant or Bookkeeper), teller and cash, loans (including Loans alone), members and transaction types.
+              Accountant or Bookkeeper), teller and cash, loans (including working alone, step by step), members and transaction types.
             </ScreenTitle>
             {data && (
               <Typography variant="body2" color="text.secondary">
@@ -204,7 +204,7 @@ export default function UsersPage({ onAuditLog }: { onAuditLog?: () => void } = 
                           {/* what the person does, at a glance; they are changed in the person's window */}
                           <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
                             {u.roles.map((r) => <Chip key={r} size="small" variant="outlined" label={roleLabel(r)} />)}
-                            {grant && <Chip size="small" color="warning" variant="outlined" label="Loans alone" />}
+                            {grant && <Chip size="small" color="warning" variant="outlined" label="Works alone" />}
                             {u.roles.length === 0 && !grant && <Typography variant="body2" color="text.secondary">—</Typography>}
                           </Box>
                         </TableCell>

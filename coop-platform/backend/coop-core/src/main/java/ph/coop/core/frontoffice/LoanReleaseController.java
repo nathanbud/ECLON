@@ -146,12 +146,14 @@ class LoanReleaseController {
      */
     private String notYours(Voucher v, Person p, String username) {
         if (v.approvedBy() == null) {
-            if (v.encodedBy() == p.id() && !single.has(username)) return "You encoded this voucher, so someone else must approve it.";
-            if (approvedApplication(p.branch(), v.year(), v.controlNo()) == p.id() && !single.has(username)) return "You approved the loan application, so someone else must approve its release voucher.";
+            if (single.has(username, SingleHandGrants.RELEASE_APPROVE)) return null;
+            if (v.encodedBy() == p.id()) return "You encoded this voucher, so someone else must approve it.";
+            if (approvedApplication(p.branch(), v.year(), v.controlNo()) == p.id()) return "You approved the loan application, so someone else must approve its release voucher.";
             return null;
         }
-        if (v.approvedBy() == p.id() && !single.has(username)) return "You approved this voucher, so a third person must post it.";
-        if (v.encodedBy() == p.id() && !single.has(username)) return "You encoded this voucher, so a third person must post it.";
+        if (single.has(username, SingleHandGrants.RELEASE_POST)) return null;
+        if (v.approvedBy() == p.id()) return "You approved this voucher, so a third person must post it.";
+        if (v.encodedBy() == p.id()) return "You encoded this voucher, so a third person must post it.";
         return null;
     }
 

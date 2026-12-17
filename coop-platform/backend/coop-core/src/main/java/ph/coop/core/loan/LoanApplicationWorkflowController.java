@@ -327,7 +327,7 @@ public class LoanApplicationWorkflowController {
             Prepared p = prepare(s.branch(), id, true);
             if (p.item().status() != NEW) throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a new application can be verified.");
             if (p.item().waitingForDeductions()) throw new ResponseStatusException(HttpStatus.CONFLICT, "This application is waiting for its deductions. Someone who may do the Deduction step fills them in first.");
-            if (p.encoder() == s.id() && !single.has(auth.getName())) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You encoded this application, so someone else must verify it.");
+            if (p.encoder() == s.id() && !single.has(auth.getName(), SingleHandGrants.LOAN_VERIFY)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You encoded this application, so someone else must verify it.");
             jdbc.update("UPDATE loanapp SET STATUSID = ? WHERE BR_CODE = ? AND ID = ? AND STATUSID = ?", VERIFIED, s.branch(), id, NEW);
             audit(auth, "loan.application.verify", s.branch(), id, "verified");
             return jdbc.query(itemSql() + " WHERE a.BR_CODE = ? AND a.ID = ?", (rs, i) -> item(rs), s.branch(), id).get(0);
@@ -357,7 +357,7 @@ public class LoanApplicationWorkflowController {
                     + "(CDA MC 2024-07). Type the board resolution's number and date, then approve. The application was not approved.");
             }
             if (resolution.length() > 200) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The board resolution's reference is up to 200 characters. Shorten it, then approve.");
-            if (!single.has(auth.getName())) {
+            if (!single.has(auth.getName(), SingleHandGrants.LOAN_APPROVE)) {
                 if (p.encoder() == s.id()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You encoded this application, so someone else must approve it.");
                 List<String> verifiers = jdbc.queryForList("SELECT username FROM ecis_audit_log WHERE action = 'loan.application.verify' AND entity_id = ? ORDER BY at DESC LIMIT 1", String.class, s.branch() + "/" + id);
                 if (!verifiers.isEmpty() && verifiers.get(0).equalsIgnoreCase(auth.getName())) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You verified this application, so someone else must approve it.");
@@ -424,7 +424,7 @@ public class LoanApplicationWorkflowController {
             Prepared p = prepare(s.branch(), id, true);
             int status = p.item().status();
             if (status != NEW && status != VERIFIED) throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a new or verified application can be disapproved.");
-            if (p.encoder() == s.id() && !single.has(auth.getName())) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You encoded this application, so someone else must disapprove it.");
+            if (p.encoder() == s.id() && !single.has(auth.getName(), SingleHandGrants.LOAN_APPROVE)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You encoded this application, so someone else must disapprove it.");
             jdbc.update("UPDATE loanapp SET STATUSID = 4, APPRV_DATE = ?, APPRVBY = ? WHERE BR_CODE = ? AND ID = ? AND STATUSID = ?", businessDay.today(s.branch()).toString(), s.id(), s.branch(), id, status);
             audit(auth, "loan.application.disapprove", s.branch(), id, in.reason().trim());
             return jdbc.query(itemSql() + " WHERE a.BR_CODE = ? AND a.ID = ?", (rs, i) -> item(rs), s.branch(), id).get(0);
