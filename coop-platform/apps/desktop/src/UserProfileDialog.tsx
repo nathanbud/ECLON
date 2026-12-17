@@ -1,11 +1,11 @@
 import { Autocomplete, Avatar, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Divider, FormControlLabel, ListItemIcon, ListItemText, Menu, IconButton, MenuItem, Tab, Tabs, TextField, Tooltip, Typography, type Theme } from '@mui/material'
-import { visuallyHidden } from '@mui/utils'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { FiCheck, FiChevronDown, FiLock, FiMinus, FiX } from 'react-icons/fi'
+import { FiChevronDown, FiLock, FiX } from 'react-icons/fi'
+import { Allowed } from './ui/Allowed'
 import { VscChromeRestore } from 'react-icons/vsc'
 import {
-  getUserProfile, saveUserProfile, saveUserTransactionTypes,
+  getUserProfile, grantSingleHand, saveUserProfile, saveUserTransactionTypes,
   type AdminUser, type UserField, type UserSection,
 } from './api'
 import { appBackground, glass } from './glass'
@@ -17,7 +17,7 @@ import { tileFill } from './theme'
 import { useMe } from './session'
 import UserRolesPanel from './UserRolesPanel'
 import TransactionTypesPanel from './TransactionTypesPanel'
-import LoansAloneCard from './LoansAloneCard'
+import LoansAloneCard, { type AloneDraft } from './LoansAloneCard'
 import { roleLabel } from './userRoles'
 import { ACTIONS, mod } from './profile/ClientMenu'
 import { RADIUS } from './theme'
@@ -149,17 +149,6 @@ function FieldInput({ f }: { f: UserField }) {
 }
 
 /** Allowed or not, shown as an icon and a hidden word so colour is never the only signal. */
-function Allowed({ on, label }: { on: boolean; label: string }) {
-  return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-      <Box aria-hidden sx={{ display: 'flex', color: on ? 'success.main' : 'text.disabled', fontSize: 15 }}>{on ? <FiCheck /> : <FiMinus />}</Box>
-      {/* Not allowed reads quieter in the secondary colour (5.7:1), not faded, so it stays readable. */}
-      <Typography color={on ? 'text.primary' : 'text.secondary'}>{label}</Typography>
-      <span style={visuallyHidden}>{on ? 'allowed' : 'not allowed'}</span>
-    </Box>
-  )
-}
-
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Box sx={(t) => ({ p: 1.5, mb: 1.5, breakInside: 'avoid', ...glass(t) })}>
@@ -258,6 +247,8 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<Edit['draft']>({})
   const [trans, setTransDraft] = useState<Edit['trans']>({})
+  // working alone: the steps ticked and the reason, while they differ from what is saved (saved with the rest by Save)
+  const [alone, setAlone] = useState<AloneDraft | null>(null)
   const [saving, setSaving] = useState(false)
   const [discarding, setDiscarding] = useState<null | 'cancel' | 'close'>(null)
   // Minimized: the window steps aside to a small bar at the foot of the screen, keeping its edits; maximized: it fills the screen.
@@ -271,7 +262,7 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
   const profile = profileQ.data
   const self = username.toLowerCase() === me.username.toLowerCase()
   const key = TABS[tab].key
-  const changes = Object.keys(draft).length + Object.keys(trans).length
+  const changes = Object.keys(draft).length + Object.keys(trans).length + (alone ? 1 : 0)
 
   const set: Edit['set'] = (k, from, to) =>
     setDraft((d) => {
@@ -289,7 +280,7 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
       return next
     })
 
-  const leave = () => { setEditing(false); setDraft({}); setTransDraft({}); setDiscarding(null) }
+  const leave = () => { setEditing(false); setDraft({}); setTransDraft({}); setAlone(null); setDiscarding(null) }
   const cancel = () => (changes > 0 ? setDiscarding('cancel') : leave())
   // closing from a minimized window: the dialog has already gone, so it is put back as new here
   const shut = () => { if (minimized) { setTab(0); setMaximized(false) } setMinimized(false) }
@@ -297,11 +288,14 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
 
   const save = async () => {
     if (!user || changes === 0) return
+    if (alone?.adds && !alone.reason.trim()) { notifyError('Write why this person may work alone (Loans > Working alone), so it can be recorded. Nothing was saved yet.'); return }
     setSaving(true)
     try {
       if (Object.keys(draft).length) await saveUserProfile(user.username, draft)
       if (Object.keys(trans).length) await saveUserTransactionTypes(user.username, Object.values(trans).map(({ code, column, allowed }) => ({ code, column, allowed })))
+      if (alone) await grantSingleHand(user.username, alone.reason.trim() || null, alone.steps)
       await Promise.all([
+        qc.invalidateQueries({ queryKey: ['single-hand'] }),
         qc.invalidateQueries({ queryKey: ['user-profile', user.username] }),
         qc.invalidateQueries({ queryKey: ['user-transaction-types', user.username] }),
         qc.invalidateQueries({ queryKey: ['users'] }),
@@ -418,7 +412,7 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
                   // the loan steps and working alone side by side; one under the other in a narrow window
                   <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '12px', alignItems: 'start' }}>
                     <Sections sections={profile.tabs[key] ?? []} />
-                    <LoansAloneCard username={username} enabled={profile.enabled} self={self} editing={editing} />
+                    <LoansAloneCard username={username} enabled={profile.enabled} self={self} editing={editing} draft={alone} onChange={setAlone} />
                   </Box>
                 ) : <Sections sections={profile.tabs[key] ?? []} />}
               {key !== 'transaction-types' && (

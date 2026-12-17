@@ -1,9 +1,8 @@
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Switch, TextField, Typography } from '@mui/material'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
-import { grantSingleHand, listSingleHand } from './api'
+import { Box, Checkbox, FormControlLabel, TextField, Typography } from '@mui/material'
+import { useQuery } from '@tanstack/react-query'
+import { listSingleHand } from './api'
 import { glass } from './glass'
-import { notify, notifyError } from './ui/notices'
+import { Allowed } from './ui/Allowed'
 
 /** The steps whose different-people rule an administrator can lift for one person (SingleHandGrants.STEPS), in that order. */
 const ALONE_STEPS: { step: string; label: string; note: string }[] = [
@@ -15,60 +14,54 @@ const ALONE_STEPS: { step: string; label: string; note: string }[] = [
   { step: 'VOUCHER_POST', label: 'Post a Cash or Check Voucher', note: 'One they encoded or approved' },
 ]
 
+/** Working alone as edited and not saved yet: the steps ticked, the reason, and whether a step was added (which needs the reason). */
+export interface AloneDraft { steps: string[]; reason: string; adds: boolean }
+
 /**
- * Working alone, at the foot of a person's Loans section: normally the encoder, the verifier, the approver and the release's approver and poster are
- * different people. For when too few people are present, an administrator lifts that one step at a time: adding a step needs a reason; every change
- * is recorded, and a step can be taken back at any time.
+ * Working alone, beside a person's Loans section: normally the encoder, the verifier, the approver and the release's approver and poster are
+ * different people. For when too few people are present, an administrator lifts that one step at a time. Ticked while editing and saved with the
+ * window's Save, like the loan steps beside it; adding a step needs a reason, and every change is recorded.
  */
-export default function LoansAloneCard({ username, enabled, self, editing }: { username: string; enabled: boolean; self: boolean; editing: boolean }) {
-  const qc = useQueryClient()
+export default function LoansAloneCard({ username, enabled, self, editing, draft, onChange }: {
+  username: string; enabled: boolean; self: boolean; editing: boolean
+  draft: AloneDraft | null
+  onChange: (d: AloneDraft | null) => void
+}) {
   const single = useQuery({ queryKey: ['single-hand'], queryFn: listSingleHand })
   const grant = (single.data ?? []).find((g) => g.username.toLowerCase() === username.toLowerCase())
-  const steps = grant?.steps ?? []
-  const [asking, setAsking] = useState<string | null>(null)
-  const [reason, setReason] = useState('')
-  const [busy, setBusy] = useState(false)
-  const save = async (next: string[], why: string | null, done: string) => {
-    setBusy(true)
-    try { await grantSingleHand(username, why, next); await qc.invalidateQueries({ queryKey: ['single-hand'] }); notify(done); setAsking(null) } catch (e) { notifyError(e) } finally { setBusy(false) }
+  const saved = grant?.steps ?? []
+  const steps = draft?.steps ?? saved
+  const live = editing && enabled && !self && !single.isLoading
+  const why = self ? 'You cannot allow this for yourself.' : !enabled ? 'Switch the account on first.' : null
+  const tick = (step: string, on: boolean) => {
+    const next = ALONE_STEPS.map((s) => s.step).filter((x) => (x === step ? on : steps.includes(x)))
+    const same = next.length === saved.length && next.every((x) => saved.includes(x))
+    onChange(same ? null : { steps: next, reason: draft?.reason ?? '', adds: next.some((x) => !saved.includes(x)) })
   }
-  const why = self ? 'You cannot allow this for yourself.' : !enabled ? 'Switch the account on first.' : !editing ? 'Press Edit (Ctrl+E) to change this.' : null
-  const asked = ALONE_STEPS.find((s) => s.step === asking)
   return (
-    <Box component="section" aria-label="Working alone" sx={(t) => ({ p: 1.5, mb: 1.5, ...glass(t) })}>
-      <Typography variant="overline" component="h3" sx={{ display: 'block', mb: 0.5 }} color="text.secondary">Working alone</Typography>
-      <Typography variant="body2" color="text.secondary" role="status" sx={{ mb: 0.5 }}>
+    <Box component="section" aria-label="Working alone" sx={(t) => ({ p: 1.5, mb: 1.5, breakInside: 'avoid', ...glass(t) })}>
+      <Typography variant="overline" component="h3" sx={{ display: 'block', mb: 1 }} color="text.secondary">Working alone</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
         {grant ? `Allowed by ${grant.grantedBy}: ${grant.reason}` : why ?? 'When too few people are present: lets this person take a step that is normally another person’s.'}
       </Typography>
-      {ALONE_STEPS.map((s, i) => (
-        <Box key={s.step} sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 1, py: 0.75, borderTop: i ? `1px solid ${t.palette.divider}` : 'none' })}>
-          <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography variant="subtitle2" component="p">{s.label}</Typography>
-            <Typography variant="body2" color="text.secondary">{s.note}</Typography>
-          </Box>
-          <Switch checked={steps.includes(s.step)} disabled={busy || !!why || single.isLoading}
-            onChange={(_, on) => (on ? setAsking(s.step) : void save(steps.filter((x) => x !== s.step), null, `${username} needs another person again to ${s.label.toLowerCase()}`))}
-            slotProps={{ input: { 'aria-label': `Alone: ${s.label}` } }} />
-        </Box>
-      ))}
-      <Dialog open={!!asked} onClose={busy ? undefined : () => setAsking(null)} fullWidth maxWidth="sm" aria-labelledby="alone-title"
-        slotProps={{ transition: { onExited: () => setReason('') } }}>
-        <DialogTitle id="alone-title">Let {username} work alone</DialogTitle>
-        {asked && (
-          <form onSubmit={(e) => { e.preventDefault(); if (reason.trim()) void save([...steps, asked.step], reason.trim(), `${username} may now ${asked.label.toLowerCase()} alone`) }}>
-            <DialogContent>
-              <DialogContentText sx={{ mb: 2 }}>
-                {asked.label}: {asked.note.toLowerCase()}. They still need the right for the step itself. It is recorded with your name and the reason.
-              </DialogContentText>
-              <TextField label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} fullWidth autoFocus multiline minRows={2} slotProps={{ htmlInput: { maxLength: 500 } }} />
-            </DialogContent>
-            <DialogActions>
-              <Button onClick={() => setAsking(null)} disabled={busy}>Cancel</Button>
-              <Button type="submit" variant="contained" color="warning" disabled={!reason.trim() || busy}>{busy ? 'Saving…' : 'Allow'}</Button>
-            </DialogActions>
-          </form>
-        )}
-      </Dialog>
+      <Box sx={{ display: 'grid', gap: 1.25 }}>
+        {ALONE_STEPS.map((s) => {
+          const on = steps.includes(s.step)
+          const hint = <Typography variant="body2" sx={{ ml: live ? 3.75 : 3.25, mt: live ? -0.75 : 0 }} color="text.secondary">{s.note}</Typography>
+          if (!live) return <Box key={s.step}><Allowed on={on} label={s.label} />{hint}</Box>
+          return (
+            <Box key={s.step}>
+              <FormControlLabel label={<Typography>{s.label}</Typography>}
+                control={<Checkbox size="small" checked={on} onChange={(e) => tick(s.step, e.target.checked)} slotProps={{ input: { 'aria-label': `Alone: ${s.label}` } }} />} />
+              {hint}
+            </Box>
+          )
+        })}
+      </Box>
+      {live && draft?.adds && (
+        <TextField required label="Reason for working alone" value={draft.reason} onChange={(e) => onChange({ ...draft, reason: e.target.value })}
+          fullWidth multiline minRows={2} sx={{ mt: 1.5 }} slotProps={{ htmlInput: { maxLength: 500 } }} helperText="Recorded with your name when you save." />
+      )}
     </Box>
   )
 }
