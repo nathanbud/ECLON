@@ -133,6 +133,13 @@ class LoanReleasePostingTest {
     }
 
     @Test
+    void newOnCashVoucherSeesTheReleasesWaitingWithoutFind() {
+        jdbc.update("UPDATE access_trans SET CAN_FIND = 0 WHERE BR_CODE = 1 AND USERID = ? AND TR_CODE = 21", ids[1]);
+        assertTrue(releases.pending(as(1)).stream().anyMatch((v) -> v.controlNo() == ctl), "the one who may approve and post it sees it");
+        assertEquals("WAITING FOR APPROVAL", releases.detail(2026, ctl, as(1)).voucher().status());
+    }
+
+    @Test
     void anUnapprovedVoucherCannotBePosted() {
         assertThrows(ResponseStatusException.class, () -> releases.post(2026, ctl, as(2)));
     }

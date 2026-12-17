@@ -73,7 +73,8 @@ class LoanReleaseController {
     @GetMapping("/pending")
     List<Voucher> pending(Authentication auth) {
         Perms perms = access.of(auth);
-        access.requireFind(perms, CODE);
+        // New (who approves and posts it, and whose Inbox shows it) sees the list too, as the general voucher list does
+        if (!perms.canNew(CODE)) access.requireFind(perms, CODE);
         int year = LocalDate.now(clock).getYear();
         return jdbc.query(VOUCHER_SQL + """
                  WHERE s.TR_BRCODE = ? AND s.TR_YEAR >= ? AND s.TR_MODULE = ? AND s.TR_CODE = ?
@@ -88,7 +89,8 @@ class LoanReleaseController {
     @GetMapping("/{year}/{controlNo}")
     Detail detail(@PathVariable int year, @PathVariable long controlNo, Authentication auth) {
         Perms perms = access.of(auth);
-        access.requireFind(perms, CODE);
+        // New (who approves and posts it, and whose Inbox shows it) sees the list too, as the general voucher list does
+        if (!perms.canNew(CODE)) access.requireFind(perms, CODE);
         return load(perms.branch(), year, controlNo, false);
     }
 
