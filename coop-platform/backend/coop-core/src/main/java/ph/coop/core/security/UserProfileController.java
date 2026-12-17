@@ -134,6 +134,18 @@ class UserProfileController {
 
     private static final Map<String, Spec> SPECS = specs();
 
+    /** A yes/no setting a job role can switch on: its column, its name and the tab section it is in. */
+    record Switch(String column, String label, String section) {}
+
+    /** Every yes/no setting of the tabs, in their order, but Access disabled (JobRoleController). */
+    static List<Switch> switches() {
+        List<Switch> out = new ArrayList<>();
+        TABS.values().forEach((sections) -> sections.forEach((title, list) -> list.forEach((sp) -> {
+            if (sp.kind().equals("bool") && !sp.column().equals("AccessIsDisabled")) out.add(new Switch(sp.column(), sp.label(), title));
+        })));
+        return out;
+    }
+
     private static Map<String, Spec> specs() {
         Map<String, Spec> out = new LinkedHashMap<>();
         TABS.values().forEach((sections) -> sections.values().forEach((list) -> list.forEach((s) -> { if (!s.kind().equals("note")) out.putIfAbsent(s.column(), s); })));

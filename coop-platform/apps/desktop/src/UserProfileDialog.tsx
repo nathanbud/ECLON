@@ -18,6 +18,7 @@ import { useMe } from './session'
 import UserRolesPanel from './UserRolesPanel'
 import TransactionTypesPanel from './TransactionTypesPanel'
 import LoansAloneCard, { type AloneDraft } from './LoansAloneCard'
+import JobRolesCard from './JobRolesCard'
 import { roleLabel } from './userRoles'
 import { ACTIONS, mod } from './profile/ClientMenu'
 import { RADIUS } from './theme'
@@ -405,7 +406,10 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
                 </Box>
               )}
               {key === 'roles'
-                ? <UserRolesPanel key={username} username={username} roles={profile.roles} enabled={profile.enabled} self={self} editing={editing} />
+                ? <>
+                  <JobRolesCard username={username} profile={profile} editing={editing} draft={draft} set={set} trans={trans} setTrans={setTrans} />
+                  <UserRolesPanel key={username} username={username} roles={profile.roles} enabled={profile.enabled} self={self} editing={editing} />
+                </>
                 : key === 'transaction-types' ? (
                   <TransactionTypesPanel username={username} changes={trans} editing={editing} change={setTrans} />
                 ) : key === 'receivables' ? (

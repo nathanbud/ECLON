@@ -87,7 +87,7 @@ public class SingleHandGrants {
     @PutMapping("/{username}")
     @PreAuthorize("hasRole('ADMIN')")
     Grant grant(@PathVariable String username, @RequestBody Reason in, Authentication auth) {
-        if (in == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Say which steps this person may do alone. Nothing was saved.");
+        if (in == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose which steps this person may do alone. Nothing was saved.");
         if (!db.tableExists("ecis_single_hand") || !db.columnExists("ecis_single_hand", "steps"))
             throw new ResponseStatusException(HttpStatus.CONFLICT, DatabaseChanges.notSetUp("letting a person work alone, step by step"));
         List<String> wanted = in.steps() == null ? List.of() : STEPS.stream().filter(in.steps()::contains).toList();
@@ -103,7 +103,7 @@ public class SingleHandGrants {
         boolean adds = wanted.stream().anyMatch((x) -> !before.contains(x));
         String reason = in.reason() == null ? "" : in.reason().trim();
         if (adds && reason.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Give the reason for letting this person work alone. Nothing was saved.");
-        if (reason.length() > 500) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Keep the reason under 500 letters. Nothing was saved.");
+        if (reason.length() > 500) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Shorten the reason to under 500 letters. Nothing was saved.");
         Timestamp at = Timestamp.valueOf(LocalDateTime.now(clock).withNano(0));
         jdbc.update("DELETE FROM ecis_single_hand WHERE username = ?", name);
         AuditLog.write(jdbc, auth.getName(), "loan.single-hand.steps", "ecis_single_hand", name, String.join(",", before), String.join(",", wanted), reason.isEmpty() ? null : reason);
