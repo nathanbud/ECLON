@@ -121,7 +121,7 @@ class ReportsTest {
     @Test
     void theTransactionListingAgreesWithTheRegisterAndBalances() {
         LocalDate from = LocalDate.parse("2025-03-01"), to = LocalDate.parse("2025-03-31");
-        var all = listing.run(new TransactionListingController.Request(from, to, List.of(), List.of(), List.of(), null, null, null, null), admin());
+        var all = listing.run(new TransactionListingController.Request(from, to, List.of(), List.of(), List.of(), null, null, null, null, null, null), admin());
         assumeTrue(!all.cut(), "the month has more lines than the listing returns");
         assertFalse(all.lines().isEmpty(), "the test month has transactions");
         BigDecimal debit = BigDecimal.ZERO, credit = BigDecimal.ZERO;
@@ -133,9 +133,17 @@ class ReportsTest {
         assertEquals(0, debit.compareTo(credit), "every transaction balances, so the lines do");
         assertEquals(0, debit.compareTo(money(run("transaction-register", "from", "2025-03-01", "to", "2025-03-31").totals().get(6))), "the register's amount is the debits");
 
-        var nonZero = listing.run(new TransactionListingController.Request(from, to, List.of(), List.of(), List.of(1), "<>", BigDecimal.ZERO, null, null), admin());
+        var nonZero = listing.run(new TransactionListingController.Request(from, to, List.of(), List.of(), List.of(1), "<>", BigDecimal.ZERO, null, null, null, null), admin());
         assertTrue(nonZero.lines().stream().allMatch((l) -> l.tag().startsWith("1 ") && l.debit().add(l.credit()).signum() != 0), "posted, non-zero lines only");
-        assertThrows(ResponseStatusException.class, () -> listing.run(new TransactionListingController.Request(from, to, null, null, null, "; DROP", BigDecimal.ONE, null, null), admin()));
+        String firstEncoder = all.lines().get(0).by().get("encodedBy");
+        Integer encoder = jdbc.queryForList("SELECT AccessID FROM access WHERE AccessUserName = ? AND AccessBR_CODE = ?", Integer.class, firstEncoder, ph.coop.core.db.HomeBranch.code()).stream().findFirst().orElse(null);
+        if (encoder != null) {
+            var mine = listing.run(new TransactionListingController.Request(from, to, null, null, null, null, null, null, List.of(encoder), null, null), admin());
+            assertFalse(mine.lines().isEmpty(), "the first line's encoder has lines");
+            assertTrue(mine.lines().stream().allMatch((l) -> l.by().get("encodedBy").equals(firstEncoder)), "only that encoder's lines");
+            assertTrue(listing.options(admin()).users().stream().anyMatch((u) -> u.code().equals(String.valueOf(encoder))), "the encoder is offered on the User tab");
+        }
+        assertThrows(ResponseStatusException.class, () -> listing.run(new TransactionListingController.Request(from, to, null, null, null, "; DROP", BigDecimal.ONE, null, null, null, null), admin()));
         assertThrows(ResponseStatusException.class, () -> listing.options(new TestingAuthenticationToken("t", "x", "ROLE_TELLER")));
     }
 

@@ -26,7 +26,7 @@ import ph.coop.core.db.HomeBranch;
 
 /**
  * Transaction listing (Reports > Transactions): the old system's TRANSACTION LISTING FILTER rebuilt. One line per ledger line (transdt under its transsum) of a period,
- * filtered by transaction types, GL accounts, posting tags, the line's amount, the explanation and the person who encoded, approved or posted it. Each line carries its
+ * filtered by transaction types, GL accounts, posting tags, the line's amount, the explanation and the users who encoded, approved and posted it. Each line carries its
  * value for every grouping, so the screen nests, totals and folds without asking again. Read only; who may run it as the aging of receivables; every run is audited.
  */
 @RestController
@@ -71,11 +71,14 @@ class TransactionListingController {
 
     record Code(String code, String name) {}
 
-    record Options(LocalDate from, LocalDate to, List<Code> types, List<Code> accounts, List<Code> tags, List<Choice> groupings, List<String> operators) {}
+    record Options(LocalDate from, LocalDate to, List<Code> types, List<Code> accounts, List<Code> tags, List<Code> users, List<Choice> groupings, List<String> operators) {}
 
-    /** What the screen sends; an empty list means all. amountOp and amount compare the line's amount without its sign (the old "<> 0"). */
+    /**
+     * What the screen sends; an empty list means all. amountOp and amount compare the line's amount without its sign (the old "<> 0"). The User tab: the system users
+     * (access ids) who encoded, approved and posted the line.
+     */
     record Request(LocalDate from, LocalDate to, List<Integer> types, List<String> accounts, List<Integer> tags, String amountOp, BigDecimal amount,
-                   String explanation, String person) {}
+                   String explanation, List<Integer> encodedBy, List<Integer> approvedBy, List<Integer> postedBy) {}
 
     /** One ledger line; {@code by} holds its value (code and name) for every grouping. Debits positive, credits shown in their own column. */
     record Line(String date, long ctl, String doc, String type, String member, String account, String explanation, BigDecimal debit, BigDecimal credit,
@@ -106,8 +109,13 @@ class TransactionListingController {
         List<Code> accounts = jdbc.query("SELECT COAID, COADesc FROM coa WHERE COABR_CODE = ? ORDER BY COAID",
             (rs, i) -> new Code(trim(rs.getString(1)), trim(rs.getString(2))), HomeBranch.code());
         List<Code> tags = TAGS.entrySet().stream().map((e) -> new Code(String.valueOf(e.getKey()), e.getKey() + " " + e.getValue())).toList();
+        // every user of the branch, disabled ones too: their old transactions still list
+        List<Code> users = jdbc.query("""
+            SELECT AccessID, CONCAT_WS(', ', NULLIF(TRIM(AccessLName), ''), NULLIF(TRIM(CONCAT_WS(' ', AccessFName, AccessMName)), '')), AccessUserName
+            FROM access WHERE AccessBR_CODE = ? ORDER BY AccessID
+            """, (rs, i) -> new Code(String.valueOf(rs.getInt(1)), trim(rs.getString(2)).isEmpty() ? trim(rs.getString(3)) : trim(rs.getString(2))), HomeBranch.code());
         List<Choice> groupings = GROUPINGS.entrySet().stream().map((e) -> new Choice(e.getKey(), e.getValue())).toList();
-        return new Options(today, today, types, accounts, tags, groupings, OPERATORS);
+        return new Options(today, today, types, accounts, tags, users, groupings, OPERATORS);
     }
 
     @PostMapping
@@ -148,11 +156,9 @@ class TransactionListingController {
             sql.append(" AND LOWER(s.EXPLANATION) LIKE ?");
             args.add(words);
         }
-        String person = req.person() == null || req.person().isBlank() ? null : req.person().trim().toLowerCase();
-        if (person != null) {
-            sql.append(" AND (LOWER(e.AccessUserName) = ? OR LOWER(ap.AccessUserName) = ? OR LOWER(po.AccessUserName) = ?)");
-            args.addAll(List.of(person, person, person));
-        }
+        in(sql, args, "d.DTENCDBY", req.encodedBy());
+        in(sql, args, "d.DTAPPRVBY", req.approvedBy());
+        in(sql, args, "d.DTPOSTBY", req.postedBy());
         sql.append(" ORDER BY s.TR_DATE, s.TR_CODE, s.TR_CTLNO, d.DTSEQ_NO LIMIT ").append(LIMIT + 1);
 
         Names n = names();

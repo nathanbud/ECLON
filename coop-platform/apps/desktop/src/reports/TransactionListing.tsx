@@ -10,7 +10,7 @@ import { money } from '../ui/format'
 import { notifyError } from '../ui/notices'
 import { ScreenTitle } from '../appleUi'
 import { saveDownload } from '../ui/download'
-import { UserPicker } from '../ui/UserPicker'
+import { isListKey } from '../ui/listKey'
 import { groupIndexes, visible } from './aging'
 import { listingCsv, listingRows, type ListingRow } from './listing'
 
@@ -40,7 +40,7 @@ interface Form extends ListingRequest {
 
 function ListingScreen({ options }: { options: ListingOptions }) {
   const [form, setForm] = useState<Form>({
-    from: options.from, to: options.to, types: [], accounts: [], tags: [1], amountOp: '<>', amount: 0, explanation: null, person: null,
+    from: options.from, to: options.to, types: [], accounts: [], tags: [1], amountOp: '<>', amount: 0, explanation: null, encodedBy: [], approvedBy: [], postedBy: [],
     title: 'Transactions listing', showExplanation: false, groupBy: ['type'], totalsOnly: false,
   })
   const [tab, setTab] = useState(0)
@@ -64,18 +64,14 @@ function ListingScreen({ options }: { options: ListingOptions }) {
           <Tabs value={tab} onChange={(_, v: number) => setTab(v)} sx={{ flex: 1, minWidth: 0 }} variant="scrollable" scrollButtons={false}>
             <Tab label="General" />
             <Tab label={`Groupings${form.groupBy.length ? ` (${form.groupBy.length})` : ''}`} />
-            <Tab label={`User${form.person ? ' (1)' : ''}`} />
+            <Tab label={`User${users(form) ? ` (${users(form)})` : ''}`} />
           </Tabs>
           <FormControlLabel control={<Switch checked={form.totalsOnly} onChange={(e) => set({ totalsOnly: e.target.checked })} />} label="Show totals only" sx={{ mr: 1 }} />
         </Stack>
         <Box sx={{ p: 2 }}>
           {tab === 0 && <GeneralTab form={form} set={set} options={options} />}
           {tab === 1 && <GroupingTab form={form} set={set} options={options} />}
-          {tab === 2 && (
-            <Field label="Encoded, approved or posted by">
-              <UserPicker label="Person (F2 for the list)" value={form.person ?? ''} onChange={(v) => set({ person: v.trim() || null })} width={320} />
-            </Field>
-          )}
+          {tab === 2 && <UserTab form={form} set={set} options={options} />}
         </Box>
         <Stack direction="row" sx={{ gap: 1, px: 2, pb: 2, alignItems: 'center' }}>
           <Button type="submit" variant="contained" disabled={run.isPending}>Run report</Button>
@@ -100,13 +96,33 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-/** A multiple choice of codes, "all" when empty. */
-function Codes({ label, all, options, value, onChange }: { label: string; all: string; options: ListingCode[]; value: string[]; onChange: (v: string[]) => void }) {
+/** A multiple choice of codes, "all" when empty; F2 opens the list, as in the account boxes. */
+function Codes({ label, all, options, value, onChange, sep = ' ' }: {
+  label: string; all: string; options: ListingCode[]; value: string[]; onChange: (v: string[]) => void; sep?: string
+}) {
+  const [open, setOpen] = useState(false)
   const chosen = options.filter((o) => value.includes(o.code))
   return (
-    <Autocomplete multiple options={options} value={chosen} getOptionLabel={(o) => `${o.code} ${o.name}`} isOptionEqualToValue={(a, b) => a.code === b.code}
-      onChange={(_, v) => onChange(v.map((o) => o.code))} disableCloseOnSelect limitTags={4}
-      renderInput={(p) => <TextField {...p} label={label} placeholder={chosen.length ? '' : all} />} />
+    <Autocomplete multiple options={options} value={chosen} getOptionLabel={(o) => `${o.code}${sep}${o.name}`} isOptionEqualToValue={(a, b) => a.code === b.code}
+      onChange={(_, v) => onChange(v.map((o) => o.code))} disableCloseOnSelect limitTags={4} open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)}
+      renderInput={(p) => <TextField {...p} label={label} placeholder={chosen.length ? '' : all}
+        onKeyDown={(e) => { if (isListKey(e)) { e.preventDefault(); setOpen(true) } }} />} />
+  )
+}
+
+const users = (f: Form) => f.encodedBy.length + f.approvedBy.length + f.postedBy.length
+
+/** The old screen's User tab: who encoded, who approved and who posted, each any number of users ("42 >> Focasan, Tyerry P."); empty means anyone. */
+function UserTab({ form, set, options }: { form: Form; set: (p: Partial<Form>) => void; options: ListingOptions }) {
+  const rows: [string, 'encodedBy' | 'approvedBy' | 'postedBy'][] = [['Encoded by', 'encodedBy'], ['Approved by', 'approvedBy'], ['Posted by', 'postedBy']]
+  return (
+    <Stack sx={{ gap: 2, maxWidth: 860 }}>
+      {rows.map(([label, key]) => (
+        <Field key={key} label={label}>
+          <Codes label="Users" all="Anyone · F2 for the list" sep=" >> " options={options.users} value={form[key].map(String)} onChange={(v) => set({ [key]: v.map(Number) })} />
+        </Field>
+      ))}
+    </Stack>
   )
 }
 

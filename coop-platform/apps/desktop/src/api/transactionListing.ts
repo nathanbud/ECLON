@@ -5,6 +5,8 @@ export interface ListingCode { code: string; name: string }
 export interface ListingOptions {
   from: string; to: string
   types: ListingCode[]; accounts: ListingCode[]; tags: ListingCode[]
+  /** the branch's system users: code is the user's number */
+  users: ListingCode[]
   groupings: { key: string; label: string }[]
   operators: string[]
 }
@@ -17,8 +19,8 @@ export interface ListingRequest {
   amountOp: string | null; amount: number | null
   /** words the explanation must contain */
   explanation: string | null
-  /** sign-in name of who encoded, approved or posted the line */
-  person: string | null
+  /** the User tab: user numbers who encoded, approved and posted the line; empty = anyone */
+  encodedBy: number[]; approvedBy: number[]; postedBy: number[]
 }
 
 export interface ListingLine {
