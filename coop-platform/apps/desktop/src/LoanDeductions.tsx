@@ -11,6 +11,7 @@ import { tabular } from './ui/format'
 import { notifyError } from './ui/notices'
 import { Loading } from './ui/Loading'
 import { Hinted } from './appleUi'
+import { ChartAccountField } from './ui/ChartAccountField'
 
 type Draft = { id: number | null; description: string; order: string; kind: LoanDeductionKind | ''; member: string; event: string; account: string; hidePrinting: boolean; editableTarget: boolean }
 
@@ -116,8 +117,9 @@ export default function LoanDeductions({ code }: { code: number }) {
                 </TextField></Hinted>
               )}
               {draft.kind === 'CHART_ACCOUNT' && (
-                <Hinted tip="An account of the chart that takes postings, for example an insurer's payable"><TextField required size="small" label="Account no." value={draft.account} onChange={(e) => set({ account: e.target.value.replace(/\D/g, '') })} slotProps={{ htmlInput: { maxLength: 10 } }}
-                  /></Hinted>
+                <Hinted tip="An account of the chart that takes postings, for example an insurer's payable. Type part of its number or name, or press F2 for the list">
+                  <ChartAccountField label="Chart account" value={draft.account} onChange={(account) => set({ account })} width={360} />
+                </Hinted>
               )}
             </>
           ) : (
