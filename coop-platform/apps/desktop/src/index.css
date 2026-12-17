@@ -110,11 +110,6 @@ code {
   background: var(--code-bg);
 }
 
-/* Printing a report or a receipt: leave out the app bar and the controls. */
-@media print {
-  .no-print, .MuiAppBar-root { display: none !important; }
-}
-
 /* The sign-in screen's panels settle in with a small rise. */
 @keyframes signInRise {
   from { opacity: 0; transform: translateY(8px); }
