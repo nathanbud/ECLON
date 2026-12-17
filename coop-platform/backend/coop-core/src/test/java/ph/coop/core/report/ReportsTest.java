@@ -148,6 +148,34 @@ class ReportsTest {
     }
 
     @Test
+    void theTransactionListingSavesAsExcelAndPdfGroupedAsTheWindowShowsIt() throws Exception {
+        var req = new TransactionListingController.Request(LocalDate.parse("2025-03-01"), LocalDate.parse("2025-03-31"), List.of(), List.of(), List.of(1), "<>", BigDecimal.ZERO,
+            null, null, null, null);
+        var lines = listing.read(req, "tester").lines();
+        assertFalse(lines.isEmpty(), "the test month has posted lines");
+        var rows = TransactionListingDocuments.rows(lines, List.of("type", "gl"), false);
+        var total = rows.get(rows.size() - 1);
+        assertEquals("total", total.kind());
+        assertEquals(lines.size(), total.count());
+        BigDecimal top = rows.stream().filter((r) -> r.kind().equals("group") && r.level() == 0).map(TransactionListingDocuments.Item::debit).reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertEquals(0, top.compareTo(total.debit()), "the groups add up to the total");
+        assertTrue(TransactionListingDocuments.NATURAL.compare("2 Loan release", "10 Deposit") < 0, "numbers by value, as on screen");
+
+        var xlsx = listing.download("xlsx", new TransactionListingController.FileRequest(req, "March", List.of("type"), false, true), admin());
+        try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(xlsx.getBody()))) {
+            var sheet = book.getSheetAt(0);
+            var last = sheet.getRow(sheet.getLastRowNum());
+            assertEquals("Total  ·  " + lines.size() + " lines", last.getCell(0).getStringCellValue());
+            int debit = -1;
+            for (var row : sheet) for (var c : row) if (c.getCellType() == org.apache.poi.ss.usermodel.CellType.STRING && c.getStringCellValue().equals("Debit")) debit = c.getColumnIndex();
+            assertEquals(total.debit().doubleValue(), last.getCell(debit).getNumericCellValue(), 0.005, "the file's total is the server's");
+        }
+        var pdf = listing.download("pdf", new TransactionListingController.FileRequest(req, "March", List.of("type", "gl"), true, false), admin());
+        assertEquals("%PDF", new String(pdf.getBody(), 0, 4, java.nio.charset.StandardCharsets.US_ASCII));
+        assertThrows(ResponseStatusException.class, () -> listing.download("pdf", new TransactionListingController.FileRequest(req, "x", List.of("nope"), false, false), admin()));
+    }
+
+    @Test
     void badParametersAreRefused() {
         assertThrows(ResponseStatusException.class, () -> run("members-growth", "from", "2026-02-30"));
         assertThrows(ResponseStatusException.class, () -> run("daily-sales", "from", "2026-05-01", "to", "2026-04-01"));

@@ -158,17 +158,8 @@ class ReceivablesAgingController {
 
     /** The cooperative's name and the office, printed at the top of the files. */
     ReceivablesAgingDocuments.Header header() {
-        String coop = null;
-        for (String[] src : new String[][] {{"coopsystem_report_header", "SELECT coop_name FROM coopsystem_report_header"}, {"ecis_branding", "SELECT coop_name FROM ecis_branding"}}) {
-            if (coop != null || !db.tableExists(src[0])) continue;
-            List<String> n = jdbc.query(src[1], (rs, i) -> rs.getString(1));
-            if (!n.isEmpty() && n.get(0) != null && !n.get(0).isBlank()) coop = n.get(0).trim();
-        }
-        List<String[]> office = jdbc.query("SELECT BranchesDesc, Address, ACRONYM FROM branches WHERE BranchesID = ?",
-            (rs, i) -> new String[] {rs.getString(1), rs.getString(2), rs.getString(3)}, ph.coop.core.db.HomeBranch.code());
-        String[] o = office.isEmpty() ? new String[3] : office.get(0);
-        if (coop == null) coop = o[2] == null || o[2].isBlank() ? "Cooperative" : o[2].trim();
-        return new ReceivablesAgingDocuments.Header(coop, o[0] == null ? "" : o[0].trim(), o[1] == null ? "" : o[1].trim());
+        var h = ph.coop.core.report.ReportFiles.letterhead(jdbc, db);
+        return new ReceivablesAgingDocuments.Header(h.coopName(), h.officeName(), h.address());
     }
 
     /** One run without the audit row (the caller writes it). */

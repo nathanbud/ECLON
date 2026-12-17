@@ -13,9 +13,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -88,10 +91,12 @@ class TransactionListingController {
 
     private final JdbcTemplate jdbc;
     private final Clock clock;
+    private final ph.coop.core.db.Db db;
 
-    TransactionListingController(JdbcTemplate jdbc, Clock clock) {
+    TransactionListingController(JdbcTemplate jdbc, Clock clock, ph.coop.core.db.Db db) {
         this.jdbc = jdbc;
         this.clock = clock;
+        this.db = db;
     }
 
     private static void check(Authentication auth) {
@@ -121,6 +126,48 @@ class TransactionListingController {
     @PostMapping
     Response run(@RequestBody Request req, Authentication auth) {
         check(auth);
+        Response r = read(req, auth.getName());
+        AuditLog.write(jdbc, auth.getName(), "report.run", "report", REPORT_ID, null, req + " -> " + r.lines().size() + " lines" + (r.cut() ? " (cut)" : ""), null);
+        return r;
+    }
+
+    /** A file's choices: the run, and how the window shows it. */
+    record FileRequest(Request request, String title, List<String> groupBy, Boolean totalsOnly, Boolean showExplanation) {}
+
+    /**
+     * The listing as an Excel workbook or a PDF, grouped as the window shows it. It is read again here, so the file holds the server's figures, never the screen's;
+     * written to the export log and the audit log.
+     */
+    @PostMapping("/{kind:pdf|xlsx}")
+    ResponseEntity<byte[]> download(@PathVariable String kind, @RequestBody FileRequest f, Authentication auth) {
+        check(auth);
+        if (f.request() == null) throw bad("The report's choices are missing. Nothing was saved; run the report again and save it from its window.");
+        List<String> groupBy = f.groupBy() == null ? List.of() : f.groupBy();
+        if (groupBy.size() > 3 || !GROUPINGS.keySet().containsAll(groupBy)) throw bad("Choose at most three of the listed groupings. Nothing was saved.");
+        Response r = read(f.request(), auth.getName());
+        // the headings come from the server's names, not the request
+        List<String> labels = groupBy.stream().map(GROUPINGS::get).toList();
+        boolean totalsOnly = Boolean.TRUE.equals(f.totalsOnly());
+        String title = f.title() == null || f.title().isBlank() ? "Transactions listing" : f.title().trim();
+        String note = r.from() + " to " + r.to() + (labels.isEmpty() ? "" : " · grouped by " + String.join(" › ", labels))
+            + (r.cut() ? " · only the first " + r.lines().size() + " lines; choose a shorter period or fewer types" : "");
+        var view = new TransactionListingDocuments.View(title, groupBy, labels, totalsOnly, Boolean.TRUE.equals(f.showExplanation()), note, r.ranBy(),
+            r.ranAt().toString().replace('T', ' '));
+        var rows = TransactionListingDocuments.rows(r.lines(), groupBy, totalsOnly);
+        boolean pdf = kind.equals("pdf");
+        var letterhead = ReportFiles.letterhead(jdbc, db);
+        byte[] bytes = pdf ? TransactionListingDocuments.pdf(rows, view, letterhead) : TransactionListingDocuments.xlsx(rows, view, letterhead);
+        jdbc.update("INSERT INTO ecis_data_export (at, username, export_type, subject, row_count, purpose) VALUES (?, ?, 'REPORT', ?, ?, ?)",
+            java.sql.Timestamp.valueOf(LocalDateTime.now(clock)), auth.getName(), title + " " + r.from() + " to " + r.to(), r.lines().size(), "Transaction listing (" + kind + ")");
+        AuditLog.write(jdbc, auth.getName(), "report.export", "report", REPORT_ID, null, kind + ": " + f.request() + " -> " + r.lines().size() + " lines", null);
+        String name = "transaction-listing-" + r.from() + "-" + r.to() + "." + kind;
+        return ResponseEntity.ok().contentType(pdf ? MediaType.APPLICATION_PDF : XLSX).header("Content-Disposition", "attachment; filename=\"" + name + "\"").body(bytes);
+    }
+
+    private static final MediaType XLSX = MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+
+    /** One run, checked, without the audit row (the caller writes it). */
+    Response read(Request req, String user) {
         LocalDate today = LocalDate.now(clock);
         LocalDate from = req.from() == null ? today : req.from(), to = req.to() == null ? today : req.to();
         if (to.isBefore(from)) throw bad("The To date is before the From date. Nothing was read; change one of the dates and run it again.");
@@ -165,8 +212,7 @@ class TransactionListingController {
         List<Line> lines = jdbc.query(sql.toString(), (rs, i) -> line(rs, n), args.toArray());
         boolean cut = lines.size() > LIMIT;
         if (cut) lines = lines.subList(0, LIMIT);
-        AuditLog.write(jdbc, auth.getName(), "report.run", "report", REPORT_ID, null, req + " -> " + lines.size() + " lines" + (cut ? " (cut)" : ""), null);
-        return new Response(from, to, lines, cut, auth.getName(), LocalDateTime.now(clock).withNano(0));
+        return new Response(from, to, lines, cut, user, LocalDateTime.now(clock).withNano(0));
     }
 
     /** Adds {@code AND col IN (?, ...)} for a non-empty list. */

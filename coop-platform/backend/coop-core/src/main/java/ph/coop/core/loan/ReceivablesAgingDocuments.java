@@ -9,11 +9,8 @@ import com.lowagie.text.Paragraph;
 import com.lowagie.text.Phrase;
 import com.lowagie.text.Rectangle;
 import com.lowagie.text.pdf.BaseFont;
-import com.lowagie.text.pdf.PdfContentByte;
 import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPTable;
-import com.lowagie.text.pdf.PdfPageEventHelper;
-import com.lowagie.text.pdf.PdfTemplate;
 import com.lowagie.text.pdf.PdfWriter;
 import java.awt.Color;
 import java.io.ByteArrayOutputStream;
@@ -287,7 +284,7 @@ final class ReceivablesAgingDocuments {
             Document doc = new Document(page, MARGIN, MARGIN, MARGIN, MARGIN + 14);
             PdfWriter writer = PdfWriter.getInstance(doc, out);
             String foot = "Aging of receivables as of " + r.cutOff() + " · run by " + r.ranBy() + " on " + r.ranAt().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
-            writer.setPageEvent(new Footer(regular, foot));
+            writer.setPageEvent(new ph.coop.core.report.ReportFiles.Footer(regular, foot, MARGIN, MUTED));
             doc.addTitle("Aging of receivables as of " + r.cutOff());
             doc.addCreator("Coop Platform");
             doc.open();
@@ -444,46 +441,5 @@ final class ReceivablesAgingDocuments {
         float[] w = raw(r, cols, font);
         for (int i = 0; i < w.length; i++) w[i] = w[i] * size + 2 * PAD + 1;
         return w;
-    }
-
-    /** Page x of y and the run at the foot of every page. */
-    private static final class Footer extends PdfPageEventHelper {
-        private final BaseFont font;
-        private final String text;
-        private PdfTemplate totalPages;
-
-        Footer(BaseFont font, String text) {
-            this.font = font;
-            this.text = text;
-        }
-
-        @Override
-        public void onOpenDocument(PdfWriter writer, Document document) {
-            totalPages = writer.getDirectContent().createTemplate(40, 10);
-        }
-
-        @Override
-        public void onEndPage(PdfWriter writer, Document document) {
-            PdfContentByte cb = writer.getDirectContent();
-            float y = MARGIN - 6;
-            cb.beginText();
-            cb.setFontAndSize(font, 7);
-            cb.setColorFill(MUTED);
-            cb.showTextAligned(Element.ALIGN_LEFT, text, MARGIN, y, 0);
-            String page = "Page " + writer.getPageNumber() + " of ";
-            float right = document.getPageSize().getWidth() - MARGIN - 20;
-            cb.showTextAligned(Element.ALIGN_RIGHT, page, right, y, 0);
-            cb.endText();
-            cb.addTemplate(totalPages, right, y);
-        }
-
-        @Override
-        public void onCloseDocument(PdfWriter writer, Document document) {
-            totalPages.beginText();
-            totalPages.setFontAndSize(font, 7);
-            totalPages.setColorFill(MUTED);
-            totalPages.showText(String.valueOf(writer.getPageNumber() - 1));
-            totalPages.endText();
-        }
     }
 }

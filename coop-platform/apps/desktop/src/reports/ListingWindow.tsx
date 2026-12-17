@@ -1,9 +1,9 @@
 import { Box, Button, IconButton, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography, alpha, type Theme } from '@mui/material'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
-import { FiChevronDown, FiChevronRight, FiDownload, FiPrinter, FiRefreshCw } from 'react-icons/fi'
+import { FiChevronDown, FiChevronRight, FiDownload, FiFileText, FiGrid, FiPrinter, FiRefreshCw } from 'react-icons/fi'
 import { logExport } from '../api/privacy'
-import { runListing, type ListingResult } from '../api/transactionListing'
+import { downloadListing, runListing, type ListingResult } from '../api/transactionListing'
 import { appBackground, glass } from '../glass'
 import { Alert } from '../ui/Alert'
 import { saveDownload } from '../ui/download'
@@ -69,6 +69,11 @@ function Result({ r, rows, form, folded, setFolded, showAll, onShowAll }: {
     else next.add(i)
     setFolded(next)
   }
+  // Excel and PDF come from the server, which reads the lines again for the same choices and groups them as here
+  const file = useMutation({
+    onError: notifyError, meta: { done: (name: unknown) => `Saved ${String(name)}` },
+    mutationFn: (kind: 'xlsx' | 'pdf') => downloadListing(toListingRequest(form), { title: form.title, groupBy: form.groupBy, totalsOnly: form.totalsOnly, showExplanation: form.showExplanation }, kind),
+  })
   const csv = () => {
     void saveDownload(`transaction-listing-${r.from}-${r.to}.csv`, '\uFEFF' + listingCsv(form.title, note, rows, explain), { type: 'text/csv;charset=utf-8' }).catch(notifyError)
     void logExport('REPORT', 'transaction-listing', r.lines.length)
@@ -84,6 +89,8 @@ function Result({ r, rows, form, folded, setFolded, showAll, onShowAll }: {
         {groups.length > 0 && <Button size="small" onClick={() => setFolded(new Set())}>Open all groups</Button>}
         {groups.length > 0 && <Button size="small" onClick={() => setFolded(new Set(groupIndexes(rows, 0)))}>Close all groups</Button>}
         <Box sx={{ flex: 1 }} />
+        <Button size="small" startIcon={<FiGrid />} disabled={file.isPending} onClick={() => file.mutate('xlsx')}>{file.isPending && file.variables === 'xlsx' ? 'Making Excel…' : 'Excel'}</Button>
+        <Button size="small" startIcon={<FiFileText />} disabled={file.isPending} onClick={() => file.mutate('pdf')}>{file.isPending && file.variables === 'pdf' ? 'Making PDF…' : 'PDF'}</Button>
         <Button size="small" startIcon={<FiDownload />} onClick={csv}>CSV</Button>
         <Button size="small" startIcon={<FiPrinter />} onClick={() => window.print()}>Print</Button>
       </Stack>
