@@ -165,6 +165,8 @@ class ReportsTest {
         try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(xlsx.getBody()))) {
             var sheet = book.getSheetAt(0);
             var last = sheet.getRow(sheet.getLastRowNum());
+            assertEquals(org.apache.poi.ss.usermodel.HorizontalAlignment.CENTER, sheet.getRow(0).getCell(0).getCellStyle().getAlignment(), "the letterhead is centred");
+            assertTrue(sheet.getNumMergedRegions() >= 4, "the top lines span the table");
             assertEquals("Total  ·  " + lines.size() + " lines", last.getCell(0).getStringCellValue());
             int debit = -1;
             for (var row : sheet) for (var c : row) if (c.getCellType() == org.apache.poi.ss.usermodel.CellType.STRING && c.getStringCellValue().equals("Debit")) debit = c.getColumnIndex();

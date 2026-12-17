@@ -177,11 +177,20 @@ final class TransactionListingDocuments {
             XSSFSheet sheet = book.createSheet("Transactions");
             List<String> heads = heads(v);
             int debitCol = heads.indexOf("Debit"), at = 0;
-            text(sheet.createRow(at++), 0, h.coopName(), title);
-            if (!h.officeName().isBlank() || !h.address().isBlank()) text(sheet.createRow(at++), 0, join(h.officeName(), h.address()), note);
-            text(sheet.createRow(at++), 0, v.title(), title);
-            text(sheet.createRow(at++), 0, v.note(), note);
-            text(sheet.createRow(at++), 0, "Run by " + v.ranBy() + " on " + v.ranAt(), note);
+            // the letterhead, title and run lines are centred across the table's width (each merged over its columns); the table keeps its own alignment
+            title.setAlignment(HorizontalAlignment.CENTER);
+            note.setAlignment(HorizontalAlignment.CENTER);
+            List<String[]> top = new ArrayList<>();
+            top.add(new String[] {h.coopName(), "title"});
+            if (!h.officeName().isBlank() || !h.address().isBlank()) top.add(new String[] {join(h.officeName(), h.address()), "note"});
+            top.add(new String[] {v.title(), "title"});
+            top.add(new String[] {v.note(), "note"});
+            top.add(new String[] {"Run by " + v.ranBy() + " on " + v.ranAt(), "note"});
+            for (String[] line : top) {
+                text(sheet.createRow(at), 0, line[0], line[1].equals("title") ? title : note);
+                if (heads.size() > 1) sheet.addMergedRegion(new CellRangeAddress(at, at, 0, heads.size() - 1));
+                at++;
+            }
             at++;
             int headRow = at;
             Row hr = sheet.createRow(at++);
@@ -282,13 +291,22 @@ final class TransactionListingDocuments {
             doc.addTitle(v.title());
             doc.addCreator("Coop Platform");
             doc.open();
-            doc.add(new Paragraph(h.coopName(), new Font(boldFace, 13)));
+            // the letterhead, title and run lines are centred; the table keeps its own alignment
+            Paragraph coop = new Paragraph(h.coopName(), new Font(boldFace, 13));
+            coop.setAlignment(Element.ALIGN_CENTER);
+            doc.add(coop);
             String office = join(h.officeName(), h.address());
-            if (!office.isBlank()) doc.add(new Paragraph(office, new Font(regular, 8, Font.NORMAL, MUTED)));
+            if (!office.isBlank()) {
+                Paragraph o = new Paragraph(office, new Font(regular, 8, Font.NORMAL, MUTED));
+                o.setAlignment(Element.ALIGN_CENTER);
+                doc.add(o);
+            }
             Paragraph t = new Paragraph(v.title().toUpperCase(Locale.ROOT), new Font(boldFace, 12));
+            t.setAlignment(Element.ALIGN_CENTER);
             t.setSpacingBefore(6);
             doc.add(t);
-            Paragraph n = new Paragraph(v.note(), new Font(regular, 7.5f, Font.NORMAL, MUTED));
+            Paragraph n = new Paragraph(v.note() + "\nRun by " + v.ranBy() + " on " + v.ranAt(), new Font(regular, 7.5f, Font.NORMAL, MUTED));
+            n.setAlignment(Element.ALIGN_CENTER);
             n.setSpacingAfter(6);
             doc.add(n);
 

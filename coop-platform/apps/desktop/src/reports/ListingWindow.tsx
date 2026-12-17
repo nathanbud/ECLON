@@ -130,7 +130,7 @@ function Result({ r, rows, form, folded, setFolded, showAll, onShowAll }: {
           </TableBody>
         </Table>
       </TableContainer>
-      <Typography variant="body2" sx={{ mt: 1.5 }} color="text.secondary">Run by {r.ranBy} on {r.ranAt.replace('T', ' ')}</Typography>
+      <Typography variant="body2" sx={{ mt: 1.5, textAlign: 'center' }} color="text.secondary">Run by {r.ranBy} on {r.ranAt.replace('T', ' ')}</Typography>
     </Box>
   )
 }
