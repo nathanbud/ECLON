@@ -129,15 +129,17 @@ function UserTab({ form, set, options }: { form: Form; set: (p: Partial<Form>) =
 function GeneralTab({ form, set, options }: { form: Form; set: (p: Partial<Form>) => void; options: ListingOptions }) {
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(0, 1.4fr)' }, gap: 2.5 }}>
+      <Box sx={{ gridColumn: '1 / -1' }}>
+        <Field label="Report title">
+          <TextField label="Title" value={form.title} onChange={(e) => set({ title: e.target.value })} fullWidth />
+        </Field>
+      </Box>
       <Stack sx={{ gap: 2 }}>
         <Field label="Cut-off dates">
           <Stack direction="row" sx={{ gap: 1 }}>
             <TextField type="date" label="From" required value={form.from} onChange={(e) => e.target.value && set({ from: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} fullWidth />
             <TextField type="date" label="To" required value={form.to} onChange={(e) => e.target.value && set({ to: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} fullWidth />
           </Stack>
-        </Field>
-        <Field label="Report title">
-          <TextField label="Title" value={form.title} onChange={(e) => set({ title: e.target.value })} fullWidth />
         </Field>
         <Field label="Amount filter">
           <Stack direction="row" sx={{ gap: 1 }}>
