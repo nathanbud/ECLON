@@ -14,6 +14,8 @@ const PROFILE = {
 } as unknown as UserProfile
 const saveProfile = vi.fn(async (..._a: unknown[]) => ({ changed: 1 }))
 const saveTypes = vi.fn(async (..._a: unknown[]) => ({ changed: 1 }))
+const saveHeld = vi.fn(async (..._a: unknown[]) => [])
+let tellerNotWith: string[] = []
 vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
   getUserProfile: async () => PROFILE,
@@ -21,10 +23,11 @@ vi.mock('./api', async (orig) => ({
     rows: [{ code: 10, name: 'Cash Receipt', allowed: [false, false], shortCode: 'CR', group: 'Receipts', usedIn: null }] }),
   saveUserProfile: (...a: unknown[]) => saveProfile(...a),
   saveUserTransactionTypes: (...a: unknown[]) => saveTypes(...a),
+  saveHeldJobRoles: (...a: unknown[]) => saveHeld(...a),
   listSingleHand: async () => [],
   listJobRoles: async () => [
-    { code: 'TELLER', name: 'Teller', note: 'At the window', switches: ['AccessCanAccessFrontOffice'], rights: [{ code: 10, column: 'CAN_NEW' }], changedBy: 'ana', changedAt: '2026-12-17' },
-    { code: 'HEAD_CASHIER', name: 'Head cashier', note: null, switches: ['AccessCanAccessFrontOffice', 'AccessIsHeadCashier'], rights: [], changedBy: 'ana', changedAt: '2026-12-17' },
+    { code: 'TELLER', name: 'Teller', note: 'At the window', switches: ['AccessCanAccessFrontOffice'], rights: [{ code: 10, column: 'CAN_NEW' }], conflicts: tellerNotWith, holders: [], changedBy: 'ana', changedAt: '2026-12-17' },
+    { code: 'HEAD_CASHIER', name: 'Head cashier', note: null, switches: ['AccessCanAccessFrontOffice', 'AccessIsHeadCashier'], rights: [], conflicts: [], holders: [], changedBy: 'ana', changedAt: '2026-12-17' },
   ],
 }))
 vi.mock('./session', () => ({ useMe: () => ({ username: 'ana', roles: [], admin: true, branchCode: 1 }) }))
@@ -40,7 +43,7 @@ async function rolesTab() {
 const bar = () => within(screen.getByRole('toolbar', { name: 'Account actions' }))
 
 describe('job roles in a person’s Roles tab', () => {
-  beforeEach(() => { saveProfile.mockClear(); saveTypes.mockClear() })
+  beforeEach(() => { saveProfile.mockClear(); saveTypes.mockClear(); saveHeld.mockClear(); tellerNotWith = [] })
 
   it('ticks a role to give its settings and transaction types, saved with Save', async () => {
     const card = await rolesTab()
@@ -54,6 +57,22 @@ describe('job roles in a person’s Roles tab', () => {
     await userEvent.click(bar().getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(saveProfile).toHaveBeenCalledWith('ben', { AccessCanAccessFrontOffice: { from: '0', to: '1' } }))
     expect(saveTypes).toHaveBeenCalledWith('ben', [{ code: 10, column: 'CAN_NEW', allowed: true }])
+    expect(saveHeld).toHaveBeenCalledWith('ben', ['TELLER'], null)
+  })
+
+  it('asks why before one person holds two roles that should be different people', async () => {
+    tellerNotWith = ['HEAD_CASHIER']
+    const card = await rolesTab()
+    await userEvent.click(bar().getByRole('button', { name: 'Edit' }))
+    await userEvent.click(await within(card).findByRole('checkbox', { name: 'Job role: Head cashier' }))
+    await userEvent.click(within(card).getByRole('checkbox', { name: 'Job role: Teller' }))
+    expect(await within(card).findByText(/Teller and Head cashier should be different people/)).toBeInTheDocument()
+    await userEvent.click(bar().getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText(/Write why ben may hold Teller and Head cashier/)).toBeInTheDocument()
+    expect(saveProfile).not.toHaveBeenCalled()
+    await userEvent.type(within(card).getByLabelText(/Reason for holding both/), 'two staff only')
+    await userEvent.click(bar().getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(saveHeld).toHaveBeenCalledWith('ben', ['TELLER', 'HEAD_CASHIER'], 'two staff only'))
   })
 
   it('unticking undoes the tick, keeping only what a role the person had or that was ticked still needs', async () => {

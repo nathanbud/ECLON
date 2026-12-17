@@ -41,7 +41,8 @@ export default function JobRolesPage() {
         <ScreenTitle title="Roles" sx={{ mb: 2 }}>
           The jobs in this cooperative, such as Teller or Loan officer. Each is the person settings it switches on and the transaction types it gives. In
           Settings &gt; Users, ticking a job in a person&apos;s Roles tab sets all of it at once, saved with Save; each setting still shows in its own tab.
-          Changing a role here does not change the people who already have it.
+          Changing a role here changes it for everyone who holds it. Roles marked Not with should be held by different people (segregation of duties);
+          giving both to one person asks for a reason.
         </ScreenTitle>
         <Box sx={{ display: 'flex', gap: 1, mb: 1.5 }}>
           <Button variant="contained" startIcon={<FiPlus />} onClick={() => setEditing('new')}>New role</Button>
@@ -56,7 +57,11 @@ export default function JobRolesPage() {
                 <Typography variant="subtitle2" component="p">{r.name}</Typography>
                 {r.note && <Typography variant="body2" color="text.secondary">{r.note}</Typography>}
                 <Typography variant="body2" sx={{ mt: 0.5 }}>{summary(r, choices.data)}</Typography>
-                {r.rights.length === 0 && <Chip size="small" color="warning" variant="outlined" label="No transaction types yet" sx={{ mt: 0.5 }} />}
+                <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mt: 0.5 }}>
+                  <Chip size="small" variant="outlined" label={r.holders.length === 0 ? 'Nobody holds it' : `Held by ${r.holders.length}`} />
+                  {conflictsOf(r, roles.data ?? []).length > 0 && <Chip size="small" variant="outlined" label={`Not with ${conflictsOf(r, roles.data ?? []).map((o) => o.name).join(', ')}`} />}
+                  {r.rights.length === 0 && <Chip size="small" color="warning" variant="outlined" label="No transaction types yet" />}
+                </Box>
               </Box>
               <Button startIcon={<FiEdit2 />} onClick={() => setEditing(r)} aria-label={`Edit ${r.name}`}>Edit</Button>
               <Button color="error" startIcon={<FiTrash2 />} onClick={() => setRemoving(r)} aria-label={`Remove ${r.name}`}>Remove</Button>
@@ -64,7 +69,7 @@ export default function JobRolesPage() {
           ))}
         </Box>
       </Box>
-      {editing && choices.data && <RoleDialog role={editing === 'new' ? null : editing} choices={choices.data} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void refresh() }} />}
+      {editing && choices.data && <RoleDialog role={editing === 'new' ? null : editing} roles={roles.data ?? []} choices={choices.data} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void refresh() }} />}
       <ReasonDialog open={!!removing} title={`Remove ${removing?.name ?? ''}`} intro="People who have this role keep the settings it gave them; it is only no longer offered."
         confirm="Remove" danger busy={remove.isPending} error={null} onCancel={() => setRemoving(null)}
         onConfirm={(reason) => removing && remove.mutate({ code: removing.code, reason })} />
@@ -72,19 +77,28 @@ export default function JobRolesPage() {
   )
 }
 
-/** Adding or changing a role: its name, what it is for, the settings it switches on and the transaction types it gives. */
-function RoleDialog({ role, choices, onClose, onSaved }: { role: JobRole | null; choices: JobRoleChoices; onClose: () => void; onSaved: () => void }) {
+/** The roles that should not be held with this one, named on either side. */
+function conflictsOf(r: JobRole, all: JobRole[]) {
+  return all.filter((o) => o.code !== r.code && (r.conflicts.includes(o.code) || o.conflicts.includes(r.code)))
+}
+
+/** Adding or changing a role: its name, what it is for, the settings it switches on, the transaction types it gives and the roles it is not held with. */
+function RoleDialog({ role, roles, choices, onClose, onSaved }: { role: JobRole | null; roles: JobRole[]; choices: JobRoleChoices; onClose: () => void; onSaved: () => void }) {
   const [name, setName] = useState(role?.name ?? '')
   const [code, setCode] = useState(role?.code ?? '')
   const [note, setNote] = useState(role?.note ?? '')
   const [switches, setSwitches] = useState<string[]>(role?.switches ?? [])
   const [rights, setRights] = useState<JobRight[]>(role?.rights ?? [])
+  // the other side's own list stays as it is: only this role's list is saved here
+  const [conflicts, setConflicts] = useState<string[]>(role?.conflicts ?? [])
+  const others = roles.filter((o) => o.code !== role?.code)
+  const namedByOther = (o: JobRole) => !!role && o.conflicts.includes(role.code)
   const [reason, setReason] = useState('')
   const [find, setFind] = useState('')
   const autoCode = name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40)
   const key = role?.code ?? (code || autoCode)
   const save = useMutation({
-    mutationFn: () => saveJobRole(key, { name: name.trim(), note: note.trim() || null, switches, rights, reason: role ? reason.trim() : null }),
+    mutationFn: () => saveJobRole(key, { name: name.trim(), note: note.trim() || null, switches, rights, conflicts, reason: role ? reason.trim() : null }),
     onSuccess: onSaved, onError: notifyError, meta: { done: role ? `${name.trim()} changed` : `${name.trim()} added` },
   })
   const sections = useMemo(() => [...new Set(choices.switches.map((s) => s.section))], [choices])
@@ -131,8 +145,18 @@ function RoleDialog({ role, choices, onClose, onSaved }: { role: JobRole | null;
             </Box>
           ))}
         </Box>
+        {others.length > 0 && <>
+          <Typography variant="overline" component="h3" color="text.secondary" sx={{ display: 'block', mt: 2 }}>Not with (should be another person)</Typography>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2 }}>
+            {others.map((o) => (
+              <FormControlLabel key={o.code} label={o.name} control={<Checkbox size="small" checked={namedByOther(o) || conflicts.includes(o.code)} disabled={namedByOther(o)}
+                onChange={(e) => setConflicts((x) => (e.target.checked ? [...x, o.code] : x.filter((y) => y !== o.code)))}
+                slotProps={{ input: { 'aria-label': `Not with: ${o.name}` } }} />} />
+            ))}
+          </Box>
+        </>}
         {role && <TextField required label="Reason for the change" value={reason} onChange={(e) => setReason(e.target.value)} fullWidth sx={{ mt: 2 }}
-          helperText="People who already have the role keep what they have; tick the role again in their Roles tab to give them the change." />}
+          helperText={role.holders.length ? `The change reaches the ${role.holders.length === 1 ? 'person' : `${role.holders.length} people`} who hold it.` : undefined} />}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={save.isPending}>Cancel</Button>

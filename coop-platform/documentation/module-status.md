@@ -54,7 +54,7 @@ Not built: Docker Compose for the whole stack, Redis, Kafka, central logs and mo
 
 Built:
 - Sign-in for the old system's users with new bcrypt passwords; temporary passwords issued by an administrator; lockout after 10 wrong tries. See [sign-in.md](state/sign-in.md).
-- Roles from the old access levels and flags plus the app's own roles (Membership Officer, Accountant, Purchaser, and so on), checked again on every request; a person's screen updates within 15 seconds when an administrator changes their access; job roles (Settings > Roles: Teller, Head cashier, Loan officer, Loan approver or the cooperative’s own) give a person their settings and transaction types in one tick (step 1: the server still checks the settings themselves).
+- Roles from the old access levels and flags plus the app's own roles (Membership Officer, Accountant, Purchaser, and so on), checked again on every request; a person's screen updates within 15 seconds when an administrator changes their access; job roles (Settings > Roles: Teller, Head cashier, Loan officer, Loan approver or the cooperative’s own) give a person their settings and transaction types in one tick; the roles a person holds are recorded, a change to a role reaches its holders, and roles that should be different people (Loan officer, Loan approver) need a reason to be held together.
 - Settings > Users: every user setting of the old system, per transaction type rights, loan step rights, "Loans alone" exemption.
 - Limited database user (`coop_app`). See [database-user.md](state/database-user.md).
 - Sign-in screen branding set by a SUPERADMIN.

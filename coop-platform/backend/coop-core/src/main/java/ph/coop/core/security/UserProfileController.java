@@ -432,24 +432,31 @@ class UserProfileController {
             int userId = ids.get(0)[1];
             int changed = 0;
             for (TransChange c : req.changes()) {
-                List<Integer> now = jdbc.query("SELECT " + c.column() + " FROM access_trans WHERE BR_CODE = ? AND USERID = ? AND TR_CODE = ? FOR UPDATE",
-                    (rs, i) -> rs.getInt(1), branch, userId, c.code());
-                if (now.isEmpty()) {
-                    // never set for this person: start the type with nothing allowed, then give what was ticked
-                    Integer known = jdbc.queryForObject("SELECT COUNT(*) FROM transtype WHERE TransTypeID = ?", Integer.class, c.code());
-                    if (known == null || known == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction type " + c.code() + " is not in this cooperative's list of types. Nothing was saved. Reload the page and choose again.");
-                    jdbc.update("INSERT INTO access_trans (BR_CODE, USERID, TR_CODE, " + String.join(", ", TRANSACTION_COLUMNS) + ") VALUES (?, ?, ?"
-                        + ", 0".repeat(TRANSACTION_COLUMNS.size()) + ")", branch, userId, c.code());
-                    now = List.of(0);
-                }
-                int next = c.allowed() ? 1 : 0;
-                if (now.get(0) == next) continue;
-                jdbc.update("UPDATE access_trans SET " + c.column() + " = ? WHERE BR_CODE = ? AND USERID = ? AND TR_CODE = ?", next, branch, userId, c.code());
-                audit(by, "TRANS:" + c.code() + ":" + c.column(), username, String.valueOf(now.get(0)), String.valueOf(next));
-                changed++;
+                if (setRight(jdbc, by, username, branch, userId, c.code(), c.column(), c.allowed(), null)) changed++;
             }
             return new EditResult(changed);
         });
+    }
+
+    /**
+     * Gives or takes one transaction right (column CAN_FIND or CAN_NEW) with its audit row; a type the person never had starts with nothing allowed.
+     * Also used when a job role changes (JobRoleController). Returns whether anything changed.
+     */
+    static boolean setRight(JdbcTemplate jdbc, String by, String username, int branch, int userId, int code, String column, boolean allowed, String reason) {
+        List<Integer> now = jdbc.query("SELECT " + column + " FROM access_trans WHERE BR_CODE = ? AND USERID = ? AND TR_CODE = ? FOR UPDATE",
+            (rs, i) -> rs.getInt(1), branch, userId, code);
+        if (now.isEmpty()) {
+            Integer known = jdbc.queryForObject("SELECT COUNT(*) FROM transtype WHERE TransTypeID = ?", Integer.class, code);
+            if (known == null || known == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction type " + code + " is not in this cooperative's list of types. Nothing was saved. Reload the page and choose again.");
+            jdbc.update("INSERT INTO access_trans (BR_CODE, USERID, TR_CODE, " + String.join(", ", TRANSACTION_COLUMNS) + ") VALUES (?, ?, ?"
+                + ", 0".repeat(TRANSACTION_COLUMNS.size()) + ")", branch, userId, code);
+            now = List.of(0);
+        }
+        int next = allowed ? 1 : 0;
+        if (now.get(0) == next) return false;
+        jdbc.update("UPDATE access_trans SET " + column + " = ? WHERE BR_CODE = ? AND USERID = ? AND TR_CODE = ?", next, branch, userId, code);
+        AuditLog.write(jdbc, by, "TRANS:" + code + ":" + column, "user", username, String.valueOf(now.get(0)), String.valueOf(next), reason);
+        return true;
     }
 
     private void audit(String by, String action, String subject, String prev, String next) {

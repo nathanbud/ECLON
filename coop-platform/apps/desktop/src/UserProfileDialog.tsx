@@ -5,7 +5,7 @@ import { FiChevronDown, FiLock, FiX } from 'react-icons/fi'
 import { Allowed } from './ui/Allowed'
 import { VscChromeRestore } from 'react-icons/vsc'
 import {
-  getUserProfile, grantSingleHand, saveUserProfile, saveUserTransactionTypes,
+  getUserProfile, grantSingleHand, saveHeldJobRoles, saveUserProfile, saveUserTransactionTypes,
   type AdminUser, type UserField, type UserSection,
 } from './api'
 import { appBackground, glass } from './glass'
@@ -18,7 +18,7 @@ import { useMe } from './session'
 import UserRolesPanel from './UserRolesPanel'
 import TransactionTypesPanel from './TransactionTypesPanel'
 import LoansAloneCard, { type AloneDraft } from './LoansAloneCard'
-import JobRolesCard from './JobRolesCard'
+import JobRolesCard, { type HeldDraft } from './JobRolesCard'
 import { roleLabel } from './userRoles'
 import { ACTIONS, mod } from './profile/ClientMenu'
 import { RADIUS } from './theme'
@@ -250,6 +250,8 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
   const [trans, setTransDraft] = useState<Edit['trans']>({})
   // working alone: the steps ticked and the reason, while they differ from what is saved (saved with the rest by Save)
   const [alone, setAlone] = useState<AloneDraft | null>(null)
+  // job roles ticked or unticked in this edit (Roles tab), recorded with Save
+  const [held, setHeld] = useState<HeldDraft | null>(null)
   const [saving, setSaving] = useState(false)
   const [discarding, setDiscarding] = useState<null | 'cancel' | 'close'>(null)
   // Minimized: the window steps aside to a small bar at the foot of the screen, keeping its edits; maximized: it fills the screen.
@@ -263,7 +265,7 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
   const profile = profileQ.data
   const self = username.toLowerCase() === me.username.toLowerCase()
   const key = TABS[tab].key
-  const changes = Object.keys(draft).length + Object.keys(trans).length + (alone ? 1 : 0)
+  const changes = Object.keys(draft).length + Object.keys(trans).length + (alone ? 1 : 0) + (held?.changed ? 1 : 0)
 
   const set: Edit['set'] = (k, from, to) =>
     setDraft((d) => {
@@ -281,7 +283,7 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
       return next
     })
 
-  const leave = () => { setEditing(false); setDraft({}); setTransDraft({}); setAlone(null); setDiscarding(null) }
+  const leave = () => { setEditing(false); setDraft({}); setTransDraft({}); setAlone(null); setHeld(null); setDiscarding(null) }
   const cancel = () => (changes > 0 ? setDiscarding('cancel') : leave())
   // closing from a minimized window: the dialog has already gone, so it is put back as new here
   const shut = () => { if (minimized) { setTab(0); setMaximized(false) } setMinimized(false) }
@@ -290,13 +292,16 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
   const save = async () => {
     if (!user || changes === 0) return
     if (alone?.adds && !alone.reason.trim()) { notifyError('Write why this person may work alone (Loans > Working alone), so it can be recorded. Nothing was saved yet.'); return }
+    if (held?.changed && held.clashes.length && !held.reason.trim()) { notifyError(`Write why ${user.username} may hold ${held.clashes.join(', ')} (Roles > Job roles), so it can be recorded. Nothing was saved yet.`); return }
     setSaving(true)
     try {
       if (Object.keys(draft).length) await saveUserProfile(user.username, draft)
       if (Object.keys(trans).length) await saveUserTransactionTypes(user.username, Object.values(trans).map(({ code, column, allowed }) => ({ code, column, allowed })))
       if (alone) await grantSingleHand(user.username, alone.reason.trim() || null, alone.steps)
+      if (held?.changed) await saveHeldJobRoles(user.username, held.codes, held.clashes.length ? held.reason.trim() : null)
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['single-hand'] }),
+        qc.invalidateQueries({ queryKey: ['job-roles'] }),
         qc.invalidateQueries({ queryKey: ['user-profile', user.username] }),
         qc.invalidateQueries({ queryKey: ['user-transaction-types', user.username] }),
         qc.invalidateQueries({ queryKey: ['users'] }),
@@ -407,7 +412,7 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
               )}
               {key === 'roles'
                 ? <>
-                  <JobRolesCard username={username} profile={profile} editing={editing} draft={draft} set={set} trans={trans} setTrans={setTrans} />
+                  <JobRolesCard username={username} profile={profile} editing={editing} draft={draft} set={set} trans={trans} setTrans={setTrans} held={held} onHeld={setHeld} />
                   <UserRolesPanel key={username} username={username} roles={profile.roles} enabled={profile.enabled} self={self} editing={editing} />
                 </>
                 : key === 'transaction-types' ? (
