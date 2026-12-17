@@ -15,6 +15,8 @@ final class AccessRequestRules {
     static final String DEPARTMENT = "DEPARTMENT";
     /** Front office access switched on for the person. */
     static final String FRONT_OFFICE = "FRONT_OFFICE";
+    /** One of the roles a refusal named (roles); the administrator chooses which. */
+    static final String ROLE = "ROLE";
     static final String PENDING = "PENDING";
     static final String APPROVED = "APPROVED";
     static final String REJECTED = "REJECTED";
@@ -24,9 +26,11 @@ final class AccessRequestRules {
     static final int MAX_TEXT = 500;
 
     /** Why the request cannot be sent as it is, or null. */
-    static String requestProblem(String kind, Integer trCode, String reason) {
-        if (!TRANSACTION.equals(kind) && !DRAWER.equals(kind) && !DEPARTMENT.equals(kind) && !FRONT_OFFICE.equals(kind))
-            return "Only a transaction right, a cash drawer, a department or front office access can be requested here. Nothing was sent. Use the Request access button where the app said what is missing.";
+    static String requestProblem(String kind, Integer trCode, java.util.List<String> roles, String reason) {
+        if (!TRANSACTION.equals(kind) && !DRAWER.equals(kind) && !DEPARTMENT.equals(kind) && !FRONT_OFFICE.equals(kind) && !ROLE.equals(kind))
+            return "Only a transaction right, a cash drawer, a department, front office access or a role can be requested here. Nothing was sent. Use the Request access button where the app said what is missing.";
+        if (ROLE.equals(kind) && (roles == null || roles.isEmpty() || !UserAccountController.GRANTABLE_ROLES.containsAll(roles)))
+            return "Say which role you need, as the refusal named it. Nothing was sent. Use the Request access button on the refusal.";
         if (TRANSACTION.equals(kind) && (trCode == null || trCode <= 0)) return "Say which transaction type you need. Nothing was sent. Use the Request button beside the missing right.";
         String r = reason == null ? "" : reason.trim();
         if (r.length() < MIN_REASON) return "Write why you need it (at least " + MIN_REASON + " letters), so the administrator can decide. Nothing was sent yet.";
@@ -58,6 +62,12 @@ final class AccessRequestRules {
         boolean has = parts.stream().anyMatch((x) -> x.toLowerCase().contains("teller") || x.toLowerCase().contains("cashier"));
         if (!has) parts.add("Teller");
         return String.join(",", parts);
+    }
+
+    /** Why this role cannot be given for the request, or null: it must be one of the roles asked for. */
+    static String roleProblem(String role, java.util.List<String> asked) {
+        if (role == null || !asked.contains(role)) return "Choose one of the roles asked for. Nothing was changed.";
+        return null;
     }
 
     /** Why this department cannot be given, or null: it must be one of the cooperative's departments and not switched off. */

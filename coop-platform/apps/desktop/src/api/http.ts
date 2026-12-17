@@ -106,7 +106,7 @@ export function friendlyError(status: number, serverMessage?: string | null): st
  * shown as it is. Otherwise see {@link friendlyError}.
  */
 /** A right the person can request, sent with a refusal (AccessNeeded on the server): kind, the transaction type, and the right in words. */
-export interface AccessNeed { kind: 'TRANSACTION' | 'DRAWER' | 'DEPARTMENT' | 'FRONT_OFFICE'; trCode: number | null; what: string }
+export interface AccessNeed { kind: 'TRANSACTION' | 'DRAWER' | 'DEPARTMENT' | 'FRONT_OFFICE' | 'ROLE'; trCode: number | null; what: string; roles?: string[] }
 
 // The rights recent refusals said were missing, by their words: screens pass a refusal on as its text (notifyError(e.message)), and the pop-up
 // looks the words up here to offer Request access. Only the last few are kept.
@@ -124,7 +124,7 @@ export async function errorFrom(res: Response): Promise<string> {
     if (j && typeof j.reference === 'string' && typeof j.message === 'string') return j.message
     if (j && typeof j.message === 'string') message = j.message
     if (j && typeof j.message === 'string' && j.need && typeof j.need.kind === 'string') {
-      needs.set(j.message, { kind: j.need.kind, trCode: j.need.trCode ?? null, what: String(j.need.what ?? '') })
+      needs.set(j.message, { kind: j.need.kind, trCode: j.need.trCode ?? null, what: String(j.need.what ?? ''), roles: Array.isArray(j.need.roles) ? j.need.roles.map(String) : undefined })
       if (needs.size > 20) needs.delete(needs.keys().next().value!)
     }
   } catch { /* no readable body */ }

@@ -13,12 +13,15 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authorization.AuthorizationDeniedException;
+import org.springframework.security.authorization.ExpressionAuthorizationDecision;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import ph.coop.core.security.UserAccountController;
 
 /**
  * Answers an unexpected failure in two layers. The person using the screen is told, in everyday words, what could not be done and what they can do
@@ -53,6 +56,18 @@ public class ServerErrors {
         body.put("path", request.getRequestURI());
         body.put("need", ex.need());
         return ResponseEntity.status(403).body(body);
+    }
+
+    /**
+     * A refusal by a role check names the roles that allow it and offers Request access, when one of them can be given; otherwise (an
+     * administrators-only action) the usual refusal stands.
+     */
+    @ExceptionHandler(AuthorizationDeniedException.class)
+    public ResponseEntity<Map<String, Object>> roleNeeded(AuthorizationDeniedException ex, HttpServletRequest request) throws AuthorizationDeniedException {
+        AccessNeeded need = ex.getAuthorizationResult() instanceof ExpressionAuthorizationDecision d
+            ? AccessNeeded.role(d.getExpression().getExpressionString(), UserAccountController.GRANTABLE_ROLES) : null;
+        if (need == null) throw ex;
+        return accessNeeded(need, request);
     }
 
     @ExceptionHandler(Exception.class)

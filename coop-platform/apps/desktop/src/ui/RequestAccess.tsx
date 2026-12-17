@@ -15,8 +15,10 @@ const when = (iso: string | null) => (iso ? `${fmtDate(iso)} ${iso.slice(11, 16)
  * entitlement: while it waits this says so (with Withdraw); a rejection shows who and why, and it can be asked again. When it is approved, the
  * window reads the person's rights again (fo-setup) so what was locked opens without signing out.
  */
-export function RequestAccess({ kind, trCode = null, what, onAsking, onSent, inline = false }: {
+export function RequestAccess({ kind, trCode = null, roles = null, what, onAsking, onSent, inline = false }: {
   kind: AccessRequest['kind']; trCode?: number | null; what: string
+  /** For a ROLE request, the roles the refusal named. */
+  roles?: string[] | null
   /** Told when the request dialog opens and closes (the refusal pop-up steps aside meanwhile). */
   onAsking?: (open: boolean) => void
   /** Called once the request is sent. */
@@ -30,7 +32,7 @@ export function RequestAccess({ kind, trCode = null, what, onAsking, onSent, inl
     // look again while one waits, so an approval opens the window by itself
     refetchInterval: (q) => ((q.state.data ?? []).some((r) => r.status === 'PENDING') ? 20_000 : false),
   })
-  const latest = (mine.data ?? []).find((r) => r.kind === kind && (kind !== 'TRANSACTION' || r.trCode === trCode))
+  const latest = (mine.data ?? []).find((r) => r.kind === kind && (kind !== 'TRANSACTION' || r.trCode === trCode) && (kind !== 'ROLE' || r.roles?.join() === roles?.join()))
   const [asking, setAskingState] = useState(false)
   const setAsking = (open: boolean) => { setAskingState(open); onAsking?.(open) }
 
@@ -45,7 +47,7 @@ export function RequestAccess({ kind, trCode = null, what, onAsking, onSent, inl
   }, [latest?.status, latest?.decidedBy, latest?.what, qc])
 
   const send = useMutation({
-    mutationFn: (reason: string) => askAccess(kind, trCode, reason),
+    mutationFn: (reason: string) => askAccess(kind, trCode, reason, roles),
     meta: { done: 'Sent. It is in the administrators’ Inbox; this changes by itself once it is decided.' },
     onSuccess: () => { setAsking(false); void qc.invalidateQueries({ queryKey: ['my-access-requests'] }); onSent?.() },
   })

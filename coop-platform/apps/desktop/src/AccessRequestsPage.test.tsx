@@ -37,7 +37,7 @@ describe('Access requests', () => {
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).getByText(/gets New on this transaction type, and nothing else/)).toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }))
-    await waitFor(() => expect(decide).toHaveBeenCalledWith(1, true, null, null, null))
+    await waitFor(() => expect(decide).toHaveBeenCalledWith(1, true, null, null, null, null))
     expect(await screen.findByText(/Approved: New on Cash Receipt \(type 10\) given/)).toBeInTheDocument()
   })
 
@@ -50,7 +50,7 @@ describe('Access requests', () => {
     expect(within(dialog).getByLabelText(/Teller number/)).toHaveValue('4')
     expect(within(dialog).getByText(/teller number 4 and Teller added to the current assignment \(now Clerk\)/)).toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }))
-    await waitFor(() => expect(decide).toHaveBeenCalledWith(2, true, null, 4, null))
+    await waitFor(() => expect(decide).toHaveBeenCalledWith(2, true, null, 4, null, null))
   })
 
   it('gives a drawer number in place of a teller number that is not one of the cash drawers', async () => {
@@ -62,7 +62,7 @@ describe('Access requests', () => {
     expect(within(dialog).getByLabelText(/Teller number/)).toHaveValue('32')
     expect(within(dialog).getByText(/teller number 32 \(their 1 is not a cash drawer\)/)).toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }))
-    await waitFor(() => expect(decide).toHaveBeenCalledWith(4, true, null, 32, null))
+    await waitFor(() => expect(decide).toHaveBeenCalledWith(4, true, null, 32, null, null))
   })
 
   it('rejects only with a reason', async () => {
@@ -74,7 +74,7 @@ describe('Access requests', () => {
     expect(within(dialog).getByRole('button', { name: 'Reject' })).toBeDisabled()
     await userEvent.type(within(dialog).getByLabelText(/Reason/), 'Not a teller')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Reject' }))
-    await waitFor(() => expect(decide).toHaveBeenCalledWith(3, false, 'Not a teller', null, null))
+    await waitFor(() => expect(decide).toHaveBeenCalledWith(3, false, 'Not a teller', null, null, null))
   })
 
   it('does not offer to decide one’s own request', async () => {
@@ -95,6 +95,19 @@ describe('Access requests', () => {
     expect(screen.queryByRole('option', { name: /Closed branch/ })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('option', { name: '2 · Main office' }))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }))
-    await waitFor(() => expect(decide).toHaveBeenCalledWith(5, true, null, null, 2))
+    await waitFor(() => expect(decide).toHaveBeenCalledWith(5, true, null, null, 2, null))
+  })
+
+  it('gives a role only once one of those asked for is chosen', async () => {
+    rows = [req(6, { kind: 'ROLE', trCode: null, what: 'The Accountant or Bookkeeper role', roles: ['ACCOUNTANT', 'BOOKKEEPER'] })]
+    decide.mockResolvedValue({ ...rows[0], status: 'APPROVED', applied: 'Role Bookkeeper given' })
+    show()
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve…' }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByRole('button', { name: 'Approve' })).toBeDisabled()
+    await userEvent.click(within(dialog).getByRole('combobox', { name: /Role/ }))
+    await userEvent.click(screen.getByRole('option', { name: 'Bookkeeper' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }))
+    await waitFor(() => expect(decide).toHaveBeenCalledWith(6, true, null, null, null, 'BOOKKEEPER'))
   })
 })

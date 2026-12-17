@@ -139,7 +139,7 @@ function RefusalCard({ text, need, onClose }: { text: string; need?: AccessNeed;
         <Box sx={{ flex: 1, minWidth: 0, pt: 0.25 }}>
           <Typography sx={{ fontSize: 15, fontWeight: 600, mb: 0.25 }}>This could not be done</Typography>
           <Typography sx={{ fontSize: 13 }} color="text.secondary">{text}</Typography>
-          {need && <RequestAccess kind={need.kind} trCode={need.trCode} what={need.what} onAsking={setAsking} onSent={onClose} />}
+          {need && <RequestAccess kind={need.kind} trCode={need.trCode} roles={need.roles} what={need.what} onAsking={setAsking} onSent={onClose} />}
         </Box>
         <Box sx={{ display: 'flex', mt: -0.5, mr: -1, color: 'text.secondary' }}>
           <CopyMessageButton text={() => messageForAdmin(text, 'This could not be done')} />

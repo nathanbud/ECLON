@@ -23,30 +23,47 @@ import ph.coop.core.frontoffice.DrawerSetup;
  * Access requests: a person who lacks one entitlement asks for it with a reason, from where they found out (the teller window's notice); an
  * administrator other than themselves approves or rejects it (Settings > Users and Access > Access requests, and their Inbox). Approving applies
  * exactly what was asked, nothing more, and is audited like an edit of the user; rejecting needs a reason. The requester sees the outcome.
- * What can be asked: New on one transaction type (TRANSACTION), or a cash drawer (DRAWER: the Teller assignment and a teller number).
+ * What can be asked: New on one transaction type (TRANSACTION), a cash drawer (DRAWER: the Teller assignment and a teller number), a department,
+ * front office access, or one of the roles a refused action needs (ROLE: the administrator chooses which).
  */
 @RestController
 class AccessRequestController {
 
-    record Request(String kind, Integer trCode, String reason) {}
+    /** roles: for a ROLE request, the roles the refusal named (any one allows what was refused). */
+    record Request(String kind, Integer trCode, String reason, List<String> roles) {
+        Request(String kind, Integer trCode, String reason) {
+            this(kind, trCode, reason, null);
+        }
+    }
 
     record Row(long id, String username, String name, String level, String kind, Integer trCode, String what, String reason, String status,
-               String requestedAt, String decidedBy, String decidedAt, String note, String applied, String assignment, int tellerNumber, int suggestedNumber) {}
+               String requestedAt, String decidedBy, String decidedAt, String note, String applied, String assignment, int tellerNumber, int suggestedNumber, List<String> roles) {}
 
-    /** department: for a DEPARTMENT request, the one the administrator gives. */
-    record Decision(boolean approve, String note, Integer tellerNumber, Integer department) {}
+    /** department: for a DEPARTMENT request, the one the administrator gives; role: for a ROLE request, which of the roles asked for. */
+    record Decision(boolean approve, String note, Integer tellerNumber, Integer department, String role) {
+        Decision(boolean approve, String note, Integer tellerNumber, Integer department) {
+            this(approve, note, tellerNumber, department, null);
+        }
+    }
 
     static final String TABLE = "ecis_access_request";
     private static final String NOT_SET_UP = DatabaseChanges.notSetUp("access requests");
     private static final String COLUMNS = "r.id, r.username, CONCAT_WS(' ', a.AccessFName, a.AccessLName), a.AccessLevel, r.kind, r.tr_code, r.reason, r.status,"
-        + " r.requested_at, r.decided_by, r.decided_at, r.decision_note, r.applied, a.AccessCurrAssign, COALESCE(a.AccessTellerNumber, 0), a.AccessBR_CODE";
+        + " r.requested_at, r.decided_by, r.decided_at, r.decision_note, r.applied, a.AccessCurrAssign, COALESCE(a.AccessTellerNumber, 0), a.AccessBR_CODE, ";
 
     private final JdbcTemplate jdbc;
     private final Db db;
+    private final UserAccountController users;
 
-    AccessRequestController(JdbcTemplate jdbc, Db db) {
+    AccessRequestController(JdbcTemplate jdbc, Db db, UserAccountController users) {
         this.jdbc = jdbc;
         this.db = db;
+        this.users = users;
+    }
+
+    /** The roles column (PostgreSQL V078); a database without it reads no roles and refuses a role request. */
+    private String rolesColumn() {
+        return db.columnExists(TABLE, "roles") ? "r.roles" : "NULL";
     }
 
     private void requireTable() {
@@ -60,7 +77,7 @@ class AccessRequestController {
     @Transactional
     Row ask(@RequestBody Request req, Authentication auth) {
         requireTable();
-        String problem = AccessRequestRules.requestProblem(req.kind(), req.trCode(), req.reason());
+        String problem = AccessRequestRules.requestProblem(req.kind(), req.trCode(), req.roles(), req.reason());
         if (problem != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, problem);
         String me = auth.getName();
         List<Object[]> person = jdbc.query("SELECT AccessBR_CODE, AccessID, COALESCE(AccessTellerNumber, 0), COALESCE(AccessIsHeadCashier, 0), AccessCurrAssign,"
@@ -78,15 +95,24 @@ class AccessRequestController {
             if ((Integer) p[5] > 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Your account already has a department, so nothing was sent. Reload the window to see it.");
         } else if (AccessRequestRules.FRONT_OFFICE.equals(req.kind())) {
             if ((Integer) p[6] == 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "You already have front office access, so nothing was sent. Reload the window to see it.");
+        } else if (AccessRequestRules.ROLE.equals(req.kind())) {
+            if (!db.columnExists(TABLE, "roles")) throw new ResponseStatusException(HttpStatus.CONFLICT, DatabaseChanges.notSetUp("role requests"));
+            Integer has = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_user_role WHERE username = ? AND role IN (" + String.join(", ", req.roles().stream().map((x) -> "?").toList()) + ")",
+                Integer.class, java.util.stream.Stream.concat(java.util.stream.Stream.of(me), req.roles().stream()).toArray());
+            if (has != null && has > 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "You already have one of these roles, so nothing was sent. Reload the window to see it.");
         } else if (DrawerSetup.problem(jdbc, (Integer) p[2], (Boolean) p[3], (String) p[4]) == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You already have a cash drawer, so nothing was sent. Reload the window to see it.");
         }
-        List<Long> waiting = jdbc.query("SELECT id FROM " + TABLE + " WHERE username = ? AND kind = ? AND status = 'PENDING' AND (CAST(? AS CHAR) IS NULL OR tr_code = ?) ORDER BY id",
-            (rs, i) -> rs.getLong(1), me, req.kind(), code, code);
+        String roles = AccessRequestRules.ROLE.equals(req.kind()) ? String.join(",", req.roles()) : null;
+        List<Long> waiting = jdbc.query("SELECT id FROM " + TABLE + " r WHERE username = ? AND kind = ? AND status = 'PENDING' AND (CAST(? AS CHAR) IS NULL OR tr_code = ?)"
+            + " AND (CAST(? AS CHAR) IS NULL OR " + rolesColumn() + " = ?) ORDER BY id", (rs, i) -> rs.getLong(1), me, req.kind(), code, code, roles, roles);
         if (!waiting.isEmpty()) return row(waiting.get(0));
-        long id = db.insertReturningId("INSERT INTO " + TABLE + " (branch_code, username, kind, tr_code, reason, status, requested_at) VALUES (?, ?, ?, ?, ?, 'PENDING', ?)",
-            "id", p[0], me, req.kind(), code, req.reason().trim(), now());
-        AuditLog.write(jdbc, me, "access.request.created", "access_request", String.valueOf(id), null, what(req.kind(), code), req.reason().trim());
+        long id = roles == null
+            ? db.insertReturningId("INSERT INTO " + TABLE + " (branch_code, username, kind, tr_code, reason, status, requested_at) VALUES (?, ?, ?, ?, ?, 'PENDING', ?)",
+                "id", p[0], me, req.kind(), code, req.reason().trim(), now())
+            : db.insertReturningId("INSERT INTO " + TABLE + " (branch_code, username, kind, roles, reason, status, requested_at) VALUES (?, ?, ?, ?, ?, 'PENDING', ?)",
+                "id", p[0], me, req.kind(), roles, req.reason().trim(), now());
+        AuditLog.write(jdbc, me, "access.request.created", "access_request", String.valueOf(id), null, what(req.kind(), code, req.roles()), req.reason().trim());
         return row(id);
     }
 
@@ -94,7 +120,7 @@ class AccessRequestController {
     @GetMapping("/api/access-requests/mine")
     List<Row> mine(Authentication auth) {
         if (!db.tableExists(TABLE)) return List.of();
-        return jdbc.query("SELECT " + COLUMNS + " FROM " + TABLE + " r LEFT JOIN access a ON a.AccessUserName = r.username"
+        return jdbc.query("SELECT " + COLUMNS + rolesColumn() + " FROM " + TABLE + " r LEFT JOIN access a ON a.AccessUserName = r.username"
             + " WHERE r.username = ? AND (r.status = 'PENDING' OR r.decided_at >= ?) ORDER BY r.requested_at DESC, r.id DESC",
             this::map, auth.getName(), new Timestamp(System.currentTimeMillis() - 30L * 24 * 3600 * 1000));
     }
@@ -120,7 +146,7 @@ class AccessRequestController {
     List<Row> list(@RequestParam(defaultValue = "PENDING") String status) {
         if (!db.tableExists(TABLE)) return List.of();
         boolean pending = AccessRequestRules.PENDING.equals(status);
-        return jdbc.query("SELECT " + COLUMNS + " FROM " + TABLE + " r LEFT JOIN access a ON a.AccessUserName = r.username"
+        return jdbc.query("SELECT " + COLUMNS + rolesColumn() + " FROM " + TABLE + " r LEFT JOIN access a ON a.AccessUserName = r.username"
             + " WHERE r.status " + (pending ? "= 'PENDING'" : "<> 'PENDING'") + " ORDER BY r.requested_at " + (pending ? "ASC" : "DESC") + ", r.id LIMIT 200", this::map);
     }
 
@@ -150,6 +176,7 @@ class AccessRequestController {
             case AccessRequestRules.TRANSACTION -> giveNew(by, r, ids);
             case AccessRequestRules.DEPARTMENT -> giveDepartment(by, r, ids, d.department());
             case AccessRequestRules.FRONT_OFFICE -> giveFrontOffice(by, r, ids);
+            case AccessRequestRules.ROLE -> giveRole(r, d.role(), auth);
             default -> giveDrawer(by, r, ids, d.tellerNumber());
         };
         jdbc.update("UPDATE " + TABLE + " SET status = 'APPROVED', decided_by = ?, decided_at = ?, decision_note = ?, applied = ? WHERE id = ?", by, now(), note, applied, id);
@@ -210,6 +237,14 @@ class AccessRequestController {
         return "Department " + department + (name.isEmpty() || name.get(0) == null ? "" : " (" + name.get(0).trim() + ")") + " set";
     }
 
+    /** The one role the administrator chose of those asked for, given as Settings > Users > Roles gives it (the same rules and audit row). */
+    private String giveRole(Row r, String role, Authentication auth) {
+        String p = AccessRequestRules.roleProblem(role, r.roles() == null ? List.of() : r.roles());
+        if (p != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, p);
+        users.grant(r.username(), role, auth);
+        return "Role " + ph.coop.core.web.AccessNeeded.roleWord(role) + " given";
+    }
+
     /** Front office access switched on, and nothing else. */
     private String giveFrontOffice(String by, Row r, int[] ids) {
         int current = jdbc.queryForObject("SELECT COALESCE(AccessCanAccessFrontOffice, 0) FROM access WHERE AccessID = ? AND AccessBR_CODE = ?", Integer.class, ids[1], ids[0]);
@@ -228,7 +263,7 @@ class AccessRequestController {
     }
 
     private Row row(long id) {
-        return jdbc.query("SELECT " + COLUMNS + " FROM " + TABLE + " r LEFT JOIN access a ON a.AccessUserName = r.username WHERE r.id = ?", this::map, id).get(0);
+        return jdbc.query("SELECT " + COLUMNS + rolesColumn() + " FROM " + TABLE + " r LEFT JOIN access a ON a.AccessUserName = r.username WHERE r.id = ?", this::map, id).get(0);
     }
 
     private Row map(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
@@ -236,9 +271,11 @@ class AccessRequestController {
         Integer code = rs.getObject(6) == null ? null : rs.getInt(6);
         int branch = rs.getInt(16);
         int number = rs.getInt(15);
+        String roles = rs.getString(17);
+        List<String> roleList = roles == null || roles.isBlank() ? null : List.of(roles.split(","));
         int suggested = AccessRequestRules.DRAWER.equals(kind) && (number <= 0 || !DrawerSetup.isDrawer(jdbc, number)) ? freeDrawer(branch) : number;
-        return new Row(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), kind, code, what(kind, code), rs.getString(7), rs.getString(8),
-            iso(rs.getTimestamp(9)), rs.getString(10), iso(rs.getTimestamp(11)), rs.getString(12), rs.getString(13), rs.getString(14), number, suggested);
+        return new Row(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), kind, code, what(kind, code, roleList), rs.getString(7), rs.getString(8),
+            iso(rs.getTimestamp(9)), rs.getString(10), iso(rs.getTimestamp(11)), rs.getString(12), rs.getString(13), rs.getString(14), number, suggested, roleList);
     }
 
     /** The lowest drawer added for the branch that nobody holds, or 0 when there is none (every drawer held, or none added yet). */
@@ -247,7 +284,8 @@ class AccessRequestController {
     }
 
     /** What was asked, in words: "New on Cash Receipt (transaction type 10)" or "A cash drawer". */
-    private String what(String kind, Integer code) {
+    private String what(String kind, Integer code, List<String> roles) {
+        if (AccessRequestRules.ROLE.equals(kind)) return roles == null ? "A role" : "The " + ph.coop.core.web.AccessNeeded.roleWords(roles) + " role";
         if (AccessRequestRules.TRANSACTION.equals(kind) && code != null) return "New on " + typeName(code) + " (transaction type " + code + ")";
         if (AccessRequestRules.DEPARTMENT.equals(kind)) return "A department on the account";
         if (AccessRequestRules.FRONT_OFFICE.equals(kind)) return "Front office access";

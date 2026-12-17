@@ -34,7 +34,7 @@ describe('requesting access', () => {
     expect(reason.tagName).toBe('TEXTAREA') // room for a few lines
     await userEvent.type(reason, 'I take loan payments')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Send request' }))
-    await waitFor(() => expect(ask).toHaveBeenCalledWith('TRANSACTION', 10, 'I take loan payments'))
+    await waitFor(() => expect(ask).toHaveBeenCalledWith('TRANSACTION', 10, 'I take loan payments', null))
   })
 
   it('says it is waiting instead of offering a second request', async () => {

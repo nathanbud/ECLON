@@ -11,11 +11,11 @@ import org.junit.jupiter.api.Test;
 class AccessRequestRulesTest {
 
     @Test void aRequestNamesWhatItAsksForAndWhy() {
-        assertNull(AccessRequestRules.requestProblem("TRANSACTION", 10, "I take loan payments"));
-        assertNull(AccessRequestRules.requestProblem("DRAWER", null, "New teller at the window"));
-        assertNotNull(AccessRequestRules.requestProblem("TRANSACTION", null, "I take loan payments"));
-        assertNotNull(AccessRequestRules.requestProblem("ADMIN", null, "make me an administrator"));
-        assertTrue(AccessRequestRules.requestProblem("DRAWER", null, "pls").contains("at least 5 letters"));
+        assertNull(AccessRequestRules.requestProblem("TRANSACTION", 10, null, "I take loan payments"));
+        assertNull(AccessRequestRules.requestProblem("DRAWER", null, null, "New teller at the window"));
+        assertNotNull(AccessRequestRules.requestProblem("TRANSACTION", null, null, "I take loan payments"));
+        assertNotNull(AccessRequestRules.requestProblem("ADMIN", null, null, "make me an administrator"));
+        assertTrue(AccessRequestRules.requestProblem("DRAWER", null, null, "pls").contains("at least 5 letters"));
     }
 
     @Test void nobodyDecidesTheirOwnAndOnlyASuperAdministratorChangesAnAdministrator() {
@@ -41,11 +41,20 @@ class AccessRequestRulesTest {
     }
 
     @Test void aDepartmentMustBeOneThatIsSwitchedOn() {
-        org.junit.jupiter.api.Assertions.assertNull(AccessRequestRules.requestProblem("DEPARTMENT", null, "no department on my account"));
-        org.junit.jupiter.api.Assertions.assertNull(AccessRequestRules.requestProblem("FRONT_OFFICE", null, "I work at the window"));
+        org.junit.jupiter.api.Assertions.assertNull(AccessRequestRules.requestProblem("DEPARTMENT", null, null, "no department on my account"));
+        org.junit.jupiter.api.Assertions.assertNull(AccessRequestRules.requestProblem("FRONT_OFFICE", null, null, "I work at the window"));
         org.junit.jupiter.api.Assertions.assertNotNull(AccessRequestRules.departmentProblem(null, false));
         org.junit.jupiter.api.Assertions.assertNotNull(AccessRequestRules.departmentProblem(3, null));
         org.junit.jupiter.api.Assertions.assertNotNull(AccessRequestRules.departmentProblem(3, true));
         org.junit.jupiter.api.Assertions.assertNull(AccessRequestRules.departmentProblem(3, false));
+    }
+
+    @Test void aRoleIsOneTheRefusalNamedAndTheAdministratorGivesOneOfThem() {
+        assertNull(AccessRequestRules.requestProblem("ROLE", null, java.util.List.of("ACCOUNTANT", "BOOKKEEPER"), "I encode the journals"));
+        assertNotNull(AccessRequestRules.requestProblem("ROLE", null, null, "I encode the journals"));
+        assertNotNull(AccessRequestRules.requestProblem("ROLE", null, java.util.List.of("ADMIN"), "make me an administrator"), "a level is not a role");
+        assertNull(AccessRequestRules.roleProblem("BOOKKEEPER", java.util.List.of("ACCOUNTANT", "BOOKKEEPER")));
+        assertNotNull(AccessRequestRules.roleProblem("AUDITOR", java.util.List.of("ACCOUNTANT", "BOOKKEEPER")));
+        assertNotNull(AccessRequestRules.roleProblem(null, java.util.List.of("ACCOUNTANT")));
     }
 }

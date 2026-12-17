@@ -107,6 +107,24 @@ class AccessRequestFlowTest {
         assertEquals("Clerk", jdbc.queryForObject("SELECT AccessCurrAssign FROM access WHERE AccessUserName = 'itest_req'", String.class), "nothing else changed");
     }
 
+    @Test void aRoleIsTheOneOfThoseAskedForThatTheAdministratorChooses() {
+        assumeTrue(db.columnExists("ecis_access_request", "roles"), "V078 has not been run");
+        user("itest_req", "USER");
+        user("itest_admin", "ADMIN");
+        Authentication clerk = as("itest_req", "ROLE_USER");
+        Authentication admin = as("itest_admin", "ROLE_ADMIN");
+
+        var asked = requests.ask(new AccessRequestController.Request("ROLE", null, "I encode the journals", List.of("ACCOUNTANT", "BOOKKEEPER")), clerk);
+        assertEquals("The Accountant or Bookkeeper role", asked.what());
+        assertEquals(List.of("ACCOUNTANT", "BOOKKEEPER"), asked.roles());
+        assertEquals(asked.id(), requests.ask(new AccessRequestController.Request("ROLE", null, "asking again", List.of("ACCOUNTANT", "BOOKKEEPER")), clerk).id(), "one waiting request per refusal");
+        assertEquals(400, assertThrows(ResponseStatusException.class, () -> requests.decide(asked.id(), new AccessRequestController.Decision(true, null, null, null, "AUDITOR"), admin)).getStatusCode().value(), "only a role asked for");
+        var approved = requests.decide(asked.id(), new AccessRequestController.Decision(true, null, null, null, "BOOKKEEPER"), admin);
+        assertEquals("Role Bookkeeper given", approved.applied());
+        assertEquals(List.of("BOOKKEEPER"), jdbc.queryForList("SELECT role FROM ecis_user_role WHERE username = 'itest_req' ORDER BY role", String.class), "that one role and nothing else");
+        assertEquals(409, assertThrows(ResponseStatusException.class, () -> requests.ask(new AccessRequestController.Request("ROLE", null, "once more", List.of("ACCOUNTANT", "BOOKKEEPER")), clerk)).getStatusCode().value(), "already has one");
+    }
+
     @Test void theRequesterCanWithdrawButNotDecide() {
         assumeTrue(db.tableExists("ecis_access_request"), "V066 has not been run");
         user("itest_req", "USER");

@@ -26,7 +26,19 @@ describe('Request access on the This could not be done pop-up', () => {
     const dialog = await screen.findByRole('dialog')
     await userEvent.type(within(dialog).getByLabelText(/Reason/), 'I take loan payments')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Send request' }))
-    await waitFor(() => expect(ask).toHaveBeenCalledWith('TRANSACTION', 10, 'I take loan payments'))
+    await waitFor(() => expect(ask).toHaveBeenCalledWith('TRANSACTION', 10, 'I take loan payments', null))
+  })
+
+  it('asks for one of the roles a role check named', async () => {
+    show()
+    const text = await errorFrom(refusal({ status: 403, message: 'This needs the Accountant or Bookkeeper role, which your account does not have, so nothing was done.', need: { kind: 'ROLE', trCode: null, what: 'the Accountant or Bookkeeper role', roles: ['ACCOUNTANT', 'BOOKKEEPER'] } }))
+    notifyError(text)
+    const card = await screen.findByRole('alert')
+    await userEvent.click(within(card).getByRole('button', { name: 'Request access: the Accountant or Bookkeeper role' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.type(within(dialog).getByLabelText(/Reason/), 'I encode the journals')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Send request' }))
+    await waitFor(() => expect(ask).toHaveBeenCalledWith('ROLE', null, 'I encode the journals', ['ACCOUNTANT', 'BOOKKEEPER']))
   })
 
   it('is not offered for a refusal that names no right', async () => {
