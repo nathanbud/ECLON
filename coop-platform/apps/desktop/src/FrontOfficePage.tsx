@@ -687,7 +687,13 @@ export default function FrontOfficePage({ onBusinessDay }: { onBusinessDay?: () 
         : tab === 'handover' && shown.kind === 'none'
           ? <><DrawerOpen setup={setup} head={headCashier} /><CashHandoverPanel setup={setup} onNotice={notify} /><BankCashPanel setup={setup} /><ChequeClearingPanel /><ChequeReturnPanel /></>
           : tab === 'disburse' && shown.kind === 'none'
-          ? <><LoanReleasePanel /><WaitingVouchersPanel /><VoucherPayoutPanel /></>
+          ? (
+            // releases and vouchers to decide on the left; the members waiting to be paid out on the right, shown at once
+            <Box sx={{ flex: 1, minHeight: 0, display: 'flex', gap: 1.5 }}>
+              <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1.5 }}><LoanReleasePanel /><WaitingVouchersPanel /></Box>
+              <Box component="section" aria-label="Vouchers payable to pay out" sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}><VoucherPayoutPanel /></Box>
+            </Box>
+          )
           : tab === 'tdaccrual'
           ? <TimeDepositAccrualPanel />
           : tab === 'savingsinterest'
