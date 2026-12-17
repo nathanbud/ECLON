@@ -9,7 +9,7 @@ import { notify, notifyError } from './ui/notices'
  * The exception to the loan steps' separation of duties, at the foot of a person's Loans section: normally the encoder, the verifier, the approver
  * and the release's approver and poster are different people. Allowing it needs a reason, is recorded, and can be taken back at any time.
  */
-export default function LoansAloneCard({ username, enabled, self }: { username: string; enabled: boolean; self: boolean }) {
+export default function LoansAloneCard({ username, enabled, self, editing }: { username: string; enabled: boolean; self: boolean; editing: boolean }) {
   const qc = useQueryClient()
   const single = useQuery({ queryKey: ['single-hand'], queryFn: listSingleHand })
   const grant = (single.data ?? []).find((g) => g.username.toLowerCase() === username.toLowerCase())
@@ -20,7 +20,7 @@ export default function LoansAloneCard({ username, enabled, self }: { username: 
     setBusy(true)
     try { await work(); await qc.invalidateQueries({ queryKey: ['single-hand'] }); notify(done); setAsking(false) } catch (e) { notifyError(e) } finally { setBusy(false) }
   }
-  const why = self ? 'You cannot allow this for yourself.' : !enabled ? 'Switch the account on first.' : null
+  const why = self ? 'You cannot allow this for yourself.' : !enabled ? 'Switch the account on first.' : !editing ? 'Press Edit (Ctrl+E) to change this.' : null
   return (
     <Box sx={(t) => ({ p: 1.5, mb: 1.5, ...glass(t) })}>
       <Typography variant="overline" component="h3" sx={{ display: 'block', mb: 0.5 }} color="text.secondary">Exception</Typography>

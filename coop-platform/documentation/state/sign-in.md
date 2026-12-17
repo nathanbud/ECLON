@@ -69,3 +69,5 @@ toolbar is the drag region, `WindowButtons` act on the window through `useThisWi
 first with unsaved changes, also for Alt+F4 through `coop:close-requested`). Saving or issuing a temporary password announces `coop:users-saved`; the
 main window refreshes its Users list. The sign-in comes from the main window, so signing out there closes it.
 **Colour removed from the window's toolbar (2026-12-12, owner's choice).** The colour choice is only at the foot of the side menu (`ui/ColourChoice.tsx`).
+
+**Edit first (2026-12-17).** In a person's account window nothing can be switched before Edit (Ctrl+E): the Roles switches (`UserRolesPanel`), the Loans alone switch (`LoansAloneCard`) and the Transaction types rows (`TransactionTypesPanel`, which no longer starts editing by itself) are locked with "Press Edit (Ctrl+E) to change this." Roles and Loans alone still apply at once when switched while editing; the other settings wait for Save. Tests: `UserRolesPanel.test.tsx`, `TransactionTypesPanel.test.tsx`, `UserWindow.test.tsx`.

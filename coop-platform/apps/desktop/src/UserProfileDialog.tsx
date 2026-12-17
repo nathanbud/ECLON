@@ -241,8 +241,8 @@ function AccountMenu({ runs, note }: { runs: Record<string, (() => void) | undef
 
 /**
  * Everything a person may do, in one window: Profile (who they are, sign-in, department), Roles, then Teller and cash, Loans, Members and
- * Transaction types. The settings are edited with Edit, then Save, when editing is on and the account is not their own; roles and the Loans alone
- * exception change at once with their switch. Every change is in the audit log.
+ * Transaction types. The settings are edited with Edit, then Save, when editing is on and the account is not their own; nothing can be switched before Edit. Roles and the Loans alone
+ * exception, once editing, change at once with their switch. Every change is in the audit log.
  */
 export default function UserProfileDialog({ user, onClose, onSetPassword, onNotice, own }: {
   user: AdminUser | null
@@ -411,12 +411,11 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
                 </Box>
               )}
               {key === 'roles'
-                ? <UserRolesPanel key={username} username={username} roles={profile.roles} enabled={profile.enabled} self={self} />
+                ? <UserRolesPanel key={username} username={username} roles={profile.roles} enabled={profile.enabled} self={self} editing={editing} />
                 : key === 'transaction-types' ? (
-                  <TransactionTypesPanel username={username} changes={trans}
-                    change={(code, column, from, allowed) => { setEditing(true); setTrans(code, column, from, allowed) }} />
+                  <TransactionTypesPanel username={username} changes={trans} editing={editing} change={setTrans} />
                 ) : <Sections sections={profile.tabs[key] ?? []} />}
-              {key === 'receivables' && <LoansAloneCard username={username} enabled={profile.enabled} self={self} />}
+              {key === 'receivables' && <LoansAloneCard username={username} enabled={profile.enabled} self={self} editing={editing} />}
               {key !== 'transaction-types' && (
                 <Typography variant="body2" sx={{ mt: 2 }} color="text.secondary">
                   Changes saved here are recorded in the audit log.

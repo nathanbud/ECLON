@@ -47,11 +47,13 @@ const GIVE_WORDS: Record<Give, string> = { both: 'Give Find and New', find: 'Giv
  * transaction, with search, a filter, bulk changes to the ticked rows, and where this application uses each type. Changes are kept with the window's
  * other edits (`change`) and saved together from the window's editing bar or Account menu, audited.
  */
-export default function TransactionTypesPanel({ username, changes, change }: {
+export default function TransactionTypesPanel({ username, changes, change, editing }: {
   username: string
   /** Unsaved changes, keyed "code|column". */
   changes: Record<string, { allowed: boolean }>
   change: (code: number, column: string, from: boolean, allowed: boolean) => void
+  /** The window's Edit is on: nothing can be switched before it. */
+  editing: boolean
 }) {
   const q = useQuery({ queryKey: ['user-transaction-types', username], queryFn: () => getUserTransactionTypes(username), staleTime: 60_000 })
   const [search, setSearch] = useState('')
@@ -86,8 +88,8 @@ export default function TransactionTypesPanel({ username, changes, change }: {
   const pages = Math.max(1, Math.ceil(shown.length / PAGE))
   const at = Math.min(page, pages - 1)
   const visible = shown.slice(at * PAGE, at * PAGE + PAGE)
-  const live = data.canEdit
-  const why = live ? '' : data.editNote ?? 'You cannot change this account.'
+  const live = data.canEdit && editing
+  const why = !data.canEdit ? data.editNote ?? 'You cannot change this account.' : editing ? '' : 'Press Edit (Ctrl+E) to change this.'
   const allPicked = visible.length > 0 && visible.every((r) => picked.has(r.code))
   const somePicked = visible.some((r) => picked.has(r.code))
   const filters = (show !== 'all' ? 1 : 0) + (group ? 1 : 0)

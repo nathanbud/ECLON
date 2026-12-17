@@ -44,6 +44,7 @@ describe('a person’s account in a window of its own', () => {
     expect(within(bar).getByRole('group', { name: 'Window' })).toBeInTheDocument()
     expect(events).toContain('shown')
     await userEvent.click(screen.getByRole('tab', { name: 'Transaction types' }))
+    await userEvent.click(within(screen.getByRole('toolbar', { name: 'Account actions' })).getByRole('button', { name: 'Edit' }))
     await userEvent.click(await screen.findByRole('switch', { name: 'Find, Cash Voucher' }))
     await userEvent.click(within(bar).getByRole('button', { name: 'Save' }))
     expect(events).toContain('users saved')
@@ -52,6 +53,7 @@ describe('a person’s account in a window of its own', () => {
   it('asks before closing with unsaved changes, then closes the window', async () => {
     open('#/user?u=ben')
     await userEvent.click(await screen.findByRole('tab', { name: 'Transaction types' }))
+    await userEvent.click(within(screen.getByRole('toolbar', { name: 'Account actions' })).getByRole('button', { name: 'Edit' }))
     await userEvent.click(await screen.findByRole('switch', { name: 'Find, Cash Voucher' }))
     await userEvent.click(within(screen.getByRole('group', { name: 'Window' })).getByRole('button', { name: 'Close' }))
     const ask = await screen.findByRole('dialog', { name: 'Discard changes?' })

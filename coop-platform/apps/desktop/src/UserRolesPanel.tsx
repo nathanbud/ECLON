@@ -10,7 +10,7 @@ import { ROLE_GROUPS } from './userRoles'
  * A person's roles, grouped by the work they belong to, one switch each: what they may do beyond their level. A change applies on the person's next
  * action and is kept in the audit log. Giving Membership Officer also switches on the person's Members permissions, and the notice says so.
  */
-export default function UserRolesPanel({ username, roles: start, enabled, self }: { username: string; roles: string[]; enabled: boolean; self: boolean }) {
+export default function UserRolesPanel({ username, roles: start, enabled, self, editing }: { username: string; roles: string[]; enabled: boolean; self: boolean; editing: boolean }) {
   const qc = useQueryClient()
   const [roles, setRoles] = useState<string[]>(start)
   const change = useMutation({
@@ -27,7 +27,7 @@ export default function UserRolesPanel({ username, roles: start, enabled, self }
     },
     onError: notifyError,
   })
-  const why = !enabled ? 'Switch the account on to change its roles.' : self ? 'You cannot change your own roles.' : null
+  const why = !enabled ? 'Switch the account on to change its roles.' : self ? 'You cannot change your own roles.' : !editing ? 'Press Edit (Ctrl+E) to change this.' : null
   return (
     <Box>
       {why && <Typography variant="body2" color="text.secondary" role="status" sx={{ mb: 1.5 }}>{why}</Typography>}

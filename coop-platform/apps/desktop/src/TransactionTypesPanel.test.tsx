@@ -67,6 +67,7 @@ describe('Transaction types', () => {
 
   it('gives rights by switch and in bulk, and saves them together', async () => {
     const table = await open()
+    await userEvent.click(within(screen.getByRole('toolbar', { name: 'Account actions' })).getByRole('button', { name: 'Edit' }))
     await userEvent.click(within(table).getByRole('switch', { name: 'Find, Cash Voucher' }))
     await userEvent.click(within(table).getByRole('checkbox', { name: 'Select ATM Type 01' }))
     await userEvent.click(within(table).getByRole('checkbox', { name: 'Select ATM Type 02' }))
@@ -118,6 +119,7 @@ describe('Transaction types', () => {
     const win = screen.getByRole('group', { name: 'This window' })
     await userEvent.click(within(win).getByRole('button', { name: 'Maximize' }))
     expect(within(screen.getByRole('group', { name: 'This window' })).getByRole('button', { name: 'Restore' })).toBeInTheDocument()
+    await userEvent.click(within(screen.getByRole('toolbar', { name: 'Account actions' })).getByRole('button', { name: 'Edit' }))
     await userEvent.click(screen.getByRole('switch', { name: 'Find, Cash Voucher' }))
     await userEvent.click(within(screen.getByRole('group', { name: 'This window' })).getByRole('button', { name: 'Minimize' }))
     const bar = await screen.findByRole('region', { name: 'ben, minimized' })
@@ -132,6 +134,7 @@ describe('Transaction types', () => {
 
   it('takes rights away from one row through its menu', async () => {
     const table = await open()
+    await userEvent.click(within(screen.getByRole('toolbar', { name: 'Account actions' })).getByRole('button', { name: 'Edit' }))
     await userEvent.click(within(table).getByRole('button', { name: 'More for Cash Receipt' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'Take away Find and New' }))
     expect(within(table).getByRole('switch', { name: 'Find, Cash Receipt' })).not.toBeChecked()

@@ -16,9 +16,9 @@ vi.mock('./api', async (orig) => ({
   revokeRole: (u: string, r: string) => revoke(u, r),
 }))
 
-const panel = (more: Partial<{ roles: string[]; enabled: boolean; self: boolean }> = {}) => render(
+const panel = (more: Partial<{ roles: string[]; enabled: boolean; self: boolean; editing: boolean }> = {}) => render(
   <QueryClientProvider client={new QueryClient()}><AppThemeProvider>
-    <UserRolesPanel username="jdelacruz" roles={['ACCOUNTANT']} enabled self={false} {...more} /><Notices />
+    <UserRolesPanel username="jdelacruz" roles={['ACCOUNTANT']} enabled self={false} editing {...more} /><Notices />
   </AppThemeProvider></QueryClientProvider>)
 
 describe('a person’s roles', () => {
@@ -30,6 +30,12 @@ describe('a person’s roles', () => {
     expect(within(accounting).getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Accountant role', 'Bookkeeper role', 'Auditor role'])
     expect(within(screen.getByRole('region', { name: 'Membership' })).getByRole('switch', { name: 'Membership Officer role' })).not.toBeChecked()
     expect(screen.getByRole('switch', { name: 'Accountant role' })).toBeChecked()
+  })
+
+  it('locks every switch until the window is in Edit', () => {
+    panel({ editing: false })
+    expect(screen.getByRole('switch', { name: 'Bookkeeper role' })).toBeDisabled()
+    expect(screen.getByRole('status')).toHaveTextContent('Press Edit (Ctrl+E) to change this.')
   })
 
   it('grants and takes away a role with its switch, and says what came with Membership Officer', async () => {
