@@ -41,7 +41,12 @@ class LoanReleaseController {
     /** A voucher line; {@code title} is the account's name in the chart (coa.COADesc). */
     record Line(int seq, String account, Integer slc, Integer slt, Integer refNo, Integer event, Integer cts, BigDecimal amount, int dept, String title) {}
 
-    record Detail(Voucher voucher, List<Line> lines, List<String> problems) {}
+    /** notYours: why the person asking may not take the voucher's next step (they encoded or approved it, or approved its application), or null. */
+    record Detail(Voucher voucher, List<Line> lines, List<String> problems, String notYours) {
+        Detail(Voucher voucher, List<Line> lines, List<String> problems) {
+            this(voucher, lines, problems, null);
+        }
+    }
 
     private final FrontOfficeAccess access;
 
@@ -91,7 +96,10 @@ class LoanReleaseController {
         Perms perms = access.of(auth);
         // New (who approves and posts it, and whose Inbox shows it) sees the list too, as the general voucher list does
         if (!perms.canNew(CODE)) access.requireFind(perms, CODE);
-        return load(perms.branch(), year, controlNo, false);
+        Detail d = load(perms.branch(), year, controlNo, false);
+        if (!perms.canNew(CODE)) return d;
+        Person p = poster.person(auth.getName());
+        return new Detail(d.voucher(), d.lines(), d.problems(), notYours(d.voucher(), p, auth.getName()));
     }
 
     @PostMapping("/{year}/{controlNo}/approve")
@@ -104,9 +112,8 @@ class LoanReleaseController {
             Voucher v = d.voucher();
             if (v.approvedBy() != null) throw new ResponseStatusException(HttpStatus.CONFLICT, "This voucher was already approved, so there is nothing to approve. Reload the list to see where it stands; it can now be posted.");
             if (!d.problems().isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, String.join(" ", d.problems()));
-            boolean alone = single.has(auth.getName());
-            if (v.encodedBy() == p.id() && !alone) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You encoded this voucher, so someone else must approve it.");
-            if (!alone && approvedApplication(p.branch(), year, controlNo) == p.id()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You approved the loan application, so someone else must approve its release voucher.");
+            String notYours = notYours(v, p, auth.getName());
+            if (notYours != null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, notYours);
             ledger.approveWaiting(p.branch(), year, CODE, controlNo, p.id(), auth.getName());
             audit(auth, "loan.release.approve", p, year, controlNo, "approved by " + p.id());
             return load(p.branch(), year, controlNo, false);
@@ -123,15 +130,29 @@ class LoanReleaseController {
             Voucher v = d.voucher();
             if (!d.problems().isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, String.join(" ", d.problems()));
             if (v.approvedBy() == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "This voucher cannot be posted yet because nobody has approved it. Another person with the right to approve vouchers must approve it first.");
-            if ((v.approvedBy() == p.id() || v.encodedBy() == p.id()) && !single.has(auth.getName())) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The person who encoded or approved a release voucher cannot post it.");
-            }
+            String notYours = notYours(v, p, auth.getName());
+            if (notYours != null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, notYours);
             // the posting engine moves the lines to posted and writes the members' ledger rows and the general ledger
             LocalDate day = ledger.postWaiting(p.branch(), year, CODE, controlNo, v.documentNo(), v.clientId(), p.id(), null, 0, auth.getName());
             int held = coMakerHolds.placeForVoucher(p.branch(), year, controlNo, p.id(), day);
             audit(auth, "loan.release.post", p, year, controlNo, "client " + v.clientId() + " loan " + v.loanAmount().toPlainString() + " doc " + v.documentNo() + (held > 0 ? " co-maker holds " + held : ""));
             return load(p.branch(), year, controlNo, false);
         });
+    }
+
+    /**
+     * Why this person may not take the voucher's next step, or null: the encoder and whoever approved the loan application do not approve it, and the
+     * encoder and the approver do not post it; someone allowed to do loans alone may. The one rule for approve, post and the screen's buttons.
+     */
+    private String notYours(Voucher v, Person p, String username) {
+        if (v.approvedBy() == null) {
+            if (v.encodedBy() == p.id() && !single.has(username)) return "You encoded this voucher, so someone else must approve it.";
+            if (approvedApplication(p.branch(), v.year(), v.controlNo()) == p.id() && !single.has(username)) return "You approved the loan application, so someone else must approve its release voucher.";
+            return null;
+        }
+        if (v.approvedBy() == p.id() && !single.has(username)) return "You approved this voucher, so a third person must post it.";
+        if (v.encodedBy() == p.id() && !single.has(username)) return "You encoded this voucher, so a third person must post it.";
+        return null;
     }
 
     // ---- loading ------------------------------------------------------------------------------------------------

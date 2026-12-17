@@ -2,6 +2,7 @@ package ph.coop.core.frontoffice;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -137,6 +138,16 @@ class LoanReleasePostingTest {
         jdbc.update("UPDATE access_trans SET CAN_FIND = 0 WHERE BR_CODE = 1 AND USERID = ? AND TR_CODE = 21", ids[1]);
         assertTrue(releases.pending(as(1)).stream().anyMatch((v) -> v.controlNo() == ctl), "the one who may approve and post it sees it");
         assertEquals("WAITING FOR APPROVAL", releases.detail(2026, ctl, as(1)).voucher().status());
+    }
+
+    @Test
+    void theScreenIsToldWhoMayNotTakeTheNextStep() {
+        assertTrue(releases.detail(2026, ctl, as(0)).notYours().startsWith("You encoded this voucher"), "the encoder does not approve it");
+        assertNull(releases.detail(2026, ctl, as(1)).notYours());
+        releases.approve(2026, ctl, as(1));
+        assertTrue(releases.detail(2026, ctl, as(1)).notYours().startsWith("You approved this voucher"), "the approver does not post it");
+        assertTrue(releases.detail(2026, ctl, as(0)).notYours().startsWith("You encoded this voucher"), "nor the encoder");
+        assertNull(releases.detail(2026, ctl, as(2)).notYours(), "a third person may");
     }
 
     @Test

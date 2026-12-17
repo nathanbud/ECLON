@@ -42,6 +42,8 @@ export function LoanReleasePanel() {
   if (list.error) return null // no right to see loan releases
   const rows = list.data ?? []
   const v = detail.data?.voucher ?? open
+  // the encoder and approver may not take the next step (the server says who, and checks again)
+  const notYours = detail.data?.notYours ?? null
   return (
     <Box sx={(t) => ({ p: 1.5, flex: 1, minHeight: 0, overflow: 'auto', ...glass(t) })}>
       <Typography variant="overline" sx={{ display: 'block', mb: 0.75 }} color="text.secondary">Loan releases waiting</Typography>
@@ -81,6 +83,7 @@ export function LoanReleasePanel() {
               </TableBody>
             </Table>
           )}
+          {!need && notYours && (v?.status === 'WAITING FOR APPROVAL' || v?.status === 'APPROVED') && <Alert severity="info" sx={{ mt: 1 }}>{notYours}</Alert>}
           {need && (v?.status === 'WAITING FOR APPROVAL' || v?.status === 'APPROVED') && (
             <Alert severity="info" sx={{ mt: 1 }}>
               You are not granted to {v.status === 'APPROVED' ? 'post' : 'approve'} loan releases: it needs {need.what}. Request it, and an administrator decides.
@@ -93,9 +96,9 @@ export function LoanReleasePanel() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setOpen(null)}>Close</Button>
-          {v?.status === 'WAITING FOR APPROVAL' && <Button variant="contained" disabled={act.isPending || !!need || !!detail.data?.problems.length} onClick={() => act.mutate({ kind: 'approve', r: v })}>Approve</Button>}
+          {v?.status === 'WAITING FOR APPROVAL' && <Button variant="contained" disabled={act.isPending || !!need || !!notYours || !!detail.data?.problems.length} onClick={() => act.mutate({ kind: 'approve', r: v })}>Approve</Button>}
           {v?.status === 'APPROVED' && (
-            <ConfirmButton variant="contained" color="success" disabled={act.isPending || !!need || !!detail.data?.problems.length} onConfirm={() => act.mutate({ kind: 'post', r: v })} title="Post the loan release?"
+            <ConfirmButton variant="contained" color="success" disabled={act.isPending || !!need || !!notYours || !!detail.data?.problems.length} onConfirm={() => act.mutate({ kind: 'post', r: v })} title="Post the loan release?"
               message={<>It releases the loan of <b>{money(v.loanAmount)}</b> to {v.clientName ?? `client ${v.clientId}`} and writes the loan ledger entries dated today. This cannot be edited afterwards.</>}>Post release</ConfirmButton>
           )}
         </DialogActions>

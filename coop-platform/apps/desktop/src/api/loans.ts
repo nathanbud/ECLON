@@ -64,7 +64,9 @@ export interface LoanReleaseVoucher {
 export interface LoanReleaseLine { seq: number; account: string; slc: number | null; slt: number | null; refNo: number | null; event: number | null; cts: number | null; amount: number; dept: number
   /** The account's title in the chart (missing from an older server). */
   title?: string | null }
-export interface LoanReleaseDetail { voucher: LoanReleaseVoucher; lines: LoanReleaseLine[]; problems: string[] }
+export interface LoanReleaseDetail { voucher: LoanReleaseVoucher; lines: LoanReleaseLine[]; problems: string[]
+  /** Why the person asking may not take the next step (they encoded or approved it, or approved its application); null when they may. */
+  notYours?: string | null }
 export const getLoanReleases = () => getJson<LoanReleaseVoucher[]>('/api/front-office/loan-releases/pending')
 export const getLoanRelease = (year: number, ctl: number) => getJson<LoanReleaseDetail>(`/api/front-office/loan-releases/${year}/${ctl}`)
 export const approveLoanRelease = (year: number, ctl: number) => send<LoanReleaseDetail>('POST', `/api/front-office/loan-releases/${year}/${ctl}/approve`)
