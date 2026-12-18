@@ -8,7 +8,7 @@ export function shown(p: Pick<Policy, 'kind' | 'value' | 'valueName'>, value = p
   if (p.kind === 'SWITCH') return value === 'true' ? 'On' : 'Off'
   if (p.kind === 'PERCENT') return `${value}%`
   if (p.kind === 'ACCOUNT' || p.kind === 'PAYABLE_TYPE' || p.kind === 'SHARE_TYPE') return name ? `${value} ${name}` : value
-  if (p.kind === 'TD_TYPES') return name ?? value
+  if (p.kind === 'TD_TYPES' || p.kind === 'LOAN_TYPES') return name ?? value
   return value
 }
 

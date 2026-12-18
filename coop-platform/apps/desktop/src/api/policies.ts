@@ -3,7 +3,7 @@ import { getJson, send } from './http'
 // Settings > Policies: the accounts, types, fees, limits and switches each cooperative chooses for itself (ecis_setting). Accounts, types, fees
 // and rates wait for a second administrator; system switches are for super administrators. Every change carries a reason and is audited.
 
-export type PolicyKind = 'ACCOUNT' | 'PAYABLE_TYPE' | 'SHARE_TYPE' | 'TD_TYPES' | 'MONEY' | 'PERCENT' | 'NUMBER' | 'DECIMAL' | 'SWITCH' | 'TEXT'
+export type PolicyKind = 'ACCOUNT' | 'PAYABLE_TYPE' | 'SHARE_TYPE' | 'TD_TYPES' | 'LOAN_TYPES' | 'MONEY' | 'PERCENT' | 'NUMBER' | 'DECIMAL' | 'SWITCH' | 'TEXT'
 
 export interface PolicyPending { id: number; value: string; valueName: string | null; requestedBy: string; requestedAt: string; reason: string }
 
@@ -30,4 +30,4 @@ export const rejectPolicyChange = (id: number, reason: string) => send<Policies>
 export const withdrawPolicyChange = (id: number) => send<Policies>('POST', `${BASE}/changes/${id}/withdraw`)
 
 /** The account class of a type policy: vouchers payable 29, share capital 31, time deposits 24. */
-export const typeClassOf = (kind: PolicyKind) => (kind === 'PAYABLE_TYPE' ? 29 : kind === 'SHARE_TYPE' ? 31 : kind === 'TD_TYPES' ? 24 : null)
+export const typeClassOf = (kind: PolicyKind) => (kind === 'PAYABLE_TYPE' ? 29 : kind === 'SHARE_TYPE' ? 31 : kind === 'TD_TYPES' ? 24 : kind === 'LOAN_TYPES' ? 12 : null)

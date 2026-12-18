@@ -82,4 +82,19 @@ class TruthInLendingTest {
         assertNull(s.effectiveMonthly());
         assertNull(s.effectiveYearly());
     }
+
+    /** Insurance collected with the payments (calamity loan) is a finance charge and part of the total of payments and the effective rate. */
+    @Test
+    void insuranceWithThePaymentsIsAFinanceCharge() {
+        LocalDate release = LocalDate.of(2026, 1, 15);
+        List<Payment> schedule = LoanSchedule.withYearlyInsurance(LoanSchedule.annuity(new BigDecimal("30000"), 36, LoanSchedule.MONTHLY, new BigDecimal("6"), release, true), new BigDecimal("0.90"))
+            .stream().map((r) -> new Payment(r.dueDate(), r.principalDue(), r.interestDue(), r.insuranceDue())).toList();
+        TruthInLending.Disclosure plain = TruthInLending.disclose(new BigDecimal("30000"), new BigDecimal("6"), release, 3, 1, null, List.of(),
+            schedule.stream().map((p) -> new Payment(p.due(), p.principal(), p.interest())).toList());
+        TruthInLending.Disclosure d = TruthInLending.disclose(new BigDecimal("30000"), new BigDecimal("6"), release, 3, 1, null, List.of(), schedule);
+        assertEquals(0, new BigDecimal("324.00").compareTo(d.insurance()));
+        assertEquals(0, d.interest().add(new BigDecimal("324.00")).compareTo(d.financeCharge()));
+        assertEquals(0, plain.totalOfPayments().add(new BigDecimal("324.00")).compareTo(d.totalOfPayments()));
+        assertTrue(d.effectiveYearly().compareTo(plain.effectiveYearly()) > 0);
+    }
 }

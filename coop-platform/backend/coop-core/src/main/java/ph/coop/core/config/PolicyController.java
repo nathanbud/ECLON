@@ -90,7 +90,7 @@ class PolicyController {
                 d.min() == null ? null : d.min().toPlainString(), d.max() == null ? null : d.max().toPlainString(), d.approval(), d.superAdmin(),
                 s == null ? null : (String) s[0], s == null ? null : (String) s[1], pending.get(d.key()));
         }).toList();
-        List<TypeChoice> types = jdbc.query("SELECT SLTypeSLC_CODE, SLTypeSLT_CODE, SLTypeM_DESC, COALESCE(SLTypeIsDisabled, 0) FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE IN (24, 29, 31) ORDER BY SLTypeSLC_CODE, SLTypeSLT_CODE",
+        List<TypeChoice> types = jdbc.query("SELECT SLTypeSLC_CODE, SLTypeSLT_CODE, SLTypeM_DESC, COALESCE(SLTypeIsDisabled, 0) FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE IN (12, 24, 29, 31) ORDER BY SLTypeSLC_CODE, SLTypeSLT_CODE",
             (rs, i) -> new TypeChoice(rs.getInt(1), rs.getInt(2), rs.getString(3) == null ? "Type " + rs.getInt(2) : rs.getString(3).trim(), rs.getInt(4) != 0), HomeBranch.code());
         return new View(rows, types, superAdmin(auth), changes, auth.getName());
     }
@@ -100,9 +100,9 @@ class PolicyController {
         if (v == null) return null;
         if (d.kind() == Kind.ACCOUNT)
             return jdbc.queryForList("SELECT COADesc FROM coa WHERE COABR_CODE = ? AND COAID = ?", String.class, HomeBranch.code(), v).stream().filter((x) -> x != null).map(String::trim).findFirst().orElse(null);
-        if (d.kind() == Kind.TD_TYPES) {
-            List<String> names = PolicyRules.codes(v).stream().map((c) -> jdbc.queryForList("SELECT SLTypeM_DESC FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = 24 AND SLTypeSLT_CODE = ?",
-                String.class, HomeBranch.code(), c).stream().filter((x) -> x != null).map(String::trim).findFirst().orElse("type " + c)).toList();
+        if (Policies.isTypeList(d)) {
+            List<String> names = PolicyRules.codes(v).stream().map((c) -> jdbc.queryForList("SELECT SLTypeM_DESC FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ? AND SLTypeSLT_CODE = ?",
+                String.class, HomeBranch.code(), Policies.typeClass(d), c).stream().filter((x) -> x != null).map(String::trim).findFirst().orElse("type " + c)).toList();
             return names.isEmpty() ? null : String.join(", ", names);
         }
         if (Policies.isType(d) && v.matches("[0-9]{1,5}"))
@@ -119,6 +119,9 @@ class PolicyController {
             if (a.isEmpty()) throw bad("Account " + v + " is not in this cooperative's chart of accounts. Choose one from the chart. Nothing was saved.");
             if ("S".equals(a.get(0)[0])) throw bad("Account " + v + " is a heading, which takes no entries. Choose an account under it. Nothing was saved.");
             if ((Integer) a.get(0)[1] != 0) throw bad("Account " + v + " is switched off in the chart of accounts. Switch it on there first, or choose another. Nothing was saved.");
+        } else if (d.kind() == Kind.LOAN_TYPES) {
+            List<Integer> have = jdbc.queryForList("SELECT SLTypeSLT_CODE FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = 12", Integer.class, HomeBranch.code());
+            for (int c : PolicyRules.codes(v)) if (!have.contains(c)) throw bad("Type 12/" + c + " is not a loan type of this database. Choose from the list. Nothing was saved.");
         } else if (d.kind() == Kind.TD_TYPES) {
             List<Integer> have = jdbc.queryForList("SELECT SLTypeSLT_CODE FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = 24", Integer.class, HomeBranch.code());
             for (int c : PolicyRules.codes(v)) if (!have.contains(c)) throw bad("Type 24/" + c + " is not a time deposit type of this database. Choose from the list. Nothing was saved.");

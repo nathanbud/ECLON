@@ -16,7 +16,7 @@ final class PolicyRules {
         String v = typed == null ? "" : typed.trim();
         return switch (d.kind()) {
             case MONEY -> !v.matches("-?[0-9]+(\\.[0-9]{0,2})?") ? v : new BigDecimal(v).setScale(2).toPlainString();
-            case TD_TYPES -> String.join(",", codes(v).stream().map(String::valueOf).toList());
+            case TD_TYPES, LOAN_TYPES -> String.join(",", codes(v).stream().map(String::valueOf).toList());
             case TEXT -> Policies.CIC_PROVIDER_CODE.equals(d.key()) ? v.toUpperCase() : v;
             case SWITCH -> v.equalsIgnoreCase("true") || v.equalsIgnoreCase("on") ? "true" : v.equalsIgnoreCase("false") || v.equalsIgnoreCase("off") ? "false" : v;
             default -> v;
@@ -41,6 +41,8 @@ final class PolicyRules {
                 return v.matches("[0-9]{1,5}") ? null : "Choose an account type.";
             case TD_TYPES:
                 return v.matches("[0-9]{1,5}(,[0-9]{1,5})*") ? null : "Choose at least one time deposit type.";
+            case LOAN_TYPES:
+                return v.matches("[0-9]{1,5}(,[0-9]{1,5})*") ? null : "Choose at least one loan type.";
             case SWITCH:
                 return v.equals("true") || v.equals("false") ? null : "Choose on or off.";
             case TEXT:

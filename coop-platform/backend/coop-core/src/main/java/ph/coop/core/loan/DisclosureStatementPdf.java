@@ -75,7 +75,9 @@ final class DisclosureStatementPdf {
         sub(t, "b.  Charges deducted from the loan:", "");
         for (Item i : d.items()) if (i.kind() == Kind.FINANCE_CHARGE) sub(t, "        " + i.description(), money(i.amount()));
         if (d.chargesDeducted().signum() == 0) sub(t, "        None", money(BigDecimal.ZERO));
-        sub(t, "     Total finance charges (a + b)", money(d.financeCharge()), true);
+        boolean insured = d.insurance() != null && d.insurance().signum() > 0;
+        if (insured) sub(t, "c.  Insurance collected with the payments", money(d.insurance()));
+        sub(t, insured ? "     Total finance charges (a + b + c)" : "     Total finance charges (a + b)", money(d.financeCharge()), true);
         item(t, "3.", "OTHER DEDUCTIONS, NOT FINANCE CHARGES (the member's own money or debts already owed)", "", true);
         boolean anyOther = false;
         for (Item i : d.items()) {
@@ -87,9 +89,9 @@ final class DisclosureStatementPdf {
         item(t, "4.", "NET PROCEEDS OF THE LOAN (item 1 less the charges in 2b and the deductions in 3)", money(d.netProceeds()), true);
         item(t, "5.", "SCHEDULE OF PAYMENTS: " + d.payments() + (d.payments() == 1 ? " payment" : " payments")
             + (d.firstDue() == null ? "" : ", first due " + d.firstDue().format(DAY)) + (d.maturity() == null ? "" : ", last due (maturity) " + d.maturity().format(DAY))
-            + ". Total of payments (principal and interest) " + money(d.totalOfPayments()) + ". See the attached amortization schedule.", "", false);
+            + ". Total of payments (principal and interest" + (insured ? ", with the insurance" : "") + ") " + money(d.totalOfPayments()) + ". See the attached amortization schedule.", "", false);
         item(t, "6.", "FINANCE CHARGE AS A PERCENTAGE OF THE LOAN AMOUNT (item 2 ÷ item 1)", d.financeChargePercent() == null ? "" : d.financeChargePercent().toPlainString() + " %", true);
-        item(t, "7.", "EFFECTIVE INTEREST RATE (interest and the charges in 2b, on what is received)",
+        item(t, "7.", insured ? "EFFECTIVE INTEREST RATE (interest, the charges in 2b and the insurance in 2c, on what is received)" : "EFFECTIVE INTEREST RATE (interest and the charges in 2b, on what is received)",
             d.effectiveMonthly() == null ? "Cannot be worked out" : d.effectiveMonthly().toPlainString() + " % a month", true);
         if (d.effectiveYearly() != null) sub(t, "     (" + d.effectiveYearly().toPlainString() + " % a year)", "");
         doc.add(t);

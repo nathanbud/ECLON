@@ -44,9 +44,9 @@ class LoanDisclosures {
                 FROM loan l LEFT JOIN sltype t ON t.SLTypeBR_CODE = l.LoanBR_CODE AND t.SLTypeSLC_CODE = l.LoanSLC_CODE AND t.SLTypeSLT_CODE = l.LoanSLT_CODE
                 WHERE l.LoanBR_CODE = ? AND l.LoanSLC_CODE = ? AND l.LoanSLT_CODE = ? AND l.LoanREF_NO = ?""", branch, LOAN_CLASS, type, ref);
         List<TruthInLending.Payment> schedule = jdbc.query("""
-                SELECT DUEDATE, COALESCE(PRINDUE, 0), COALESCE(INTDUE, 0) FROM amortsched
+                SELECT DUEDATE, COALESCE(PRINDUE, 0), COALESCE(INTDUE, 0), COALESCE(INSDUE, 0) FROM amortsched
                 WHERE BR_CODE = ? AND SLC_CODE = ? AND SLT_CODE = ? AND REF_NO = ? ORDER BY DUEDATE""",
-            (rs, i) -> new TruthInLending.Payment(rs.getDate(1).toLocalDate(), rs.getBigDecimal(2), rs.getBigDecimal(3)), branch, LOAN_CLASS, type, ref);
+            (rs, i) -> new TruthInLending.Payment(rs.getDate(1).toLocalDate(), rs.getBigDecimal(2), rs.getBigDecimal(3), rs.getBigDecimal(4)), branch, LOAN_CLASS, type, ref);
         if (schedule.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "This application has no amortization schedule, so no disclosure statement was made. Encode it again.");
         LocalDate released = schedule.get(0).due(); // the first row is the release date, with nothing due
         List<TruthInLending.Deduction> deductions = jdbc.query("""

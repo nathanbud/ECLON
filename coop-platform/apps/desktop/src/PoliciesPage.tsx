@@ -40,12 +40,13 @@ function ValueInput({ p, data, value, name, onChange }: { p: Policy; data: Polic
   if (p.kind === 'ACCOUNT') {
     return <AccountPicker label={p.label} code={value} desc={name} search={search} recentKey="coop.policyAccounts" width={360} autoFocus onPick={(a) => onChange(a?.code ?? '', a?.description ?? '')} />
   }
-  if (p.kind === 'TD_TYPES') {
+  if (p.kind === 'TD_TYPES' || p.kind === 'LOAN_TYPES') {
     const chosen = value.split(',').filter(Boolean)
-    const other = data.policies.find((x) => x.kind === 'TD_TYPES' && x.key !== p.key)
+    // a time deposit type is Lock In or Short term, never both
+    const other = p.kind === 'TD_TYPES' ? data.policies.find((x) => x.kind === 'TD_TYPES' && x.key !== p.key) : undefined
     const taken = (other?.value ?? '').split(',').filter(Boolean)
-    const choices = data.types.filter((t) => t.classCode === 24)
-    if (choices.length === 0) return <Typography color="text.secondary">This database has no time deposit types. Add them in Settings &gt; Products &gt; Account Types first.</Typography>
+    const choices = data.types.filter((t) => t.classCode === cls)
+    if (choices.length === 0) return <Typography color="text.secondary">This database has no {p.kind === 'TD_TYPES' ? 'time deposit types. Add them in Settings > Products > Account Types' : 'loan types. Add them in Settings > Products > Loan Setup'} first.</Typography>
     return (
       <FormGroup aria-label={p.label}>
         {choices.map((t) => {
@@ -53,7 +54,7 @@ function ValueInput({ p, data, value, name, onChange }: { p: Policy; data: Polic
           const elsewhere = taken.includes(code)
           return (
             <FormControlLabel key={code} disabled={t.disabled || elsewhere}
-              label={`24/${code} ${t.name}${elsewhere ? ` (${other?.label.toLowerCase()})` : t.disabled ? ' (switched off)' : ''}`}
+              label={`${cls}/${code} ${t.name}${elsewhere ? ` (${other?.label.toLowerCase()})` : t.disabled ? ' (switched off)' : ''}`}
               control={<Checkbox size="small" checked={chosen.includes(code)} onChange={(e) => {
                 const next = e.target.checked ? [...chosen, code] : chosen.filter((c) => c !== code)
                 onChange(next.sort((a, b) => Number(a) - Number(b)).join(','), '')
@@ -108,7 +109,7 @@ const groupLook = (g: string) => GROUPS[g] ?? { icon: <FiSliders />, color: 'gra
 function kindIcon(kind: Policy['kind']): ReactNode {
   switch (kind) {
     case 'ACCOUNT': return <FiBookOpen />
-    case 'PAYABLE_TYPE': case 'SHARE_TYPE': case 'TD_TYPES': return <FiGrid />
+    case 'PAYABLE_TYPE': case 'SHARE_TYPE': case 'TD_TYPES': case 'LOAN_TYPES': return <FiGrid />
     case 'MONEY': return <PesoIcon />
     case 'PERCENT': return <FiPercent />
     case 'SWITCH': return <FiToggleRight />

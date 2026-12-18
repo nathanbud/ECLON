@@ -55,6 +55,7 @@ function LoanDueLine({ due, value }: { due: ReturnType<typeof loanDue>; value: n
   const parts = [
     due.pastDue > 0 && `Past due ₱${money(due.pastDue)} (${due.daysPastDue} day${due.daysPastDue === 1 ? '' : 's'})`,
     due.interest > 0 && `Interest to today ₱${money(due.interest)}`,
+    due.insurance > 0 && `Insurance ₱${money(due.insurance)}`,
     due.penalty > 0 && `Penalty ₱${money(due.penalty)}`,
     `Pay-off ₱${money(due.payoff)}`,
   ].filter(Boolean) as string[]

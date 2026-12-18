@@ -2,13 +2,15 @@ import type { LoanItem, LoanPaymentBreakdown } from './api'
 
 /** What a loan asks of the member today, for the teller's amount: the figures the payment check works out, or the loan list's when it cannot be asked. */
 export interface LoanDue {
-  /** Past-due principal, interest to today and the suggested penalty: what clears the arrears. 0 when the loan is current and no interest is due. */
+  /** Past-due principal, interest to today, insurance due and the suggested penalty: what clears the arrears. 0 when the loan is current and no interest is due. */
   dueToday: number
   pastDue: number
   daysPastDue: number
   interest: number
   penalty: number
-  /** The next installment on the schedule (principal and interest), when there is one. */
+  /** Insurance on the schedule fallen due and unpaid (loan types that collect it with each payment). */
+  insurance: number
+  /** The next installment on the schedule (principal, interest and any insurance), when there is one. */
   next: { date: string; amount: number } | null
   /** Everything: the balance, interest to today and the penalty. */
   payoff: number
@@ -22,10 +24,11 @@ export function loanDue(l: LoanItem, b?: LoanPaymentBreakdown | null): LoanDue {
   const pastDue = r2(b?.pastDuePrincipal ?? l.pastDuePrincipal ?? 0)
   const interest = r2(b?.interestDue ?? 0)
   const penalty = r2(b?.suggestedPenalty ?? 0)
-  const nextAmount = r2((l.nextDuePrincipal ?? 0) + (l.nextDueInterest ?? 0))
+  const insurance = r2(b?.insuranceDue ?? 0)
+  const nextAmount = r2((l.nextDuePrincipal ?? 0) + (l.nextDueInterest ?? 0) + (l.nextDueInsurance ?? 0))
   return {
-    dueToday: r2(pastDue + interest + penalty),
-    pastDue, daysPastDue: b?.daysPastDue ?? l.daysPastDue ?? 0, interest, penalty,
+    dueToday: r2(pastDue + interest + insurance + penalty),
+    pastDue, daysPastDue: b?.daysPastDue ?? l.daysPastDue ?? 0, interest, penalty, insurance,
     next: l.nextDueDate && nextAmount > 0 ? { date: l.nextDueDate, amount: nextAmount } : null,
     payoff: r2((b?.payoff ?? l.outstanding) + penalty),
     exact: !!b,

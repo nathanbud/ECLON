@@ -31,6 +31,7 @@ file) are now chosen per database and stored in `ecis_setting`. The list of poli
 - Limits: cheque age and days ahead, vouchers uncollected days and payout look-back, loan release wait and released-shown days, minimum member age,
   wrong passwords and lock minutes, password minimum length (never below 8), breach notice hours, privacy request days, fingerprint minimum quality
   and match threshold.
+- Loans (2026-12-18): loan types that collect insurance with each payment (`LOAN_TYPES`, a list of class 12 types) and its rate a month per 1,000; see loan-setup.md.
 - System switches: profile edits (`coop.edit.enabled`), officer direct edit, business day required (`coop.business-day.required` false still forces
   it off, as the backend tests set), nightly audit seal, CIC mapping confirmed, report software name.
 

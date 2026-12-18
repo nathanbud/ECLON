@@ -70,7 +70,8 @@ public class AmortizationSchedulePrint {
         for (int i = 0; i < rows.size(); i++) {
             LoanSchedule.Row r = rows.get(i);
             BigDecimal interest = r.interestDue().setScale(2, RoundingMode.HALF_UP), principal = r.principalDue().setScale(2, RoundingMode.HALF_UP);
-            out.add(new Line(i, r.dueDate(), interest.add(principal), zero, interest, principal, r.principalBalance().setScale(2, RoundingMode.HALF_UP)));
+            BigDecimal insurance = r.insuranceDue().setScale(2, RoundingMode.HALF_UP);
+            out.add(new Line(i, r.dueDate(), interest.add(principal).add(insurance), insurance.signum() == 0 ? zero : insurance, interest, principal, r.principalBalance().setScale(2, RoundingMode.HALF_UP)));
         }
         return out;
     }
@@ -84,7 +85,7 @@ public class AmortizationSchedulePrint {
     static BigDecimal effectiveRate(List<Line> lines, BigDecimal principal) {
         if (principal.signum() <= 0 || lines.isEmpty()) return BigDecimal.ZERO.setScale(2);
         LocalDate release = lines.get(0).date();
-        List<TruthInLending.Payment> due = lines.stream().filter((l) -> l.total().signum() > 0).map((l) -> new TruthInLending.Payment(l.date(), l.principal(), l.interest())).toList();
+        List<TruthInLending.Payment> due = lines.stream().filter((l) -> l.total().signum() > 0).map((l) -> new TruthInLending.Payment(l.date(), l.principal(), l.interest(), l.others())).toList();
         Double monthly = TruthInLending.monthlyRate(principal, release, due);
         return monthly == null ? BigDecimal.ZERO.setScale(2) : BigDecimal.valueOf(monthly * 1200).setScale(2, RoundingMode.HALF_UP);
     }

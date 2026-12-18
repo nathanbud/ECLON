@@ -33,13 +33,13 @@ class LoansController {
     record Loan(int typeCode, String type, int refNo, int status, String statusName, BigDecimal amount, LocalDate date, int terms, String termUnit, String paymentMode, BigDecimal interestRate,
                 String amortization, LocalDate firstDue, LocalDate maturity, String purpose, String collateral, BigDecimal collateralAmount, boolean restructured, int renewals,
                 BigDecimal outstanding, BigDecimal principalPaid, BigDecimal interestPaid, BigDecimal pastDuePrincipal, long daysPastDue, LocalDate nextDueDate,
-                BigDecimal nextDuePrincipal, BigDecimal nextDueInterest, LocalDate lastPayment) {}
+                BigDecimal nextDuePrincipal, BigDecimal nextDueInterest, LocalDate lastPayment, BigDecimal nextDueInsurance) {}
 
     record Summary(List<Loan> loans, BigDecimal totalOutstanding, BigDecimal totalPastDue, LocalDate asOf) {}
 
     record CoMaker(Integer clientId, String name, String address) {}
 
-    record ScheduleRow(LocalDate dueDate, BigDecimal principalDue, BigDecimal interestDue, BigDecimal principalBalance, String state, BigDecimal principalPaid) {}
+    record ScheduleRow(LocalDate dueDate, BigDecimal principalDue, BigDecimal interestDue, BigDecimal principalBalance, String state, BigDecimal principalPaid, BigDecimal insuranceDue) {}
 
     record Entry(LocalDate date, int event, String eventName, int transactionCode, String transaction, String documentNo, BigDecimal debit, BigDecimal credit, BigDecimal principalBalance,
                   /** For a payment made by cheque: the cheque number, whether it has cleared, and the day it cleared when that was recorded. Empty for other entries. */
@@ -84,6 +84,14 @@ class LoansController {
         };
     }
 
+    /** The schedule's insurance by due date (`INSDUE`), only the rows that carry some. */
+    private java.util.Map<LocalDate, BigDecimal> insurance(int branch, int clientId, int typeCode, int refNo) {
+        java.util.Map<LocalDate, BigDecimal> out = new java.util.HashMap<>();
+        jdbc.query("SELECT DUEDATE, INSDUE FROM amortsched WHERE BR_CODE = ? AND CLIENTID = ? AND SLC_CODE = ? AND SLT_CODE = ? AND REF_NO = ? AND INSDUE > 0",
+            (rs) -> { out.put(rs.getDate(1).toLocalDate(), rs.getBigDecimal(2)); }, branch, clientId, CLASS_LOANS, typeCode, refNo);
+        return out;
+    }
+
     private List<Due> dues(int branch, int clientId, int typeCode, int refNo, List<BigDecimal> balances) {
         List<Due> dues = new ArrayList<>();
         jdbc.query("""
@@ -108,7 +116,8 @@ class LoansController {
         return new Loan(typeCode, rs.getString(2), refNo, rs.getInt(4), statusName(rs.getInt(4)), amount, date == null ? null : date.toLocalDate(), rs.getInt(7), rs.getString(8), rs.getString(9), rs.getBigDecimal(10),
             rs.getString(11), fpd == null ? null : fpd.toLocalDate(), mat == null ? null : mat.toLocalDate(), rs.getString(14), rs.getString(15), rs.getBigDecimal(16),
             rs.getInt(17) == 1, rs.getInt(18), outstanding, paid, rs.getBigDecimal(20), a.pastDuePrincipal(), a.daysPastDue(),
-            next == null ? null : next.date(), next == null ? null : next.principal(), next == null ? null : next.interest(), last == null ? null : last.toLocalDate());
+            next == null ? null : next.date(), next == null ? null : next.principal(), next == null ? null : next.interest(), last == null ? null : last.toLocalDate(),
+            next == null ? null : insurance(branch, clientId, typeCode, refNo).getOrDefault(next.date(), BigDecimal.ZERO));
     }
 
     @GetMapping
@@ -139,8 +148,9 @@ class LoansController {
         List<BigDecimal> balances = new ArrayList<>();
         List<Due> dues = dues(branchCode, clientId, typeCode, refNo, balances);
         List<ScheduleRow> schedule = new ArrayList<>();
+        java.util.Map<LocalDate, BigDecimal> insured = insurance(branchCode, clientId, typeCode, refNo);
         for (LoanRules.Row r : LoanRules.schedule(dues, balances, loan.principalPaid(), day)) {
-            schedule.add(new ScheduleRow(r.date(), r.principalDue(), r.interestDue(), r.principalBalance(), r.state().name(), r.paidOfThis()));
+            schedule.add(new ScheduleRow(r.date(), r.principalDue(), r.interestDue(), r.principalBalance(), r.state().name(), r.paidOfThis(), insured.getOrDefault(r.date(), BigDecimal.ZERO)));
         }
 
         // ledger entries oldest first, with the principal balance after each one

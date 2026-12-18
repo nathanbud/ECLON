@@ -28,8 +28,46 @@ public final class LoanSchedule {
     /** Legacy amortization id (`amortype`): annuity. */
     public static final int ANNUITY = 3;
 
-    /** One row of `amortsched`; the first row is the release date with nothing due. */
-    public record Row(LocalDate dueDate, BigDecimal principalDue, BigDecimal interestDue, BigDecimal principalBalance) {}
+    /** One row of `amortsched`; the first row is the release date with nothing due. insuranceDue is `INSDUE` (see {@link #withYearlyInsurance}). */
+    public record Row(LocalDate dueDate, BigDecimal principalDue, BigDecimal interestDue, BigDecimal principalBalance, BigDecimal insuranceDue) {
+        public Row(LocalDate dueDate, BigDecimal principalDue, BigDecimal interestDue, BigDecimal principalBalance) {
+            this(dueDate, principalDue, interestDue, principalBalance, BigDecimal.ZERO.setScale(2));
+        }
+    }
+
+    /**
+     * Adds the yearly insurance of the coop's loan sheets (docs/loans/calamity_loan.xlsx, tab "SCRAP ON DIM. WITH INSURANCE"): every payment of a loan year
+     * carries the balance left at the end of that year, rounded down to the thousand, times {@code perThousand} a month (times the months a payment covers).
+     * The last year's balance is nil, so its payments carry none. Year y holds the payments due within 12 y months of the release.
+     */
+    public static List<Row> withYearlyInsurance(List<Row> rows, BigDecimal perThousand) {
+        if (perThousand == null || perThousand.signum() <= 0 || rows.size() < 2) return rows;
+        LocalDate release = rows.get(0).dueDate();
+        List<Row> out = new ArrayList<>();
+        out.add(rows.get(0));
+        for (int i = 1; i < rows.size(); i++) {
+            int year = yearOf(release, rows.get(i).dueDate());
+            BigDecimal yearEnd = rows.get(i).principalBalance();
+            for (int j = i + 1; j < rows.size() && yearOf(release, rows.get(j).dueDate()) == year; j++) yearEnd = rows.get(j).principalBalance();
+            long months = java.time.temporal.ChronoUnit.MONTHS.between(YearMonth.from(rows.get(i - 1).dueDate()), YearMonth.from(rows.get(i).dueDate()));
+            BigDecimal thousands = yearEnd.max(BigDecimal.ZERO).divide(BigDecimal.valueOf(1000), 0, RoundingMode.DOWN);
+            BigDecimal insurance = thousands.multiply(perThousand).multiply(BigDecimal.valueOf(Math.max(1, months))).setScale(2, RoundingMode.HALF_UP);
+            Row r = rows.get(i);
+            out.add(new Row(r.dueDate(), r.principalDue(), r.interestDue(), r.principalBalance(), insurance));
+        }
+        return out;
+    }
+
+    /** The loan year (1, 2, ...) a due date falls in: within 12 months of the release is year 1. */
+    private static int yearOf(LocalDate release, LocalDate due) {
+        long months = java.time.temporal.ChronoUnit.MONTHS.between(YearMonth.from(release), YearMonth.from(due));
+        return (int) Math.max(1, (months + 11) / 12);
+    }
+
+    /** Total insurance over the life of the loan. */
+    public static BigDecimal totalInsurance(List<Row> rows) {
+        return rows.stream().map(Row::insuranceDue).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
 
     /**
      * @param termMonths the number of months of the loan (`LoanTERMS` with term unit months)

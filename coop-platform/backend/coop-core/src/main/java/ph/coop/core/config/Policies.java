@@ -23,7 +23,7 @@ import ph.coop.core.db.HomeBranch;
 @Component
 public class Policies {
 
-    public enum Kind { ACCOUNT, PAYABLE_TYPE, SHARE_TYPE, TD_TYPES, MONEY, PERCENT, NUMBER, DECIMAL, SWITCH, TEXT }
+    public enum Kind { ACCOUNT, PAYABLE_TYPE, SHARE_TYPE, TD_TYPES, LOAN_TYPES, MONEY, PERCENT, NUMBER, DECIMAL, SWITCH, TEXT }
 
     /**
      * One policy. {@code start} is the value used until one is chosen (null: must be chosen); {@code property} a server setting that gives the start instead;
@@ -79,6 +79,9 @@ public class Policies {
     public static final String LOAN_REQUIRE_LIEN = "loans.require_lien";
     public static final String LOAN_PREPAYMENT_TERMS = "loans.prepayment_terms";
     public static final String LOAN_REQUIRE_INSURANCE = "loans.require_insurance";
+    /** Loan types whose schedule carries yearly insurance on the year-end balance (docs/loans/calamity_loan.xlsx), and its rate a month per 1,000. */
+    public static final String LOAN_YEARLY_INSURANCE_TYPES = "loans.yearly_insurance_types";
+    public static final String LOAN_YEARLY_INSURANCE_RATE = "loans.yearly_insurance_rate";
     /** End Day moves a current loan to past due once it is overdue longer than {@link #LOAN_PAST_DUE_DAYS} (posted as an automatic reclassification). */
     public static final String LOAN_AUTO_PAST_DUE = "loans.auto_past_due";
     public static final String LOAN_PAST_DUE_DAYS = "loans.past_due_days";
@@ -221,6 +224,12 @@ public class Policies {
         def(LOAN_REQUIRE_INSURANCE, LOANS, "A loan is released only when insurance or a Loan Protection Plan covers it", Kind.SWITCH, "true", null, null, true,
             "The insurer, policy or certificate number, amount covered and the days it is in force are recorded on the loan application; the release voucher waits "
                 + "until a record covers the loan amount on the day of release (CDA MC 2024-07, Article II section 1)."),
+        def(LOAN_YEARLY_INSURANCE_TYPES, LOANS, "Loan types that collect insurance with each payment", Kind.LOAN_TYPES, null, null, null, true,
+            "Each payment of these loan types carries insurance: the balance left at the end of that loan year, rounded down to the thousand, times the rate "
+                + "below a month; the last year carries none. It is collected at the teller window with the payment and credited to the loan type's Insurance link."),
+        def(LOAN_YEARLY_INSURANCE_RATE, LOANS, "Insurance with each payment, a month per 1,000 of balance", Kind.DECIMAL, "0", "0", "100", true,
+            "For example 0.90: a year-end balance of 20,592 is 20 thousands, so 18.00 a month that year. Applies to the loan types chosen above, "
+                + "on applications made after the change."),
         def(LOAN_AUTO_PAST_DUE, LOANS, "End Day moves an overdue current loan to past due", Kind.SWITCH, "false", null, null, true,
             "At End Day, a current loan overdue longer than the days below has its principal moved to the Past Due receivable of its loan type, posted as an "
                 + "automatic loan reclassification (Back Office > Loan Adjustment, made by SYSTEM; Reverse undoes one). Loans in litigation or restructured are never moved."),
@@ -361,19 +370,24 @@ public class Policies {
 
     /** Whether the policy names something of the chart or the account types, which has no starting value. */
     public static boolean isChoice(Def d) {
-        return d.kind() == Kind.ACCOUNT || isType(d) || d.kind() == Kind.TD_TYPES;
+        return d.kind() == Kind.ACCOUNT || isType(d) || isTypeList(d);
     }
 
-    /** The account class a type policy's types belong to: 29 (fund and payable) or 31 (share capital). */
+    /** Whether the policy is a list of account types (time deposit or loan types). */
+    public static boolean isTypeList(Def d) {
+        return d.kind() == Kind.TD_TYPES || d.kind() == Kind.LOAN_TYPES;
+    }
+
+    /** The account class a type policy's types belong to: 29 (fund and payable), 31 (share capital), 24 (time deposits) or 12 (loans). */
     public static int typeClass(Def d) {
-        return d.kind() == Kind.SHARE_TYPE ? 31 : d.kind() == Kind.TD_TYPES ? 24 : 29;
+        return d.kind() == Kind.SHARE_TYPE ? 31 : d.kind() == Kind.TD_TYPES ? 24 : d.kind() == Kind.LOAN_TYPES ? 12 : 29;
     }
 
-    /** The time deposit types listed for {@code key} that this database has; empty when none is chosen. */
+    /** The time deposit (or loan) types listed for {@code key} that this database has; empty when none is chosen. */
     public List<Integer> tdTypes(String key) {
         String v = chosen(key);
         if (v == null || PolicyRules.problem(def(key), v) != null) return List.of();
-        List<Integer> have = jdbc.queryForList("SELECT SLTypeSLT_CODE FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = 24", Integer.class, HomeBranch.code());
+        List<Integer> have = jdbc.queryForList("SELECT SLTypeSLT_CODE FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ?", Integer.class, HomeBranch.code(), typeClass(def(key)));
         return PolicyRules.codes(v).stream().filter(have::contains).toList();
     }
 
@@ -409,6 +423,13 @@ public class Policies {
     public static boolean onNow(String key) {
         Policies p = current;
         return p == null ? "true".equalsIgnoreCase(def(key).start()) : p.on(key);
+    }
+
+    /** The insurance a month per 1,000 collected with each payment of loan type {@code loanType}; zero when the type is not chosen (or the server is not running). */
+    public static BigDecimal yearlyInsuranceNow(int loanType) {
+        Policies p = current;
+        if (p == null || !p.tdTypes(LOAN_YEARLY_INSURANCE_TYPES).contains(loanType)) return BigDecimal.ZERO;
+        return p.decimal(LOAN_YEARLY_INSURANCE_RATE);
     }
 
     /** The text of a text policy; its starting value where the server is not running. */

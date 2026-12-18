@@ -169,6 +169,43 @@ class LoanPaymentPostingTest {
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM transdt WHERE DTTR_BRCODE = 1 AND DTTR_YEAR = ? AND DTTR_MODULE = 3 AND DTTR_CODE = 10 AND DTTR_CTLNO = ?", Integer.class, r.year(), r.controlNo()));
     }
 
+    /** Yearly insurance (docs/loans/calamity_loan.xlsx): an insurance row fallen due is paid after the penalty, before interest, credited to event 37. */
+    @Test
+    void insuranceFallenDueIsPaidBeforeInterestAndCreditedToTheInsuranceLink() {
+        int[] l = loan(false);
+        LocalDate day = TODAY.minusDays(1);
+        while (jdbc.queryForObject("SELECT COUNT(*) FROM amortsched WHERE BR_CODE = 1 AND CLIENTID = ? AND SLC_CODE = 12 AND SLT_CODE = ? AND REF_NO = ? AND DUEDATE = ?",
+            Integer.class, l[0], l[1], l[2], java.sql.Date.valueOf(day)) > 0) day = day.minusDays(1);
+        jdbc.update("INSERT INTO amortsched (BR_CODE, CLIENTID, SLC_CODE, SLT_CODE, REF_NO, DUEDATE, PRINDUE, INTDUE, PRINBAL, INSDUE) VALUES (1, ?, 12, ?, ?, ?, 0, 0, 0, 18.00)",
+            l[0], l[1], l[2], java.sql.Date.valueOf(day));
+        if (jdbc.queryForObject("SELECT COUNT(*) FROM glcontrol WHERE GLControlBR_CODE = 1 AND GLControlSLC_CODE = 12 AND GLControlSLT_CODE = ? AND GLControlSLE_CODE = 37 AND GLControlCTS_NUM = 99",
+            Integer.class, l[1]) == 0) {
+            jdbc.update("""
+                    INSERT INTO glcontrol (GLControlBR_CODE, GLControlSLC_CODE, GLControlSLT_CODE, GLControlSLE_CODE, GLControlCTS_NUM, GLControlACCT_CODE, BAL_TYPE, LoanPayRepClass)
+                    SELECT GLControlBR_CODE, GLControlSLC_CODE, GLControlSLT_CODE, 37, 99, GLControlACCT_CODE, BAL_TYPE, LoanPayRepClass FROM glcontrol
+                    WHERE GLControlBR_CODE = 1 AND GLControlSLC_CODE = 12 AND GLControlSLT_CODE = ? AND GLControlSLE_CODE = 23 AND GLControlCTS_NUM = 99""", l[1]);
+        }
+        var terms = book.terms(1, l[0], l[1], l[2]).orElseThrow();
+        BigDecimal interest = LoanRules.interest(outstanding(l[0], l[1], l[2]), terms.ratePercent(), terms.interestPaidTo(), TODAY);
+        assertEquals(new BigDecimal("18.00"), book.quote(1, l[0], l[1], l[2], terms, TODAY).insuranceDue());
+
+        // a payment smaller than the insurance is all insurance
+        Breakdown small = payments.check(new Request(l[0], l[1], l[2], new BigDecimal("10.00"), null, null, false), as(teller));
+        assertEquals(0, new BigDecimal("10.00").compareTo(small.insurance()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(small.interest()));
+
+        BigDecimal amount = new BigDecimal("18.00").add(interest).add(new BigDecimal("500.00"));
+        Receipt r = payments.post(new Request(l[0], l[1], l[2], amount, null, null, false), as(teller));
+        assertEquals(0, new BigDecimal("18.00").compareTo(r.insurance()));
+        assertEquals(0, interest.compareTo(r.interest()));
+        assertEquals(0, new BigDecimal("500.00").compareTo(r.principal()));
+        assertEquals(0, new BigDecimal("-18.00").compareTo(jdbc.queryForObject(
+            "SELECT SUM(AMT) FROM sldtl WHERE SL_BRCODE = 1 AND SL_CLIENTID = ? AND SLC_CODE = 12 AND SLT_CODE = ? AND REF_NO = ? AND SLE_CODE = 37 AND TR_DATE = ?",
+            BigDecimal.class, l[0], l[1], l[2], java.sql.Date.valueOf(TODAY))));
+        // once paid, nothing more is due
+        assertEquals(0, BigDecimal.ZERO.compareTo(book.quote(1, l[0], l[1], l[2], book.terms(1, l[0], l[1], l[2]).orElseThrow(), TODAY).insuranceDue()));
+    }
+
     @Test
     void refusesMoreThanThePayoffAndBadAmounts() {
         int[] l = loan(false);

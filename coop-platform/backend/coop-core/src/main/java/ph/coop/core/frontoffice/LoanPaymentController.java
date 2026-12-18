@@ -52,13 +52,16 @@ class LoanPaymentController {
     /** A different penalty from the suggestion has to be allowed by a supervisor; status is NONE, PENDING, APPROVED or REJECTED. */
     record Approval(String kind, String title, String description, BigDecimal amount, String status) {}
 
-    /** suggestedPenalty is null when the formula does not cover this loan's penalty mode; penalty is the figure that will be posted. */
+    /**
+     * suggestedPenalty is null when the formula does not cover this loan's penalty mode; penalty is the figure that will be posted. insuranceDue is the
+     * schedule's insurance fallen due and unpaid; insurance the part of this payment that pays it (taken after the penalty, before interest).
+     */
     record Breakdown(BigDecimal outstanding, LocalDate interestFrom, int days, BigDecimal interestDue, BigDecimal payoff, BigDecimal pastDuePrincipal, long daysPastDue, int graceDays,
                      BigDecimal suggestedPenalty, BigDecimal penalty, Approval approval,
-                     BigDecimal interest, BigDecimal principal, BigDecimal balanceAfter, List<String> problems, boolean ready) {}
+                     BigDecimal interest, BigDecimal principal, BigDecimal balanceAfter, List<String> problems, boolean ready, BigDecimal insuranceDue, BigDecimal insurance) {}
 
     record Receipt(int branchCode, int year, long controlNo, String documentNo, String date, int clientId, String clientName, String loan, BigDecimal amount,
-                   BigDecimal penalty, BigDecimal interest, BigDecimal principal, BigDecimal balanceAfter, String cashier) {}
+                   BigDecimal penalty, BigDecimal interest, BigDecimal principal, BigDecimal balanceAfter, String cashier, BigDecimal insurance) {}
 
     static final String PENALTY_KIND = "LOAN_PENALTY";
 
@@ -119,6 +122,9 @@ class LoanPaymentController {
             if (b.penalty().signum() > 0) {
                 lines.add(new MemberLine(12, req.typeCode(), req.refNo(), 41, 99, poster.glAccount(p.branch(), 12, req.typeCode(), 41, 99), b.penalty().negate()));
             }
+            if (b.insurance().signum() > 0) {
+                lines.add(new MemberLine(12, req.typeCode(), req.refNo(), 37, 99, poster.glAccount(p.branch(), 12, req.typeCode(), 37, 99), b.insurance().negate()));
+            }
             // a penalty that is not the suggested one was allowed by a supervisor; that approval is spent here and nowhere else
             long[] spent = null;
             if (b.approval() != null) {
@@ -134,6 +140,7 @@ class LoanPaymentController {
             Posted r = poster.postVoucher(Direction.IN, p, req.clientId(), explanation, req.receiptNo(), req.confirmDuplicate(), lines, "loan.payment.post", auth.getName(),
                 "loan " + req.typeCode() + "/" + req.refNo() + " amount " + amount.toPlainString() + " penalty " + b.penalty().toPlainString()
                     + (b.suggestedPenalty() == null ? " (no suggestion)" : " (suggested " + b.suggestedPenalty().toPlainString() + ")")
+                    + (b.insurance().signum() > 0 ? " insurance " + b.insurance().toPlainString() : "")
                     + " interest " + b.interest().toPlainString() + " principal " + b.principal().toPlainString()
                     + (cheques.isEmpty() ? "" : " cheques " + MemberLedgerPoster.describe(cheques)), cheques);
             if (spent != null) {
@@ -142,7 +149,7 @@ class LoanPaymentController {
                 AuditLog.write(jdbc, auth.getName(), "loan.payment.override.used", "fo_override", String.valueOf(spent[0]), null, "allowed by user " + spent[1] + " for " + ref + " " + b.approval().description(), null);
             }
             return new Receipt(r.branch(), r.year(), r.controlNo(), r.documentNo(), r.date().toString(), req.clientId(), c.name(),
-                (t.type() == null ? "Loan " + req.typeCode() : t.type()) + " " + req.refNo(), amount, b.penalty(), b.interest(), b.principal(), b.balanceAfter(), p.name());
+                (t.type() == null ? "Loan " + req.typeCode() : t.type()) + " " + req.refNo(), amount, b.penalty(), b.interest(), b.principal(), b.balanceAfter(), p.name(), b.insurance());
         });
     }
 
@@ -156,6 +163,14 @@ class LoanPaymentController {
         if (t.status() == 13) problems.add("This loan is in litigation, so payments cannot be taken at the window.");
         if (t.status() != 11 && t.status() != 12 && t.status() != 13 && t.status() != 14) problems.add("This loan has an unknown status (" + t.status() + ").");
         if (c.status() == 3 || c.status() == 98 || c.status() == 99) problems.add("This member's account is closed, disapproved or not yet approved.");
+        if (q.insuranceDue().signum() > 0) {
+            try {
+                poster.glAccount(p.branch(), 12, req.typeCode(), 37, 99);
+            } catch (ResponseStatusException e) {
+                problems.add("This loan has " + q.insuranceDue().toPlainString() + " insurance due, but its loan type has no Insurance ledger account, so nothing can be saved. An administrator "
+                    + "links one in Settings > Products > Loan Setup (the loan type's Ledger accounts step), then try again.");
+            }
+        }
 
         // the penalty: the suggestion unless the cashier typed another figure
         BigDecimal suggested = q.suggestedPenalty();
@@ -178,18 +193,22 @@ class LoanPaymentController {
             BigDecimal byCheque = req.cheques().stream().map((ch) -> ch.amount() == null ? BigDecimal.ZERO : ch.amount()).reduce(BigDecimal.ZERO, BigDecimal::add);
             if (byCheque.compareTo(amount) > 0) problems.add("The cheques add up to " + byCheque.toPlainString() + ", more than the payment of " + amount.toPlainString() + ".");
         }
-        BigDecimal interest = BigDecimal.ZERO, principal = BigDecimal.ZERO;
+        BigDecimal interest = BigDecimal.ZERO, principal = BigDecimal.ZERO, insurance = BigDecimal.ZERO.setScale(2);
         if (amount != null && amount.signum() > 0) {
             if (penalty.compareTo(amount) > 0) problems.add("The amount has to cover the penalty of " + penalty.toPlainString() + " first.");
             else if (amount.compareTo(q.payoff().add(penalty)) > 0) problems.add("The most that can be paid is " + q.payoff().add(penalty).toPlainString() + " (the balance of " + t.outstanding().toPlainString()
-                + ", " + q.interestDue().toPlainString() + " interest and " + penalty.toPlainString() + " penalty).");
-            LoanRules.Split s = LoanRules.split(amount.subtract(penalty).max(BigDecimal.ZERO), q.interestDue());
+                + ", " + q.interestDue().toPlainString() + " interest" + (q.insuranceDue().signum() > 0 ? ", " + q.insuranceDue().toPlainString() + " insurance" : "")
+                + " and " + penalty.toPlainString() + " penalty).");
+            // insurance fallen due comes after the penalty and before interest (the coop's loan sheets add it to each amortization)
+            BigDecimal rest = amount.subtract(penalty).max(BigDecimal.ZERO);
+            insurance = rest.min(q.insuranceDue());
+            LoanRules.Split s = LoanRules.split(rest.subtract(insurance), q.interestDue());
             interest = s.interest();
             principal = s.principal().min(t.outstanding());
         }
         boolean allowed = approval == null || "APPROVED".equals(approval.status());
         return new Breakdown(t.outstanding(), t.interestPaidTo(), q.days(), q.interestDue(), q.payoff(), q.pastDuePrincipal(), q.daysPastDue(), t.graceDays(),
-            suggested, penalty, approval, interest, principal, t.outstanding().subtract(principal), problems, problems.isEmpty() && amount != null && allowed);
+            suggested, penalty, approval, interest, principal, t.outstanding().subtract(principal), problems, problems.isEmpty() && amount != null && allowed, q.insuranceDue(), insurance);
     }
 
     /** The latest answer to the cashier's request for exactly this penalty, unless it was already spent. */

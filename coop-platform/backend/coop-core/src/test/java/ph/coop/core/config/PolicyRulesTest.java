@@ -67,4 +67,15 @@ class PolicyRulesTest {
         assertEquals("25.00", Policies.decimalNow(Policies.TD_CERTIFICATE_FEE).toPlainString());
         assertFalse(Policies.onNow(Policies.PROFILE_EDITS));
     }
+
+    @Test
+    void yearlyInsurancePolicies() {
+        assertEquals("3,7", PolicyRules.clean(def(Policies.LOAN_YEARLY_INSURANCE_TYPES), "3; 7 3"));
+        assertTrue(PolicyRules.problem(def(Policies.LOAN_YEARLY_INSURANCE_TYPES), "").contains("Choose"));
+        assertTrue(PolicyRules.problem(def(Policies.LOAN_YEARLY_INSURANCE_TYPES), "x").contains("loan type"));
+        assertEquals(12, Policies.typeClass(def(Policies.LOAN_YEARLY_INSURANCE_TYPES)));
+        assertEquals(null, PolicyRules.problem(def(Policies.LOAN_YEARLY_INSURANCE_RATE), "0.90"));
+        // without the server nothing is chosen, so no loan type collects insurance
+        assertEquals(0, Policies.yearlyInsuranceNow(3).signum());
+    }
 }

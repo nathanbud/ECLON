@@ -9,9 +9,11 @@ export interface LoanItem {
   interestRate: number | null; amortization: string | null; firstDue: string | null; maturity: string | null; purpose: string | null; collateral: string | null
   collateralAmount: number | null; restructured: boolean; renewals: number; outstanding: number; principalPaid: number; interestPaid: number
   pastDuePrincipal: number; daysPastDue: number; nextDueDate: string | null; nextDuePrincipal: number | null; nextDueInterest: number | null; lastPayment: string | null
+  /** Insurance collected with the next instalment (loan types that charge it with each payment). */
+  nextDueInsurance?: number | null
 }
 export interface LoanSummary { loans: LoanItem[]; totalOutstanding: number; totalPastDue: number; asOf: string }
-export interface LoanScheduleRow { dueDate: string; principalDue: number; interestDue: number; principalBalance: number; state: 'PAID' | 'PARTIAL' | 'PAST_DUE' | 'UPCOMING'; principalPaid: number }
+export interface LoanScheduleRow { dueDate: string; principalDue: number; interestDue: number; principalBalance: number; state: 'PAID' | 'PARTIAL' | 'PAST_DUE' | 'UPCOMING'; principalPaid: number; insuranceDue?: number }
 export interface LoanLedgerEntry { date: string; event: number; eventName: string | null; transactionCode: number; transaction: string | null; documentNo: string | null; debit: number; credit: number; principalBalance: number | null
   /** A payment made by cheque: the cheque, whether it cleared and the day it cleared when that was recorded. */
   chequeNo?: string | null; chequeCleared?: boolean | null; clearedOn?: string | null
@@ -32,10 +34,12 @@ export interface LoanPaymentBreakdown {
   outstanding: number; interestFrom: string; days: number; interestDue: number; payoff: number; pastDuePrincipal: number; daysPastDue: number; graceDays: number
   suggestedPenalty: number | null; penalty: number; approval: { kind: string; title: string; description: string; amount: number; status: 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED' } | null
   interest: number; principal: number; balanceAfter: number; problems: string[]; ready: boolean
+  /** Insurance on the schedule fallen due and unpaid, and the part of this payment that pays it (after the penalty, before interest). */
+  insuranceDue: number; insurance: number
 }
 export interface LoanPaymentReceipt {
   branchCode: number; year: number; controlNo: number; documentNo: string; date: string; clientId: number; clientName: string; loan: string
-  amount: number; penalty: number; interest: number; principal: number; balanceAfter: number; cashier: string
+  amount: number; penalty: number; interest: number; principal: number; balanceAfter: number; cashier: string; insurance: number
 }
 export const checkLoanPayment = (b: LoanPaymentIn) => send<LoanPaymentBreakdown>('POST', '/api/front-office/loan-payments/check', b)
 export const postLoanPayment = (b: LoanPaymentIn, key?: string) => send<LoanPaymentReceipt>('POST', '/api/front-office/loan-payments', b, key)

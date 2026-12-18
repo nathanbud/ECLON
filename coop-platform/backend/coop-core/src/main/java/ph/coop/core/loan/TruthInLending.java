@@ -40,20 +40,23 @@ public final class TruthInLending {
     /** A deduction as the application saved it: where it is credited (a member account by class, type, number and event, or a chart account). */
     public record Deduction(String description, Integer slc, Integer slt, Integer refNo, Integer event, String account, BigDecimal amount) {}
 
-    /** One scheduled payment: its due date and what falls due (principal and interest). */
-    public record Payment(LocalDate due, BigDecimal principal, BigDecimal interest) {
-        BigDecimal total() { return principal.add(interest); }
+    /** One scheduled payment: its due date and what falls due (principal, interest, and insurance collected with it). */
+    public record Payment(LocalDate due, BigDecimal principal, BigDecimal interest, BigDecimal insurance) {
+        public Payment(LocalDate due, BigDecimal principal, BigDecimal interest) { this(due, principal, interest, BigDecimal.ZERO); }
+        BigDecimal total() { return principal.add(interest).add(insurance); }
     }
 
     public record Item(String description, BigDecimal amount, Kind kind) {}
 
     /**
-     * The statement's figures. {@code financeCharge} = interest over the life of the loan + the finance charges deducted. {@code effectiveMonthly} and
+     * The statement's figures. {@code financeCharge} = interest over the life of the loan + the finance charges deducted + {@code insurance}, the insurance
+     * collected with the payments. {@code effectiveMonthly} and
      * {@code effectiveYearly} are percentages, null when they cannot be worked out (nothing received, or no payment scheduled).
      */
     public record Disclosure(BigDecimal loanAmount, BigDecimal contractualRate, List<Item> items, BigDecimal chargesDeducted, BigDecimal ownAccounts, BigDecimal payoffs,
                              BigDecimal totalDeductions, BigDecimal netProceeds, BigDecimal interest, BigDecimal financeCharge, BigDecimal financeChargePercent,
-                             BigDecimal effectiveMonthly, BigDecimal effectiveYearly, int payments, LocalDate firstDue, LocalDate maturity, BigDecimal totalOfPayments) {}
+                             BigDecimal effectiveMonthly, BigDecimal effectiveYearly, int payments, LocalDate firstDue, LocalDate maturity, BigDecimal totalOfPayments,
+                             BigDecimal insurance) {}
 
     /** What a deduction is. {@code memberVouchersPayableType}: the payables type that holds the member's own vouchers payable (Product roles), or null. */
     static Kind kind(Deduction d, int loanType, int loanRef, Integer memberVouchersPayableType) {
@@ -88,13 +91,14 @@ public final class TruthInLending {
         BigDecimal interest = due.stream().map(Payment::interest).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal totalPayments = due.stream().map(Payment::total).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal totalDeductions = charges.add(own).add(payoffs);
-        BigDecimal finance = interest.add(charges);
+        BigDecimal insurance = due.stream().map(Payment::insurance).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal finance = interest.add(charges).add(insurance);
         BigDecimal percent = loanAmount.signum() > 0 ? finance.multiply(HUNDRED).divide(loanAmount, 2, RoundingMode.HALF_UP) : null;
         Double monthly = monthlyRate(loanAmount.subtract(charges), released, due);
         BigDecimal m = monthly == null ? null : BigDecimal.valueOf(monthly * 100).setScale(2, RoundingMode.HALF_UP);
         BigDecimal y = monthly == null ? null : BigDecimal.valueOf(monthly * 1200).setScale(2, RoundingMode.HALF_UP);
         return new Disclosure(loanAmount, contractualRate, items, charges, own, payoffs, totalDeductions, loanAmount.subtract(totalDeductions), interest, finance, percent,
-            m, y, due.size(), due.isEmpty() ? null : due.get(0).due(), due.isEmpty() ? null : due.get(due.size() - 1).due(), totalPayments);
+            m, y, due.size(), due.isEmpty() ? null : due.get(0).due(), due.isEmpty() ? null : due.get(due.size() - 1).due(), totalPayments, insurance);
     }
 
     /**

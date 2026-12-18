@@ -25,9 +25,10 @@ public class LoanBook {
     /**
      * suggestedPenalty is what the penalty formula gives (zero when the loan is not late beyond its grace period); it is null when the loan's
      * penalty mode is not one the formula was fitted to, so the cashier has to type the figure. See {@link LoanRules#penalty}.
+     * insuranceDue is the schedule's insurance fallen due by {@code asOf} ({@code INSDUE}) less what was credited to the loan's insurance (event 37); payoff includes it.
      */
     public record Quote(Terms terms, LocalDate asOf, int days, BigDecimal interestDue, BigDecimal payoff, BigDecimal pastDuePrincipal, long daysPastDue, BigDecimal suggestedPenalty,
-                        LocalDate nextDueDate, LocalDate pastDueSince) {}
+                        LocalDate nextDueDate, LocalDate pastDueSince, BigDecimal insuranceDue) {}
 
     private final JdbcTemplate jdbc;
 
@@ -75,8 +76,19 @@ public class LoanBook {
         Arrears a = LoanRules.arrears(dues, paid, asOf);
         Due next = t.outstanding().signum() > 0 ? LoanRules.nextDue(dues, paid, asOf) : null;
         int days = (int) Math.max(0, java.time.temporal.ChronoUnit.DAYS.between(t.interestPaidTo(), asOf));
-        return new Quote(t, asOf, days, interest, t.outstanding().add(interest), a.pastDuePrincipal(), a.daysPastDue(), suggestedPenalty(branch, clientId, typeCode, refNo, t, dues, paid, a, asOf),
-            next == null ? null : next.date(), a.pastDuePrincipal().signum() > 0 ? a.oldestUnpaidDate() : null);
+        BigDecimal insurance = insuranceDue(branch, clientId, typeCode, refNo, asOf);
+        return new Quote(t, asOf, days, interest, t.outstanding().add(interest).add(insurance), a.pastDuePrincipal(), a.daysPastDue(), suggestedPenalty(branch, clientId, typeCode, refNo, t, dues, paid, a, asOf),
+            next == null ? null : next.date(), a.pastDuePrincipal().signum() > 0 ? a.oldestUnpaidDate() : null, insurance);
+    }
+
+    /** The schedule's insurance due by {@code asOf} not yet paid; never below zero. */
+    private BigDecimal insuranceDue(int branch, int clientId, int typeCode, int refNo, LocalDate asOf) {
+        BigDecimal due = jdbc.queryForObject("SELECT COALESCE(SUM(INSDUE), 0) FROM amortsched WHERE BR_CODE = ? AND CLIENTID = ? AND SLC_CODE = ? AND SLT_CODE = ? AND REF_NO = ? AND DUEDATE <= ?",
+            BigDecimal.class, branch, clientId, CLASS_LOANS, typeCode, refNo, java.sql.Date.valueOf(asOf));
+        if (due == null || due.signum() <= 0) return BigDecimal.ZERO.setScale(2);
+        BigDecimal paid = jdbc.queryForObject("SELECT COALESCE(-SUM(AMT), 0) FROM sldtl WHERE SL_BRCODE = ? AND SL_CLIENTID = ? AND SLC_CODE = ? AND SLT_CODE = ? AND REF_NO = ? AND SLE_CODE = 37 AND AMT < 0",
+            BigDecimal.class, branch, clientId, CLASS_LOANS, typeCode, refNo);
+        return due.subtract(paid == null ? BigDecimal.ZERO : paid).max(BigDecimal.ZERO).setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     /** Penalty mode 4 at the loan's own yearly rate is the only kind the formula was checked against (documentation/loan-posting-map.md). */

@@ -347,9 +347,9 @@ public class LoanApplicationController {
             for (LoanSchedule.Row r : schedule) {
                 jdbc.update("""
                         INSERT INTO amortsched (BR_CODE, CLIENTID, SLC_CODE, SLT_CODE, REF_NO, DUEDATE, PRINDUE, INTDUE, PRINBAL, PENFLAG, DBFLAG, CBUAMT, SAVAMT, COLLFEE, PRINBAL2, SRVFEE,
-                          PRINDUE_PP, INTDUE_PP, PRINBAL_PP, INSDUE) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, 0, 0, ?, 0, ?, ?, ?, 0)
+                          PRINDUE_PP, INTDUE_PP, PRINBAL_PP, INSDUE) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, 0, 0, ?, 0, ?, ?, ?, ?)
                         """, branchCode, clientId, LOAN_CLASS, in.typeCode(), ref, r.dueDate(), r.principalDue(), r.interestDue(), r.principalBalance(), first ? null : "Y", r.principalBalance(),
-                        r.principalDue(), r.interestDue(), r.principalBalance());
+                        r.principalDue(), r.interestDue(), r.principalBalance(), r.insuranceDue());
                 first = false;
             }
             for (Object[] row : deducRows) {
@@ -414,6 +414,7 @@ public class LoanApplicationController {
             } else {
                 throw new IllegalArgumentException("Only diminishing-balance and annuity loan types can be applied for here so far.");
             }
+            schedule = LoanSchedule.withYearlyInsurance(schedule, ph.coop.core.config.Policies.yearlyInsuranceNow(in.typeCode()));
         } catch (IllegalArgumentException e) {
             throw bad(e.getMessage());
         }

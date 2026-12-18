@@ -103,4 +103,33 @@ class LoanScheduleTest {
         assertThrows(IllegalArgumentException.class, () -> LoanSchedule.annuity(bd("1000"), 6, 2, bd("10"), LocalDate.of(2026, 1, 1), true));
         assertThrows(IllegalArgumentException.class, () -> LoanSchedule.annuity(bd("1000"), 4, LoanSchedule.QUARTERLY, bd("10"), LocalDate.of(2026, 1, 1), true));
     }
+
+    /** docs/loans/calamity_loan.xlsx, CALAMITYLOAN3YRS: 30,000 over 3 years at 6%; insurance 0.90 a thousand of the year-end balance: 18, 9, then nil. */
+    @Test
+    void yearlyInsuranceFollowsTheYearEndBalance() {
+        List<LoanSchedule.Row> r = LoanSchedule.withYearlyInsurance(LoanSchedule.annuity(bd("30000"), 36, LoanSchedule.MONTHLY, bd("6"), LocalDate.of(2026, 1, 15), true), bd("0.90"));
+        assertEquals(37, r.size());
+        assertEquals(bd("0.00"), r.get(0).insuranceDue());
+        for (int i = 1; i <= 12; i++) assertEquals(bd("18.00"), r.get(i).insuranceDue(), "month " + i);
+        for (int i = 13; i <= 24; i++) assertEquals(bd("9.00"), r.get(i).insuranceDue(), "month " + i);
+        for (int i = 25; i <= 36; i++) assertEquals(bd("0.00"), r.get(i).insuranceDue(), "month " + i);
+        assertEquals(bd("324.00"), LoanSchedule.totalInsurance(r));
+        // principal and interest are left as they were
+        assertEquals(LoanSchedule.annuity(bd("30000"), 36, LoanSchedule.MONTHLY, bd("6"), LocalDate.of(2026, 1, 15), true).get(5).interestDue(), r.get(5).interestDue());
+    }
+
+    @Test
+    void yearlyInsuranceOfAQuarterlyPaymentCoversItsThreeMonths() {
+        List<LoanSchedule.Row> r = LoanSchedule.withYearlyInsurance(LoanSchedule.annuity(bd("30000"), 24, LoanSchedule.QUARTERLY, bd("6"), LocalDate.of(2026, 1, 15), true), bd("0.90"));
+        int thousands = r.get(4).principalBalance().intValue() / 1000;
+        assertEquals(new BigDecimal(thousands).multiply(bd("2.70")).setScale(2), r.get(1).insuranceDue());
+        assertEquals(bd("0.00"), r.get(8).insuranceDue());
+    }
+
+    @Test
+    void noRateMeansNoInsurance() {
+        List<LoanSchedule.Row> plain = LoanSchedule.annuity(bd("30000"), 36, LoanSchedule.MONTHLY, bd("6"), LocalDate.of(2026, 1, 15), true);
+        assertEquals(plain, LoanSchedule.withYearlyInsurance(plain, BigDecimal.ZERO));
+        assertEquals(plain, LoanSchedule.withYearlyInsurance(plain, null));
+    }
 }

@@ -124,6 +124,7 @@ Built (see [loans….md](state/loans-phase-10-read-only-so-far.md) and [loan-pos
 - Pay-off of earlier loans, renewal and restructuring; co-maker amounts and holds.
 - Release voucher approve and post (three different people); release status followed in the list.
 - Loan payments in cash or cheque with interest first and a suggested penalty (other figures need a supervisor); penalty waiver journals.
+- Yearly insurance with each payment for chosen loan types (calamity loan): on the schedule, the disclosure and collected at the teller window ([note](state/loan-setup.md)).
 - Loan Setup: types, purposes, collateral, deductions, COA links, co-maker hold types, amortization reference and calculator. See [loan-setup-window-and-coa-links.md](state/loan-setup-window-and-coa-links.md).
 - Diminishing-balance and annuity schedules.
 - Loan adjustments: a payment's split, a payment on the wrong loan, reclassification (current, past due, litigation, restructured), write-off; three people, reversible; End Day moves overdue loans to past due and caught-up ones back to current by policy (off to start).

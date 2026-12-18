@@ -72,9 +72,12 @@ export const nextDueIndex = (rows: LoanScheduleRow[]) => rows.findIndex((r) => r
 export function ScheduleTable({ rows, window: big = false }: { rows: LoanScheduleRow[]; window?: boolean }) {
   const next = nextDueIndex(rows)
   const sum = (f: (r: LoanScheduleRow) => number) => rows.reduce((n, r) => n + f(r), 0)
+  const ins = (r: LoanScheduleRow) => r.insuranceDue ?? 0
+  // the Insurance column only for loan types that collect it with each payment
+  const insured = rows.some((r) => ins(r) > 0)
   return (
     <Table size="small" aria-label="Repayment schedule" stickyHeader={big}>
-      <TableHead><TableRow>{big && <TableCell sx={{ width: 40 }}>No.</TableCell>}<TableCell>Due</TableCell><TableCell align="right">Principal</TableCell><TableCell align="right">Interest</TableCell>{big && <TableCell align="right">Instalment</TableCell>}<TableCell align="right">Balance after</TableCell><TableCell>Status</TableCell></TableRow></TableHead>
+      <TableHead><TableRow>{big && <TableCell sx={{ width: 40 }}>No.</TableCell>}<TableCell>Due</TableCell><TableCell align="right">Principal</TableCell><TableCell align="right">Interest</TableCell>{insured && <TableCell align="right">Insurance</TableCell>}{big && <TableCell align="right">Instalment</TableCell>}<TableCell align="right">Balance after</TableCell><TableCell>Status</TableCell></TableRow></TableHead>
       <TableBody>
         {rows.map((r, i) => (
           <TableRow key={r.dueDate} aria-current={big && i === next ? 'step' : undefined}
@@ -82,7 +85,8 @@ export function ScheduleTable({ rows, window: big = false }: { rows: LoanSchedul
             {big && <TableCell sx={{ color: 'text.secondary', ...num }}>{i + 1}</TableCell>}
             <TableCell>{fmtDate(r.dueDate)}{big && i === next && <Chip size="small" color="primary" label="Next" sx={{ ml: 1 }} />}</TableCell>
             <TableCell align="right" sx={num}>{money(r.principalDue)}</TableCell><TableCell align="right" sx={num}>{money(r.interestDue)}</TableCell>
-            {big && <TableCell align="right" sx={num}>{money(r.principalDue + r.interestDue)}</TableCell>}
+            {insured && <TableCell align="right" sx={num}>{money(ins(r))}</TableCell>}
+            {big && <TableCell align="right" sx={num}>{money(r.principalDue + r.interestDue + ins(r))}</TableCell>}
             <TableCell align="right" sx={num}>{money(r.principalBalance)}</TableCell>
             <TableCell>
               <Chip size="small" label={stateLabel[r.state]} color={stateColor[r.state]} variant={r.state === 'UPCOMING' ? 'outlined' : 'filled'} />
@@ -90,12 +94,13 @@ export function ScheduleTable({ rows, window: big = false }: { rows: LoanSchedul
             </TableCell>
           </TableRow>
         ))}
-        {rows.length === 0 && <TableRow><TableCell colSpan={big ? 7 : 5}>There is no repayment schedule for this loan.</TableCell></TableRow>}
+        {rows.length === 0 && <TableRow><TableCell colSpan={(big ? 7 : 5) + (insured ? 1 : 0)}>There is no repayment schedule for this loan.</TableCell></TableRow>}
         {big && rows.length > 0 && (
           <TableRow sx={{ '& td': { fontWeight: 600, borderBottom: 0 } }}>
             <TableCell /><TableCell>Total</TableCell>
             <TableCell align="right" sx={num}>{money(sum((r) => r.principalDue))}</TableCell><TableCell align="right" sx={num}>{money(sum((r) => r.interestDue))}</TableCell>
-            <TableCell align="right" sx={num}>{money(sum((r) => r.principalDue + r.interestDue))}</TableCell><TableCell /><TableCell />
+            {insured && <TableCell align="right" sx={num}>{money(sum(ins))}</TableCell>}
+            <TableCell align="right" sx={num}>{money(sum((r) => r.principalDue + r.interestDue + ins(r)))}</TableCell><TableCell /><TableCell />
           </TableRow>
         )}
       </TableBody>
@@ -199,6 +204,7 @@ export function LoanPaymentDialog({ clientId, loan, initialAmount = '', initialE
                 <TableBody>
                   <TableRow><TableCell>Interest due ({check.days} days since {fmtDate(check.interestFrom)})</TableCell><TableCell align="right" sx={num}>{money(check.interestDue)}</TableCell></TableRow>
                   <TableRow><TableCell>Goes to penalty</TableCell><TableCell align="right" sx={num}>{money(check.penalty)}</TableCell></TableRow>
+                  {check.insuranceDue > 0 && <TableRow><TableCell>Goes to insurance (₱{money(check.insuranceDue)} due)</TableCell><TableCell align="right" sx={num}>{money(check.insurance)}</TableCell></TableRow>}
                   <TableRow><TableCell>Goes to interest</TableCell><TableCell align="right" sx={num}>{money(check.interest)}</TableCell></TableRow>
                   <TableRow><TableCell>Goes to principal</TableCell><TableCell align="right" sx={num}>{money(check.principal)}</TableCell></TableRow>
                   <TableRow><TableCell sx={{ fontWeight: 700 }}>Principal left</TableCell><TableCell align="right" sx={{ fontWeight: 700, ...num }}>{money(check.balanceAfter)}</TableCell></TableRow>
@@ -232,7 +238,7 @@ export function LoanPaymentDialog({ clientId, loan, initialAmount = '', initialE
             <Box>Receipt <strong>{receipt.documentNo}</strong> (control {receipt.controlNo}) dated {fmtDate(receipt.date)}</Box>
             <Box>{receipt.clientName}</Box>
             <Box>{receipt.loan}</Box>
-            <Box>Received <strong>{money(receipt.amount)}</strong>: {receipt.penalty > 0 ? `penalty ${money(receipt.penalty)}, ` : ''}interest {money(receipt.interest)}, principal {money(receipt.principal)}</Box>
+            <Box>Received <strong>{money(receipt.amount)}</strong>: {receipt.penalty > 0 ? `penalty ${money(receipt.penalty)}, ` : ''}{receipt.insurance > 0 ? `insurance ${money(receipt.insurance)}, ` : ''}interest {money(receipt.interest)}, principal {money(receipt.principal)}</Box>
             <Box>Principal left <strong>{money(receipt.balanceAfter)}</strong></Box>
             <Box>By {receipt.cashier}</Box>
           </Box>
@@ -244,7 +250,8 @@ export function LoanPaymentDialog({ clientId, loan, initialAmount = '', initialE
           <>
             <PrintInvoice documentNo={receipt.documentNo} controlNo={receipt.controlNo} date={fmtDate(receipt.date) ?? receipt.date} member={receipt.clientName} cashier={receipt.cashier}
               lines={[{ label: 'Loan', value: receipt.loan }, { label: 'Payment received', value: money(receipt.amount), bold: true },
-                ...(receipt.penalty > 0 ? [{ label: 'Penalty', value: money(receipt.penalty) }] : []), { label: 'Interest', value: money(receipt.interest) }, { label: 'Principal', value: money(receipt.principal) },
+                ...(receipt.penalty > 0 ? [{ label: 'Penalty', value: money(receipt.penalty) }] : []),
+                ...(receipt.insurance > 0 ? [{ label: 'Insurance', value: money(receipt.insurance) }] : []), { label: 'Interest', value: money(receipt.interest) }, { label: 'Principal', value: money(receipt.principal) },
                 { label: 'Principal left', value: money(receipt.balanceAfter) }]} />
             <Button onClick={onClose}>Close</Button>
           </>
