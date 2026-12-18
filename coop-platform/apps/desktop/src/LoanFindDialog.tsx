@@ -35,17 +35,21 @@ export function LoanFindDialog({ open, onClose }: { open: boolean; onClose: () =
   const [asked, setAsked] = useState<LoanSearch | null>(null)
   const found = useQuery({ queryKey: ['loan-applications-search', asked], queryFn: () => searchLoanApplications(asked!), enabled: asked != null, retry: false })
   const set = (k: keyof LoanSearch) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }))
+  // the window widens only when there are results to show beside the filters
+  const wide = asked != null && !!found.data
   const wrongRange = !!form.from && !!form.to && form.from > form.to
   const submit = (e: FormEvent) => { e.preventDefault(); if (!wrongRange) setAsked({ ...form, number: form.number.trim(), name: form.name.trim() }) }
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth={asked != null} maxWidth={asked != null ? 'lg' : false} aria-label="Find loan applications">
+    <Dialog open={open} onClose={onClose} fullWidth={wide} maxWidth={wide ? 'lg' : false} aria-label="Find loan applications">
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
         Find loan applications
         <InfoTip label="How to search">Fill in any of the filters, or none, then press Search (Enter).</InfoTip>
       </DialogTitle>
       <DialogContent>
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: asked != null ? '260px minmax(0, 1fr)' : '260px' }, gap: 2.5, alignItems: 'start', pt: 1 }}>
+        {/* waiting and errors at the top, so the window keeps the filters' width */}
+        <Box sx={{ maxWidth: wide ? 'none' : 260 }}><LoadingBlock q={found} what="the loan applications" /></Box>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: wide ? '260px minmax(0, 1fr)' : '260px' }, gap: 2.5, alignItems: 'start', pt: 1 }}>
           {/* the filters, one under the other */}
           <Box component="form" onSubmit={submit} aria-label="Filters" sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <TextField select size="small" fullWidth label="Status" value={form.status} onChange={set('status')}>
@@ -62,8 +66,7 @@ export function LoanFindDialog({ open, onClose }: { open: boolean; onClose: () =
               <Button variant="outlined" fullWidth onClick={onClose}>Close</Button>
             </Box>
           </Box>
-          {asked != null && <Box sx={{ minWidth: 0 }}>
-            <LoadingBlock q={found} what="the loan applications" />
+          {wide && <Box sx={{ minWidth: 0 }}>
             {found.data && (
               <>
                 {found.data.more && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Showing the newest {found.data.items.length}. Narrow the filters to see the others.</Typography>}

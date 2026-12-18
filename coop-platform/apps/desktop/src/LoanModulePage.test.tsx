@@ -189,6 +189,19 @@ describe('Loan Module', () => {
     expect(openWindow).toHaveBeenCalledOnce()
   })
 
+  it('shows a failed search at the top, above the filters, without widening for results', async () => {
+    perms.mockResolvedValue({ canAdd: true, canDeduct: false, canVerify: false, canApprove: false })
+    search.mockRejectedValue(new Error('The From date must look like 2026-12-18; nothing was searched.'))
+    show()
+    await userEvent.click(await screen.findByRole('button', { name: 'Find' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Find loan applications' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Search' }))
+    const error = await within(dialog).findByText(/nothing was searched/)
+    const filters = within(dialog).getByRole('form', { name: 'Filters' })
+    expect(error.compareDocumentPosition(filters) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy() // the error comes first
+    expect(within(dialog).queryByRole('grid', { name: 'Loan applications found' })).toBeNull()
+  })
+
   it('refuses a To date before the From date', async () => {
     perms.mockResolvedValue({ canAdd: true, canDeduct: false, canVerify: false, canApprove: false })
     show()
