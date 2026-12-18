@@ -1,4 +1,4 @@
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField, Typography } from '@mui/material'
+import { Box, Button, Dialog, DialogContent, DialogTitle, MenuItem, TextField, Typography } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { InfoTip } from './appleUi'
@@ -18,14 +18,20 @@ const STATUSES = [
   ['cancelled', 'Cancelled'],
 ] as const
 
-const EMPTY: LoanSearch = { status: '', number: '', name: '', from: '', to: '' }
+/** A day as yyyy-mm-dd in the computer's own time zone (toISOString would give the UTC day). */
+const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+/** The filters as they start, and as Clear leaves them: this month so far, the first of the month to today. */
+function monthToDate(now = new Date()): LoanSearch {
+  return { status: '', number: '', name: '', from: day(new Date(now.getFullYear(), now.getMonth(), 1)), to: day(now) }
+}
 
 /**
- * Find loan applications (Loan Module, Ctrl+F): by status, Control No. or Doc No., member name and date range, any of them left empty. Clicking a result opens the
+ * Find loan applications (Loan Module, Ctrl+F): by status, Control No. or Doc No., member name and date range (this month so far to start with), any of them left empty. Clicking a result opens the
  * application in its window. The last search stays while the screen is open.
  */
 export function LoanFindDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [form, setForm] = useState<LoanSearch>(EMPTY)
+  const [form, setForm] = useState<LoanSearch>(() => monthToDate())
   const [asked, setAsked] = useState<LoanSearch | null>(null)
   const found = useQuery({ queryKey: ['loan-applications-search', asked], queryFn: () => searchLoanApplications(asked!), enabled: asked != null, retry: false })
   const set = (k: keyof LoanSearch) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }))
@@ -33,13 +39,13 @@ export function LoanFindDialog({ open, onClose }: { open: boolean; onClose: () =
   const submit = (e: FormEvent) => { e.preventDefault(); if (!wrongRange) setAsked({ ...form, number: form.number.trim(), name: form.name.trim() }) }
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="lg" aria-label="Find loan applications">
+    <Dialog open={open} onClose={onClose} fullWidth={asked != null} maxWidth={asked != null ? 'lg' : false} aria-label="Find loan applications">
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
         Find loan applications
         <InfoTip label="How to search">Fill in any of the filters, or none, then press Search (Enter).</InfoTip>
       </DialogTitle>
       <DialogContent>
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '260px minmax(0, 1fr)' }, gap: 2.5, alignItems: 'start', pt: 1 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: asked != null ? '260px minmax(0, 1fr)' : '260px' }, gap: 2.5, alignItems: 'start', pt: 1 }}>
           {/* the filters, one under the other */}
           <Box component="form" onSubmit={submit} aria-label="Filters" sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <TextField select size="small" fullWidth label="Status" value={form.status} onChange={set('status')}>
@@ -50,12 +56,13 @@ export function LoanFindDialog({ open, onClose }: { open: boolean; onClose: () =
             <TextField size="small" fullWidth type="date" label="From" value={form.from} onChange={set('from')} slotProps={{ inputLabel: { shrink: true } }} />
             <TextField size="small" fullWidth type="date" label="To" value={form.to} onChange={set('to')} slotProps={{ inputLabel: { shrink: true } }}
               error={wrongRange} helperText={wrongRange ? 'Before the From date' : undefined} />
-            <Box sx={{ display: 'flex', gap: 1 }}>
-              <Button type="submit" variant="contained" fullWidth disabled={wrongRange || found.isFetching}>Search</Button>
-              <Button color="inherit" onClick={() => { setForm(EMPTY); setAsked(null) }}>Clear</Button>
+            <Button type="submit" variant="contained" fullWidth disabled={wrongRange || found.isFetching}>Search</Button>
+            <Box sx={{ display: 'flex', gap: 1, mt: -1 }}>
+              <Button color="inherit" fullWidth onClick={() => { setForm(monthToDate()); setAsked(null) }}>Clear</Button>
+              <Button variant="outlined" fullWidth onClick={onClose}>Close</Button>
             </Box>
           </Box>
-          <Box sx={{ minWidth: 0 }}>
+          {asked != null && <Box sx={{ minWidth: 0 }}>
             <LoadingBlock q={found} what="the loan applications" />
             {found.data && (
               <>
@@ -67,12 +74,9 @@ export function LoanFindDialog({ open, onClose }: { open: boolean; onClose: () =
                   emptyText="No loan application matches these filters." />
               </>
             )}
-          </Box>
+          </Box>}
         </Box>
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Close</Button>
-      </DialogActions>
     </Dialog>
   )
 }

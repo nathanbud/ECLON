@@ -176,7 +176,13 @@ describe('Loan Module', () => {
     await userEvent.click(await screen.findByRole('option', { name: 'Cancelled' }))
     await userEvent.type(within(dialog).getByLabelText('Control No. / Doc No.'), ' D9 ')
     await userEvent.type(within(dialog).getByLabelText('Member name'), 'member 4 ')
+    // the dates start as this month so far, the 1st to today
+    const now = new Date(), iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    expect(within(dialog).getByLabelText('From')).toHaveValue(iso(new Date(now.getFullYear(), now.getMonth(), 1)))
+    expect(within(dialog).getByLabelText('To')).toHaveValue(iso(now))
+    await userEvent.clear(within(dialog).getByLabelText('From'))
     await userEvent.type(within(dialog).getByLabelText('From'), '2026-12-01')
+    await userEvent.clear(within(dialog).getByLabelText('To'))
     await userEvent.type(within(dialog).getByLabelText('To'), '2026-12-31{Enter}')
     expect(search).toHaveBeenCalledWith({ status: 'cancelled', number: 'D9', name: 'member 4', from: '2026-12-01', to: '2026-12-31' })
     await userEvent.click(await within(dialog).findByRole('row', { name: /Open loan application D9/ }))
@@ -188,7 +194,9 @@ describe('Loan Module', () => {
     show()
     await userEvent.click(await screen.findByRole('button', { name: 'Find' }))
     const dialog = await screen.findByRole('dialog', { name: 'Find loan applications' })
+    await userEvent.clear(within(dialog).getByLabelText('From'))
     await userEvent.type(within(dialog).getByLabelText('From'), '2026-12-31')
+    await userEvent.clear(within(dialog).getByLabelText('To'))
     await userEvent.type(within(dialog).getByLabelText('To'), '2026-12-01')
     expect(within(dialog).getByText('Before the From date')).toBeInTheDocument()
     expect(within(dialog).queryByText(/Fill in any of the filters/)).toBeNull() // the hint sits behind the ⓘ
