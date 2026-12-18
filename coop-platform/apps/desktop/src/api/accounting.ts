@@ -387,3 +387,41 @@ export const listBackOfficeTypes = (module: 1 | 2 = 1) => send<BackOfficeType[]>
 /** What the Disbursement Transactions window needs: the account a Cash Voucher credits, the person's department, and whether they may make each voucher. */
 export interface VoucherSetup { payableAccount: string | null; payableAccountName: string | null; dept: number | null; mayCashVoucher: boolean; mayCheckVoucher: boolean; problem: string | null }
 export const getVoucherSetup = () => send<VoucherSetup>('GET', '/api/backoffice/voucher-setup')
+
+// ---- CDA codes (CDA Revised Standard Chart of Accounts for Cooperatives, MC 2022-24) ----
+
+const CDA = '/api/accounting/cda'
+
+/** One code of the circular's list; a heading groups the codes under it and is never given to an account. */
+export interface CdaAccount { code: string; title: string; parent: string | null; heading: boolean; seq: number }
+/**
+ * An account of the cooperative's chart with its CDA code: its own (cdaCode) or one taken from the heading inheritedFrom (effectiveCode either way), and the
+ * suggestion when it has none. typeDiffers: its number says one type, the chart records another.
+ */
+export interface CdaRow {
+  code: string; name: string; type: number; parent: string | null; heading: boolean; disabled: boolean
+  cdaCode: string | null; effectiveCode: string | null; effectiveTitle: string | null; inheritedFrom: string | null
+  suggestedCode: string | null; suggestedTitle: string | null; fits: boolean; typeDiffers: boolean
+}
+export interface CdaMapping { circular: string; accounts: CdaRow[]; postingAccounts: number; withCode: number; withoutCode: number; notFitting: number; typeDiffers: number }
+/** A line of a CDA statement: a heading with its total, a code with the accounts in it, or an account with no code yet (unmapped). */
+export interface CdaLine { code: string; title: string; depth: number; heading: boolean; amount: number; accounts: string[]; unmapped: boolean }
+export interface CdaSection { code: string; title: string; lines: CdaLine[]; total: number }
+export interface CdaFinancialCondition {
+  branchCode: number; asOf: string; unit: StatementUnit | null; circular: string; sections: CdaSection[]; surplusForPeriod: number
+  totalAssets: number; totalLiabilitiesAndEquity: number; balanced: boolean; unmappedAccounts: number
+}
+export interface CdaOperations { branchCode: number; from: string; to: string; unit: StatementUnit | null; circular: string; sections: CdaSection[]; netSurplus: number; unmappedAccounts: number }
+
+export const getCdaAccounts = () => getJson<CdaAccount[]>(`${CDA}/accounts`)
+export const getCdaMapping = (branchCode: number) => getJson<CdaMapping>(`${CDA}/mapping?branchCode=${branchCode}`)
+/** Gives an account or heading its CDA code, or removes it (cdaCode ''); a reason is needed to change or remove one. */
+export const setCdaCode = (branchCode: number, account: string, cdaCode: string, reason: string | null) =>
+  send<CdaMapping>('PUT', `${CDA}/mapping/${encodeURIComponent(account)}?branchCode=${branchCode}`, { cdaCode, reason })
+/** Accepts the suggested code of each account named that has none yet. */
+export const acceptCdaSuggestions = (branchCode: number, accounts: string[]) =>
+  send<{ accepted: number; mapping: CdaMapping }>('POST', `${CDA}/mapping/accept?branchCode=${branchCode}`, { accounts })
+export const getCdaFinancialCondition = (branchCode: number, asOf: string, department?: number | null) =>
+  send<CdaFinancialCondition>('GET', `${CDA}/financial-condition?branchCode=${branchCode}&asOf=${asOf}${unitParam(department)}`)
+export const getCdaOperations = (branchCode: number, from: string, to: string, department?: number | null) =>
+  send<CdaOperations>('GET', `${CDA}/operations?branchCode=${branchCode}&from=${from}&to=${to}${unitParam(department)}`)

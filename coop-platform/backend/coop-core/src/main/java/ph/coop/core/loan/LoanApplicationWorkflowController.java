@@ -246,7 +246,7 @@ public class LoanApplicationWorkflowController {
             case "cancelled" -> CANCELLED;
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown status \"" + status + "\". Choose one from the list; nothing was searched.");
         };
-        LocalDate fromDay = day(from, "From"), toDay = day(to, "To");
+        LocalDate fromDay = dateOf(from, "From"), toDay = dateOf(to, "To");
         if (fromDay != null && toDay != null && fromDay.isAfter(toDay))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The From date is after the To date. Swap them, then search again; nothing was searched.");
         StringBuilder where = new StringBuilder(" WHERE a.BR_CODE = ?");
@@ -350,7 +350,7 @@ public class LoanApplicationWorkflowController {
             ctl, h.get("TR_DOCNO") == null ? "" : String.valueOf(h.get("TR_DOCNO")).trim(), String.valueOf(h.get("EXPLANATION")).trim(), posted, lines);
     }
 
-    private static LocalDate day(String text, String what) {
+    private static LocalDate dateOf(String text, String what) {
         if (text == null || text.isBlank()) return null;
         try {
             return LocalDate.parse(text.trim());

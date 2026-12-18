@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { Fragment, useMemo, useState } from 'react'
 import {
   buildBalances, createPeriod, getBalanceStatus, getCashFlow, getCashFlowClasses, getChangesInEquity, getComparative, getConsolidating, getFinancialCondition,
-  getOperations, getStatementUnits, setCashFlowClass, type CashFlowCategory, type CashFlowStatement, type ChangesInEquity, listPeriods, setPeriodStatus, type ConsolidatingStatement,
+  getCdaFinancialCondition, getCdaOperations, getOperations, getStatementUnits, setCashFlowClass, type CashFlowCategory, type CashFlowStatement, type ChangesInEquity, listPeriods, setPeriodStatus, type ConsolidatingStatement,
   type PeriodStatus, type StatementSection,
 } from './api'
 import { appBackground, glass } from './glass'
@@ -24,6 +24,7 @@ import BudgetTab from './BudgetTab'
 import OpeningBalancesTab from './OpeningBalancesTab'
 import { notifyError } from './ui/notices'
 import { ClosingPolicy, CloseStatusNotice, MonthReview, YearChecklist } from './ClosingParts'
+import { CdaStatementTable } from './CdaStatementTable'
 
 const today = () => new Date().toLocaleDateString('en-CA')
 const yearStart = () => `${new Date().getFullYear()}-01-01`
@@ -123,6 +124,8 @@ function SectionTable({ sections, children, onDrill }: { sections: StatementSect
 }
 
 type StatementKind = 'fc' | 'ops' | 'eq' | 'cf'
+/** How the two main statements are laid out: by the cooperative's own accounts, or by the CDA Revised Standard Chart of Accounts (MC 2022-24) codes. */
+type Layout = 'accounts' | 'cda'
 const STATEMENTS: { value: StatementKind; label: string }[] = [
   { value: 'fc', label: 'Statement of Financial Condition' },
   { value: 'ops', label: 'Statement of Operations' },
@@ -140,6 +143,7 @@ function Statements({ branchCode }: { branchCode: number }) {
   const [unit, setUnit] = useState<number | null>(null)
   const [sideBySide, setSideBySide] = useState(false)
   const [compare, setCompare] = useState(false)
+  const [layout, setLayout] = useState<Layout>('accounts')
   const [classes, setClasses] = useState(false)
   // the entries behind a line, opened from its account code
   const [drill, setDrill] = useState<Drill | null>(null)
@@ -147,13 +151,17 @@ function Statements({ branchCode }: { branchCode: number }) {
   const options = useMemo(() => unitOptions(units.data ?? []), [units.data])
   const chosen = options.find((o) => o.unit.id === unit)?.unit
   const twoKinds = kind === 'fc' || kind === 'ops'
-  const columns = twoKinds && sideBySide && chosen != null && chosen.children > 0
-  const comparing = twoKinds && compare && !columns
+  // the CDA layout is one statement at a time: no columns per unit, no comparison
+  const cda = twoKinds && layout === 'cda'
+  const columns = twoKinds && !cda && sideBySide && chosen != null && chosen.children > 0
+  const comparing = twoKinds && !cda && compare && !columns
   const single = twoKinds && !columns && !comparing
   const period = kind === 'fc' ? { asOf } : { from, to }
   const datesOk = kind === 'fc' ? !!asOf : !!from && !!to
-  const fc = useQuery({ queryKey: ['fs-fc', branchCode, asOf, unit], queryFn: () => getFinancialCondition(branchCode, asOf, unit), enabled: kind === 'fc' && single && datesOk, retry: false, placeholderData: keepPreviousData })
-  const ops = useQuery({ queryKey: ['fs-ops', branchCode, from, to, unit], queryFn: () => getOperations(branchCode, from, to, unit), enabled: kind === 'ops' && single && datesOk, retry: false, placeholderData: keepPreviousData })
+  const fc = useQuery({ queryKey: ['fs-fc', branchCode, asOf, unit], queryFn: () => getFinancialCondition(branchCode, asOf, unit), enabled: kind === 'fc' && single && !cda && datesOk, retry: false, placeholderData: keepPreviousData })
+  const ops = useQuery({ queryKey: ['fs-ops', branchCode, from, to, unit], queryFn: () => getOperations(branchCode, from, to, unit), enabled: kind === 'ops' && single && !cda && datesOk, retry: false, placeholderData: keepPreviousData })
+  const cdaFc = useQuery({ queryKey: ['fs-cda-fc', branchCode, asOf, unit], queryFn: () => getCdaFinancialCondition(branchCode, asOf, unit), enabled: kind === 'fc' && cda && datesOk, retry: false, placeholderData: keepPreviousData })
+  const cdaOps = useQuery({ queryKey: ['fs-cda-ops', branchCode, from, to, unit], queryFn: () => getCdaOperations(branchCode, from, to, unit), enabled: kind === 'ops' && cda && datesOk, retry: false, placeholderData: keepPreviousData })
   const cons = useQuery({
     queryKey: ['fs-cons', branchCode, kind, asOf, from, to, unit],
     queryFn: () => getConsolidating(branchCode, unit!, period),
@@ -166,8 +174,8 @@ function Statements({ branchCode }: { branchCode: number }) {
   })
   const eq = useQuery({ queryKey: ['fs-eq', branchCode, from, to, unit], queryFn: () => getChangesInEquity(branchCode, from, to, unit), enabled: kind === 'eq' && datesOk, retry: false, placeholderData: keepPreviousData })
   const cf = useQuery({ queryKey: ['fs-cf', branchCode, from, to, unit], queryFn: () => getCashFlow(branchCode, from, to, unit), enabled: kind === 'cf' && datesOk, retry: false, placeholderData: keepPreviousData })
-  const q = columns ? cons : comparing ? comp : kind === 'fc' ? fc : kind === 'ops' ? ops : kind === 'eq' ? eq : cf
-  const shownUnit = (kind === 'fc' ? fc.data?.unit : kind === 'ops' ? ops.data?.unit : kind === 'eq' ? eq.data?.unit : cf.data?.unit) ?? null
+  const q = columns ? cons : comparing ? comp : cda ? (kind === 'fc' ? cdaFc : cdaOps) : kind === 'fc' ? fc : kind === 'ops' ? ops : kind === 'eq' ? eq : cf
+  const shownUnit = (cda ? (kind === 'fc' ? cdaFc.data?.unit : cdaOps.data?.unit) : kind === 'fc' ? fc.data?.unit : kind === 'ops' ? ops.data?.unit : kind === 'eq' ? eq.data?.unit : cf.data?.unit) ?? null
   const accountant = me.admin || me.roles.some((r) => r.replace('ROLE_', '') === 'ACCOUNTANT')
   return (
     <Box>
@@ -175,6 +183,12 @@ function Statements({ branchCode }: { branchCode: number }) {
         <TextField select size="small" label="Statement" value={kind} onChange={(e) => setKind(e.target.value as StatementKind)} sx={{ width: 280 }}>
           {STATEMENTS.map((x) => <MenuItem key={x.value} value={x.value}>{x.label}</MenuItem>)}
         </TextField>
+        {twoKinds && (
+          <TextField select size="small" label="Layout" value={layout} onChange={(e) => setLayout(e.target.value as Layout)} sx={{ width: 220 }}>
+            <MenuItem value="accounts">By our accounts</MenuItem>
+            <MenuItem value="cda">CDA codes (MC 2022-24)</MenuItem>
+          </TextField>
+        )}
         <TextField select size="small" label="Unit" value={unit == null ? 'all' : String(unit)} sx={{ width: 300 }}
           onChange={(e) => { const v = e.target.value; setUnit(v === 'all' ? null : Number(v)) }}
           slotProps={{ select: { renderValue: (v) => (v === 'all' ? 'Whole branch (every unit)' : chosen?.name ?? String(v)) } }}>
@@ -196,11 +210,11 @@ function Statements({ branchCode }: { branchCode: number }) {
             <TextField size="small" type="date" label="To" value={to} onChange={(e) => setTo(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
           </>
         )}
-        {twoKinds && (
+        {twoKinds && !cda && (
           <FormControlLabel control={<Switch checked={compare} onChange={(e) => setCompare(e.target.checked)} disabled={columns} />}
             label={kind === 'fc' ? 'Compare with the end of last year' : 'Compare with the same period last year'} />
         )}
-        {twoKinds && chosen != null && chosen.children > 0 && (
+        {twoKinds && !cda && chosen != null && chosen.children > 0 && (
           <FormControlLabel control={<Switch checked={sideBySide} onChange={(e) => setSideBySide(e.target.checked)} />} label="Show each unit side by side" />
         )}
         {kind === 'cf' && <Button size="small" onClick={() => setClasses(true)}>Cash flow classes</Button>}
@@ -221,7 +235,42 @@ function Statements({ branchCode }: { branchCode: number }) {
           <BusyArea busy={comp.isFetching} label="Loading the statement"><Box sx={(t) => ({ overflow: 'auto', ...glass(t) })}><ConsolidatingTable c={comp.data} /></Box></BusyArea>
         </>
       )}
-      {single && kind === 'fc' && fc.data && (
+      {cda && kind === 'fc' && cdaFc.data && (
+        <>
+          <CdaNotice unmapped={cdaFc.data.unmappedAccounts} />
+          <Alert severity={cdaFc.data.balanced ? 'success' : 'warning'} sx={{ mb: 2 }}>
+            {cdaFc.data.balanced
+              ? 'Assets equal liabilities plus equity.'
+              : `Assets are ${money(cdaFc.data.totalAssets)} but liabilities plus equity are ${money(cdaFc.data.totalLiabilitiesAndEquity)} (difference ${money(Math.abs(cdaFc.data.totalAssets - cdaFc.data.totalLiabilitiesAndEquity))}), as in the statement by our accounts.`}
+          </Alert>
+          <BusyArea busy={cdaFc.isFetching} label="Loading the statement">
+            <Box sx={(t) => ({ overflow: 'auto', ...glass(t) })}>
+              <CdaStatementTable sections={cdaFc.data.sections} label="Statement of Financial Condition by CDA code" onDrill={(account) => setDrill({ account, from: `${asOf.slice(0, 4)}-01-01`, to: asOf })}>
+                <TableRow>
+                  <TableCell colSpan={2} sx={{ fontWeight: 700 }}>Total liabilities and equity</TableCell>
+                  <TableCell align="right" sx={{ fontWeight: 700 }}>{money(cdaFc.data.totalLiabilitiesAndEquity)}</TableCell>
+                </TableRow>
+              </CdaStatementTable>
+            </Box>
+          </BusyArea>
+        </>
+      )}
+      {cda && kind === 'ops' && cdaOps.data && (
+        <>
+          <CdaNotice unmapped={cdaOps.data.unmappedAccounts} />
+          <BusyArea busy={cdaOps.isFetching} label="Loading the statement">
+            <Box sx={(t) => ({ overflow: 'auto', ...glass(t) })}>
+              <CdaStatementTable sections={cdaOps.data.sections} label="Statement of Operations by CDA code" onDrill={(account) => setDrill({ account, from, to })}>
+                <TableRow>
+                  <TableCell colSpan={2} sx={{ fontWeight: 700 }}>Net surplus</TableCell>
+                  <TableCell align="right" sx={{ fontWeight: 700 }}>{money(cdaOps.data.netSurplus)}</TableCell>
+                </TableRow>
+              </CdaStatementTable>
+            </Box>
+          </BusyArea>
+        </>
+      )}
+      {single && !cda && kind === 'fc' && fc.data && (
         <>
           <Alert severity={fc.data.balanced ? 'success' : 'warning'} sx={{ mb: 2 }}>
             {fc.data.balanced
@@ -231,7 +280,7 @@ function Statements({ branchCode }: { branchCode: number }) {
           <BusyArea busy={fc.isFetching} label="Loading the statement"><Box sx={(t) => ({ overflow: 'auto', ...glass(t) })}><SectionTable sections={fc.data.sections} onDrill={(account, name) => setDrill({ account, name, from: `${asOf.slice(0, 4)}-01-01`, to: asOf })} /></Box></BusyArea>
         </>
       )}
-      {single && kind === 'ops' && ops.data && (
+      {single && !cda && kind === 'ops' && ops.data && (
         <BusyArea busy={ops.isFetching} label="Loading the statement">
           <Box sx={(t) => ({ overflow: 'auto', ...glass(t) })}>
             <SectionTable sections={ops.data.sections} onDrill={(account, name) => setDrill({ account, name, from, to })}>
@@ -252,6 +301,17 @@ function Statements({ branchCode }: { branchCode: number }) {
       {classes && <CashFlowClasses branchCode={branchCode} canEdit={accountant} onClose={() => setClasses(false)} />}
       {drill && <LedgerDrill drill={drill} onClose={() => setDrill(null)} />}
     </Box>
+  )
+}
+
+/** Above a statement in the CDA layout: how many of its accounts have no CDA code yet (they are listed apart), and where to give them one. */
+function CdaNotice({ unmapped }: { unmapped: number }) {
+  if (unmapped === 0) return null
+  return (
+    <Alert severity="warning" sx={{ mb: 2 }}>
+      {unmapped === 1 ? '1 account with a balance has' : `${unmapped} accounts with a balance have`} no CDA code yet, so {unmapped === 1 ? 'it is' : 'they are'} listed
+      apart at the end of {unmapped === 1 ? 'its part' : 'their parts'} (the totals still agree with the books). Give {unmapped === 1 ? 'it one' : 'them one'} on Accounting &gt; CDA codes.
+    </Alert>
   )
 }
 

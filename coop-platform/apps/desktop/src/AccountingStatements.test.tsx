@@ -14,6 +14,7 @@ const ops = vi.fn()
 const cons = vi.fn()
 const comp = vi.fn()
 const setClass = vi.fn()
+const cdaOps = vi.fn()
 const units: UnitChoice[] = [
   { id: 15, name: 'CONSOLIDATED MAIN', parent: null, kind: 'CONSOLIDATION', kindName: 'Consolidation', kindChosen: true, disabled: false, children: 2 },
   { id: 2, name: 'MAIN OFFICE', parent: 15, kind: 'MAIN_OFFICE', kindName: 'Main office', kindChosen: true, disabled: false, children: 0 },
@@ -46,6 +47,7 @@ vi.mock('./api', async (orig) => ({
     { code: '201', name: 'DEPOSIT LIABILITIES', type: 2, parent: '2', summary: true, category: 'OPERATING', chosen: false, inheritedFrom: null },
   ],
   setCashFlowClass: (...a: unknown[]) => setClass(...a),
+  getCdaOperations: (...a: unknown[]) => cdaOps(...a),
 }))
 
 const statement = (unit: OperationsStatement['unit']): OperationsStatement => ({
@@ -90,6 +92,35 @@ describe('Statements by unit', () => {
     const net = within(table).getByText('Net surplus').closest('tr')!
     expect(net).toHaveTextContent('100.00')
     expect(net).toHaveTextContent('150.00')
+  })
+
+  it('lays the Statement of Operations out by CDA code, with the accounts that have no code yet listed apart', async () => {
+    cdaOps.mockReset().mockResolvedValue({
+      branchCode: 1, from: '2025-01-01', to: '2025-03-31', unit: null, circular: 'CDA MC 2022-24', netSurplus: 120, unmappedAccounts: 1,
+      sections: [
+        { code: '40000', title: 'REVENUE', total: 150, lines: [
+          { code: '40100', title: 'Income from Credit Operations', depth: 1, heading: true, amount: 140, accounts: [], unmapped: false },
+          { code: '40110', title: 'Interest Income from Loans', depth: 2, heading: false, amount: 140, accounts: ['41100', '41101'], unmapped: false },
+          { code: '4421', title: 'Other inc.-ltwd', depth: 1, heading: false, amount: 10, accounts: ['4421'], unmapped: true },
+        ] },
+        { code: '70000', title: 'EXPENSES', total: 30, lines: [{ code: '73110', title: 'Salaries & Wages', depth: 2, heading: false, amount: 30, accounts: ['50304'], unmapped: false }] },
+      ],
+    })
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AppThemeProvider><AccountingPage initialTab="Statements" /></AppThemeProvider></QueryClientProvider>)
+    const user = userEvent.setup()
+    await user.click(await screen.findByLabelText(/^Statement$/))
+    await user.click(await screen.findByRole('option', { name: 'Statement of Operations' }))
+    await user.click(screen.getByLabelText(/^Layout$/))
+    await user.click(await screen.findByRole('option', { name: 'CDA codes (MC 2022-24)' }))
+    const table = await screen.findByRole('table', { name: 'Statement of Operations by CDA code' })
+    expect(cdaOps).toHaveBeenCalledWith(1, expect.any(String), expect.any(String), null)
+    expect(within(table).getByText('Interest Income from Loans').closest('tr')).toHaveTextContent('140.00')
+    expect(within(table).getByText('2 accounts')).toBeInTheDocument()
+    expect(within(table).getByText('No CDA code yet')).toBeInTheDocument()
+    expect(within(table).getByText('Net surplus').closest('tr')).toHaveTextContent('120.00')
+    expect(screen.getByText(/1 account with a balance has no CDA code yet/)).toBeInTheDocument()
+    // one statement at a time in this layout: no comparison, no columns per unit
+    expect(screen.queryByLabelText('Compare with the same period last year')).toBeNull()
   })
 
   it('compares this period with the prior one, with the change in the last column', async () => {

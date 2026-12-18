@@ -455,6 +455,23 @@ class FinancialStatementController {
 
     // ---- the figures ----
 
+    /** Net per account as at a date, for the whole branch or a unit and everything under it: the figures of the Statement of Financial Condition (the CDA layout uses them too). */
+    Map<String, BigDecimal> netAsOfFor(int branchCode, LocalDate asOf, Integer department) {
+        return netAsOf(branchCode, asOf, scope(department).depts());
+    }
+
+    /** Net per account over a period, as the Statement of Operations takes it (the CDA layout uses them too). */
+    Map<String, BigDecimal> netRangeFor(int branchCode, LocalDate from, LocalDate to, Integer department) {
+        checkRange(from, to);
+        return netRange(branchCode, from, to, scope(department).depts());
+    }
+
+    /** The unit a statement is for, or null for the whole branch. */
+    UnitInfo unitFor(Integer department) {
+        return scope(department).unit();
+    }
+
+
     private static void checkRange(LocalDate from, LocalDate to) {
         if (to.isBefore(from)) throw bad("The end date is before the start date.");
         if (from.plusDays(MAX_RANGE_DAYS).isBefore(to)) throw bad("A Statement of Operations covers at most " + MAX_RANGE_DAYS + " days, so none was made. Choose a shorter period, such as one year.");

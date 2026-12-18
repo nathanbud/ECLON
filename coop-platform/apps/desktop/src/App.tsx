@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { openLoanApplicationWindow, openLoanSetupWindow, serveDetachedWindows } from './detachedWindow'
 import AccountsPage from './AccountsPage'
+import CdaCodesPage from './CdaCodesPage'
 import AccountTypesPage from './AccountTypesPage'
 import SavingsDormancyPage from './SavingsDormancyPage'
 import BusinessDayPage from './BusinessDayPage'
@@ -64,7 +65,7 @@ import { OverridePopup } from './Overrides'
 import { ToolbarSlotProvider } from './toolbarSlot'
 
 const titles: Record<View, string> = {
-  home: 'Coop Platform', productroles: 'Product roles', jobroles: 'Roles', loans: 'Loan Module', members: 'Member Profile', accounts: 'Chart of Accounts', accounting: 'Accounting', backoffice: 'Back Office', approvals: 'Waiting for you', users: 'Users', accessrequests: 'Access requests', audit: 'Audit Log', loansetup: 'Loan Setup', amortization: 'Loan Setup', settings: 'Settings', frontoffice: 'Front Office', loanapp: 'Coop Platform', procurement: 'Purchasing', inventory: 'Inventory', pos: 'Point of Sale', assets: 'Fixed Assets', reports: 'Reports', documents: 'Documents', workflows: 'Approval workflows', membershippolicy: 'Membership policy', tellerlimits: 'Teller Limits', policies: 'Policies', slcontrols: 'SL Controls', departments: 'Departments', memberdefaults: 'Member defaults', features: 'Features', documentation: 'Documentation', branding: 'Sign-in screen', coopinfo: 'Coop Information', connections: 'Database connection', backup: 'Backup', privacy: 'Data privacy', cic: 'CIC submission', cicsettings: 'CIC settings', dividends: 'Dividends', kycreview: 'KYC review', accounttypes: 'Account Types', dormancy: 'Savings Dormancy', businessday: 'Business Day', errors: 'Error log', startersetup: 'Starter setup',
+  home: 'Coop Platform', productroles: 'Product roles', jobroles: 'Roles', loans: 'Loan Module', members: 'Member Profile', accounts: 'Chart of Accounts', cdacodes: 'CDA codes', accounting: 'Accounting', backoffice: 'Back Office', approvals: 'Waiting for you', users: 'Users', accessrequests: 'Access requests', audit: 'Audit Log', loansetup: 'Loan Setup', amortization: 'Loan Setup', settings: 'Settings', frontoffice: 'Front Office', loanapp: 'Coop Platform', procurement: 'Purchasing', inventory: 'Inventory', pos: 'Point of Sale', assets: 'Fixed Assets', reports: 'Reports', documents: 'Documents', workflows: 'Approval workflows', membershippolicy: 'Membership policy', tellerlimits: 'Teller Limits', policies: 'Policies', slcontrols: 'SL Controls', departments: 'Departments', memberdefaults: 'Member defaults', features: 'Features', documentation: 'Documentation', branding: 'Sign-in screen', coopinfo: 'Coop Information', connections: 'Database connection', backup: 'Backup', privacy: 'Data privacy', cic: 'CIC submission', cicsettings: 'CIC settings', dividends: 'Dividends', kycreview: 'KYC review', accounttypes: 'Account Types', dormancy: 'Savings Dormancy', businessday: 'Business Day', errors: 'Error log', startersetup: 'Starter setup',
 }
 
 /** Where the person is: a screen, and the tab inside it when the menu or the search named one. */
@@ -190,6 +191,7 @@ function Signed() {
             {view === 'loanapp' && <LoanApplicationDialog onClose={() => setPlace({ view: 'home' })} />}
             {view === 'members' && <ClientProfilePage selected={client} onSelect={selectClient} />}
             {view === 'accounts' && <AccountsPage />}
+            {view === 'cdacodes' && <CdaCodesPage />}
             {view === 'accounttypes' && <AccountTypesPage key={tab ?? ''} kind={tab} />}
             {view === 'dormancy' && <SavingsDormancyPage />}
             {view === 'businessday' && <BusinessDayPage />}
