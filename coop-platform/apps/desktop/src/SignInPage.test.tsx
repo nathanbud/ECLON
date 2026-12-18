@@ -48,13 +48,14 @@ describe('sign-in screen', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Welcome back' })).toBeInTheDocument()
   })
 
-  it('shows the name, tagline, address, TIN and logo a SUPERADMIN set', async () => {
-    server({ coopName: 'Benguet Teachers Cooperative', tagline: 'Together we grow', address: 'La Trinidad, Benguet', tin: '123-456-789-000', hasLogo: true, version: '42' })
+  it('shows the name, tagline, address, TIN, CDA number and logo a SUPERADMIN set', async () => {
+    server({ coopName: 'Benguet Teachers Cooperative', tagline: 'Together we grow', address: 'La Trinidad, Benguet', tin: '123-456-789-000', cdaRegNo: '9520-01000123', hasLogo: true, version: '42' })
     show()
     expect(await screen.findByRole('heading', { level: 1, name: 'Benguet Teachers Cooperative' })).toBeInTheDocument()
     expect(screen.getByText('Together we grow')).toBeInTheDocument()
     expect(screen.getByText('La Trinidad, Benguet')).toBeInTheDocument()
     expect(screen.getByText('TIN 123-456-789-000')).toBeInTheDocument()
+    expect(screen.getByText('CDA Registration No. 9520-01000123')).toBeInTheDocument()
     const logos = screen.getAllByAltText('Benguet Teachers Cooperative logo')
     expect(logos[0]).toHaveAttribute('src', '/api/public/branding/logo?v=42')
   })

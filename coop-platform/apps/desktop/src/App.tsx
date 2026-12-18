@@ -48,6 +48,7 @@ import BackupPage from './BackupPage'
 import SystemErrorsPage from './SystemErrorsPage'
 import StarterSetupPage from './StarterSetupPage'
 import BrandingPage from './BrandingPage'
+import CoopInfoPage from './CoopInfoPage'
 import DatabaseConnectionsPage from './DatabaseConnectionsPage'
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material'
 import { unsavedWork } from './leaveGuard'
@@ -63,7 +64,7 @@ import { OverridePopup } from './Overrides'
 import { ToolbarSlotProvider } from './toolbarSlot'
 
 const titles: Record<View, string> = {
-  home: 'Coop Platform', productroles: 'Product roles', jobroles: 'Roles', loans: 'Loan Module', members: 'Member Profile', accounts: 'Chart of Accounts', accounting: 'Accounting', backoffice: 'Back Office', approvals: 'Waiting for you', users: 'Users', accessrequests: 'Access requests', audit: 'Audit Log', loansetup: 'Loan Setup', amortization: 'Loan Setup', settings: 'Settings', frontoffice: 'Front Office', loanapp: 'Coop Platform', procurement: 'Purchasing', inventory: 'Inventory', pos: 'Point of Sale', assets: 'Fixed Assets', reports: 'Reports', documents: 'Documents', workflows: 'Approval workflows', membershippolicy: 'Membership policy', tellerlimits: 'Teller Limits', policies: 'Policies', slcontrols: 'SL Controls', departments: 'Departments', memberdefaults: 'Member defaults', features: 'Features', documentation: 'Documentation', branding: 'Sign-in screen', connections: 'Database connection', backup: 'Backup', privacy: 'Data privacy', cic: 'CIC submission', cicsettings: 'CIC settings', dividends: 'Dividends', kycreview: 'KYC review', accounttypes: 'Account Types', dormancy: 'Savings Dormancy', businessday: 'Business Day', errors: 'Error log', startersetup: 'Starter setup',
+  home: 'Coop Platform', productroles: 'Product roles', jobroles: 'Roles', loans: 'Loan Module', members: 'Member Profile', accounts: 'Chart of Accounts', accounting: 'Accounting', backoffice: 'Back Office', approvals: 'Waiting for you', users: 'Users', accessrequests: 'Access requests', audit: 'Audit Log', loansetup: 'Loan Setup', amortization: 'Loan Setup', settings: 'Settings', frontoffice: 'Front Office', loanapp: 'Coop Platform', procurement: 'Purchasing', inventory: 'Inventory', pos: 'Point of Sale', assets: 'Fixed Assets', reports: 'Reports', documents: 'Documents', workflows: 'Approval workflows', membershippolicy: 'Membership policy', tellerlimits: 'Teller Limits', policies: 'Policies', slcontrols: 'SL Controls', departments: 'Departments', memberdefaults: 'Member defaults', features: 'Features', documentation: 'Documentation', branding: 'Sign-in screen', coopinfo: 'Coop Information', connections: 'Database connection', backup: 'Backup', privacy: 'Data privacy', cic: 'CIC submission', cicsettings: 'CIC settings', dividends: 'Dividends', kycreview: 'KYC review', accounttypes: 'Account Types', dormancy: 'Savings Dormancy', businessday: 'Business Day', errors: 'Error log', startersetup: 'Starter setup',
 }
 
 /** Where the person is: a screen, and the tab inside it when the menu or the search named one. */
@@ -222,6 +223,7 @@ function Signed() {
             {view === 'kycreview' && <KycReviewPage onOpenMember={(id) => { requestSectionFor(id, TABS.indexOf('KYC')); openClient(id) }} />}
             {view === 'documentation' && <DocumentationPage />}
             {view === 'branding' && <BrandingPage />}
+            {view === 'coopinfo' && <CoopInfoPage />}
             {view === 'departments' && <DepartmentsPage />}
             {view === 'memberdefaults' && <MemberDefaultsPage />}
             {view === 'features' && <FeaturesPage />}

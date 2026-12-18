@@ -27,16 +27,19 @@ import ph.coop.core.audit.AuditLog;
 import ph.coop.core.db.Db;
 
 /**
- * What the sign-in screen says about the cooperative: its name, a tagline, its address and TIN, and its logo. Anyone can read it (it is shown before signing in), only a SUPERADMIN can change it.
+ * What the sign-in screen says about the cooperative: its name, a tagline, its address, TIN and CDA Registration No., and its logo. Anyone can read it (it is shown before signing in), only a SUPERADMIN can change it.
  * A logo is a PNG, JPEG, WebP or SVG up to 1 MB, checked by its first bytes; an SVG that could run anything (scripts, event handlers, external references) is refused, and every logo
  * is served with headers that stop a browser running it as a page.
  */
 @RestController
 public class BrandingController {
 
-    public record Branding(String coopName, String tagline, String address, String tin, boolean hasLogo, String version) {}
+    public record Branding(String coopName, String tagline, String address, String tin, String cdaRegNo, boolean hasLogo, String version) {}
 
-    public record TextIn(String coopName, String tagline, String address, String tin) {}
+    public record TextIn(String coopName, String tagline) {}
+
+    /** Settings > Coop Information. */
+    public record DetailsIn(String address, String tin, String cdaRegNo) {}
 
     private static final Pattern TIN = Pattern.compile("[0-9]+(-[0-9]+)*");
     static final int MAX_LOGO_BYTES = 1024 * 1024;
@@ -54,16 +57,16 @@ public class BrandingController {
 
     @GetMapping("/api/public/branding")
     public Branding get() {
-        if (!db.tableExists("ecis_branding")) return new Branding(null, null, null, null, false, "0");
-        String extra = hasAddress() ? "address, tin" : "CAST(NULL AS VARCHAR(1)), CAST(NULL AS VARCHAR(1))";
+        if (!db.tableExists("ecis_branding")) return new Branding(null, null, null, null, null, false, "0");
+        String extra = hasDetails() ? "address, tin, cda_reg_no" : "CAST(NULL AS VARCHAR(1)), CAST(NULL AS VARCHAR(1)), CAST(NULL AS VARCHAR(1))";
         List<Branding> rows = jdbc.query("SELECT coop_name, tagline, " + extra + ", logo IS NOT NULL, updated_at FROM ecis_branding WHERE id = 1",
-            (rs, i) -> new Branding(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getBoolean(5), rs.getTimestamp(6) == null ? "0" : Long.toString(rs.getTimestamp(6).getTime())));
-        return rows.isEmpty() ? new Branding(null, null, null, null, false, "0") : rows.get(0);
+            (rs, i) -> new Branding(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getBoolean(6), rs.getTimestamp(7) == null ? "0" : Long.toString(rs.getTimestamp(7).getTime())));
+        return rows.isEmpty() ? new Branding(null, null, null, null, null, false, "0") : rows.get(0);
     }
 
-    /** V082 added the address and TIN; a database without them still shows and saves the name and tagline. */
-    private boolean hasAddress() {
-        return db.columnExists("ecis_branding", "tin");
+    /** V082 added the address and TIN, V083 the CDA Registration No.; a database without them still shows and saves the name and tagline. */
+    private boolean hasDetails() {
+        return db.columnExists("ecis_branding", "cda_reg_no");
     }
 
     @GetMapping("/api/public/branding/logo")
@@ -87,20 +90,31 @@ public class BrandingController {
     public Branding setText(@RequestBody TextIn in, Authentication auth) {
         String name = clean(in.coopName(), 80, "The cooperative's name");
         String tag = clean(in.tagline(), 140, "The tagline");
+        ensureRow();
+        Branding before = get();
+        saved(jdbc.update("UPDATE ecis_branding SET coop_name = ?, tagline = ?, updated_by = ?, updated_at = ? WHERE id = 1", name, tag, auth.getName(), now()));
+        AuditLog.write(jdbc, auth.getName(), "branding.text.changed", "branding", "1",
+            "name=" + nz(before.coopName()) + "; tagline=" + nz(before.tagline()), "name=" + nz(name) + "; tagline=" + nz(tag), "Sign-in screen wording");
+        return get();
+    }
+
+    /** Settings > Coop Information: the address, TIN and CDA Registration No. shown under the name on the sign-in screen. */
+    @PutMapping("/api/admin/branding/details")
+    @PreAuthorize("hasRole('SUPERADMIN')")
+    @Transactional
+    public Branding setDetails(@RequestBody DetailsIn in, Authentication auth) {
         String address = clean(in.address(), 200, "The address");
         String tin = clean(in.tin(), 20, "The TIN");
         if (tin != null && !TIN.matcher(tin).matches()) throw bad("The TIN can have only digits and dashes, for example 123-456-789-000.");
-        boolean full = hasAddress();
-        if (!full && (address != null || tin != null))
-            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, ph.coop.core.connection.DatabaseChanges.notSetUp("The cooperative's address and TIN on the sign-in screen"));
+        String cda = clean(in.cdaRegNo(), 40, "The CDA Registration No.");
+        if (!hasDetails())
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, ph.coop.core.connection.DatabaseChanges.notSetUp("Coop Information (address, TIN and CDA Registration No.)"));
         ensureRow();
         Branding before = get();
-        saved(full
-            ? jdbc.update("UPDATE ecis_branding SET coop_name = ?, tagline = ?, address = ?, tin = ?, updated_by = ?, updated_at = ? WHERE id = 1", name, tag, address, tin, auth.getName(), now())
-            : jdbc.update("UPDATE ecis_branding SET coop_name = ?, tagline = ?, updated_by = ?, updated_at = ? WHERE id = 1", name, tag, auth.getName(), now()));
-        AuditLog.write(jdbc, auth.getName(), "branding.text.changed", "branding", "1",
-            "name=" + nz(before.coopName()) + "; tagline=" + nz(before.tagline()) + "; address=" + nz(before.address()) + "; tin=" + nz(before.tin()),
-            "name=" + nz(name) + "; tagline=" + nz(tag) + "; address=" + nz(address) + "; tin=" + nz(tin), "Sign-in screen wording");
+        saved(jdbc.update("UPDATE ecis_branding SET address = ?, tin = ?, cda_reg_no = ?, updated_by = ?, updated_at = ? WHERE id = 1", address, tin, cda, auth.getName(), now()));
+        AuditLog.write(jdbc, auth.getName(), "branding.details.changed", "branding", "1",
+            "address=" + nz(before.address()) + "; tin=" + nz(before.tin()) + "; cda=" + nz(before.cdaRegNo()),
+            "address=" + nz(address) + "; tin=" + nz(tin) + "; cda=" + nz(cda), "Coop Information");
         return get();
     }
 

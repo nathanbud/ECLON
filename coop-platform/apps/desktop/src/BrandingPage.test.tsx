@@ -56,7 +56,7 @@ describe('sign-in screen settings', () => {
     await user.type(name, 'New Name')
     expect(save).toBeEnabled()
     await user.click(save)
-    expect(setText).toHaveBeenCalledWith('New Name', 'Old tagline', '', '')
+    expect(setText).toHaveBeenCalledWith('New Name', 'Old tagline')
   })
 
   it('uploads a chosen logo at once', async () => {

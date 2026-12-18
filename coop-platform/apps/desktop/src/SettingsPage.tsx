@@ -39,6 +39,7 @@ const categories: Category[] = [
     id: 'organization', note: 'The cooperative’s name, logo and departments', label: 'Organization', icon: <FiImage />, color: tint.indigo[0],
     items: [
       { label: 'Sign-in screen and branding', note: 'The cooperative’s logo, name and tagline shown on the sign-in screen', icon: <FiImage />, color: tint.indigo[0], view: 'branding', who: 'superadmin' },
+      { label: 'Coop Information', note: 'The cooperative’s address, TIN and CDA Registration No., shown on the sign-in screen', icon: <FiFileText />, color: tint.indigo[0], view: 'coopinfo', who: 'superadmin' },
       { label: 'Departments', note: 'The cooperative’s units for the books: the main office now, and each branch later, with statements per unit and consolidated', icon: <FiLayers />, color: tint.indigo[0], view: 'departments', who: 'admin' },
       { label: 'Branches, calendar and preferences', note: 'Branch details, holidays and system preferences', icon: <FiShield />, color: tint.gray[0], who: 'admin' },
     ],

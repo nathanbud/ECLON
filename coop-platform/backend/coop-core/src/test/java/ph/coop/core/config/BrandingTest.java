@@ -53,7 +53,7 @@ class BrandingTest {
     @Test
     void aSuperadminSetsTheWordsAndTheLogoAndAnyoneReadsThem() throws Exception {
         var auth = as("ROLE_ADMIN", "ROLE_SUPERADMIN");
-        var after = branding.setText(new BrandingController.TextIn("  Test   Cooperative ", " Together we grow ", null, null), auth);
+        var after = branding.setText(new BrandingController.TextIn("  Test   Cooperative ", " Together we grow "), auth);
         assertEquals("Test Cooperative", after.coopName());
         assertEquals("Together we grow", after.tagline());
         assertFalse(after.hasLogo());
@@ -76,28 +76,30 @@ class BrandingTest {
     @Test
     void emptyWordsClearTheFieldsAndLongOnesAreRefused() {
         var auth = as("ROLE_SUPERADMIN");
-        var cleared = branding.setText(new BrandingController.TextIn("  ", null, null, null), auth);
+        var cleared = branding.setText(new BrandingController.TextIn("  ", null), auth);
         assertNull(cleared.coopName());
         assertNull(cleared.tagline());
-        assertThrows(ResponseStatusException.class, () -> branding.setText(new BrandingController.TextIn("x".repeat(81), null, null, null), as("ROLE_SUPERADMIN")));
-        assertThrows(ResponseStatusException.class, () -> branding.setText(new BrandingController.TextIn("Fine", "y".repeat(141), null, null), as("ROLE_SUPERADMIN")));
+        assertThrows(ResponseStatusException.class, () -> branding.setText(new BrandingController.TextIn("x".repeat(81), null), as("ROLE_SUPERADMIN")));
+        assertThrows(ResponseStatusException.class, () -> branding.setText(new BrandingController.TextIn("Fine", "y".repeat(141)), as("ROLE_SUPERADMIN")));
     }
 
     @Test
-    void theAddressAndTinAreSavedAndATinWithLettersIsRefused() {
-        assumeTrue(db.columnExists("ecis_branding", "tin"), "V082 has not been applied");
-        var after = branding.setText(new BrandingController.TextIn("Test Coop", null, " Km 5,  La Trinidad, Benguet ", "123-456-789-000"), as("ROLE_SUPERADMIN"));
+    void theAddressTinAndCdaNumberAreSavedAndATinWithLettersIsRefused() {
+        assumeTrue(db.columnExists("ecis_branding", "cda_reg_no"), "V083 has not been applied");
+        var after = branding.setDetails(new BrandingController.DetailsIn(" Km 5,  La Trinidad, Benguet ", "123-456-789-000", " 9520-01000123 "), as("ROLE_SUPERADMIN"));
         assertEquals("Km 5, La Trinidad, Benguet", after.address());
         assertEquals("123-456-789-000", after.tin());
-        assertThrows(ResponseStatusException.class, () -> branding.setText(new BrandingController.TextIn("Test Coop", null, null, "12A-456"), as("ROLE_SUPERADMIN")));
+        assertEquals("9520-01000123", after.cdaRegNo());
+        assertThrows(ResponseStatusException.class, () -> branding.setDetails(new BrandingController.DetailsIn(null, "12A-456", null), as("ROLE_SUPERADMIN")));
     }
 
     @Test
     void anAdministratorWhoIsNotASuperadminCannotChangeIt() {
         var admin = as("ROLE_ADMIN");
-        assertThrows(AccessDeniedException.class, () -> branding.setText(new BrandingController.TextIn("Nope", null, null, null), admin));
+        assertThrows(AccessDeniedException.class, () -> branding.setText(new BrandingController.TextIn("Nope", null), admin));
         assertThrows(AccessDeniedException.class, () -> branding.setLogo(file(PNG), admin));
         assertThrows(AccessDeniedException.class, () -> branding.removeLogo(admin));
+        assertThrows(AccessDeniedException.class, () -> branding.setDetails(new BrandingController.DetailsIn("x", null, null), admin));
     }
 
     @Test
