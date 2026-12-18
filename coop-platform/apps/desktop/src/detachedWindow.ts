@@ -1,4 +1,5 @@
-import { adoptCredentials, currentCredentials } from './api'
+import { adoptCredentials, currentCredentials, type LoanSearch } from './api'
+import { describeSearch, searchQuery } from './loanSearch'
 import { MENU_BLOCKERS, menuKey } from './nav/menuKey'
 import { unsavedWork } from './leaveGuard'
 import { reportWindowHash, reportWindowTitle, type ReportWindowRequest } from './reports/window/route'
@@ -25,6 +26,9 @@ export const USER_ROUTE = '#/user'
 export const USER_SIZE = { w: 1240, h: 820 }
 
 export const PAR_ROUTE = '#/par'
+// '#/loan-find?' is told from '#/loan?' (one loan) by the dash
+export const LOAN_FIND_ROUTE = '#/loan-find'
+export const LOAN_FIND_SIZE = { w: 1240, h: 760 }
 export const PAR_SIZE = { w: 1180, h: 780 }
 
 export { REPORT_ROUTE } from './reports/window/route'
@@ -70,6 +74,14 @@ export function openLoanApplicationWindow(start: Start): boolean {
     w.once('tauri://error', (e) => console.error('Could not open the loan application window', e))
   })
   return true
+}
+
+/**
+ * Find loan applications: the results of one search in a window of their own (Loan Module, Ctrl+F, Search), which runs the search itself and can be
+ * refreshed; a window per search, so several can sit side by side. Returns false when the window could not be opened (nothing was searched).
+ */
+export function openLoanFindWindow(search: LoanSearch): boolean {
+  return openAppWindow('loanfind', `${LOAN_FIND_ROUTE}?${searchQuery(search)}`, `Loan applications found: ${describeSearch(search)}`, LOAN_FIND_SIZE, { w: 720, h: 420 }, 'loan applications found')
 }
 
 /** Opens Loan Setup in a window of its own (its Amortization tab when asked). Returns false when the window could not be opened. */

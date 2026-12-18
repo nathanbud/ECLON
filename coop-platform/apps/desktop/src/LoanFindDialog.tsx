@@ -3,23 +3,15 @@ import { useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { InfoTip } from './appleUi'
 import { searchLoanApplications, type LoanSearch } from './api'
-import { openLoanApplicationWindow } from './detachedWindow'
+import { openLoanApplicationWindow, openLoanFindWindow } from './detachedWindow'
 import { LOAN_COLUMNS } from './loanColumns'
+import { LOAN_STATUSES } from './loanSearch'
 import { DataGrid } from './ui/DataGrid'
 import { LoadingBlock } from './ui/Loading'
 
 /** The filter column: wide enough for From and To side by side. */
 const FILTERS_WIDTH = 300
 
-const STATUSES = [
-  ['', 'Any status'],
-  ['new', 'New (to verify)'],
-  ['verified', 'Verified (to approve)'],
-  ['approved', 'Approved, waiting for release'],
-  ['released', 'Released'],
-  ['disapproved', 'Disapproved'],
-  ['cancelled', 'Cancelled'],
-] as const
 
 /** A day as yyyy-mm-dd in the computer's own time zone (toISOString would give the UTC day). */
 const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -30,8 +22,9 @@ function monthToDate(now = new Date()): LoanSearch {
 }
 
 /**
- * Find loan applications (Loan Module, Ctrl+F): by status, Control No. or Doc No., member name and date range (this month so far to start with), any of them left empty. Clicking a result opens the
- * application in its window. The last search stays while the screen is open.
+ * Find loan applications (Loan Module, Ctrl+F): by status, Control No. or Doc No., member name and date range (this month so far to start with), any of them
+ * left empty. Search opens the results in a window of their own (LoanFoundWindow) and closes this; only where no window can be opened (a browser that
+ * blocks pop-ups) are they shown here, beside the filters. The filters stay while the screen is open.
  */
 export function LoanFindDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [form, setForm] = useState<LoanSearch>(() => monthToDate())
@@ -41,7 +34,12 @@ export function LoanFindDialog({ open, onClose }: { open: boolean; onClose: () =
   // the window widens only when there are results to show beside the filters
   const wide = asked != null && !!found.data
   const wrongRange = !!form.from && !!form.to && form.from > form.to
-  const submit = (e: FormEvent) => { e.preventDefault(); if (!wrongRange) setAsked({ ...form, number: form.number.trim(), name: form.name.trim() }) }
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (wrongRange) return
+    const s = { ...form, number: form.number.trim(), name: form.name.trim() }
+    if (openLoanFindWindow(s)) { setAsked(null); onClose() } else setAsked(s)
+  }
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth={wide} maxWidth={wide ? 'lg' : false} aria-label="Find loan applications">
@@ -56,7 +54,7 @@ export function LoanFindDialog({ open, onClose }: { open: boolean; onClose: () =
           {/* the filters, one under the other */}
           <Box component="form" onSubmit={submit} aria-label="Filters" sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <TextField select size="small" fullWidth label="Status" value={form.status} onChange={set('status')}>
-              {STATUSES.map(([v, l]) => <MenuItem key={v} value={v}>{l}</MenuItem>)}
+              {LOAN_STATUSES.map(([v, l]) => <MenuItem key={v} value={v}>{l}</MenuItem>)}
             </TextField>
             <TextField size="small" fullWidth label="Control No. / Doc No." value={form.number} onChange={set('number')} autoFocus slotProps={{ htmlInput: { maxLength: 30 } }} />
             <TextField size="small" fullWidth label="Member name" value={form.name} onChange={set('name')} placeholder="e.g. Dela Cruz Juan" slotProps={{ htmlInput: { maxLength: 80 } }} />

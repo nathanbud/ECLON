@@ -7,7 +7,8 @@ import { AppThemeProvider } from './theme'
 
 const perms = vi.fn()
 const openWindow = vi.fn(() => true)
-vi.mock('./detachedWindow', async (orig) => ({ ...(await orig<typeof import('./detachedWindow')>()), openLoanApplicationWindow: () => openWindow() }))
+const openFind = vi.fn((_s: unknown) => false) // no window by default: the results show in the pop-up
+vi.mock('./detachedWindow', async (orig) => ({ ...(await orig<typeof import('./detachedWindow')>()), openLoanApplicationWindow: () => openWindow(), openLoanFindWindow: (s: unknown) => openFind(s) }))
 const waiting = vi.fn(() => Promise.resolve([] as unknown[]))
 const search = vi.fn()
 vi.mock('./api', async (orig) => ({
@@ -26,7 +27,7 @@ function show() {
 }
 
 describe('Loan Module', () => {
-  beforeEach(() => { perms.mockReset(); openWindow.mockClear(); search.mockReset(); waiting.mockImplementation(() => Promise.resolve([])) })
+  beforeEach(() => { perms.mockReset(); openWindow.mockClear(); search.mockReset(); openFind.mockReset().mockReturnValue(false); waiting.mockImplementation(() => Promise.resolve([])) })
 
   it('starts applications and lists them through approval, and sends the release to Front Office', async () => {
     perms.mockResolvedValue({ canAdd: true, canDeduct: true, canVerify: false, canApprove: false })
@@ -187,6 +188,18 @@ describe('Loan Module', () => {
     expect(search).toHaveBeenCalledWith({ status: 'cancelled', number: 'D9', name: 'member 4', from: '2026-12-01', to: '2026-12-31' })
     await userEvent.click(await within(dialog).findByRole('row', { name: /Open loan application D9/ }))
     expect(openWindow).toHaveBeenCalledOnce()
+  })
+
+  it('opens the results in a window of their own and closes the pop-up', async () => {
+    perms.mockResolvedValue({ canAdd: true, canDeduct: false, canVerify: false, canApprove: false })
+    openFind.mockReturnValue(true)
+    show()
+    await userEvent.keyboard('{Control>}f{/Control}')
+    const dialog = await screen.findByRole('dialog', { name: 'Find loan applications' })
+    await userEvent.type(within(dialog).getByLabelText('Member name'), ' osting {Enter}')
+    expect(openFind).toHaveBeenCalledWith(expect.objectContaining({ name: 'osting', status: '' }))
+    expect(search).not.toHaveBeenCalled() // the window runs the search
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Find loan applications' })).toBeNull())
   })
 
   it('shows a failed search at the top, above the filters, without widening for results', async () => {
