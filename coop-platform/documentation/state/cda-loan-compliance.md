@@ -91,7 +91,7 @@ after the old system's statement `pics/disclosureagreement.pdf`). Written to `ec
 ## Lending limits (built 2026-12-12)
 
 Rules in `LendingRules` (pure, `LendingRulesTest`), read from the database in `LendingChecks` (`LendingChecksTest`, rolled back). The limits are
-policies under Loans (Settings > System > Policies, a second administrator for changes), starting at the circular's figures; 0 switches one off:
+policies under Loans (Settings > Policies, a second administrator for changes), starting at the circular's figures; 0 switches one off:
 `loans.max_monthly_rate` 3, `loans.max_term_months` 60, `loans.unsecured_min_comakers` 1, `loans.ltv_real_estate` 80, `loans.ltv_chattel` 50,
 `loans.single_borrower_percent` 10, `loans.renewal_min_paid_percent` 50.
 

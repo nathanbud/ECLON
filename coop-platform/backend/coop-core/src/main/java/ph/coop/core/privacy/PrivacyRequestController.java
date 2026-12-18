@@ -4,8 +4,8 @@ import static ph.coop.core.web.ApiErrors.bad;
 import static ph.coop.core.web.ApiErrors.conflict;
 import static ph.coop.core.web.ApiErrors.notFound;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -170,7 +170,7 @@ public class PrivacyRequestController {
     /** The member data package for an access or portability request: what the system holds about the member, as a file. The download is logged. */
     @GetMapping("/{id}/package")
     @Transactional
-    public ResponseEntity<byte[]> dataPackage(@PathVariable long id, Authentication auth) throws JsonProcessingException {
+    public ResponseEntity<byte[]> dataPackage(@PathVariable long id, Authentication auth) throws JacksonException {
         Map<String, Object> r = one(id);
         String type = String.valueOf(r.get("request_type"));
         if (!"ACCESS".equals(type) && !"PORTABILITY".equals(type)) throw conflict("A data package is for an access or portability request.");

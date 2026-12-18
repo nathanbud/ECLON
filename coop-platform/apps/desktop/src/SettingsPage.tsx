@@ -99,13 +99,18 @@ const categories: Category[] = [
     ],
   },
   {
-    id: 'system', note: 'The server, its database, features, policies and backups', label: 'System', icon: <FiMonitor />, color: tint.gray[0],
+    id: 'policies', note: 'The ledger accounts, account types, fees, limits and switches the application follows; money changes need a second administrator', label: 'Policies', icon: <FiSliders />, color: tint.green[1],
+    items: [
+      { label: 'Policies', note: 'The ledger accounts, account types, fees, limits and switches the application follows; money changes need a second administrator', icon: <FiSliders />, color: tint.green[1], view: 'policies', who: 'admin' },
+    ],
+  },
+  {
+    id: 'system', note: 'The server, its database, features and backups', label: 'System', icon: <FiMonitor />, color: tint.gray[0],
     items: [
       { label: 'Features', note: 'Which areas this cooperative uses: savings, time deposits, loans, the store and the rest; a super administrator switches them', icon: <FiToggleRight />, color: tint.indigo[0], view: 'features', who: 'admin' },
       { label: 'Database connection', note: 'Which database this server works on, the saved connections and where each one is', icon: <FiDatabase />, color: tint.teal[0], view: 'connections', who: 'superadmin' },
       { label: 'Starter setup', note: 'Load the standard lists a new database needs: account statuses, terms, payment modes, genders and the rest', icon: <FiPackage />, color: tint.indigo[0], view: 'startersetup', who: 'admin' },
       { label: 'Error log', note: 'Unexpected failures with their technical cause and what to do, found by the reference a person quotes', icon: <FiClipboard />, color: tint.red[0], view: 'errors', who: 'admin' },
-      { label: 'Policies', note: 'The ledger accounts, account types, fees, limits and switches the application follows; money changes need a second administrator', icon: <FiSliders />, color: tint.green[1], view: 'policies', who: 'admin' },
       { label: 'Backup', note: 'Back up the application’s data and see past backups', icon: <FiDownloadCloud />, color: tint.teal[1], view: 'backup', who: 'admin' },
     ],
   },

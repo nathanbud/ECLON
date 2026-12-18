@@ -31,7 +31,7 @@ class TimeDepositController {
 
     /**
      * estimatedInterest is the interest for the whole term on what the certificate holds (null once closed); see {@link TimeDepositRules#termInterest}. kind is LOCK_IN or
-     * SHORT_TERM as the cooperative named the type (Settings > System > Policies), null for a type of neither kind, which the window does not pay out or renew.
+     * SHORT_TERM as the cooperative named the type (Settings > Policies), null for a type of neither kind, which the window does not pay out or renew.
      */
     record Deposit(int typeCode, String type, int refNo, String certificate, LocalDate placed, LocalDate maturity, int termDays, BigDecimal ratePercent, BigDecimal principal,
                    BigDecimal balance, BigDecimal accruedInterest, BigDecimal estimatedInterest, String status, String remarks, String kind) {}

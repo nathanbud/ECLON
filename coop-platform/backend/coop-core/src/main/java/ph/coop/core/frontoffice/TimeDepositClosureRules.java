@@ -12,7 +12,7 @@ import ph.coop.core.deposit.TimeDepositRules;
 /**
  * Rules for paying out or renewing a matured time deposit, mapped from real vouchers (documentation/time-deposit-map.md): the interest for the whole term is
  * balance x rate x term days / 360; what was already accrued at year end (ledger event 71) is taken back and the rest is expensed to the interest expense account.
- * No database access here. Which types are Lock In or Short Term, the fees and the rates are the cooperative's policies (Settings > System > Policies); a type of
+ * No database access here. Which types are Lock In or Short Term, the fees and the rates are the cooperative's policies (Settings > Policies); a type of
  * neither kind ({@code kind} null) is not paid out or renewed here.
  */
 final class TimeDepositClosureRules {
@@ -130,7 +130,7 @@ final class TimeDepositClosureRules {
     /** Why a certificate cannot be closed, empty when it can. */
     static List<String> problems(Group kind, String status, LocalDate maturity, LocalDate today, Amounts a, boolean hasPayableAccount, boolean voucherWaiting) {
         List<String> p = new ArrayList<>();
-        if (kind == null) p.add("This kind of certificate is not paid out or renewed here: an administrator names it a Lock In or a Short Term type in Settings > System > Policies.");
+        if (kind == null) p.add("This kind of certificate is not paid out or renewed here: an administrator names it a Lock In or a Short Term type in Settings > Policies.");
         if (!"ACTIVE".equals(status) && !"MATURED".equals(status)) p.add("This certificate holds no money.");
         if (maturity == null) p.add("This certificate has no maturity date.");
         if (voucherWaiting) p.add("A voucher for this certificate is already waiting to be approved and posted.");

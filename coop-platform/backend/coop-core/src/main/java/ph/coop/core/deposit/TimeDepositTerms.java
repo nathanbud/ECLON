@@ -103,7 +103,7 @@ public class TimeDepositTerms {
             if (r.stripTrailingZeros().scale() > 5) { p.add("A rate can have at most 5 decimal places."); break; }
         }
         if (min.compareTo(standard) > 0 || standard.compareTo(max) > 0) p.add("The standard rate must be from the lowest to the highest rate allowed.");
-        if (maxRate != null && max.compareTo(maxRate) > 0) p.add("The highest rate cannot be above " + maxRate.stripTrailingZeros().toPlainString() + "% a year, the cooperative's limit (Settings > System > Policies).");
+        if (maxRate != null && max.compareTo(maxRate) > 0) p.add("The highest rate cannot be above " + maxRate.stripTrailingZeros().toPlainString() + "% a year, the cooperative's limit (Settings > Policies).");
         return p;
     }
 }

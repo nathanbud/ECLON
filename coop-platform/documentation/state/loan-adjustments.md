@@ -11,7 +11,7 @@ difference). The General Journal takes ledger accounts only (its entries heading
 - **MOVE_PAYMENT**: debit the wrong loan's part, credit the right loan's part (any member).
 - **RECLASSIFY**: the whole principal outstanding moves from the receivable of the loan's status to that of the new one (11 current, 12 past due, 13 in
   litigation, 14 restructured; both lines event 11), and `loan.LoanSTATUS` changes; later payments credit the new status's account.
-- **WRITE_OFF**: debit the allowance for credit losses (policy `gl.loan_loss_allowance`, Settings > System > Policies), credit the principal. Only a
+- **WRITE_OFF**: debit the allowance for credit losses (policy `gl.loan_loss_allowance`, Settings > Policies), credit the principal. Only a
   past-due loan or one in litigation, with the board resolution in `authority`, approved by an administrator. Recoveries after a write-off are not built.
 - **REVERSAL**: made with Reverse… on a posted one; posts its stored lines swapped, and puts back the status a reclassification changed (refused if the
   loan has moved status since). A reversal is not reversed.

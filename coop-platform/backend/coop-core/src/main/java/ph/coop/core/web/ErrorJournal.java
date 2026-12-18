@@ -1,6 +1,6 @@
 package ph.coop.core.web;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -76,7 +76,7 @@ public class ErrorJournal {
             if (l.isEmpty()) continue;
             try {
                 out.add(json.readValue(l, Entry.class));
-            } catch (IOException bad) {
+            } catch (RuntimeException bad) {
                 // a line cut short (the server stopped while writing) is left out
             }
         }

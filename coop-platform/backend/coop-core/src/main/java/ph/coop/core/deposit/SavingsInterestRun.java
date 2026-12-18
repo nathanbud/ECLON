@@ -20,17 +20,17 @@ import ph.coop.core.deposit.SavingsInterest.Movement;
 @Component
 public class SavingsInterestRun {
 
-    /** The lowest average daily balance that earns interest (Settings > System > Policies). */
+    /** The lowest average daily balance that earns interest (Settings > Policies). */
     public static BigDecimal minimumAdb() {
         return ph.coop.core.config.Policies.decimalNow(ph.coop.core.config.Policies.SAVINGS_MIN_ADB);
     }
 
-    /** Interest of this much or more for one account is held for a person to check (Settings > System > Policies). */
+    /** Interest of this much or more for one account is held for a person to check (Settings > Policies). */
     public static BigDecimal checkAbove() {
         return ph.coop.core.config.Policies.decimalNow(ph.coop.core.config.Policies.SAVINGS_CHECK_ABOVE);
     }
 
-    /** The interest expense account of savings (Settings > System > Policies), or a refusal saying where it is chosen. */
+    /** The interest expense account of savings (Settings > Policies), or a refusal saying where it is chosen. */
     public static String expenseAccount() {
         return ph.coop.core.config.Policies.accountNow(ph.coop.core.config.Policies.SAVINGS_INTEREST_EXPENSE, "the savings interest run");
     }

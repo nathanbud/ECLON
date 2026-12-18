@@ -12,7 +12,7 @@ import java.time.LocalDate;
 public final class TimeDepositRules {
 
     /** The renewal certificate fee of the old rollover: credited to 442202 and taken from the new certificate, so the interest rolled in is the term interest less this (1,181 of 1,629 real rollovers). */
-    /** The flat fee a rollover with a charge takes from the interest (Settings > System > Policies). */
+    /** The flat fee a rollover with a charge takes from the interest (Settings > Policies). */
     public static BigDecimal rolloverFee() {
         return ph.coop.core.config.Policies.decimalNow(ph.coop.core.config.Policies.TD_ROLLOVER_FEE);
     }

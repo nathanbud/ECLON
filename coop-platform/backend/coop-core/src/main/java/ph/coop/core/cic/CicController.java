@@ -266,7 +266,7 @@ public class CicController {
     public Map<String, Object> approve(@PathVariable long id, @RequestBody Approval in, Authentication auth) {
         Map<String, Object> b = one(id);
         require(b, "Making the file final", "VALIDATED");
-        if (!policies.on(ph.coop.core.config.Policies.CIC_MAPPING_CONFIRMED)) throw conflict("The column mapping " + Csdf1.VERSION + " is not confirmed yet: it has not been checked against a file the CIC accepted, so the file can be previewed but not made final. Nothing was changed. An administrator turns it on in Settings > System > Policies once the CIC has accepted a file.");
+        if (!policies.on(ph.coop.core.config.Policies.CIC_MAPPING_CONFIRMED)) throw conflict("The column mapping " + Csdf1.VERSION + " is not confirmed yet: it has not been checked against a file the CIC accepted, so the file can be previewed but not made final. Nothing was changed. An administrator turns it on in Settings > Policies once the CIC has accepted a file.");
         int errors = ((Number) b.get("errors")).intValue();
         int excluded = 0;
         if (errors > 0) {

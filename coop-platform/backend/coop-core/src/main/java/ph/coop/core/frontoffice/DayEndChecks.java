@@ -43,7 +43,7 @@ public class DayEndChecks {
     private final ph.coop.core.accounting.ProductRoles roles;
 
     /** Vouchers payable waiting longer than this are listed for review at End Day. */
-    /** Vouchers payable not collected after this many days are listed for review (Settings > System > Policies). */
+    /** Vouchers payable not collected after this many days are listed for review (Settings > Policies). */
     static int uncollectedDays() {
         return ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.VOUCHER_UNCOLLECTED_DAYS);
     }
@@ -160,7 +160,7 @@ public class DayEndChecks {
     private Check suspense(int branch, LocalDate day) {
         String label = "Suspense account cleared on time";
         String account = ph.coop.core.config.Policies.chosenAccountNow(ph.coop.core.config.Policies.SUSPENSE);
-        if (account == null) return new Check("suspense", label, true, "No suspense account is chosen (Settings > System > Policies).", false);
+        if (account == null) return new Check("suspense", label, true, "No suspense account is chosen (Settings > Policies).", false);
         int days = ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.SUSPENSE_DAYS);
         java.sql.Date upTo = java.sql.Date.valueOf(day), since = java.sql.Date.valueOf(day.minusDays(days));
         Map<String, Object> t = jdbc.queryForMap("""

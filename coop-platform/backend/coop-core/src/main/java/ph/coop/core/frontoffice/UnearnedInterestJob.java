@@ -65,7 +65,7 @@ class UnearnedInterestJob {
 
     String run(int branch, LocalDate day, Authentication auth) {
         if (!policies.on(Policies.LOAN_EARN_UNEARNED)) {
-            return "Off: unearned interest is moved by hand (Settings > System > Policies, Loans, switches it on).";
+            return "Off: unearned interest is moved by hand (Settings > Policies, Loans, switches it on).";
         }
         if (!db.canInsertInto("transsum", "transdt", "gltrans", "sldtl")) return "Skipped: the app cannot post to the ledger in this database.";
         Result r = tx.execute((st) -> post(branch, day, auth.getName()));

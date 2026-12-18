@@ -269,7 +269,7 @@ public class DayEndJobs {
      */
     String loanStatus(int branch, LocalDate day, Authentication auth) {
         boolean toPastDue = policies.on(ph.coop.core.config.Policies.LOAN_AUTO_PAST_DUE), toCurrent = policies.on(ph.coop.core.config.Policies.LOAN_AUTO_CURRENT);
-        if (!toPastDue && !toCurrent) return "Off: loans are reclassified by hand (Settings > System > Policies, Loans, switches it on).";
+        if (!toPastDue && !toCurrent) return "Off: loans are reclassified by hand (Settings > Policies, Loans, switches it on).";
         int days = policies.number(ph.coop.core.config.Policies.LOAN_PAST_DUE_DAYS);
         record Aged(int client, int type, int ref, int daysPastDue, BigDecimal pastDuePrincipal, BigDecimal outstanding, int status) {}
         List<Aged> aged = jdbc.query("""

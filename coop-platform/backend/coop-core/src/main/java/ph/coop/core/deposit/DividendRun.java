@@ -85,7 +85,7 @@ public class DividendRun {
         this.policies = policies;
     }
 
-    /** The ledger account the members' interest on share capital and patronage refund are credited to and paid from (Settings > System > Policies). */
+    /** The ledger account the members' interest on share capital and patronage refund are credited to and paid from (Settings > Policies). */
     public String fundAccount(String what) {
         return policies.account(Policies.DIVIDEND_FUND, what);
     }

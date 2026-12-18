@@ -131,7 +131,7 @@ function TermDialog({ typeCode, typeName, editing, maxRate, taken, onClose, onSa
     !changing && days !== '' && taken.includes(n.days) && 'This type already has that term; change it in the list instead.',
     !changing && days !== '' && (n.days < 1 || n.days > 3660) && 'The term must be from 1 to 3660 days.',
     [n.standard, n.min, n.max].every((x) => !Number.isNaN(x)) && (n.min > n.standard || n.standard > n.max) && 'The standard rate must be from the lowest to the highest rate.',
-    !Number.isNaN(n.max) && n.max > maxRate && `The highest rate cannot be above ${maxRate}% a year, the cooperative's limit (Settings > System > Policies).`,
+    !Number.isNaN(n.max) && n.max > maxRate && `The highest rate cannot be above ${maxRate}% a year, the cooperative's limit (Settings > Policies).`,
   ].filter(Boolean) as string[]
   const filled = days !== '' && [n.standard, n.min, n.max].every((x) => !Number.isNaN(x) && x > 0) && (!changing || reason.trim() !== '')
   const save = useMutation({

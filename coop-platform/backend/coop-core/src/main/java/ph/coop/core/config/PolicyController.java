@@ -28,7 +28,7 @@ import ph.coop.core.db.Db;
 import ph.coop.core.db.HomeBranch;
 
 /**
- * Settings > System > Policies ({@link Policies}). Administrators see every policy and change those that do not move money at once, with a reason (audited
+ * Settings > Policies ({@link Policies}). Administrators see every policy and change those that do not move money at once, with a reason (audited
  * {@code policy.change}). A ledger account, account type, fee or rate is only requested: it waits in {@code ecis_setting_change} until another administrator
  * approves it (then it applies, audited) or rejects it; the requester may withdraw it. System switches are changed by a super administrator only.
  */

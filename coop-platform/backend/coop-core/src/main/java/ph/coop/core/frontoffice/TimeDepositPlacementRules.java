@@ -15,7 +15,7 @@ import java.util.Map;
 final class TimeDepositPlacementRules {
 
     /** The certificate fee of the old window: credited to 442202 "Other income - certificates" on the same receipt (346 of 359 placements in 2026; 10.00 and 50.00 are rarer). */
-    /** The highest yearly rate a placement or renewal may have (Settings > System > Policies). */
+    /** The highest yearly rate a placement or renewal may have (Settings > Policies). */
     static BigDecimal maxRate() {
         return Policies.decimalNow(Policies.TD_MAX_RATE);
     }

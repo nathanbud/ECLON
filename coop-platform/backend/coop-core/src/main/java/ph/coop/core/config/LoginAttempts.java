@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Counts wrong passwords for each username. {@link #maxFailures()} wrong passwords within the lock time lock the account for that time (both are policies,
- * Settings > System > Policies); a right password
+ * Settings > Policies); a right password
  * (or an administrator) clears it. Kept in memory, so a restart of the app clears every lock; each lock is written to the audit log by the caller. The key is
  * the typed name in lower case, and unknown names are counted too, so a lock does not reveal which names exist.
  */

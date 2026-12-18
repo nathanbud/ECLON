@@ -22,7 +22,7 @@ import ph.coop.core.db.Db;
  * started and is checked at End Day. Quotes shown before posting (penalties, interest, maturities) use {@link #today}, so they agree with what is
  * posted.
  * <p>
- * Off when a super administrator switches it off (Settings > System > Policies), when {@code coop.business-day.required} is false (the backend tests set it, see src/test/resources/config/application.yml; it also gives the policy its starting value) or where the
+ * Off when a super administrator switches it off (Settings > Policies), when {@code coop.business-day.required} is false (the backend tests set it, see src/test/resources/config/application.yml; it also gives the policy its starting value) or where the
  * database has no business day table yet (the MySQL migration V064 not applied): then the posting date is the calendar date, as before.
  */
 @Component

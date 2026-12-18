@@ -1,7 +1,7 @@
 package ph.coop.core.connection;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -44,7 +44,7 @@ public class ConnectionStore {
         try {
             Saved s = JSON.readValue(Files.readAllBytes(file), Saved.class);
             return s.connections() == null ? List.of() : List.copyOf(s.connections());
-        } catch (IOException e) {
+        } catch (RuntimeException | IOException e) {
             return List.of();
         }
     }

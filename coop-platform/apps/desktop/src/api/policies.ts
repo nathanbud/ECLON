@@ -1,6 +1,6 @@
 import { getJson, send } from './http'
 
-// Settings > System > Policies: the accounts, types, fees, limits and switches each cooperative chooses for itself (ecis_setting). Accounts, types, fees
+// Settings > Policies: the accounts, types, fees, limits and switches each cooperative chooses for itself (ecis_setting). Accounts, types, fees
 // and rates wait for a second administrator; system switches are for super administrators. Every change carries a reason and is audited.
 
 export type PolicyKind = 'ACCOUNT' | 'PAYABLE_TYPE' | 'SHARE_TYPE' | 'TD_TYPES' | 'MONEY' | 'PERCENT' | 'NUMBER' | 'DECIMAL' | 'SWITCH' | 'TEXT'

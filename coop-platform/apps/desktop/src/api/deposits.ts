@@ -104,7 +104,7 @@ export const postChequeReturn = (b: ChequeReturnReq) => send<{ year: number; con
 export interface TimeDeposit {
   typeCode: number; type: string | null; refNo: number; certificate: string | null; placed: string | null; maturity: string | null; termDays: number; ratePercent: number | null
   principal: number | null; balance: number; accruedInterest: number; estimatedInterest: number | null; status: 'ACTIVE' | 'MATURED' | 'CLOSED' | 'NO_LEDGER'; remarks: string | null
-  /** LOCK_IN or SHORT_TERM as the cooperative named the type (Settings > System > Policies); null: not paid out or renewed at the window. */
+  /** LOCK_IN or SHORT_TERM as the cooperative named the type (Settings > Policies); null: not paid out or renewed at the window. */
   kind: 'LOCK_IN' | 'SHORT_TERM' | null
 }
 export interface TimeDepositSummary { deposits: TimeDeposit[]; totalBalance: number; totalAccrued: number; asOf: string }

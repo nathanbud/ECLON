@@ -16,12 +16,12 @@ public final class ChequeRules {
 
     private ChequeRules() {}
 
-    /** The oldest a cheque may be dated, in days (Settings > System > Policies). */
+    /** The oldest a cheque may be dated, in days (Settings > Policies). */
     static int maxAgeDays() {
         return ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.CHEQUE_MAX_AGE_DAYS);
     }
 
-    /** The furthest ahead a post-dated cheque may be dated, in days (Settings > System > Policies). */
+    /** The furthest ahead a post-dated cheque may be dated, in days (Settings > Policies). */
     static int maxAheadDays() {
         return ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.CHEQUE_MAX_AHEAD_DAYS);
     }

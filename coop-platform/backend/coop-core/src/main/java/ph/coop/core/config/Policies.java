@@ -14,7 +14,7 @@ import ph.coop.core.db.HomeBranch;
 
 /**
  * The cooperative's own policies: the accounts, fees, limits and switches the system used to have written into it, each chosen per database in Settings >
- * System > Policies and kept in {@code ecis_setting} (one row per key). Every policy has a kind, a range and a starting value; a ledger account or account
+ * Settings > Policies and kept in {@code ecis_setting} (one row per key). Every policy has a kind, a range and a starting value; a ledger account or account
  * type has no starting value, since nothing is assumed from another cooperative's chart, and what needs it is refused until it is chosen. Policies that move
  * money (accounts, account types, fees and rates) are changed by one administrator and applied only when another approves ({@link PolicyController}); a
  * system switch is changed only by a super administrator. A server switch that the configuration file still sets (a test run turning the business day off)
@@ -443,7 +443,7 @@ public class Policies {
     private static ResponseStatusException notChosen(String key, String what) {
         Def d = def(key);
         return new ResponseStatusException(HttpStatus.CONFLICT, "This cooperative has not chosen its " + (d.kind() == Kind.ACCOUNT ? "ledger account" : "account type")
-            + " for \"" + d.label() + "\", so " + what + " cannot be done and nothing was saved. An administrator chooses it in Settings > System > Policies, and "
+            + " for \"" + d.label() + "\", so " + what + " cannot be done and nothing was saved. An administrator chooses it in Settings > Policies, and "
             + "another approves it.");
     }
 }

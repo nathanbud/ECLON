@@ -1,8 +1,8 @@
 package ph.coop.core.frontoffice;
 
 import ph.coop.core.db.Db;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.List;
@@ -122,7 +122,7 @@ class DraftController {
     private String write(DraftRules.Payload p) {
         try {
             return json.writeValueAsString(p);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
     }
@@ -130,7 +130,7 @@ class DraftController {
     private DraftRules.Payload read(String text) {
         try {
             return json.readValue(text, DraftRules.Payload.class);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
     }

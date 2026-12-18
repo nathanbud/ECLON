@@ -27,7 +27,7 @@ import ph.coop.core.report.TableDocuments;
 
 /**
  * Portfolio at Risk (Reports > Loans > Portfolio at Risk): the loan portfolio's PAR as CDA MC 2024-07 asks for it, from {@link LoanAging} (open loans of a
- * branch aged by their oldest unpaid instalment), with the allowance for probable losses the cooperative's own rates give (Settings > System > Policies,
+ * branch aged by their oldest unpaid instalment), with the allowance for probable losses the cooperative's own rates give (Settings > Policies,
  * Loans) against the balance of its allowance account. Read only; administrators, accountants and auditors, like the aging of receivables; every run is
  * audited as {@code report.run}.
  */

@@ -16,7 +16,7 @@ final class LifecycleRules {
 
     private LifecycleRules() {}
 
-    /** The youngest a member may be registered (Settings > System > Policies). */
+    /** The youngest a member may be registered (Settings > Policies). */
     static int minAge() {
         return ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.MEMBER_MIN_AGE);
     }

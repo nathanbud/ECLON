@@ -1,4 +1,4 @@
-# Policies (Settings > System > Policies)
+# Policies (Settings > Policies)
 
 Built 2026-12-06 at the owner's request ("fully dynamic, no hard-coded controls, all controlled via settings with proper controls").
 
@@ -13,7 +13,7 @@ file) are now chosen per database and stored in `ecis_setting`. The list of poli
   MONEY, PERCENT, NUMBER, DECIMAL, SWITCH, TEXT; each number with its min and max.
 - **Value in force**: the chosen value when it is valid, else the starting value (the config property when the policy has one, else the built-in start).
 - **Accounts and types have no starting value**: nothing is assumed from another cooperative. What needs one is refused (409) with directions to
-  Settings > System > Policies; everything else keeps working.
+  Settings > Policies; everything else keeps working.
 - **Who**: administrators; a reason (5+ characters) on every change, audited (`policy.change`). Accounts, types, fees and rates (`approval`) wait in
   `ecis_setting_change` (PENDING, one per policy) until another administrator approves (`policy.change.requested`, `.rejected`, `.withdrawn`);
   they show in the Inbox (`POLICY_CHANGE`). System switches (`superAdmin`) only for super administrators.

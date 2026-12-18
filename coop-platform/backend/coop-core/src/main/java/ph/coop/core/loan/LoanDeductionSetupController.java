@@ -2,8 +2,8 @@ package ph.coop.core.loan;
 
 import static ph.coop.core.web.ApiErrors.bad;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -87,7 +87,7 @@ public class LoanDeductionSetupController {
         if (o == null) return null;
         try {
             return JSON.writeValueAsString(o);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return String.valueOf(o);
         }
     }

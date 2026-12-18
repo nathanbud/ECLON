@@ -24,7 +24,7 @@ public class ClosedBooks {
         this.policies = policies;
     }
 
-    /** The net surplus account the year-end close moves income and expenses to (Settings > System > Policies), or a refusal naming {@code what} cannot be done. */
+    /** The net surplus account the year-end close moves income and expenses to (Settings > Policies), or a refusal naming {@code what} cannot be done. */
     public String surplusAccount(String what) {
         return policies.account(Policies.YEAR_END_SURPLUS, what);
     }
@@ -41,7 +41,7 @@ public class ClosedBooks {
     }
 
     /**
-     * The net surplus for the period account: the one chosen in Settings > System > Policies, else the branch's own (branches.ProfitLossAcct_Code), else none
+     * The net surplus for the period account: the one chosen in Settings > Policies, else the branch's own (branches.ProfitLossAcct_Code), else none
      * (an empty code, which leaves nothing out). The old system's daily type 98 rows run on it, and the closing cancels them there with one-sided type 99 rows,
      * so both are left out wherever the ledger must balance.
      */

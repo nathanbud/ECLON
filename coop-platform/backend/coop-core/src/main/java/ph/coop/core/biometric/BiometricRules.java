@@ -13,12 +13,12 @@ public final class BiometricRules {
         Map.entry(1, "Right thumb"), Map.entry(2, "Right index"), Map.entry(3, "Right middle"), Map.entry(4, "Right ring"), Map.entry(5, "Right little"),
         Map.entry(6, "Left thumb"), Map.entry(7, "Left index"), Map.entry(8, "Left middle"), Map.entry(9, "Left ring"), Map.entry(10, "Left little"));
 
-    /** A capture below this quality (0 to 100, as an NFIQ2-style score) is refused and the finger is scanned again (Settings > System > Policies). */
+    /** A capture below this quality (0 to 100, as an NFIQ2-style score) is refused and the finger is scanned again (Settings > Policies). */
     public static int minQuality() {
         return ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.FINGERPRINT_MIN_QUALITY);
     }
 
-    /** Two templates scoring at least this (0 to 1) are the same finger (Settings > System > Policies). */
+    /** Two templates scoring at least this (0 to 1) are the same finger (Settings > Policies). */
     public static double matchThreshold() {
         return ph.coop.core.config.Policies.decimalNow(ph.coop.core.config.Policies.FINGERPRINT_MATCH).doubleValue();
     }

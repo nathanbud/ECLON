@@ -157,7 +157,7 @@ class TimeDepositAccrualController {
         Group g = group(in.group());
         LocalDate to = periodEnd(g, in.to());
         List<Integer> wanted = in.types() == null || in.types().isEmpty() ? run.types(g) : in.types();
-        if (wanted.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "No time deposit type is named " + (g == Group.LOCK_IN ? "Lock In" : "Short Term") + ", so there is nothing to accrue. An administrator names the types in Settings > System > Policies.");
+        if (wanted.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "No time deposit type is named " + (g == Group.LOCK_IN ? "Lock In" : "Short Term") + ", so there is nothing to accrue. An administrator names the types in Settings > Policies.");
         if (!run.types(g).containsAll(wanted)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Those types do not belong to this kind of accrual.");
         String expense = run.expenseAccount("the time deposit accrual");
         return tx.execute((st) -> {

@@ -128,7 +128,7 @@ const FOLD_KEY = 'policies.menu.folded'
 const COLUMNS = { xs: '1fr', md: 'minmax(0, 1.25fr) minmax(0, 1.2fr) 150px 92px' }
 
 /**
- * Settings > System > Policies: the ledger accounts, account types, fees, limits and switches the application follows, chosen per cooperative. An account
+ * Settings > Policies: the ledger accounts, account types, fees, limits and switches the application follows, chosen per cooperative. An account
  * or type is never assumed: until one is chosen, what needs it is refused with directions here. Accounts, types, fees and rates take effect once a
  * second administrator approves; system switches are for super administrators. Every change carries a reason and is in the audit log.
  * Laid out as Reports is: a side menu of the groups (folds to icons with \), a header with the area's tile, and a card per group.

@@ -16,7 +16,7 @@ import java.util.Set;
  */
 final class PasswordPolicy {
 
-    /** The shortest password allowed, at least 8 (Settings > System > Policies). */
+    /** The shortest password allowed, at least 8 (Settings > Policies). */
     static int minLength() {
         return Math.max(8, ph.coop.core.config.Policies.numberNow(ph.coop.core.config.Policies.PASSWORD_MIN_LENGTH));
     }

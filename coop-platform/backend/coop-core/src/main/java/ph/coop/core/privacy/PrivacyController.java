@@ -3,8 +3,8 @@ package ph.coop.core.privacy;
 import static ph.coop.core.web.ApiErrors.bad;
 import static ph.coop.core.web.ApiErrors.notFound;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -178,7 +178,7 @@ public class PrivacyController {
     private String write(Object o) {
         try {
             return json.writeValueAsString(o);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
     }

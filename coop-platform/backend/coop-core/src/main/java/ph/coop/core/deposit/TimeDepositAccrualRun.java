@@ -17,7 +17,7 @@ import ph.coop.core.deposit.SavingsInterest.Movement;
  * type 52; documentation/time-deposit-accrual-map.md). Read only. Lock In types are accrued every month end ("Normal Accrual"); Short Term types
  * once a year on 12/31 for the whole year ("End of Period Accrual"). A certificate earns, for each day of the period it holds money (the end-of-day balance of
  * ledger event 11, the placement day counted), balance x its own rate / 100 / 360; the total is rounded half up to the cent. Which types are which, and the
- * expense account, are the cooperative's policies (Settings > System > Policies).
+ * expense account, are the cooperative's policies (Settings > Policies).
  */
 @Component
 public class TimeDepositAccrualRun {
