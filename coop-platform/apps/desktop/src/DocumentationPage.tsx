@@ -82,7 +82,7 @@ const SHORTCUTS: { area: string; rows: [string, string][] }[] = [
     area: 'Loan Module',
     rows: [
       ['Alt+L', 'Open the Loan Module menu in the title bar: New loan application, Find loan applications, which waiting applications the list shows (all, waiting for deductions, to verify, to approve), and Loan Setup for administrators.'],
-      [`${MOD}F`, 'Find loan applications: a pop-up to look up applications by status (new, verified, approved and waiting for release, released, disapproved, cancelled), by Control No. or Doc No. (part of the document number, or the release voucher\u2019s control number) and by date, from and to; any filter may be left empty. Press Search or Enter; click a result to open it. Shows the newest 200. The Find button and the Loan Module menu do the same.'],
+      [`${MOD}F`, 'Find loan applications: a pop-up to look up applications by status (new, verified, approved and waiting for release, released, disapproved, cancelled), by Control No. or Doc No. (part of the document number, or the release voucher\u2019s control number), by member name (each word typed is looked for in the last, first or middle name) and by date, from and to; any filter may be left empty. Press Search or Enter; click a result to open it. Shows the newest 200. The Find button and the Loan Module menu do the same.'],
       [`${MOD}N`, 'New loan application: opens the loan application window, the same as the New loan application button (when you may do 1 · Profiling). Does nothing while a dialog or menu is open.'],
     ],
   },

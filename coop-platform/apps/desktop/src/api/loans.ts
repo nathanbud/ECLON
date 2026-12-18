@@ -125,8 +125,8 @@ export async function getDisclosurePdf(applicationId: number): Promise<Blob> {
   return res.blob()
 }
 
-/** Find loan applications (Loan Module, Ctrl+F); every filter may be empty. Status: new, verified, approved, released, disapproved or cancelled. */
-export interface LoanSearch { status: string; number: string; from: string; to: string }
+/** Find loan applications (Loan Module, Ctrl+F); every filter may be empty; name: every word in the member's last, first or middle name. Status: new, verified, approved, released, disapproved or cancelled. */
+export interface LoanSearch { status: string; number: string; name: string; from: string; to: string }
 export function searchLoanApplications(s: LoanSearch) {
   const q = new URLSearchParams()
   for (const [k, v] of Object.entries(s)) if (v) q.set(k, v)

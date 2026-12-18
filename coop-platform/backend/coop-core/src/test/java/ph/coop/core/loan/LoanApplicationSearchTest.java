@@ -52,18 +52,27 @@ class LoanApplicationSearchTest {
     void findsAnApplicationByItsDocNoStatusAndDate() {
         String day = String.valueOf(app.get("TR_DATE")).substring(0, 10);
         String status = switch (((Number) app.get("STATUSID")).intValue()) { case 1 -> "new"; case 2 -> "verified"; case 4 -> "disapproved"; default -> "cancelled"; };
-        var found = workflow.search(status, String.valueOf(app.get("DOC_NO")).trim(), day, day, staff);
+        var found = workflow.search(status, String.valueOf(app.get("DOC_NO")).trim(), null, day, day, staff);
         assertTrue(found.items().stream().anyMatch((i) -> i.id() == id()), "the application is found by everything at once");
         assertTrue(found.items().stream().allMatch((i) -> i.status() == ((Number) app.get("STATUSID")).intValue()), "only that status");
 
         String other = status.equals("new") ? "verified" : "new";
-        assertTrue(workflow.search(other, String.valueOf(app.get("DOC_NO")).trim(), null, null, staff).items().stream().noneMatch((i) -> i.id() == id()), "not under another status");
-        assertTrue(workflow.search(null, null, "2999-01-01", null, staff).items().isEmpty(), "nothing dated in the future");
+        assertTrue(workflow.search(other, String.valueOf(app.get("DOC_NO")).trim(), null, null, null, staff).items().stream().noneMatch((i) -> i.id() == id()), "not under another status");
+        assertTrue(workflow.search(null, null, null, "2999-01-01", null, staff).items().isEmpty(), "nothing dated in the future");
+    }
+
+    @Test
+    void findsItByTheMembersNameInAnyOrderAndCase() {
+        Map<String, Object> m = jdbc.queryForMap("SELECT k.LName, k.FName FROM loanapp a JOIN client k ON k.ClientIDBrCode = a.BR_CODE AND k.ClientID = a.CLIENTID WHERE a.ID = ? AND a.BR_CODE = (SELECT AccessBR_CODE FROM access WHERE AccessUserName = ? LIMIT 1)", id(), staff.getName());
+        String typed = (String.valueOf(m.get("FName")).trim() + ", " + String.valueOf(m.get("LName")).trim()).toLowerCase(); // first name first, lower case, a comma
+        var found = workflow.search(null, null, typed, null, null, staff);
+        assertTrue(found.items().stream().anyMatch((i) -> i.id() == id()), "found by " + typed);
+        assertTrue(workflow.search(null, null, typed + " zzqxnobody", null, null, staff).items().isEmpty(), "every word must match");
     }
 
     @Test
     void anEmptySearchListsTheNewestUpToTheCap() {
-        var found = workflow.search(null, null, null, null, staff);
+        var found = workflow.search(null, null, null, null, null, staff);
         assertTrue(found.items().size() <= LoanApplicationWorkflowController.FOUND_MAX);
         assertTrue(!found.items().isEmpty());
         for (int i = 1; i < found.items().size(); i++) assertTrue(found.items().get(i - 1).id() > found.items().get(i).id(), "newest first");
@@ -71,8 +80,8 @@ class LoanApplicationSearchTest {
 
     @Test
     void refusesAWrongStatusOrDates() {
-        assertEquals(400, assertThrows(ResponseStatusException.class, () -> workflow.search("lost", null, null, null, staff)).getStatusCode().value());
-        assertEquals(400, assertThrows(ResponseStatusException.class, () -> workflow.search(null, null, "2026-12-31", "2026-01-01", staff)).getStatusCode().value());
-        assertEquals(400, assertThrows(ResponseStatusException.class, () -> workflow.search(null, null, "18/12/2026", null, staff)).getStatusCode().value());
+        assertEquals(400, assertThrows(ResponseStatusException.class, () -> workflow.search("lost", null, null, null, null, staff)).getStatusCode().value());
+        assertEquals(400, assertThrows(ResponseStatusException.class, () -> workflow.search(null, null, null, "2026-12-31", "2026-01-01", staff)).getStatusCode().value());
+        assertEquals(400, assertThrows(ResponseStatusException.class, () -> workflow.search(null, null, null, "18/12/2026", null, staff)).getStatusCode().value());
     }
 }

@@ -224,12 +224,14 @@ public class LoanApplicationWorkflowController {
 
     /**
      * Find loan applications (Loan Module, Ctrl+F), of the person's own branch, by any of: status (new, verified, approved = waiting for release,
-     * released, disapproved, cancelled), a Control No. or Doc No. (part of the document number, or the release voucher's control number) and the
+     * released, disapproved, cancelled), a Control No. or Doc No. (part of the document number, or the release voucher's control number), the member's
+     * name (every word typed found in the last, first or middle name, any case) and the
      * application's date, from and to. Every filter may be left out; read only.
      */
     @GetMapping("/search")
     public Found search(@org.springframework.web.bind.annotation.RequestParam(required = false) String status,
                         @org.springframework.web.bind.annotation.RequestParam(required = false) String number,
+                        @org.springframework.web.bind.annotation.RequestParam(required = false) String name,
                         @org.springframework.web.bind.annotation.RequestParam(required = false) String from,
                         @org.springframework.web.bind.annotation.RequestParam(required = false) String to, Authentication auth) {
         Staff s = staff(auth.getName());
@@ -257,6 +259,14 @@ public class LoanApplicationWorkflowController {
             args.add("%" + n.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
             if (n.matches("\\d{1,15}")) { where.append(" OR a.TR_CTLNO = ?"); args.add(Long.parseLong(n)); }
             where.append(")");
+        }
+        String nm = name == null ? "" : name.trim();
+        if (nm.length() > 80) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The member's name is at most 80 characters; nothing was searched.");
+        for (String w : nm.split("[\\s,]+")) {
+            if (w.isEmpty()) continue;
+            String like = "%" + w.toLowerCase(java.util.Locale.ROOT).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+            where.append(" AND (LOWER(k.LName) LIKE ? OR LOWER(k.FName) LIKE ? OR LOWER(k.MName) LIKE ?)");
+            args.add(like); args.add(like); args.add(like);
         }
         if (fromDay != null) { where.append(" AND a.TR_DATE >= ?"); args.add(java.sql.Date.valueOf(fromDay)); }
         if (toDay != null) { where.append(" AND a.TR_DATE < ?"); args.add(java.sql.Date.valueOf(toDay.plusDays(1))); }
