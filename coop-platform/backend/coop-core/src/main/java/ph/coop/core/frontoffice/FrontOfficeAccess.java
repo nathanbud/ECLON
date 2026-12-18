@@ -44,7 +44,7 @@ public class FrontOfficeAccess {
     /** Every type the window handles. */
     public static final Set<Integer> ALL_TYPES = TABS.stream().flatMap((t) -> t.types().stream()).collect(Collectors.toUnmodifiableSet());
 
-    /** What one person may do. `all` is true for the bootstrap administrator, who is not in the legacy user list. */
+    /** What one person may do. `all` is true for a super administrator and for the bootstrap administrator, who is not in the legacy user list. */
     record Perms(boolean access, boolean all, int branch, int userId, Map<Integer, boolean[]> byType) {
         boolean canFind(int type) { return access && (all || (byType.containsKey(type) && byType.get(type)[0])); }
         boolean canNew(int type) { return access && (all || (byType.containsKey(type) && byType.get(type)[1])); }
@@ -64,7 +64,9 @@ public class FrontOfficeAccess {
         Map<Integer, boolean[]> byType = new HashMap<>();
         jdbc.query("SELECT TR_CODE, CAN_FIND, CAN_NEW FROM access_trans WHERE BR_CODE = ? AND USERID = ?",
             (rs) -> { byType.put(rs.getInt(1), new boolean[] {rs.getInt(2) == 1, rs.getInt(3) == 1}); }, r[0], r[1]);
-        return new Perms(r[2] == 1, false, r[0], r[1], byType);
+        // a super administrator may do every type, whatever their own rows say
+        boolean superAdmin = auth.getAuthorities().stream().anyMatch((a) -> "ROLE_SUPERADMIN".equals(a.getAuthority()));
+        return new Perms(superAdmin || r[2] == 1, superAdmin, r[0], r[1], byType);
     }
 
     /** Whether the person may create this type of transaction (New on it), for screens outside the front office that say who may do what. */

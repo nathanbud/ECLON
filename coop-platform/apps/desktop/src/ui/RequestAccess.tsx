@@ -1,11 +1,12 @@
 import { Box, Button, Typography } from '@mui/material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { FiSend } from 'react-icons/fi'
 import { askAccess, cancelAccessRequest, getMyAccessRequests, type AccessRequest } from '../api'
 import { ReasonDialog } from '../appleUi'
 import { fmtDate } from '../profile/format'
 import { notify, notifyError } from './notices'
+import { SessionCtx } from '../sessionContext'
 
 /** 12/04/2026 09:05 */
 const when = (iso: string | null) => (iso ? `${fmtDate(iso)} ${iso.slice(11, 16)}` : '')
@@ -58,6 +59,9 @@ export function RequestAccess({ kind, trCode = null, roles = null, what, onAskin
     onError: notifyError,
   })
 
+  // a super administrator has every right: nothing to ask for (a request left from before can still be withdrawn below)
+  const superAdmin = useContext(SessionCtx)?.roles.some((r) => r.replace('ROLE_', '') === 'SUPERADMIN') ?? false
+  if (superAdmin && latest?.status !== 'PENDING') return null
   if (latest?.status === 'PENDING') {
     return (
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mt: inline ? 0 : 0.5 }}>

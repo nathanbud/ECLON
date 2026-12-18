@@ -168,6 +168,17 @@ public class SecurityConfig {
         return p;
     }
 
+    /**
+     * A super administrator may do everything: every role that can be given, and member editing, so no check ever sends them to Request access.
+     * Rules about people (nobody approves their own work, nobody changes their own account) still apply: they compare names, not roles.
+     */
+    static List<GrantedAuthority> superAdminAuthorities() {
+        List<GrantedAuthority> all = new ArrayList<>(List.of(new SimpleGrantedAuthority("ROLE_USER"), new SimpleGrantedAuthority("ROLE_ADMIN"),
+            new SimpleGrantedAuthority("ROLE_SUPERADMIN"), new SimpleGrantedAuthority("PERM_MEMBER_EDIT"), new SimpleGrantedAuthority("PERM_MEMBER_IMAGES")));
+        ph.coop.core.security.UserAccountController.GRANTABLE_ROLES.stream().sorted().forEach((r) -> all.add(new SimpleGrantedAuthority("ROLE_" + r)));
+        return all;
+    }
+
     @Bean
     PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
@@ -181,7 +192,7 @@ public class SecurityConfig {
         return (username) -> {
             // A fresh object each time: Spring wipes the password from the user it authenticated, so a shared one
             // would stop working after the first sign-in.
-            if (username.equals(devUser)) return User.withUsername(devUser).password(devHash).roles("ADMIN", "SUPERADMIN").accountLocked(attempts.isLocked(devUser)).build();
+            if (username.equals(devUser)) return User.withUsername(devUser).password(devHash).authorities(superAdminAuthorities()).accountLocked(attempts.isLocked(devUser)).build();
             List<UserDetails> found = jdbc.query("""
                     SELECT a.AccessUserName, c.password_hash, a.AccessLevel, a.AccessCanEditClient, c.must_change, c.expires_at, a.AccessCanEditClientImages,
                            a.AccessIsDisabled
@@ -194,7 +205,7 @@ public class SecurityConfig {
                     roles.add(new SimpleGrantedAuthority("ROLE_USER"));
                     String level = rs.getString(3);
                     if ("ADMIN".equalsIgnoreCase(level) || "SUPERADMIN".equalsIgnoreCase(level)) roles.add(new SimpleGrantedAuthority("ROLE_ADMIN"));
-                    if ("SUPERADMIN".equalsIgnoreCase(level)) roles.add(new SimpleGrantedAuthority("ROLE_SUPERADMIN"));
+                    if ("SUPERADMIN".equalsIgnoreCase(level)) roles.addAll(superAdminAuthorities());
                     if (rs.getInt(4) == 1) roles.add(new SimpleGrantedAuthority("PERM_MEMBER_EDIT"));
                     if (rs.getInt(7) == 1) roles.add(new SimpleGrantedAuthority("PERM_MEMBER_IMAGES"));
                     String name = rs.getString(1); // the name as stored, whatever case was typed

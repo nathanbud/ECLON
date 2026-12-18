@@ -82,6 +82,15 @@ class AccessRequestFlowTest {
         assertEquals(2, requests.mine(teller).stream().filter((r) -> "APPROVED".equals(r.status())).count());
     }
 
+    @Test void aSuperAdministratorHasNothingToRequest() {
+        assumeTrue(db.tableExists("ecis_access_request"), "V066 has not been run");
+        user("itest_super", "SUPERADMIN");
+        Authentication sup = new TestingAuthenticationToken("itest_super", null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ROLE_SUPERADMIN")));
+        var e = assertThrows(ResponseStatusException.class, () -> requests.ask(new AccessRequestController.Request("TRANSACTION", 10, "I take loan payments at the window"), sup));
+        assertEquals(409, e.getStatusCode().value());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_access_request WHERE username = 'itest_super'", Integer.class), "nothing was stored");
+    }
+
     @Test void aDepartmentIsTheOneTheAdministratorChoosesAndFrontOfficeOnlySwitchesOn() {
         assumeTrue(db.tableExists("ecis_access_request"), "V066 has not been run");
         user("itest_req", "USER");

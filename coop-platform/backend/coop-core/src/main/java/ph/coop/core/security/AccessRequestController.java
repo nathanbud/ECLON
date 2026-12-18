@@ -79,6 +79,9 @@ class AccessRequestController {
         requireTable();
         String problem = AccessRequestRules.requestProblem(req.kind(), req.trCode(), req.roles(), req.reason());
         if (problem != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, problem);
+        if (auth.getAuthorities().stream().anyMatch((a) -> "ROLE_SUPERADMIN".equals(a.getAuthority())))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A super administrator already has every right, so there is nothing to request and nothing was sent. "
+                + "A department or a cash drawer is part of the account, not a right: another super administrator sets it in Settings > Users.");
         String me = auth.getName();
         List<Object[]> person = jdbc.query("SELECT AccessBR_CODE, AccessID, COALESCE(AccessTellerNumber, 0), COALESCE(AccessIsHeadCashier, 0), AccessCurrAssign,"
             + " COALESCE(AccessDepartment, 0), COALESCE(AccessCanAccessFrontOffice, 0) FROM access WHERE AccessUserName = ? LIMIT 1",
