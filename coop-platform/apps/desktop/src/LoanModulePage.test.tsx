@@ -9,10 +9,12 @@ const perms = vi.fn()
 const openWindow = vi.fn(() => true)
 vi.mock('./detachedWindow', async (orig) => ({ ...(await orig<typeof import('./detachedWindow')>()), openLoanApplicationWindow: () => openWindow() }))
 const waiting = vi.fn(() => Promise.resolve([] as unknown[]))
+const search = vi.fn()
 vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
   getLoanAppPermissions: () => perms(),
   getLoanApplications: () => waiting(),
+  searchLoanApplications: (q: unknown) => search(q),
   getLoanApplication: async () => ({ item: ((await waiting()) as unknown[])[0], lines: [{ account: '1-21-1', title: 'Loans receivable', description: 'Loan principal', amount: 100000 }, { account: '1-11-1', title: null, description: 'Cash', amount: -100000 }], totalDeductions: 0, netProceeds: 100000, problems: [], boardApproval: false, dosri: null, reviews: [], reviewsAvailable: true, securities: [], lienNeeded: false, securitiesAvailable: true, history: [{ step: 'Encoded', by: 'Jb Ferrer', at: '2099-04-24 09:15:00' }, { step: 'Verified', by: 'Ana Cruz', at: '2099-04-24 10:02:00' }] }),
   getNetProceedsTo: () => Promise.resolve(null),
 }))
@@ -24,7 +26,7 @@ function show() {
 }
 
 describe('Loan Module', () => {
-  beforeEach(() => { perms.mockReset(); openWindow.mockClear(); waiting.mockImplementation(() => Promise.resolve([])) })
+  beforeEach(() => { perms.mockReset(); openWindow.mockClear(); search.mockReset(); waiting.mockImplementation(() => Promise.resolve([])) })
 
   it('starts applications and lists them through approval, and sends the release to Front Office', async () => {
     perms.mockResolvedValue({ canAdd: true, canDeduct: true, canVerify: false, canApprove: false })
@@ -160,6 +162,36 @@ describe('Loan Module', () => {
     expect(button).toHaveTextContent('Ctrl+N')
     await userEvent.keyboard('{Control>}n{/Control}')
     expect(openWindow).toHaveBeenCalledOnce()
+  })
+
+  it('finds loan applications with Ctrl+F by status, number and dates, and opens the one clicked', async () => {
+    perms.mockResolvedValue({ canAdd: false, canDeduct: false, canVerify: true, canApprove: false })
+    search.mockResolvedValue({ items: [{ id: 9, documentNo: 'D9', clientId: 4, clientName: 'Member 4', typeCode: 21, typeName: 'Salary loan', refNo: 9, amount: 7000, terms: 12, status: 5,
+      statusName: 'Cancelled', encodedByName: 'Ana', date: '2026-12-01', voucherYear: null, voucherControlNo: null, branchCode: 1, waitingForDeductions: false }], more: false })
+    show()
+    await screen.findByRole('button', { name: 'Find' })
+    await userEvent.keyboard('{Control>}f{/Control}')
+    const dialog = await screen.findByRole('dialog', { name: 'Find loan applications' })
+    await userEvent.click(within(dialog).getByRole('combobox', { name: 'Status' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Cancelled' }))
+    await userEvent.type(within(dialog).getByLabelText('Control No. / Doc No.'), ' D9 ')
+    await userEvent.type(within(dialog).getByLabelText('From'), '2026-12-01')
+    await userEvent.type(within(dialog).getByLabelText('To'), '2026-12-31{Enter}')
+    expect(search).toHaveBeenCalledWith({ status: 'cancelled', number: 'D9', from: '2026-12-01', to: '2026-12-31' })
+    await userEvent.click(await within(dialog).findByRole('row', { name: /Open loan application D9/ }))
+    expect(openWindow).toHaveBeenCalledOnce()
+  })
+
+  it('refuses a To date before the From date', async () => {
+    perms.mockResolvedValue({ canAdd: true, canDeduct: false, canVerify: false, canApprove: false })
+    show()
+    await userEvent.click(await screen.findByRole('button', { name: 'Find' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Find loan applications' })
+    await userEvent.type(within(dialog).getByLabelText('From'), '2026-12-31')
+    await userEvent.type(within(dialog).getByLabelText('To'), '2026-12-01')
+    expect(within(dialog).getByText('Before the From date')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Search' })).toBeDisabled()
+    expect(search).not.toHaveBeenCalled()
   })
 
   it('does nothing on Ctrl+N without Profiling', async () => {

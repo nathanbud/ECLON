@@ -2,13 +2,14 @@ import { Box, Button, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { FiCheckCircle, FiFilePlus, FiLock } from 'react-icons/fi'
+import { FiCheckCircle, FiFilePlus, FiLock, FiSearch } from 'react-icons/fi'
 import { getLoanAppPermissions, getLoanApplications, type LoanAppPermissions } from './api'
 import { openLoanApplicationWindow, openLoanSetupWindow } from './detachedWindow'
 import { appBackground } from './glass'
 import LoanApplicationDialog from './LoanApplicationDialog'
+import { LoanFindDialog } from './LoanFindDialog'
 import { LoanApplicationsPanel } from './LoanApplicationsPanel'
-import { FILTERS, LoanMenu, NEW_LOAN_SHORTCUT, type LoanFilter } from './LoanMenu'
+import { FILTERS, FIND_LOAN_SHORTCUT, LoanMenu, NEW_LOAN_SHORTCUT, type LoanFilter } from './LoanMenu'
 import { useMe } from './session'
 import { ToolbarPortal } from './toolbarSlot'
 import { RADIUS, SURFACE_RADIUS } from './theme'
@@ -45,6 +46,7 @@ export default function LoanModulePage() {
   const anyStep = !p || p.canAdd || p.canDeduct || p.canVerify || p.canApprove
   // The form opens in a window of its own; inside a browser that cannot open one, it opens here instead.
   const [inline, setInline] = useState(false)
+  const [finding, setFinding] = useState(false)
   const start = () => { if (!openLoanApplicationWindow({})) setInline(true) }
   const mayStart = p == null || p.canAdd
   const me = useMe()
@@ -52,17 +54,21 @@ export default function LoanModulePage() {
   // the same list the panel shows (one request, shared through the query cache), for the counts in the menu
   const list = useQuery({ queryKey: ['loan-applications'], queryFn: getLoanApplications, refetchInterval: 30_000, retry: false, enabled: anyStep })
   const counts = list.data ? Object.fromEntries(FILTERS.map((f) => [f.key, list.data!.filter(f.test).length])) as Record<LoanFilter, number> : null
-  // Ctrl+N (⌘N on a Mac) starts a new application, as it starts a new member on Member Profile. Not while a dialog or menu is open.
+  // Ctrl+N (⌘N on a Mac) starts a new application, as it starts a new member on Member Profile; Ctrl+F (⌘F) finds applications instead of the browser's
+  // find. Not while a dialog or menu is open.
   const startRef = useRef(start)
   startRef.current = start
   const mayRef = useRef(mayStart)
   mayRef.current = mayStart
+  const anyRef = useRef(anyStep)
+  anyRef.current = anyStep
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (!(isMac ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'n' || e.repeat) return
+      const key = e.key.toLowerCase()
+      if (!(isMac ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey || (key !== 'n' && key !== 'f') || e.repeat) return
       if (document.querySelector('.MuiModal-root:not(.MuiModal-hidden), [role="dialog"], [role="listbox"], [role="menu"]')) return
-      e.preventDefault() // the browser would open a new window of its own
-      if (mayRef.current) startRef.current()
+      e.preventDefault() // the browser would open a new window, or its own find bar
+      if (key === 'f') { if (anyRef.current) setFinding(true) } else if (mayRef.current) startRef.current()
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
@@ -71,7 +77,7 @@ export default function LoanModulePage() {
   return (
     <Box component="main" sx={(t) => ({ minHeight: 'calc(100dvh - 44px)', p: { xs: 2, md: 3 }, background: appBackground(t) })}>
       <ToolbarPortal>
-        <LoanMenu onNew={start} mayNew={mayStart} filter={filter} onFilter={setFilter} counts={counts}
+        <LoanMenu onNew={start} mayNew={mayStart} onFind={() => setFinding(true)} filter={filter} onFilter={setFilter} counts={counts}
           onLoanSetup={me.admin ? () => { void openLoanSetupWindow('types') } : undefined} />
       </ToolbarPortal>
       <Box sx={{ maxWidth: 1100, mx: 'auto' }}>
@@ -84,6 +90,11 @@ export default function LoanModulePage() {
             New loan application
             <Box component="kbd" aria-hidden sx={{ ml: 1, px: 0.6, borderRadius: `${RADIUS}px`, fontSize: 11, fontFamily: 'inherit', bgcolor: 'rgba(255,255,255,0.22)' }}>{NEW_LOAN_SHORTCUT}</Box>
           </Button>
+          {anyStep && (
+            <Button variant="outlined" startIcon={<FiSearch />} onClick={() => setFinding(true)} aria-keyshortcuts={isMac ? 'Meta+F' : 'Control+F'} title={`Find loan applications (${FIND_LOAN_SHORTCUT})`}>
+              Find
+            </Button>
+          )}
         </Box>
 
         <Box component="ol" aria-label="Loan steps" sx={{ listStyle: 'none', p: 0, m: 0, mb: 2, display: 'grid', gap: 1, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(5, 1fr)' } }}>
@@ -120,6 +131,7 @@ export default function LoanModulePage() {
         {anyStep && <LoanApplicationsPanel full filter={filter} onFilter={setFilter} onShowAll={() => setFilter('all')} />}
       </Box>
       {inline && <LoanApplicationDialog onClose={() => setInline(false)} />}
+      <LoanFindDialog open={finding} onClose={() => setFinding(false)} />
     </Box>
   )
 }

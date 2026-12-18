@@ -125,6 +125,14 @@ export async function getDisclosurePdf(applicationId: number): Promise<Blob> {
   return res.blob()
 }
 
+/** Find loan applications (Loan Module, Ctrl+F); every filter may be empty. Status: new, verified, approved, released, disapproved or cancelled. */
+export interface LoanSearch { status: string; number: string; from: string; to: string }
+export function searchLoanApplications(s: LoanSearch) {
+  const q = new URLSearchParams()
+  for (const [k, v] of Object.entries(s)) if (v) q.set(k, v)
+  return getJson<{ items: LoanApplicationItem[]; more: boolean }>(`/api/loan-applications/search?${q}`)
+}
+
 /** The release voucher as the printed Cash Voucher (letterhead, lines, disbursed amount in words, signatures), for signing at release. */
 export async function getLoanReleaseVoucherPdf(year: number, controlNo: number): Promise<Blob> {
   const res = await http(`/api/front-office/loan-releases/${year}/${controlNo}/pdf`)

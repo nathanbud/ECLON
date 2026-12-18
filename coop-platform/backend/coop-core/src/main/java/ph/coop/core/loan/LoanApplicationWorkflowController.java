@@ -39,7 +39,8 @@ public class LoanApplicationWorkflowController {
     private final LoanReviews reviews;
     private final LoanSecurities securities;
 
-    private static final int LOAN_CLASS = 12, NEW = 1, VERIFIED = 2, APPROVED = 3, MODULE = 2, VOUCHER = 21, PENDING = 2;
+    private static final int LOAN_CLASS = 12, NEW = 1, VERIFIED = 2, APPROVED = 3, DISAPPROVED = 4, CANCELLED = 5, MODULE = 2, VOUCHER = 21, PENDING = 2;
+    static final int FOUND_MAX = 200;
 
     /**
      * An application as the lists show it. For an approved one, approvedOn is the day it was approved and releaseStatus where its release voucher
@@ -163,7 +164,7 @@ public class LoanApplicationWorkflowController {
         // The release voucher's number is set when the application is approved; it was dated that day, which gives its year.
         Number ctl = st == APPROVED ? (Number) rs.getObject(13) : null;
         return new Item(rs.getLong(1), rs.getString(2), rs.getInt(3), rs.getString(4), rs.getInt(5), rs.getString(6), rs.getInt(7), rs.getBigDecimal(8), rs.getInt(9), st,
-            st == NEW ? "New" : st == VERIFIED ? "Verified" : st == APPROVED ? "Approved" : "Status " + st, rs.getString(12), String.valueOf(rs.getDate(11)),
+            st == NEW ? "New" : st == VERIFIED ? "Verified" : st == APPROVED ? "Approved" : st == DISAPPROVED ? "Disapproved" : st == CANCELLED ? "Cancelled" : "Status " + st, rs.getString(12), String.valueOf(rs.getDate(11)),
             ctl == null ? null : rs.getDate(14).toLocalDate().getYear(), ctl == null ? null : ctl.longValue(), rs.getInt(15), rs.getInt(16) > 0,
             st == APPROVED && rs.getDate(14) != null ? rs.getDate(14).toLocalDate().toString() : null, null, null, rs.getString(17), rs.getString(18));
     }
@@ -216,6 +217,69 @@ public class LoanApplicationWorkflowController {
             if (!released || (r.releasedOn() != null && !LocalDate.parse(r.releasedOn()).isBefore(releasedSince))) out.add(r);
         }
         return out;
+    }
+
+    /** What Find returns: at most {@link #FOUND_MAX} applications, newest first; more is true when there were others. */
+    public record Found(List<Item> items, boolean more) {}
+
+    /**
+     * Find loan applications (Loan Module, Ctrl+F), of the person's own branch, by any of: status (new, verified, approved = waiting for release,
+     * released, disapproved, cancelled), a Control No. or Doc No. (part of the document number, or the release voucher's control number) and the
+     * application's date, from and to. Every filter may be left out; read only.
+     */
+    @GetMapping("/search")
+    public Found search(@org.springframework.web.bind.annotation.RequestParam(required = false) String status,
+                        @org.springframework.web.bind.annotation.RequestParam(required = false) String number,
+                        @org.springframework.web.bind.annotation.RequestParam(required = false) String from,
+                        @org.springframework.web.bind.annotation.RequestParam(required = false) String to, Authentication auth) {
+        Staff s = staff(auth.getName());
+        if (!s.anyStep()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You may not work on loan applications, so you cannot look them up. An administrator can give the steps in Settings > Users.");
+        String st = status == null ? "" : status.trim().toLowerCase(java.util.Locale.ROOT);
+        Integer code = switch (st) {
+            case "" -> null;
+            case "new" -> NEW;
+            case "verified" -> VERIFIED;
+            case "approved", "released" -> APPROVED;
+            case "disapproved" -> DISAPPROVED;
+            case "cancelled" -> CANCELLED;
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown status \"" + status + "\". Choose one from the list; nothing was searched.");
+        };
+        LocalDate fromDay = day(from, "From"), toDay = day(to, "To");
+        if (fromDay != null && toDay != null && fromDay.isAfter(toDay))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The From date is after the To date. Swap them, then search again; nothing was searched.");
+        StringBuilder where = new StringBuilder(" WHERE a.BR_CODE = ?");
+        List<Object> args = new ArrayList<>(List.of(s.branch()));
+        if (code != null) { where.append(" AND a.STATUSID = ?"); args.add(code); }
+        String n = number == null ? "" : number.trim();
+        if (n.length() > 30) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The Control No. or Doc No. is at most 30 characters; nothing was searched.");
+        if (!n.isEmpty()) {
+            where.append(" AND (a.DOC_NO LIKE ?");
+            args.add("%" + n.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
+            if (n.matches("\\d{1,15}")) { where.append(" OR a.TR_CTLNO = ?"); args.add(Long.parseLong(n)); }
+            where.append(")");
+        }
+        if (fromDay != null) { where.append(" AND a.TR_DATE >= ?"); args.add(java.sql.Date.valueOf(fromDay)); }
+        if (toDay != null) { where.append(" AND a.TR_DATE < ?"); args.add(java.sql.Date.valueOf(toDay.plusDays(1))); }
+        // approved and released differ only in the release voucher, read per row; read past the cap so the filter still fills it
+        boolean split = "approved".equals(st) || "released".equals(st);
+        List<Item> rows = jdbc.query(itemSql() + where + " ORDER BY a.ID DESC LIMIT " + (split ? FOUND_MAX * 3 : FOUND_MAX + 1), (rs, i) -> item(rs), args.toArray());
+        List<Item> out = new ArrayList<>();
+        for (Item it : rows) {
+            Item r = release(it);
+            if (split && "released".equals(st) != "POSTED".equals(r.releaseStatus())) continue;
+            out.add(r);
+        }
+        boolean more = out.size() > FOUND_MAX;
+        return new Found(more ? out.subList(0, FOUND_MAX) : out, more);
+    }
+
+    private static LocalDate day(String text, String what) {
+        if (text == null || text.isBlank()) return null;
+        try {
+            return LocalDate.parse(text.trim());
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The " + what + " date must look like 2026-12-18; nothing was searched.");
+        }
     }
 
     @GetMapping("/{id}")

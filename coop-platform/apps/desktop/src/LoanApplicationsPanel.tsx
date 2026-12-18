@@ -15,28 +15,11 @@ import { NetProceedsChoice } from './LoanNetProceeds'
 import { notifyError } from './ui/notices'
 import { LoadingBlock } from './ui/Loading'
 import { DataGrid } from './ui/DataGrid'
-import type { GridColumn } from './ui/gridRules'
-import { memberNo } from './clients'
+import { LOAN_COLUMNS } from './loanColumns'
 import { APPROVED, isReleased, LOAN_SORTS, releaseWords, sortApplications, type LoanSort } from './loanSteps'
 
 const STALE_DAYS = 60
 
-/** The columns of the old system's list of loan applications (pics/design/loanapplication.png); Terms can be shown from Columns. */
-const COLUMNS: GridColumn<LoanApplicationItem>[] = [
-  { key: 'doc', label: 'Doc No.', value: (r) => r.documentNo, width: 110 },
-  { key: 'date', label: 'Date', type: 'date', value: (r) => r.date, width: 110 },
-  { key: 'member', label: 'Member ID', value: (r) => memberNo({ branchCode: r.branchCode, clientId: r.clientId }), width: 130 },
-  { key: 'name', label: 'Name', value: (r) => r.clientName ?? `Member ${r.clientId}`, width: 220 },
-  { key: 'type', label: 'Loan type', value: (r) => r.typeName ?? `Type ${r.typeCode}`, width: 180 },
-  { key: 'amount', label: 'Amount', type: 'money', value: (r) => r.amount, width: 130 },
-  { key: 'terms', label: 'Terms (months)', type: 'number', value: (r) => r.terms, width: 110, hidden: true },
-  { key: 'status', label: 'Status', value: (r) => releaseWords(r) ?? r.statusName, width: 170,
-    render: (r) => <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><LoanStepStatus application={r} /><Typography variant="body2" noWrap>{r.statusName}</Typography></Box> },
-  { key: 'encoded', label: 'Encoded by', value: (r) => r.encodedByName ?? '', width: 140 },
-  { key: 'approved', label: 'Approved by', value: (r) => r.approvedByName ?? '', width: 140 },
-  { key: 'ctl', label: 'Control No.', value: (r) => (r.voucherControlNo == null ? '' : String(r.voucherControlNo).padStart(8, '0')), width: 110 },
-  { key: 'dept', label: 'Department', value: (r) => r.department ?? '', width: 150 },
-]
 
 /**
  * Loan applications waiting for their deductions, to be verified or approved (Loan Module). Approving creates the release voucher, which is released in
@@ -112,7 +95,7 @@ export function LoanApplicationsPanel({ full, filter = 'all', onShowAll, onFilte
           <Button size="small" onClick={() => setShowOlder((v) => !v)}>{showOlder ? `Hide ${older} older than ${STALE_DAYS} days` : `Show ${older} older than ${STALE_DAYS} days`}</Button>
         </Box>
       )}
-      <DataGrid rows={rows} columns={COLUMNS} rowKey={(r) => String(r.id)} label="Loan applications waiting" maxHeight={full ? 560 : 220}
+      <DataGrid rows={rows} columns={LOAN_COLUMNS} rowKey={(r) => String(r.id)} label="Loan applications waiting" maxHeight={full ? 560 : 220}
         storageKey="loan-applications-waiting" exportName="Loan applications waiting"
         onRowClick={(r) => { setOpen(r); setCancelling(false); setDisapproving(false) }}
         rowLabel={(r) => `Open loan application ${r.documentNo} of ${r.clientName ?? `member ${r.clientId}`}`}

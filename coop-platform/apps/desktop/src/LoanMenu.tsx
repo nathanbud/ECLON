@@ -1,11 +1,12 @@
 import { Button, Divider, ListItemIcon, ListItemText, ListSubheader, Menu, MenuItem, Tooltip, Typography } from '@mui/material'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { FiCheck, FiChevronDown, FiFilePlus, FiSettings } from 'react-icons/fi'
+import { FiCheck, FiChevronDown, FiFilePlus, FiSearch, FiSettings } from 'react-icons/fi'
 import type { LoanApplicationItem } from './api'
 import { APPROVED, isReleased } from './loanSteps'
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
 export const NEW_LOAN_SHORTCUT = isMac ? '⌘N' : 'Ctrl+N'
+export const FIND_LOAN_SHORTCUT = isMac ? '⌘F' : 'Ctrl+F'
 
 /** Which applications the Loan Module lists: all still on their way, those at one step, or those released lately. */
 export type LoanFilter = 'all' | 'deductions' | 'verify' | 'approve' | 'release' | 'released'
@@ -28,8 +29,8 @@ const Shortcut = ({ children }: { children: ReactNode }) => (
  * The "Loan Module" menu in the title bar, like the Member Profile menu: start a new application (Ctrl+N), choose which waiting applications the
  * list shows, and, for administrators, open Loan Setup. Alt+L opens it.
  */
-export function LoanMenu({ onNew, mayNew, filter, onFilter, counts, onLoanSetup }: {
-  onNew: () => void; mayNew: boolean; filter: LoanFilter; onFilter: (f: LoanFilter) => void
+export function LoanMenu({ onNew, mayNew, onFind, filter, onFilter, counts, onLoanSetup }: {
+  onNew: () => void; mayNew: boolean; onFind: () => void; filter: LoanFilter; onFilter: (f: LoanFilter) => void
   counts: Record<LoanFilter, number> | null; onLoanSetup?: () => void
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
@@ -65,6 +66,11 @@ export function LoanMenu({ onNew, mayNew, filter, onFilter, counts, onLoanSetup 
           <ListItemIcon sx={{ minWidth: 32, fontSize: 15 }}><FiFilePlus /></ListItemIcon>
           {text('New loan application')}
           <Shortcut>{NEW_LOAN_SHORTCUT}</Shortcut>
+        </MenuItem>
+        <MenuItem onClick={() => { close(); onFind() }}>
+          <ListItemIcon sx={{ minWidth: 32, fontSize: 15 }}><FiSearch /></ListItemIcon>
+          {text('Find loan applications…')}
+          <Shortcut>{FIND_LOAN_SHORTCUT}</Shortcut>
         </MenuItem>
         <Divider />
         <ListSubheader sx={{ bgcolor: 'transparent' }}>Show in the list</ListSubheader>
