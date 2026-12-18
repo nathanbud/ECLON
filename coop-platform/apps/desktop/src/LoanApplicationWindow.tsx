@@ -4,7 +4,7 @@ import { Alert } from './ui/Alert'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import {
-  approveLoanApplication, cancelLoanApplication, disapproveLoanApplication, getDisclosurePdf, getLoanApplication, getLoanRelease, verifyLoanApplication,
+  approveLoanApplication, cancelLoanApplication, disapproveLoanApplication, getDisclosurePdf, getLoanApplication, getLoanRelease, getLoanReleaseVoucherPdf, verifyLoanApplication,
   type LoanApplicationDetail, getLoanAppPermissions, getLoanAppTemplate, getSavedInterest, saveLoanDeductions,
 } from './api'
 import { announceLoanApplicationSaved, closeThisWindow, FORM_SIZE, resizeThisWindow, SEARCH_SIZE } from './detachedWindow'
@@ -182,6 +182,12 @@ export default function LoanApplicationWindow() {
     onError: notifyError,
     meta: { done: (how: unknown) => (how === 'saved' ? 'The disclosure statement was saved as a PDF; open it to print.' : 'The disclosure statement is ready to print.') },
   })
+  // The release voucher as the printed Cash Voucher, for the member and the signatories to sign at release.
+  const printVoucher = useMutation({
+    mutationFn: () => getLoanReleaseVoucherPdf(vYear!, vCtl!).then((f) => printPdf(f, `cash-voucher-${vYear}-${vCtl}.pdf`)),
+    onError: notifyError,
+    meta: { done: (how: unknown) => (how === 'saved' ? 'The cash voucher was saved as a PDF; open it to print.' : 'The cash voucher is ready to print.') },
+  })
   const disclosure = appId != null && !waiting && !stopped && (
     <Button disabled={disclose.isPending} onClick={() => disclose.mutate()}>{disclose.isPending ? 'Preparing…' : 'Disclosure statement'}</Button>
   )
@@ -271,6 +277,7 @@ export default function LoanApplicationWindow() {
     page = (
       <StepPage title="Loan Release" hint="The money is released in Front Office > Disbursements (Loan releases waiting) by the people allowed to release it: the voucher is approved by one person and posted by another."
         actions={<>{endRow}{disclosure}
+          {v && <Button disabled={printVoucher.isPending} onClick={() => printVoucher.mutate()}>{printVoucher.isPending ? 'Preparing…' : 'Print voucher'}</Button>}
           {releaseStatus === 'WAITING FOR APPROVAL' && <Chip color="warning" variant="outlined" label="Waiting for release in Front Office" />}
           {releaseStatus === 'APPROVED' && <Chip color="warning" variant="outlined" label="Approved, waiting to be posted in Front Office" />}
           {releaseStatus === 'POSTED' && <Chip color="success" label={d?.item.releasedOn ? `Released on ${d.item.releasedOn}` : 'Released'} />}</>}>

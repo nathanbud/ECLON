@@ -126,6 +126,14 @@ class LoanReleasePostingTest {
     }
 
     @Test
+    void theCashVoucherPrintsFromTheStoredLinesAndIsLogged() {
+        var res = releases.pdf(2026, ctl, as(1));
+        byte[] pdf = res.getBody();
+        assertTrue(pdf != null && pdf.length > 1000 && new String(pdf, 0, 5, java.nio.charset.StandardCharsets.US_ASCII).equals("%PDF-"));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = 'loan.release.voucher.print' AND entity_id = ?", Integer.class, "1/2026/2/21/" + ctl));
+    }
+
+    @Test
     void theEncoderCannotApproveAndTheApproverCannotPost() {
         assertThrows(ResponseStatusException.class, () -> releases.approve(2026, ctl, as(0)));
         releases.approve(2026, ctl, as(1));

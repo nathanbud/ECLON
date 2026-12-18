@@ -195,7 +195,7 @@ public class AmortizationSchedulePrint {
     }
 
     /** The cooperative's name for printed documents: the report header, else the branding, else the configured name, else the office acronym. */
-    String coopName(String acronym) {
+    public String coopName(String acronym) {
         for (String sql : new String[] {"SELECT coop_name FROM coopsystem_report_header LIMIT 1", "SELECT coop_name FROM ecis_branding LIMIT 1"}) {
             try {
                 String n = desc(sql);

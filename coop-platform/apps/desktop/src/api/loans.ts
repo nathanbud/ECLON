@@ -125,6 +125,13 @@ export async function getDisclosurePdf(applicationId: number): Promise<Blob> {
   return res.blob()
 }
 
+/** The release voucher as the printed Cash Voucher (letterhead, lines, disbursed amount in words, signatures), for signing at release. */
+export async function getLoanReleaseVoucherPdf(year: number, controlNo: number): Promise<Blob> {
+  const res = await http(`/api/front-office/loan-releases/${year}/${controlNo}/pdf`)
+  if (!res.ok) throw new Error(await errorFrom(res))
+  return res.blob()
+}
+
 export interface LoanApplicationItem { id: number; documentNo: string; clientId: number; clientName: string | null; typeCode: number; typeName: string | null; refNo: number; amount: number; terms: number; status: number; statusName: string; encodedByName: string | null; date: string; voucherYear: number | null; voucherControlNo: number | null; branchCode: number; waitingForDeductions: boolean
   /** Approved applications only (missing from an older server): the day approved, where the release voucher stands, and the day it was released. */
   approvedOn?: string | null; releaseStatus?: 'WAITING FOR APPROVAL' | 'APPROVED' | 'POSTED' | null; releasedOn?: string | null

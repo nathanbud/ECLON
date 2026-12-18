@@ -49,6 +49,7 @@ class LoanReleaseController {
     }
 
     private final FrontOfficeAccess access;
+    private final LoanReleaseVoucherPrint voucherPrint;
 
     private final ph.coop.core.businessday.BusinessDay businessDay;
     private final MemberLedgerPoster poster;
@@ -60,7 +61,8 @@ class LoanReleaseController {
     private final ph.coop.core.loan.LoanSecurities securities;
 
     LoanReleaseController(FrontOfficeAccess access, MemberLedgerPoster poster, JdbcTemplate jdbc, PlatformTransactionManager txm, Clock clock, SingleHandGrants single, ph.coop.core.loan.CoMakerHolds coMakerHolds, ph.coop.core.businessday.BusinessDay businessDay,
-                          ph.coop.core.accounting.ledger.Ledger ledger, ph.coop.core.loan.LoanSecurities securities) {
+                          ph.coop.core.accounting.ledger.Ledger ledger, ph.coop.core.loan.LoanSecurities securities, LoanReleaseVoucherPrint voucherPrint) {
+        this.voucherPrint = voucherPrint;
         this.ledger = ledger;
         this.securities = securities;
 
@@ -100,6 +102,26 @@ class LoanReleaseController {
         if (!perms.canNew(CODE)) return d;
         Person p = poster.person(auth.getName());
         return new Detail(d.voucher(), d.lines(), d.problems(), notYours(d.voucher(), p, auth.getName()));
+    }
+
+    /**
+     * The release voucher as the printed Cash Voucher (CashVoucherPdf), for signing: whoever may look it up may print it, at any stage (a voucher not yet
+     * posted says so on the paper). Each print goes to the export log and the audit log, since it holds a member's loan.
+     */
+    @GetMapping("/{year}/{controlNo}/pdf")
+    org.springframework.http.ResponseEntity<byte[]> pdf(@PathVariable int year, @PathVariable long controlNo, Authentication auth) {
+        Perms perms = access.of(auth);
+        if (!perms.canNew(CODE)) access.requireFind(perms, CODE);
+        Detail d = load(perms.branch(), year, controlNo, false);
+        java.time.LocalDateTime now = java.time.LocalDateTime.now(clock);
+        byte[] pdf = CashVoucherPdf.pdf(voucherPrint.sheet(d, auth.getName()), auth.getName(), now);
+        Voucher v = d.voucher();
+        jdbc.update("INSERT INTO ecis_data_export (at, username, export_type, subject, row_count, purpose) VALUES (?, ?, 'REPORT', ?, ?, ?)",
+            java.sql.Timestamp.valueOf(now), auth.getName(), "release voucher " + v.documentNo() + " of member " + v.branchCode() + "-" + v.clientId(), d.lines().size(), "Cash voucher (pdf)");
+        AuditLog.write(jdbc, auth.getName(), "loan.release.voucher.print", "transsum", v.branchCode() + "/" + year + "/" + MODULE + "/" + CODE + "/" + controlNo, null,
+            "voucher " + v.documentNo() + ", " + v.status().toLowerCase(java.util.Locale.ENGLISH), "Cash voucher printed");
+        return org.springframework.http.ResponseEntity.ok().contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+            .header("Content-Disposition", "inline; filename=\"cash-voucher-" + v.branchCode() + "-" + year + "-" + controlNo + ".pdf\"").body(pdf);
     }
 
     @PostMapping("/{year}/{controlNo}/approve")
