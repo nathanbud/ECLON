@@ -2,9 +2,9 @@ package ph.coop.core.member;
 
 
 
-import ph.coop.core.audit.AuditLog;import static ph.coop.core.web.ApiErrors.bad;import tools.jackson.core.JacksonException;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
+import ph.coop.core.audit.AuditLog;import static ph.coop.core.web.ApiErrors.bad;import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -570,7 +570,7 @@ public class MemberLifecycleController {
     private String write(Map<String, String> m) {
         try {
             return json.writeValueAsString(m);
-        } catch (JacksonException e) {
+        } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }
     }
@@ -578,7 +578,7 @@ public class MemberLifecycleController {
     private Map<String, String> read(String text) {
         try {
             return json.readValue(text, new TypeReference<Map<String, String>>() {});
-        } catch (JacksonException e) {
+        } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }
     }

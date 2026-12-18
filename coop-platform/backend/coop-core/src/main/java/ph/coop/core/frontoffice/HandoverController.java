@@ -599,9 +599,9 @@ class HandoverController {
                 (rs) -> { counts.put(rs.getInt(1), rs.getBigDecimal(2).intValue()); }, p.branch(), trCode, ctl.longValue());
         } else {
             try {
-                Map<String, Integer> raw = new tools.jackson.databind.ObjectMapper().readValue((String) h.get("denominations"), new tools.jackson.core.type.TypeReference<Map<String, Integer>>() {});
+                Map<String, Integer> raw = new com.fasterxml.jackson.databind.ObjectMapper().readValue((String) h.get("denominations"), new com.fasterxml.jackson.core.type.TypeReference<Map<String, Integer>>() {});
                 raw.forEach((k, v) -> counts.put(Integer.valueOf(k), v));
-            } catch (RuntimeException e) {
+            } catch (java.io.IOException e) {
                 // an unreadable count is shown as no lines rather than failing the slip
             }
         }

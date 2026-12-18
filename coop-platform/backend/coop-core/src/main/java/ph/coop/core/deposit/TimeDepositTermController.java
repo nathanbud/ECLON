@@ -2,8 +2,8 @@ package ph.coop.core.deposit;
 
 import static ph.coop.core.web.ApiErrors.bad;
 
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -122,7 +122,7 @@ public class TimeDepositTermController {
     private static String json(Object o) {
         try {
             return JSON.writeValueAsString(o);
-        } catch (JacksonException e) {
+        } catch (JsonProcessingException e) {
             return String.valueOf(o);
         }
     }

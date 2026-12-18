@@ -2,8 +2,8 @@ package ph.coop.core.loan;
 
 
 
-import static ph.coop.core.web.ApiErrors.bad;import ph.coop.core.audit.AuditLog;import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
+import static ph.coop.core.web.ApiErrors.bad;import ph.coop.core.audit.AuditLog;import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -296,7 +296,7 @@ public class LoanSetupController {
         if (o == null) return null;
         try {
             return JSON.writeValueAsString(o);
-        } catch (JacksonException e) {
+        } catch (JsonProcessingException e) {
             return String.valueOf(o);
         }
     }

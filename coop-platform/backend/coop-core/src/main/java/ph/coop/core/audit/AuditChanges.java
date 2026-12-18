@@ -1,7 +1,7 @@
 package ph.coop.core.audit;
 
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -29,9 +29,8 @@ public final class AuditChanges {
     public record Change(String field, String label, String before, String after) {}
 
     /** Decimals are read exactly as written (1.00 stays 1.00), not as floating point. */
-    private static final ObjectMapper JSON = tools.jackson.databind.json.JsonMapper.builder()
-        .enable(tools.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
-        .build();
+    private static final ObjectMapper JSON = new ObjectMapper().enable(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+        .setNodeFactory(com.fasterxml.jackson.databind.node.JsonNodeFactory.withExactBigDecimals(true));
 
     /** Names in words for fields of the old tables and of the application's own records that show up in the audit trail. */
     private static final Map<String, String> KNOWN = Map.ofEntries(
@@ -119,8 +118,8 @@ public final class AuditChanges {
         boolean aOk = a != null || before == null, bOk = b != null || after == null;
         if (aOk && bOk) {
             Set<String> fields = new LinkedHashSet<>();
-            if (b != null) fields.addAll(b.propertyNames());
-            if (a != null) fields.addAll(a.propertyNames());
+            if (b != null) for (Iterator<String> it = b.fieldNames(); it.hasNext(); ) fields.add(it.next());
+            if (a != null) for (Iterator<String> it = a.fieldNames(); it.hasNext(); ) fields.add(it.next());
             boolean both = a != null && b != null;
             for (String f : fields) {
                 JsonNode was = a == null ? null : a.get(f), now = b == null ? null : b.get(f);

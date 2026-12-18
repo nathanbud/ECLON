@@ -4,9 +4,9 @@ import static ph.coop.core.web.ApiErrors.bad;
 import static ph.coop.core.web.ApiErrors.conflict;
 import static ph.coop.core.web.ApiErrors.notFound;
 
-import tools.jackson.core.JacksonException;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -183,7 +183,7 @@ class BeneficiaryChanges {
         return jdbc.queryForList("SELECT payload FROM ecis_member_request WHERE branch_code = ? AND client_id = ? AND kind = 'BENEF' AND status = 'PENDING'", String.class, branch, client).stream().map((p) -> {
             try {
                 return json.readValue(p, new TypeReference<Map<String, String>>() {});
-            } catch (JacksonException e) {
+            } catch (JsonProcessingException e) {
                 throw new IllegalStateException(e);
             }
         }).toList();

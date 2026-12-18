@@ -2,9 +2,9 @@ package ph.coop.core.member;
 
 
 import ph.coop.core.audit.AuditLog;import ph.coop.core.db.Db;
-import tools.jackson.core.JacksonException;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -273,7 +273,7 @@ class MemberChangeService {
     private String write(List<ChangeItem> items) {
         try {
             return json.writeValueAsString(items);
-        } catch (JacksonException e) {
+        } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }
     }
@@ -281,7 +281,7 @@ class MemberChangeService {
     private List<ChangeItem> read(String text) {
         try {
             return json.readValue(text, new TypeReference<List<ChangeItem>>() {});
-        } catch (JacksonException e) {
+        } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }
     }
