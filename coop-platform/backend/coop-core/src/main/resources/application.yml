@@ -1,6 +1,10 @@
 spring:
   application:
     name: coop-core
+  web:
+    error:
+      # refusals carry their own words (ResponseStatusException reasons); without this the app can only show a generic message
+      include-message: always
   profiles:
     # PostgreSQL is the default database (application-postgres.yml). To use the old MySQL one set SPRING_PROFILES_ACTIVE=mysql:
     # naming any active profile switches this default off, and there is no mysql file, so the MySQL settings below apply.
@@ -44,7 +48,7 @@ coop:
 
 server:
   error:
-    include-message: always
+    include-message: always   # Spring Boot 3 name; Boot 4 reads spring.web.error below and ignores this one
 
 management:
   endpoints:
