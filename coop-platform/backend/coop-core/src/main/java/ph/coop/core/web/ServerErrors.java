@@ -72,6 +72,22 @@ public class ServerErrors {
         return accessNeeded(need, request);
     }
 
+    /**
+     * A word where the address needs a number (/api/loan-applications/search reaching /{id} on a server older than the app): a refusal, not a fault of
+     * the system. Most often the server has not been restarted since the app was updated.
+     */
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<Map<String, Object>> wrongAddress(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
+        LOG.info("Refused {} {}: '{}' is not a valid {}", request.getMethod(), request.getRequestURI(), ex.getValue(), ex.getName());
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", 400);
+        body.put("error", "Bad Request");
+        body.put("message", "The server did not understand this request (\"" + ex.getValue() + "\" is not a valid " + ex.getName() + "), so nothing was done. "
+            + "The server may be older than this app: ask your administrator to restart it with the latest version, then try again.");
+        body.put("path", request.getRequestURI());
+        return ResponseEntity.badRequest().body(body);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> unexpected(Exception ex, HttpServletRequest request) throws Exception {
         if (ex instanceof ErrorResponse || ex instanceof AccessDeniedException || ex instanceof AuthenticationException) throw ex;

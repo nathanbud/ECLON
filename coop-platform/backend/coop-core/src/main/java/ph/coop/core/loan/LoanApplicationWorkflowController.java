@@ -253,7 +253,7 @@ public class LoanApplicationWorkflowController {
         List<Object> args = new ArrayList<>(List.of(s.branch()));
         if (code != null) { where.append(" AND a.STATUSID = ?"); args.add(code); }
         String n = number == null ? "" : number.trim();
-        if (n.length() > 30) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The Control No. or Doc No. is at most 30 characters; nothing was searched.");
+        if (n.length() > 30) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The Control No. or Doc No. is at most 30 characters, so nothing was searched. Shorten it, then search again.");
         if (!n.isEmpty()) {
             where.append(" AND (a.DOC_NO LIKE ?");
             args.add("%" + n.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
@@ -261,7 +261,7 @@ public class LoanApplicationWorkflowController {
             where.append(")");
         }
         String nm = name == null ? "" : name.trim();
-        if (nm.length() > 80) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The member's name is at most 80 characters; nothing was searched.");
+        if (nm.length() > 80) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The member's name is at most 80 characters, so nothing was searched. Shorten it, then search again.");
         for (String w : nm.split("[\\s,]+")) {
             if (w.isEmpty()) continue;
             String like = "%" + w.toLowerCase(java.util.Locale.ROOT).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";

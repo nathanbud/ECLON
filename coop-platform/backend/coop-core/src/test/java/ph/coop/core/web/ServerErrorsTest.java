@@ -12,7 +12,7 @@ import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
@@ -56,6 +56,11 @@ class ServerErrorsTest {
             throw ApiErrors.bad("Give a reason for the change.");
         }
 
+        @GetMapping("/api/test-errors/number/{id}")
+        String number(@org.springframework.web.bind.annotation.PathVariable long id) {
+            return "never";
+        }
+
         @GetMapping("/api/test-errors/not-allowed")
         @PreAuthorize("hasRole('NOBODY_HAS_THIS')")
         String notAllowed() {
@@ -90,6 +95,13 @@ class ServerErrorsTest {
         assertTrue(entry.trace().contains("BadSqlGrammarException"));
         // administrators read it from the server; others may not
         mvc.perform(get("/api/admin/errors").with(httpBasic("itest", "itest-pass"))).andExpect(status().isOk()).andExpect(jsonPath("$[0].reference").exists());
+    }
+
+    @Test void aWordWhereTheAddressNeedsANumberIsRefusedNotTreatedAsAFault() throws Exception {
+        call("/api/test-errors/number/search").andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value(Matchers.containsString("nothing was done")))
+            .andExpect(jsonPath("$.message").value(Matchers.containsString("restart it with the latest version")))
+            .andExpect(jsonPath("$.reference").doesNotExist());
     }
 
     @Test void errorsAlreadyWordedForPeopleAndRefusalsAreLeftAsTheyWere() throws Exception {

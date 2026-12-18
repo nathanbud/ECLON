@@ -8,6 +8,9 @@ import { LOAN_COLUMNS } from './loanColumns'
 import { DataGrid } from './ui/DataGrid'
 import { LoadingBlock } from './ui/Loading'
 
+/** The filter column: wide enough for From and To side by side. */
+const FILTERS_WIDTH = 300
+
 const STATUSES = [
   ['', 'Any status'],
   ['new', 'New (to verify)'],
@@ -48,8 +51,8 @@ export function LoanFindDialog({ open, onClose }: { open: boolean; onClose: () =
       </DialogTitle>
       <DialogContent>
         {/* waiting and errors at the top, so the window keeps the filters' width */}
-        <Box sx={{ maxWidth: wide ? 'none' : 260 }}><LoadingBlock q={found} what="the loan applications" /></Box>
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: wide ? '260px minmax(0, 1fr)' : '260px' }, gap: 2.5, alignItems: 'start', pt: 1 }}>
+        <Box sx={{ maxWidth: wide ? 'none' : FILTERS_WIDTH }}><LoadingBlock q={found} what="the loan applications" /></Box>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: wide ? `${FILTERS_WIDTH}px minmax(0, 1fr)` : `${FILTERS_WIDTH}px` }, gap: 2.5, alignItems: 'start', pt: 1 }}>
           {/* the filters, one under the other */}
           <Box component="form" onSubmit={submit} aria-label="Filters" sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <TextField select size="small" fullWidth label="Status" value={form.status} onChange={set('status')}>
@@ -57,9 +60,11 @@ export function LoanFindDialog({ open, onClose }: { open: boolean; onClose: () =
             </TextField>
             <TextField size="small" fullWidth label="Control No. / Doc No." value={form.number} onChange={set('number')} autoFocus slotProps={{ htmlInput: { maxLength: 30 } }} />
             <TextField size="small" fullWidth label="Member name" value={form.name} onChange={set('name')} placeholder="e.g. Dela Cruz Juan" slotProps={{ htmlInput: { maxLength: 80 } }} />
-            <TextField size="small" fullWidth type="date" label="From" value={form.from} onChange={set('from')} slotProps={{ inputLabel: { shrink: true } }} />
-            <TextField size="small" fullWidth type="date" label="To" value={form.to} onChange={set('to')} slotProps={{ inputLabel: { shrink: true } }}
-              error={wrongRange} helperText={wrongRange ? 'Before the From date' : undefined} />
+            <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
+              <TextField size="small" fullWidth type="date" label="From" value={form.from} onChange={set('from')} slotProps={{ inputLabel: { shrink: true } }} />
+              <TextField size="small" fullWidth type="date" label="To" value={form.to} onChange={set('to')} slotProps={{ inputLabel: { shrink: true } }}
+                error={wrongRange} helperText={wrongRange ? 'Before the From date' : undefined} />
+            </Box>
             <Button type="submit" variant="contained" fullWidth disabled={wrongRange || found.isFetching}>Search</Button>
             <Box sx={{ display: 'flex', gap: 1, mt: -1 }}>
               <Button color="inherit" fullWidth onClick={() => { setForm(monthToDate()); setAsked(null) }}>Clear</Button>
