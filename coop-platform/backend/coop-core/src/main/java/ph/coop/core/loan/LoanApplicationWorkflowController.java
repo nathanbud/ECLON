@@ -283,6 +283,73 @@ public class LoanApplicationWorkflowController {
         return new Found(more ? out.subList(0, FOUND_MAX) : out, more);
     }
 
+    /** One line of a voucher in the general ledger: the account, its title in the chart, and the amount on its side. */
+    public record GlLine(String account, String title, BigDecimal debit, BigDecimal credit) {}
+
+    /** One voucher that touched the loan: when, which transaction, its explanation, whether it is posted, and its general-ledger lines. */
+    public record GlTransaction(String date, int code, String codeName, long controlNo, String documentNo, String explanation, boolean posted, List<GlLine> lines) {}
+
+    /** The GL transactions of an application's loan, oldest first; more is true when there were more than {@link #FOUND_MAX}. */
+    public record GlTransactions(List<GlTransaction> transactions, boolean more) {}
+
+    /**
+     * The general-ledger side of an application's loan (Loan applications found window): every voucher that wrote the loan's member ledger (sldtl: the
+     * release, payments, adjustments), each with all of its lines (transdt), and, while an approved application's release voucher waits in Front Office,
+     * that voucher too, marked not posted. Read only; whoever may work on loan applications may look.
+     */
+    @GetMapping("/{id}/gl-transactions")
+    public GlTransactions glTransactions(@PathVariable long id, Authentication auth) {
+        Staff s = staff(auth.getName());
+        if (!s.anyStep()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You may not work on loan applications, so you cannot see their GL transactions. An administrator can give the steps in Settings > Users.");
+        List<Item> found = jdbc.query(itemSql() + " WHERE a.BR_CODE = ? AND a.ID = ?", (rs, i) -> item(rs), s.branch(), id);
+        if (found.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such loan application. It may have been cancelled; search again to reload the list.");
+        Item it = found.get(0);
+        record Key(LocalDate date, int code, long ctl) {}
+        List<Key> keys = new ArrayList<>(jdbc.query("""
+                SELECT TR_DATE, TR_CODE, TR_CTLNO FROM sldtl WHERE SL_BRCODE = ? AND SL_CLIENTID = ? AND SLC_CODE = ? AND SLT_CODE = ? AND REF_NO = ?
+                GROUP BY TR_DATE, TR_CODE, TR_CTLNO ORDER BY TR_DATE, TR_CODE, TR_CTLNO LIMIT ?""",
+            (rs, i) -> new Key(rs.getDate(1).toLocalDate(), rs.getInt(2), rs.getLong(3)), it.branchCode(), it.clientId(), LOAN_CLASS, it.typeCode(), it.refNo(), FOUND_MAX + 1));
+        boolean more = keys.size() > FOUND_MAX;
+        if (more) keys = keys.subList(0, FOUND_MAX);
+        List<GlTransaction> out = new ArrayList<>();
+        java.util.Map<String, String> titles = new java.util.HashMap<>();
+        boolean releasePosted = false;
+        for (Key k : keys) {
+            GlTransaction t = voucher(it.branchCode(), k.date().getYear(), k.code(), k.ctl(), true, titles);
+            if (t == null) continue;
+            out.add(t);
+            if (k.code() == VOUCHER && it.voucherControlNo() != null && k.ctl() == it.voucherControlNo()) releasePosted = true;
+        }
+        // an approved application's release voucher, still waiting in Front Office: shown first, not posted
+        if (!releasePosted && it.status() == APPROVED && it.voucherYear() != null && it.voucherControlNo() != null) {
+            GlTransaction t = voucher(it.branchCode(), it.voucherYear(), VOUCHER, it.voucherControlNo(), false, titles);
+            if (t != null) out.add(0, t);
+        }
+        return new GlTransactions(out, more);
+    }
+
+    /** A voucher's header and its lines, or null when it is not there; the module comes from the header, so a code and number shared by modules are not mixed. */
+    private GlTransaction voucher(int branch, int year, int code, long ctl, boolean posted, java.util.Map<String, String> titles) {
+        List<Map<String, Object>> head = jdbc.queryForList("""
+                SELECT s.TR_MODULE, s.TR_DATE, s.TR_DOCNO, COALESCE(s.EXPLANATION, '') AS EXPLANATION, COALESCE(NULLIF(tt.TransTypeDesc2, ''), tt.TransTypeDesc) AS NAME
+                FROM transsum s LEFT JOIN transtype tt ON tt.TransTypeID = s.TR_CODE
+                WHERE s.TR_BRCODE = ? AND s.TR_YEAR = ? AND s.TR_CODE = ? AND s.TR_CTLNO = ? ORDER BY s.TR_MODULE""", branch, year, code, ctl);
+        if (head.isEmpty()) return null;
+        Map<String, Object> h = head.get(0);
+        List<GlLine> lines = jdbc.query("""
+                SELECT DTACCT_CODE, DTAMT FROM transdt WHERE DTTR_BRCODE = ? AND DTTR_YEAR = ? AND DTTR_MODULE = ? AND DTTR_CODE = ? AND DTTR_CTLNO = ? ORDER BY DTSEQ_NO""",
+            (rs, i) -> {
+                String acct = rs.getString(1) == null ? "" : rs.getString(1).trim();
+                BigDecimal amt = rs.getBigDecimal(2) == null ? BigDecimal.ZERO : rs.getBigDecimal(2);
+                String title = titles.computeIfAbsent(acct, (a) -> jdbc.queryForList("SELECT COADesc FROM coa WHERE COABR_CODE = ? AND COAID = ?", String.class, branch, a)
+                    .stream().filter(java.util.Objects::nonNull).map(String::trim).findFirst().orElse(""));
+                return new GlLine(acct, title, amt.signum() > 0 ? amt : null, amt.signum() < 0 ? amt.negate() : null);
+            }, branch, year, ((Number) h.get("TR_MODULE")).intValue(), code, ctl);
+        Object date = h.get("TR_DATE");
+        return new GlTransaction(date == null ? "" : String.valueOf(date).substring(0, Math.min(10, String.valueOf(date).length())), code, h.get("NAME") == null ? "" : String.valueOf(h.get("NAME")).trim(),
+            ctl, h.get("TR_DOCNO") == null ? "" : String.valueOf(h.get("TR_DOCNO")).trim(), String.valueOf(h.get("EXPLANATION")).trim(), posted, lines);
+    }
+
     private static LocalDate day(String text, String what) {
         if (text == null || text.isBlank()) return null;
         try {

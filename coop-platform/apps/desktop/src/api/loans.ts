@@ -133,6 +133,12 @@ export function searchLoanApplications(s: LoanSearch) {
   return getJson<{ items: LoanApplicationItem[]; more: boolean }>(`/api/loan-applications/search?${q}`)
 }
 
+/** One voucher that touched a loan, with its general-ledger lines (debit or credit on each); posted is false for a release voucher still waiting in Front Office. */
+export interface LoanGlTransaction { date: string; code: number; codeName: string; controlNo: number; documentNo: string; explanation: string; posted: boolean
+  lines: { account: string; title: string; debit: number | null; credit: number | null }[] }
+export const getLoanGlTransactions = (applicationId: number) =>
+  getJson<{ transactions: LoanGlTransaction[]; more: boolean }>(`/api/loan-applications/${applicationId}/gl-transactions`)
+
 /** The release voucher as the printed Cash Voucher (letterhead, lines, disbursed amount in words, signatures), for signing at release. */
 export async function getLoanReleaseVoucherPdf(year: number, controlNo: number): Promise<Blob> {
   const res = await http(`/api/front-office/loan-releases/${year}/${controlNo}/pdf`)

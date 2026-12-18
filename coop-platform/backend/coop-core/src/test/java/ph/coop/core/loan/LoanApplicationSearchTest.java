@@ -79,6 +79,29 @@ class LoanApplicationSearchTest {
     }
 
     @Test
+    void showsTheGlTransactionsOfAReleasedLoanEachOneBalanced() {
+        var released = workflow.search("released", null, null, null, null, staff).items();
+        assumeTrue(!released.isEmpty(), "no released loan application on this database");
+        var app = released.get(0);
+        var gl = workflow.glTransactions(app.id(), staff);
+        assertTrue(!gl.transactions().isEmpty(), "a released loan has at least its release");
+        assertTrue(gl.transactions().stream().anyMatch((t) -> t.code() == 21 && t.controlNo() == app.voucherControlNo() && t.posted()), "its release voucher, posted");
+        for (var t : gl.transactions()) {
+            java.math.BigDecimal dr = t.lines().stream().map((l) -> l.debit() == null ? java.math.BigDecimal.ZERO : l.debit()).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+            java.math.BigDecimal cr = t.lines().stream().map((l) -> l.credit() == null ? java.math.BigDecimal.ZERO : l.credit()).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+            assertEquals(0, dr.compareTo(cr), "transaction " + t.code() + "/" + t.controlNo() + " balances");
+            assertTrue(dr.signum() > 0);
+        }
+    }
+
+    @Test
+    void aNewApplicationHasNoGlTransactionsYetAndAnUnknownOneIsRefused() {
+        assumeTrue(((Number) app.get("STATUSID")).intValue() == 1 || ((Number) app.get("STATUSID")).intValue() == 2, "the application found is not new or verified");
+        assertTrue(workflow.glTransactions(id(), staff).transactions().isEmpty());
+        assertEquals(404, assertThrows(ResponseStatusException.class, () -> workflow.glTransactions(-1, staff)).getStatusCode().value());
+    }
+
+    @Test
     void refusesAWrongStatusOrDates() {
         assertEquals(400, assertThrows(ResponseStatusException.class, () -> workflow.search("lost", null, null, null, null, staff)).getStatusCode().value());
         assertEquals(400, assertThrows(ResponseStatusException.class, () -> workflow.search(null, null, null, "2026-12-31", "2026-01-01", staff)).getStatusCode().value());
