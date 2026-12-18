@@ -231,7 +231,7 @@ function Signed() {
             {view === 'features' && <FeaturesPage />}
             {view === 'connections' && <DatabaseConnectionsPage />}
             {view === 'backup' && <BackupPage />}
-            {view === 'policies' && <PoliciesPage />}
+            {view === 'policies' && <PoliciesPage key={tab ?? ''} initialGroup={tab} />}
             {view === 'errors' && <SystemErrorsPage />}
             {view === 'startersetup' && <StarterSetupPage />}
           </ErrorBoundary>

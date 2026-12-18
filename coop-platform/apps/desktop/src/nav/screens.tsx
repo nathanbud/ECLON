@@ -98,6 +98,7 @@ export const SCREENS: Screen[] = [
   // loans
   { id: 'loans', label: 'Loan Module', note: 'Start loan applications and take them through Profiling, Deduction, Verification and Approval', domain: 'loans', icon: <FiBriefcase />, view: 'loans', who: 'anyone', tile: true, keywords: 'loan loans application applications apply borrow profiling deduction verify verification approve approval module' },
   { id: 'loanapp', label: 'New loan application', note: 'Find a member and start a loan application', domain: 'loans', icon: <FiFilePlus />, view: 'loanapp', who: 'anyone', keywords: 'loan apply new application borrow release' },
+  { id: 'loanpolicies', label: 'Loan policies', note: 'The loan switches and limits: credit investigation and borrower’s counselling before approval, and the rest', domain: 'loans', icon: <FiSliders />, view: 'policies', tab: 'Loans', who: 'admin', keywords: 'loan policies credit investigation ci counselling counseling borrower approval require switch' },
 
   // accounting
   { id: 'accounting', label: 'Accounting', note: 'Trial balance, statements, periods, banks and the year-end close', domain: 'accounting', icon: <FiBookOpen />, view: 'accounting', who: 'books', tile: true, keywords: 'accounting ledger books general' },
@@ -142,6 +143,7 @@ export const SCREENS: Screen[] = [
 
   // administration
   { id: 'settings', label: 'Settings', note: 'Administrator controls in one place', domain: 'admin', icon: <FiSettings />, view: 'settings', who: 'settings', tile: true, keywords: 'settings preferences configuration administrator' },
+  { id: 'policies', label: 'Policies', note: 'The ledger accounts, types, fees, limits and switches this cooperative follows', domain: 'admin', icon: <FiSliders />, view: 'policies', who: 'admin', keywords: 'policy policies settings accounts fees rates limits lockout password age dividend time deposit fingerprint switch approval' },
   { id: 'accessrequests', label: 'Access requests', note: 'Rights people asked for, to approve or reject', domain: 'admin', icon: <FiUserCheck />, view: 'accessrequests', who: 'admin', keywords: 'access request permission right approve reject teller drawer transaction new' },
   { id: 'users', label: 'Users', note: 'Temporary passwords, levels, roles and permissions', domain: 'admin', icon: <FiUserCheck />, view: 'users', who: 'admin', keywords: 'users accounts passwords sign in roles membership officer' },
   { id: 'jobroles', label: 'Roles', note: 'The jobs, such as Teller or Loan officer, and what each one is given', domain: 'admin', icon: <FiUserCheck />, view: 'jobroles', who: 'admin', keywords: 'roles job teller cashier head cashier loan officer approver permissions template' },
@@ -161,7 +163,6 @@ export const SCREENS: Screen[] = [
   { id: 'connections', label: 'Database connection', note: 'Which database this server works on, and the saved connections', domain: 'admin', icon: <FiDatabase />, view: 'connections', who: 'superadmin', keywords: 'database connection server host port branch office switch' },
   { id: 'startersetup', label: 'Starter setup', note: 'Load the standard lists a new database needs: account statuses, terms, payment modes, genders and the rest', domain: 'admin', icon: <FiPackage />, view: 'startersetup', who: 'admin', keywords: 'starter setup standard lists reference lookup new database load seed account status gender civil status terms' },
   { id: 'errors', label: 'Error log', note: 'Unexpected failures with their technical cause and what to do, found by the reference a person quotes', domain: 'admin', icon: <FiAlertTriangle />, view: 'errors', who: 'admin', keywords: 'error errors failure problem reference log trace exception system' },
-  { id: 'policies', label: 'Policies', note: 'The ledger accounts, types, fees, limits and switches this cooperative follows', domain: 'admin', icon: <FiSliders />, view: 'policies', who: 'admin', keywords: 'policy policies settings accounts fees rates limits lockout password age dividend time deposit fingerprint switch approval' },
   { id: 'backup', label: 'Backup', note: 'Back up the application’s data and see past backups', domain: 'admin', icon: <FiDownloadCloud />, view: 'backup', who: 'admin', keywords: 'backup restore dump copy data safe' },
   { id: 'documentation', label: 'Documentation', note: 'Shortcuts, rules, where to do things', domain: 'admin', icon: <FiLock />, view: 'documentation', who: 'anyone', keywords: 'help shortcuts rules guide manual' },
 ]

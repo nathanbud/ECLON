@@ -131,7 +131,7 @@ application is new or verified; audited `loan.application.credit_investigation` 
 Approval waits for both while the policies `loans.require_credit_investigation` and `loans.require_counselling` (Loans, on by default) are on: the
 missing record is one of the application's problems (Approve greyed out) and `approve` refuses it. Where the table is missing (coop) and a switch is
 on, the problem says the database is not set up. A Decline recommendation does not block approval (the approver decides); it is shown on the card.
-Screen: `LoanReviewsCard` (the Credit investigation and counselling card on the Verification and Approval steps, Record / Record again, a dialog).
+The two switches are on Settings > Policies (Loans group); the side menu also has Loans > Loan policies (`loanpolicies`, view `policies`, tab `Loans`), which opens Policies on that group (`PoliciesPage initialGroup`). Screen: `LoanReviewsCard` (the Credit investigation and counselling card on the Verification and Approval steps, Record / Record again, a dialog).
 Tests: `LoanReviewsTest` (both databases: records on the test copy, the refusals on coop), `LoanReviewsCard.test.tsx`. Database tests about other
 things switch both off with `LendingTestPolicies.otherRulesOnly`.
 

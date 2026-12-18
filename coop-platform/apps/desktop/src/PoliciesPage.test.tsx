@@ -32,9 +32,9 @@ const data = (o: Partial<Policies> = {}): Policies => ({
   types: [], superAdmin: false, approvalsSetUp: true, user: 'boss', ...o,
 })
 
-function show() {
+function show(initialGroup?: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(<QueryClientProvider client={qc}><AppThemeProvider><PoliciesPage /><Notices /></AppThemeProvider></QueryClientProvider>)
+  render(<QueryClientProvider client={qc}><AppThemeProvider><PoliciesPage initialGroup={initialGroup} /><Notices /></AppThemeProvider></QueryClientProvider>)
 }
 
 beforeEach(() => {
@@ -77,6 +77,12 @@ describe('Policies', () => {
     await userEvent.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Audit finding 2026-3')
     expect(within(dialog).getByText('Use at most 100.')).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+
+  it('opens on one group from the side menu (Loans > Loan policies opens the Loans group)', async () => {
+    show('Fees and rates')
+    expect(await screen.findByRole('heading', { name: 'Fees and rates' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Ledger accounts' })).toBeNull()
   })
 
   it('lists the policies by group, with the accounts not chosen', async () => {

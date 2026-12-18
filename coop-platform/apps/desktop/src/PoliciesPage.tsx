@@ -133,14 +133,14 @@ const COLUMNS = { xs: '1fr', md: 'minmax(0, 1.25fr) minmax(0, 1.2fr) 150px 92px'
  * second administrator approves; system switches are for super administrators. Every change carries a reason and is in the audit log.
  * Laid out as Reports is: a side menu of the groups (folds to icons with \), a header with the area's tile, and a card per group.
  */
-export default function PoliciesPage() {
+export default function PoliciesPage({ initialGroup }: { initialGroup?: string } = {}) {
   const qc = useQueryClient()
   const q = useQuery({ queryKey: KEY, queryFn: getPolicies })
   const data = q.data
   const [editing, setEditing] = useState<{ p: Policy; value: string; name: string } | null>(null)
   const [rejecting, setRejecting] = useState<Policy | null>(null)
   const [onlyMissing, setOnlyMissing] = useState(false)
-  const [group, setGroup] = useState<string | null>(null)
+  const [group, setGroup] = useState<string | null>(initialGroup ?? null)
   const [query, setQuery] = useState('')
   const [folded, toggleFold] = useFoldedMenu(FOLD_KEY)
   const done = (d: Policies) => qc.setQueryData(KEY, d)
