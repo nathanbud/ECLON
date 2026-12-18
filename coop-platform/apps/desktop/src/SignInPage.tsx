@@ -70,7 +70,7 @@ function BrandPanel() {
         <Box sx={{ position: 'absolute', width: 420, height: 420, bottom: -170, right: -120, borderRadius: '50%', filter: 'blur(100px)', opacity: 0.14, bgcolor: 'primary.main' }} />
       </Box>
       <Box sx={{ position: 'relative', animation: 'signInRise 520ms cubic-bezier(.2,.8,.2,1) both', ...REDUCED_MOTION }}>
-        <BrandBlock name={b.name} tagline={b.tagline} logo={b.logo} custom={b.custom} aura />
+        <BrandBlock name={b.name} tagline={b.tagline} address={b.address} tin={b.tin} logo={b.logo} custom={b.custom} aura />
       </Box>
       {/* At the foot of the left side, on the same line as the server status on the right, and aligned to the left edge. */}
       <Box sx={{ position: 'absolute', left: EDGE, right: EDGE, bottom: EDGE }}><SystemLine custom={b.custom} size={13} /></Box>

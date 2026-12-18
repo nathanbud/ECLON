@@ -41,6 +41,8 @@ export function useBranding() {
     name: b?.coopName || brand.product,
     custom: !!b?.coopName,
     tagline: b?.tagline || null,
+    address: b?.address || null,
+    tin: b?.tin || null,
     logo: b?.hasLogo ? apiUrl(`/api/public/branding/logo?v=${b.version}`) : null,
   }
 }
@@ -51,8 +53,8 @@ export function Mark({ size, logo, alt }: { size: number; logo?: string | null; 
   return <Box sx={{ display: 'flex', '& svg': { width: size, height: size } }}><Logo /></Box>
 }
 
-/** The logo (2.5 inches, 240 px, on the sign-in screen), name and tagline as the sign-in screen shows them; the settings form shows the same block as a live preview. */
-export function BrandBlock({ name, tagline, logo, custom, size = 240, scale = 1, aura = false }: { name: string; tagline: string | null; logo: string | null; custom: boolean; size?: number; scale?: number; aura?: boolean }) {
+/** The logo (2.5 inches, 240 px, on the sign-in screen), name, tagline, address and TIN as the sign-in screen shows them; the settings form shows the same block as a live preview. */
+export function BrandBlock({ name, tagline, address = null, tin = null, logo, custom, size = 240, scale = 1, aura = false }: { name: string; tagline: string | null; address?: string | null; tin?: string | null; logo: string | null; custom: boolean; size?: number; scale?: number; aura?: boolean }) {
   // A long name is set a little smaller so it keeps to two or three lines.
   const fit = name.length > 56 ? 0.68 : name.length > 36 ? 0.82 : 1
   return (
@@ -62,6 +64,8 @@ export function BrandBlock({ name, tagline, logo, custom, size = 240, scale = 1,
       {tagline
         ? <Typography sx={{ mt: 1.5 * scale, fontSize: 24 * scale, lineHeight: 1.4, maxWidth: 540, mx: 'auto' }} color="text.secondary">{tagline}</Typography>
         : !custom && <Typography sx={{ mt: 1.25, fontSize: 14 * scale, fontWeight: 600 }} color="text.secondary">{brand.coop}</Typography>}
+      {address && <Typography sx={{ mt: 1.5 * scale, fontSize: 16 * scale, lineHeight: 1.4, maxWidth: 540, mx: 'auto' }} color="text.secondary">{address}</Typography>}
+      {tin && <Typography sx={{ mt: 0.5 * scale, fontSize: 16 * scale, fontVariantNumeric: 'tabular-nums' }} color="text.secondary">TIN {tin}</Typography>}
     </Box>
   )
 }

@@ -83,7 +83,7 @@ export const decideWorkflow = (entityType: string, entityId: string, kind: 'appr
 
 // ---- sign-in screen branding (read by everyone, changed by a SUPERADMIN) -------------------------------------------------
 
-export interface Branding { coopName: string | null; tagline: string | null; hasLogo: boolean; version: string }
+export interface Branding { coopName: string | null; tagline: string | null; address: string | null; tin: string | null; hasLogo: boolean; version: string }
 
 /** Read before anyone has signed in, so no sign-in is sent. */
 export async function getBranding(): Promise<Branding> {
@@ -101,7 +101,7 @@ export async function getAppearance(): Promise<Appearance> {
 }
 export const setDefaultTheme = (theme: string) => send<Appearance>('PUT', '/api/admin/appearance', { theme })
 
-export const setBrandingText = (coopName: string, tagline: string) => send<Branding>('PUT', '/api/admin/branding', { coopName, tagline })
+export const setBrandingText = (coopName: string, tagline: string, address: string, tin: string) => send<Branding>('PUT', '/api/admin/branding', { coopName, tagline, address, tin })
 export const removeBrandingLogo = () => send<Branding>('DELETE', '/api/admin/branding/logo')
 export async function uploadBrandingLogo(file: File): Promise<Branding> {
   const body = new FormData()
