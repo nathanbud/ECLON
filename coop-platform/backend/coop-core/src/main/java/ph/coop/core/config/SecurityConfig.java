@@ -56,7 +56,7 @@ public class SecurityConfig {
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(SecurityConfig.class);
 
     @Bean
-    SecurityFilterChain filterChain(HttpSecurity http, LoginAttempts attempts) throws Exception {
+    SecurityFilterChain filterChain(HttpSecurity http, LoginAttempts attempts, ApiTokens tokens, UserDetailsService users) throws Exception {
         http.csrf(csrf -> csrf.disable())
             .cors(Customizer.withDefaults())
             .authorizeHttpRequests(a -> a
@@ -65,6 +65,7 @@ public class SecurityConfig {
                 .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/public/**").permitAll()
                 .anyRequest().authenticated())
             .httpBasic(b -> b.authenticationEntryPoint(entryPoint(attempts)))
+            .addFilterBefore(new ApiTokens.BearerFilter(tokens, users), BasicAuthenticationFilter.class)
             .addFilterAfter(new TemporaryPasswordGate(), BasicAuthenticationFilter.class);
         return http.build();
     }

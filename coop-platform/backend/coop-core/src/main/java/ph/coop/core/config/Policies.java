@@ -98,6 +98,7 @@ public class Policies {
     public static final String MAX_FAILED_SIGN_INS = "security.max_failed_sign_ins";
     public static final String LOCK_MINUTES = "security.lock_minutes";
     public static final String PASSWORD_MIN_LENGTH = "security.password_min_length";
+    public static final String TOKEN_HOURS = "security.token_hours";
     public static final String BREACH_NOTIFY_HOURS = "privacy.breach_notify_hours";
     public static final String PRIVACY_REQUEST_DAYS = "privacy.request_days";
     public static final String FINGERPRINT_MIN_QUALITY = "biometric.min_quality";
@@ -257,6 +258,8 @@ public class Policies {
             "Counted within the lock time; the sign-in screen counts down the tries left from the last five."),
         def(LOCK_MINUTES, SIGN_IN, "Lock time (minutes)", Kind.NUMBER, "15", "1", "1440", false,
             "How long the wrong passwords are counted, and how long a locked account stays locked unless an administrator unlocks it."),
+        def(TOKEN_HOURS, SIGN_IN, "Phone app sign-in lasts (hours)", Kind.NUMBER, "12", "1", "720", false,
+            "After signing in with a password, a phone app may work this long before it must sign in again."),
         def(PASSWORD_MIN_LENGTH, SIGN_IN, "Shortest password", Kind.NUMBER, "8", "8", "64", false,
             "At least 8 (the NIST minimum); a longer minimum makes passwords harder to guess."),
         def(BREACH_NOTIFY_HOURS, PRIVACY, "Breach notice due within (hours)", Kind.NUMBER, "72", "1", "720", false,
