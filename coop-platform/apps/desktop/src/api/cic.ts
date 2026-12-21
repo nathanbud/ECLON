@@ -1,12 +1,12 @@
 import { getJson, http, send } from './http'
 import { saveDownload } from '../ui/download'
 
-export type CicStatus = 'DRAFT' | 'GENERATED' | 'VALIDATED' | 'APPROVED' | 'SUBMITTED' | 'RESULT' | 'RECONCILED'
+export type CicStatus = 'DRAFT' | 'GENERATED' | 'VALIDATED' | 'APPROVED' | 'SUBMITTED'
 
 export interface CicBatch {
   id: number; ref: string; submission_type: number; cut_off_date: string; provider_code: string; version: string; remarks: string | null; status: CicStatus
   created_by: string; created_at: string; subjects: number; installment_contracts: number; other_contracts: number; errors: number; warnings: number; excluded: number
-  approved_by: string | null; approved_at: string | null; submitted_by: string | null; submitted_at: string | null; submission_reference: string | null; corrects_batch_id: number | null
+  approved_by: string | null; approved_at: string | null; submitted_by: string | null; submitted_at: string | null; corrects_batch_id: number | null
   header: { recordType: string; providerCode: string; fileReferenceDate: string; version: string; submissionType: string; providerComments: string }
   logs: Record<'MEMBERS' | 'LOANS' | 'FILES', string[]>
   mappingVersion: string; mappingConfirmed: boolean; unverified: string[]
@@ -28,9 +28,8 @@ export const CIC_PROVIDER_POLICY = 'cic.provider_code'
 export const generateCic = (id: number, sample: number) => send<CicBatch>('POST', `/api/cic/batches/${id}/generate?sample=${sample}`, {})
 export const validateCic = (id: number) => send<CicBatch>('POST', `/api/cic/batches/${id}/validate`, {})
 export const approveCic = (id: number, excludeErrors: boolean, note: string) => send<CicBatch>('POST', `/api/cic/batches/${id}/approve`, { excludeErrors, note })
-export const submitCic = (id: number, reference: string) => send<CicBatch>('POST', `/api/cic/batches/${id}/submit`, { reference })
-export const resultCic = (id: number, accepted: number, rejected: number, note: string) => send<CicBatch>('POST', `/api/cic/batches/${id}/response`, { accepted, rejected, note })
-export const reconcileCic = (id: number) => send<CicBatch>('POST', `/api/cic/batches/${id}/reconcile`, {})
+/** Generate File, the last step: the final file is done (sent to the CIC outside the app) and the batch is finished. */
+export const submitCic = (id: number) => send<CicBatch>('POST', `/api/cic/batches/${id}/submit`, {})
 export const correctionCic = (id: number) => send<CicBatch>('POST', `/api/cic/batches/${id}/correction`, {})
 export const listCicRecords = (id: number, type: string, status: string, page: number) =>
   getJson<{ total: number; items: CicRecord[] }>(`/api/cic/batches/${id}/records?type=${type}&status=${status}&page=${page}&size=25`)

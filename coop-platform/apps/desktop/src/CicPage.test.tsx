@@ -12,13 +12,13 @@ import { SessionCtx } from './sessionContext'
 const batch = (status: CicBatch['status'], over: Partial<CicBatch> = {}): CicBatch => ({
   id: 7, ref: 'CIC-2026-0007', submission_type: 0, cut_off_date: '2024-12-31', provider_code: 'CO008840', version: '1.0', remarks: null, status, created_by: 'acct', created_at: '2026-11-01T10:00:00',
   subjects: 3, installment_contracts: 4, other_contracts: 1, errors: 0, warnings: 2, excluded: 0, approved_by: null, approved_at: null, submitted_by: null, submitted_at: null,
-  submission_reference: null, corrects_batch_id: null, header: { recordType: 'HD', providerCode: 'CO008840', fileReferenceDate: '31122024', version: '1.0', submissionType: '0', providerComments: '' },
+  corrects_batch_id: null, header: { recordType: 'HD', providerCode: 'CO008840', fileReferenceDate: '31122024', version: '1.0', submissionType: '0', providerComments: '' },
   logs: { MEMBERS: ['3 borrowers read.'], LOANS: [], FILES: [] }, mappingVersion: 'CSDF-1', mappingConfirmed: false, unverified: ['a', 'b'], ...over,
 })
 
 const api = vi.hoisted(() => ({
-  listCicBatches: vi.fn(), listCicSubmissionTypes: vi.fn(() => Promise.resolve(['Standard', 'Correction', 'Full resubmission'])), getCicBatch: vi.fn(), createCicBatch: vi.fn(), generateCic: vi.fn(), validateCic: vi.fn(), approveCic: vi.fn(), submitCic: vi.fn(), resultCic: vi.fn(),
-  reconcileCic: vi.fn(), correctionCic: vi.fn(), listCicRecords: vi.fn(), listCicFindings: vi.fn(), downloadCicFile: vi.fn(), getCicKey: vi.fn(), getCicProvider: vi.fn(),
+  listCicBatches: vi.fn(), listCicSubmissionTypes: vi.fn(() => Promise.resolve(['Standard', 'Correction', 'Full resubmission'])), getCicBatch: vi.fn(), createCicBatch: vi.fn(), generateCic: vi.fn(), validateCic: vi.fn(), approveCic: vi.fn(), submitCic: vi.fn(),
+  correctionCic: vi.fn(), listCicRecords: vi.fn(), listCicFindings: vi.fn(), downloadCicFile: vi.fn(), getCicKey: vi.fn(), getCicProvider: vi.fn(),
 }))
 vi.mock('./api/cic', async (orig) => ({ ...(await orig<typeof import('./api/cic')>()), ...api }))
 
@@ -79,16 +79,17 @@ describe('CicPage', () => {
     api.approveCic.mockResolvedValue(batch('APPROVED', { approved_by: 'acct', mappingConfirmed: true }))
     await userEvent.click(make)
     expect(api.approveCic).toHaveBeenCalledWith(7, true, '')
-    expect(await screen.findByRole('heading', { name: 'Download the encrypted file, send it to the CIC, then record its reference' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Download the encrypted file for the CIC, then finish with Generate File' })).toBeInTheDocument()
     expect(screen.getByText(/made final by acct/)).toBeInTheDocument()
   })
 
-  it('asks for the CIC’s reference before recording the submission', async () => {
+  it('finishes a final batch with Generate File, asking for no CIC reference', async () => {
     show(batch('APPROVED', { mappingConfirmed: true }))
-    const record = await screen.findByRole('button', { name: 'Record as submitted' })
-    expect(record).toBeDisabled()
-    await userEvent.type(screen.getByLabelText('CIC reference or receipt'), 'R-1')
-    expect(record).toBeEnabled()
+    api.submitCic.mockResolvedValue(batch('SUBMITTED', { mappingConfirmed: true }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Generate File' }))
+    expect(api.submitCic).toHaveBeenCalledWith(7)
+    expect(await screen.findByRole('heading', { name: 'Done: the file is generated' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('CIC reference or receipt')).toBeNull()
     expect(screen.getByRole('button', { name: 'Download .zip (not encrypted)' })).toBeEnabled()
   })
 

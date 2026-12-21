@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -20,7 +19,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** The whole CIC workflow with the mapping treated as confirmed: generate, made final by the same person, file, submit, result, reconcile, correction. Rolled back. */
+/** The whole CIC workflow with the mapping treated as confirmed: generate, made final by the same person, file, Generate File (submit), correction. Rolled back. */
 @SpringBootTest(properties = {"DEV_API_USER=itest", "DEV_API_PASSWORD=itest-unused", "coop.drawer-snapshot.on-start=false", "coop.audit.seal.enabled=false", "coop.cic.mapping-confirmed=true"})
 @EnabledIfEnvironmentVariable(named = "DB_PASSWORD", matches = ".+")
 @Transactional
@@ -54,7 +53,7 @@ class CicWorkflowTest {
     void onePersonTakesTheBatchThroughEveryStepAndEachIsAudited() throws Exception {
         long id = batch();
         assertEquals("VALIDATED", status(cic.generate(id, 40, maker)));
-        assertThrows(ResponseStatusException.class, () -> cic.submit(id, new CicController.Submission("R"), maker), "not final yet");
+        assertThrows(ResponseStatusException.class, () -> cic.submit(id, maker), "not final yet");
         // the person who made the batch makes it final themselves (owner's choice 2026-12-11)
         Map<String, Object> made = cic.approve(id, new CicController.Approval(true, "ok"), maker);
         assertEquals("APPROVED", status(made));
@@ -62,30 +61,17 @@ class CicWorkflowTest {
         assertThrows(ResponseStatusException.class, () -> cic.generate(id, 40, maker), "a final batch is not rebuilt");
         var file = cic.file(id, false, maker);
         assertTrue(!file.getHeaders().getFirst("Content-Disposition").contains("PREVIEW_"));
-        int sent = CicControllerTest.unzip(file.getBody()).split("\r\n", -1).length - 2;
         if (db.tableExists("ecis_cic_key")) encryptedForTheCic(id, file.getBody());
-        assertEquals("SUBMITTED", status(cic.submit(id, new CicController.Submission("CIC-REC-1"), maker)));
-        assertThrows(ResponseStatusException.class, () -> cic.reconcile(id, maker), "no result yet");
-        assertEquals("RESULT", status(cic.response(id, new CicController.Result(sent - 1, 1, "one rejected"), maker)));
-        assertEquals("RECONCILED", status(cic.reconcile(id, maker)));
+        assertEquals("SUBMITTED", status(cic.submit(id, maker)));
+        assertThrows(ResponseStatusException.class, () -> cic.submit(id, maker), "Generate File is the last step, done once");
         Map<String, Object> fix = cic.correction(id, maker);
         assertEquals("DRAFT", status(fix));
         assertEquals(1, ((Number) fix.get("submission_type")).intValue());
         assertEquals(id, ((Number) fix.get("corrects_batch_id")).longValue());
-        for (String action : new String[] {"cic.batch.generated", "cic.batch.validated", "cic.batch.approved", "cic.file.downloaded", "cic.batch.submitted", "cic.batch.result", "cic.batch.reconciled", "cic.batch.correction"}) {
+        for (String action : new String[] {"cic.batch.generated", "cic.batch.validated", "cic.batch.approved", "cic.file.downloaded", "cic.batch.submitted", "cic.batch.correction"}) {
             Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = ?", Integer.class, action);
             assertTrue(n != null && n > 0, action + " is audited");
         }
-    }
-
-    @Test
-    void aResultThatDoesNotAddUpIsNotReconciled() {
-        long id = batch();
-        cic.generate(id, 10, maker);
-        cic.approve(id, new CicController.Approval(true, null), checker);
-        cic.submit(id, new CicController.Submission("R2"), checker);
-        cic.response(id, new CicController.Result(1, 0, null), checker);
-        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class, () -> cic.reconcile(id, checker)).getStatusCode());
     }
 
     /** The file sent: the same zip, encrypted to the CIC key an administrator set; refused before a key is set, and for a preview. */

@@ -1,6 +1,6 @@
 /**
  * Words for the codes the server stores (DRAFT, FOR_REVIEW, SOFT_CLOSED ...), so a screen never shows a code. Use {@link labelOf} for any status,
- * kind or type; pass a screen's own words for a code that means something else there (for example SUBMITTED on a CIC batch means sent to the CIC).
+ * kind or type; pass a screen's own words for a code that means something else there (for example SUBMITTED on a CIC batch means Generate File, the last step).
  * A code with no entry is shown in sentence case ("TRANSFER_IN" becomes "Transfer in").
  */
 const WORDS: Record<string, string> = {
@@ -52,9 +52,7 @@ export const CIC_WORDS: Record<string, string> = {
   GENERATED: 'Records made',
   VALIDATED: 'Checked',
   APPROVED: 'Final',
-  SUBMITTED: 'Sent to the CIC',
-  RESULT: 'CIC reply received',
-  RECONCILED: 'Reply matched',
+  SUBMITTED: 'Generate File',
 }
 
 /** Kinds of request a person can make about their data (Data Privacy Act). */

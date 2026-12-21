@@ -11,7 +11,7 @@ describe('labelOf', () => {
 
   it('uses a screen’s own words where a code means something else there', () => {
     expect(labelOf('SUBMITTED')).toBe('Waiting for approval')
-    expect(labelOf('SUBMITTED', CIC_WORDS)).toBe('Sent to the CIC')
+    expect(labelOf('SUBMITTED', CIC_WORDS)).toBe('Generate File')
     expect(labelOf('WITHDRAW_CONSENT', PRIVACY_REQUEST_WORDS)).toBe('Withdraw consent')
   })
 

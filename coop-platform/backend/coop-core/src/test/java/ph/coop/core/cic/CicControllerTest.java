@@ -122,6 +122,6 @@ class CicControllerTest {
         assertEquals(String.valueOf(lines.length - 2), lines[lines.length - 1].split("\\|")[3], "the footer counts the records between header and footer");
         ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> cic.approve(id, new CicController.Approval(true, null), new TestingAuthenticationToken("boss", "x", "ROLE_ADMIN")));
         assertEquals(HttpStatus.CONFLICT, e.getStatusCode());
-        assertThrows(ResponseStatusException.class, () -> cic.submit(id, new CicController.Submission("R1"), who), "not approved");
+        assertThrows(ResponseStatusException.class, () -> cic.submit(id, who), "not approved");
     }
 }

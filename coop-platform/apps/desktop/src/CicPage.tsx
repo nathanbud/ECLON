@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from 'react'
 import { FiDownload, FiKey, FiLock, FiPlus } from 'react-icons/fi'
 import {
-  approveCic, correctionCic, createCicBatch, downloadCicFile, generateCic, getCicBatch, listCicBatches, listCicFindings, listCicRecords, reconcileCic, resultCic, submitCic,
+  approveCic, correctionCic, createCicBatch, downloadCicFile, generateCic, getCicBatch, listCicBatches, listCicFindings, listCicRecords, submitCic,
   getCicKey, getCicProvider, listCicSubmissionTypes, validateCic, type CicBatch, type CicFinding, type CicKey, type CicRecord, type CicStatus,
 } from './api/cic'
 import { appBackground, glass } from './glass'
@@ -22,7 +22,7 @@ import { Explained } from './ui/Explained'
 import { useMe } from './session'
 import type { View } from './Dashboard'
 
-const STEPS: CicStatus[] = ['DRAFT', 'GENERATED', 'VALIDATED', 'APPROVED', 'SUBMITTED', 'RESULT', 'RECONCILED']
+const STEPS: CicStatus[] = ['DRAFT', 'GENERATED', 'VALIDATED', 'APPROVED', 'SUBMITTED']
 const today = () => new Date().toISOString().slice(0, 10)
 const tone = (s: string) => (s === 'ERROR' ? 'error' : s === 'WARNING' ? 'warning' : 'success')
 const n = (v: number) => v.toLocaleString('en-PH')
@@ -34,7 +34,6 @@ const BATCH_COLUMNS: GridColumn<CicBatch>[] = [
   { key: 'records', label: 'Records', type: 'number', value: (r) => r.subjects + r.installment_contracts + r.other_contracts },
   { key: 'errors', label: 'With errors', type: 'number', value: (r) => r.errors },
   { key: 'by', label: 'Made by', value: (r) => r.created_by },
-  { key: 'ciref', label: 'CIC reference', value: (r) => r.submission_reference },
 ]
 const FINDING_COLUMNS: GridColumn<CicFinding>[] = [
   { key: 'sev', label: 'Kind', value: (f) => labelOf(f.severity), render: (f) => <Chip size="small" color={tone(f.severity)} label={labelOf(f.severity)} /> },
@@ -86,9 +85,6 @@ function NextStep({ b, busy, act, keyInfo }: { b: CicBatch; busy: boolean; act: 
   const [sample, setSample] = useState('')
   const [excludeErrors, setExcludeErrors] = useState(false)
   const [note, setNote] = useState('')
-  const [reference, setReference] = useState('')
-  const [counts, setCounts] = useState({ accepted: '', rejected: '' })
-  const sent = b.subjects + b.installment_contracts + b.other_contracts - b.excluded
   const download = () => act(async () => `Saved ${await downloadCicFile(b.id)}.`)
   const noKey = !keyInfo?.ready ? 'No CIC key is set yet. An administrator adds it with CIC key, at the top of this screen.'
     : keyInfo.expired ? `The CIC key expired on ${keyInfo.expires}. An administrator adds the CIC's current key with CIC key.` : ''
@@ -134,39 +130,16 @@ function NextStep({ b, busy, act, keyInfo }: { b: CicBatch; busy: boolean; act: 
       }
       break
     case 'APPROVED':
-      title = 'Download the encrypted file, send it to the CIC, then record its reference'
+      title = 'Download the encrypted file for the CIC, then finish with Generate File'
       body = (
         <Stack {...row}>
           {sendFile(true)}
-          <TextField size="small" label="CIC reference or receipt" value={reference} onChange={(e) => setReference(e.target.value)} sx={{ width: 240 }} />
-          <Button variant="contained" disabled={busy || !reference.trim()} onClick={() => act(() => submitCic(b.id, reference), 'Recorded as sent to the CIC.')}>Record as submitted</Button>
+          <Button variant="contained" disabled={busy} onClick={() => act(() => submitCic(b.id), 'File generated. The batch is done.')}>Generate File</Button>
         </Stack>
       )
       break
     case 'SUBMITTED':
-      title = 'Record the CIC’s reply'
-      body = (
-        <Stack {...row}>
-          <TextField size="small" label="Accepted" value={counts.accepted} onChange={(e) => setCounts({ ...counts, accepted: e.target.value.replace(/\D/g, '') })} sx={{ width: 120 }} />
-          <TextField size="small" label="Rejected" value={counts.rejected} onChange={(e) => setCounts({ ...counts, rejected: e.target.value.replace(/\D/g, '') })} sx={{ width: 120 }} />
-          <Typography variant="body2" color="text.secondary">of {n(sent)} sent</Typography>
-          <Button variant="contained" disabled={busy || !counts.accepted || !counts.rejected} onClick={() => act(() => resultCic(b.id, Number(counts.accepted), Number(counts.rejected), note), 'The CIC’s reply is recorded.')}>Record the reply</Button>
-          {sendFile(false)}
-        </Stack>
-      )
-      break
-    case 'RESULT':
-      title = 'Match the reply with what was sent'
-      body = (
-        <Stack {...row}>
-          <Button variant="contained" disabled={busy} onClick={() => act(() => reconcileCic(b.id), 'The reply matches what was sent.')}>Reconcile</Button>
-          <Button disabled={busy} onClick={() => act(() => correctionCic(b.id), 'Correction batch made.')}>Start a correction batch</Button>
-          {sendFile(false)}
-        </Stack>
-      )
-      break
-    case 'RECONCILED':
-      title = 'Done: the CIC’s reply matches what was sent'
+      title = 'Done: the file is generated'
       body = (
         <Stack {...row}>
           {sendFile(true)}
@@ -185,7 +158,7 @@ function NextStep({ b, busy, act, keyInfo }: { b: CicBatch; busy: boolean; act: 
 
 /**
  * Credit Information Corporation submission (guide phase 11). One person with CIC access takes a batch through every step: make it, generate its records from the books as
- * at the cut-off date, read what the check found, make the file final, download it and send it, record the CIC's reference and reply, and reconcile. Every step is in the
+ * at the cut-off date, read what the check found, make the file final, download it encrypted for the CIC, and finish with Generate File. Every step is in the
  * audit log. The file sent is encrypted to the CIC's public key (CIC key); the Excel copy and the transmittal letter are not built.
  */
 export default function CicPage({ onOpen }: { onOpen?: (v: View) => void } = {}) {
@@ -229,7 +202,7 @@ export default function CicPage({ onOpen }: { onOpen?: (v: View) => void } = {})
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2, flexWrap: 'wrap' }}>
           <ScreenTitle title="CIC submission" sx={{ flex: 1 }}>
             The credit information file for the Credit Information Corporation. Make a batch, generate its records from the books as at the cut-off date, read what the
-            check found, make the file final, send it, and record the CIC’s reference and reply. One person with CIC access may do every step; each is kept in the audit log.
+            check found, make the file final, download it for the CIC, and finish with Generate File. One person with CIC access may do every step; each is kept in the audit log.
             The file sent is the zip encrypted to the CIC’s public key (.gpg), as Kleopatra made it. The provider code and the key come from the CIC; an administrator sets
             them in Settings &gt; Compliance and Audit &gt; CIC settings. The Excel copy and the
             transmittal letter are not built: the CIC has not given their layouts.
@@ -273,11 +246,11 @@ export default function CicPage({ onOpen }: { onOpen?: (v: View) => void } = {})
                 {b.corrects_batch_id ? ' · correction batch' : ''}
               </Typography>
             </Box>
-            <Stepper activeStep={b.status === 'RECONCILED' ? STEPS.length : stepAt + 1} alternativeLabel aria-label="Steps" sx={{ mb: 2 }}>
+            <Stepper activeStep={b.status === 'SUBMITTED' ? STEPS.length : stepAt + 1} alternativeLabel aria-label="Steps" sx={{ mb: 2 }}>
               {STEPS.map((s) => <Step key={s} completed={STEPS.indexOf(s) <= stepAt}><StepLabel>{labelOf(s, CIC_WORDS)}</StepLabel></Step>)}
             </Stepper>
             {b.status !== 'DRAFT' && (
-              <FigureRow end={b.submission_reference ? <Typography variant="body2" color="text.secondary">CIC reference {b.submission_reference}</Typography> : undefined}>
+              <FigureRow>
                 <Figure label="Borrowers" value={n(b.subjects)} />
                 <Figure label="Installment loans" value={n(b.installment_contracts)} />
                 <Figure label="Lump-sum loans" value={n(b.other_contracts)} />

@@ -30,8 +30,8 @@ import ph.coop.core.db.Db;
 
 /**
  * CIC submission (guide phase 11). A batch is made with its header, GENERATED from the books as at its cut-off date (borrowers as ID records, loans as CI or CN records, mapping
- * {@link Csdf1}), VALIDATED (VALID, WARNING or ERROR per record), made final (status APPROVED) by anyone with CIC access, the maker included (owner's choice 2026-12-11: one person may do every step), SUBMITTED (the file handed over, with the CIC's reference), given the CIC's
- * RESULT and RECONCILED; a correction batch can follow. Every step is audited. The file is only released as final once made final, which needs the mapping confirmed against a file the CIC accepted.
+ * {@link Csdf1}), VALIDATED (VALID, WARNING or ERROR per record), made final (status APPROVED) by anyone with CIC access, the maker included (owner's choice 2026-12-11: one person may do every step), SUBMITTED (Generate File: the file is done,
+ * sent to the CIC outside the app; the last step); a correction batch can follow. Every step is audited. The file is only released as final once made final, which needs the mapping confirmed against a file the CIC accepted.
  * Encryption, the Excel copy and the transmittal letter answer 501: their layouts are not known. Administrators and accountants only; every step is audited.
  */
 @RestController
@@ -115,20 +115,16 @@ public class CicController {
         return get(id);
     }
 
-    // ---- the workflow: generate, validate, approve, file, submit, result, reconcile, correction -----------------------------
+    // ---- the workflow: generate, validate, approve, file, submit, correction ----------------------------------------------
 
     private static final String TYPE_ORDER = "CASE r.record_type WHEN 'ID' THEN 1 WHEN 'CI' THEN 2 ELSE 3 END";
 
-    private static final List<String> ORDER = List.of("DRAFT", "GENERATED", "VALIDATED", "APPROVED", "SUBMITTED", "RESULT", "RECONCILED");
+    private static final List<String> ORDER = List.of("DRAFT", "GENERATED", "VALIDATED", "APPROVED", "SUBMITTED");
     /** The steps as the screen names them (CIC_WORDS in the desktop app). */
     private static final Map<String, String> WORDS = Map.of("DRAFT", "a draft", "GENERATED", "at Records made", "VALIDATED", "at Checked", "APPROVED", "final",
-        "SUBMITTED", "sent to the CIC", "RESULT", "at CIC reply received", "RECONCILED", "matched with the CIC's reply");
+        "SUBMITTED", "at Generate File");
 
     public record Approval(boolean excludeErrors, String note) {}
-
-    public record Submission(String reference) {}
-
-    public record Result(int accepted, int rejected, String note) {}
 
     private static String status(Map<String, Object> b) {
         return String.valueOf(b.get("status"));
@@ -140,10 +136,6 @@ public class CicController {
 
     private void log(long id, String kind, String line) {
         jdbc.update("INSERT INTO ecis_cic_log (batch_id, kind, at, line) VALUES (?, ?, ?, ?)", id, kind, Timestamp.valueOf(LocalDateTime.now()), line);
-    }
-
-    private void move(long id, String status) {
-        jdbc.update("UPDATE ecis_cic_batch SET status = ? WHERE id = ?", status, id);
     }
 
     /**
@@ -160,7 +152,7 @@ public class CicController {
         String provider = String.valueOf(b.get("provider_code"));
         LocalDate fileDate = cutOff; // the submitted files carry the month-end cut-off as their file date
         // loans paid off since the last batch sent to the CIC (or, before the first, since the cut-off's month began) go once more, closed
-        List<java.sql.Date> sent = jdbc.queryForList("SELECT MAX(cut_off_date) FROM ecis_cic_batch WHERE id <> ? AND cut_off_date < ? AND status IN ('SUBMITTED', 'RESULT', 'RECONCILED')",
+        List<java.sql.Date> sent = jdbc.queryForList("SELECT MAX(cut_off_date) FROM ecis_cic_batch WHERE id <> ? AND cut_off_date < ? AND status = 'SUBMITTED'",
             java.sql.Date.class, id, java.sql.Date.valueOf(cutOff));
         LocalDate paidAfter = sent.isEmpty() || sent.get(0) == null ? cutOff.withDayOfMonth(1).minusDays(1) : sent.get(0).toLocalDate();
         List<Csdf1.Loan> open = source.loans(cutOff, sample), paidOff = source.paidOff(paidAfter, cutOff, sample);
@@ -359,7 +351,7 @@ public class CicController {
     @Transactional
     public org.springframework.http.ResponseEntity<byte[]> file(@PathVariable long id, @RequestParam(defaultValue = "false") boolean encrypted, Authentication auth) {
         Map<String, Object> b = one(id);
-        require(b, "The file", "GENERATED", "VALIDATED", "APPROVED", "SUBMITTED", "RESULT", "RECONCILED");
+        require(b, "The file", "GENERATED", "VALIDATED", "APPROVED", "SUBMITTED");
         boolean final_ = ORDER.indexOf(status(b)) >= ORDER.indexOf("APPROVED");
         Map<String, Object> key = null;
         if (encrypted) {
@@ -410,58 +402,24 @@ public class CicController {
         }
     }
 
-    /** The file was handed to the CIC. {@code reference} is the receipt or reference the CIC gave. */
+    /** Generate File, the last step: the final file is done (sent to the CIC outside the app). */
     @PostMapping("/batches/{id}/submit")
     @Transactional
-    public Map<String, Object> submit(@PathVariable long id, @RequestBody Submission in, Authentication auth) {
+    public Map<String, Object> submit(@PathVariable long id, Authentication auth) {
         Map<String, Object> b = one(id);
-        require(b, "Submitting", "APPROVED");
-        String reference = in.reference() == null ? "" : in.reference().trim();
-        if (reference.isEmpty() || reference.length() > 80) throw bad("Give the reference or receipt the CIC issued (up to 80 characters).");
-        jdbc.update("UPDATE ecis_cic_batch SET status = 'SUBMITTED', submitted_by = ?, submitted_at = ?, submission_reference = ? WHERE id = ?", auth.getName(), Timestamp.valueOf(LocalDateTime.now()), reference, id);
-        log(id, "FILES", "Recorded as submitted to the CIC by " + auth.getName() + ", reference " + reference + ".");
-        AuditLog.write(jdbc, auth.getName(), "cic.batch.submitted", "cic_batch", String.valueOf(b.get("ref")), "APPROVED", "SUBMITTED", reference);
+        require(b, "Generate File", "APPROVED");
+        jdbc.update("UPDATE ecis_cic_batch SET status = 'SUBMITTED', submitted_by = ?, submitted_at = ? WHERE id = ?", auth.getName(), Timestamp.valueOf(LocalDateTime.now()), id);
+        log(id, "FILES", "File generated by " + auth.getName() + ".");
+        AuditLog.write(jdbc, auth.getName(), "cic.batch.submitted", "cic_batch", String.valueOf(b.get("ref")), "APPROVED", "SUBMITTED", null);
         return get(id);
     }
 
-    /** The CIC's answer: how many records it accepted and how many it rejected. */
-    @PostMapping("/batches/{id}/response")
-    @Transactional
-    public Map<String, Object> response(@PathVariable long id, @RequestBody Result in, Authentication auth) {
-        Map<String, Object> b = one(id);
-        require(b, "Recording the result", "SUBMITTED");
-        if (in.accepted() < 0 || in.rejected() < 0) throw bad("The counts cannot be negative.");
-        String note = in.note() == null || in.note().isBlank() ? null : in.note().trim();
-        if (note != null && note.length() > 500) throw bad("The note can be at most 500 characters.");
-        jdbc.update("INSERT INTO ecis_cic_response (batch_id, recorded_at, recorded_by, accepted, rejected, note) VALUES (?, ?, ?, ?, ?, ?)", id, Timestamp.valueOf(LocalDateTime.now()), auth.getName(), in.accepted(), in.rejected(), note);
-        move(id, "RESULT");
-        log(id, "FILES", "CIC result recorded: " + in.accepted() + " accepted, " + in.rejected() + " rejected.");
-        AuditLog.write(jdbc, auth.getName(), "cic.batch.result", "cic_batch", String.valueOf(b.get("ref")), "SUBMITTED", in.accepted() + " accepted, " + in.rejected() + " rejected", note);
-        return get(id);
-    }
-
-    /** Closes the batch once the counts agree: everything sent was either accepted or rejected, and rejected records are handled in a correction batch. */
-    @PostMapping("/batches/{id}/reconcile")
-    @Transactional
-    public Map<String, Object> reconcile(@PathVariable long id, Authentication auth) {
-        Map<String, Object> b = one(id);
-        require(b, "Reconciling", "RESULT");
-        Map<String, Object> r = jdbc.queryForList("SELECT accepted, rejected FROM ecis_cic_response WHERE batch_id = ? ORDER BY id DESC LIMIT 1", id).get(0);
-        int sent = ((Number) b.get("subjects")).intValue() + ((Number) b.get("installment_contracts")).intValue() + ((Number) b.get("other_contracts")).intValue() - ((Number) b.get("excluded")).intValue();
-        int answered = ((Number) r.get("accepted")).intValue() + ((Number) r.get("rejected")).intValue();
-        if (answered != sent) throw conflict("The CIC answered for " + answered + " records but " + sent + " were sent. Check the result and record it again, or ask the CIC.");
-        move(id, "RECONCILED");
-        log(id, "FILES", "Reconciled: " + sent + " records, " + r.get("rejected") + " rejected.");
-        AuditLog.write(jdbc, auth.getName(), "cic.batch.reconciled", "cic_batch", String.valueOf(b.get("ref")), "RESULT", "RECONCILED", null);
-        return get(id);
-    }
-
-    /** Starts a correction batch (submission type 1) for a batch the CIC has answered, to resend what it rejected or what was found wrong afterwards. */
+    /** Starts a correction batch (submission type 1) for a batch whose file was generated, to resend what the CIC rejected or what was found wrong afterwards. */
     @PostMapping("/batches/{id}/correction")
     @Transactional
     public Map<String, Object> correction(@PathVariable long id, Authentication auth) {
         Map<String, Object> b = one(id);
-        require(b, "A correction", "RESULT", "RECONCILED");
+        require(b, "A correction", "SUBMITTED");
         long nid = db.insertReturningId("INSERT INTO ecis_cic_batch (submission_type, cut_off_date, provider_code, version, remarks, status, created_by, created_at, corrects_batch_id) VALUES (1, ?, ?, ?, ?, 'DRAFT', ?, ?, ?)", "id",
             java.sql.Date.valueOf(LocalDate.parse(String.valueOf(b.get("cut_off_date")))), b.get("provider_code"), b.get("version"), "Corrects " + b.get("ref"), auth.getName(), Timestamp.valueOf(LocalDateTime.now()), id);
         String ref = "CIC-" + LocalDate.now().getYear() + "-" + String.format("%04d", nid);
