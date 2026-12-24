@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { FiChevronDown, FiCheck, FiKey, FiLogOut, FiMonitor, FiMoon, FiServer, FiSun } from 'react-icons/fi'
 import { ROLE_WORDS, type Me } from '../api'
 import { getServer } from '../http'
-import { MONO } from '../theme'
+import { useColorway } from '../colorway'
+import { COLORWAYS, MONO, type Colorway } from '../theme'
 
 /** "Juana Dela Cruz" → "JC": the first and last word's first letters. */
 export function initials(name: string): string {
@@ -18,6 +19,7 @@ const THEMES = [['light', 'Light', FiSun], ['dark', 'Dark', FiMoon], ['system', 
 export function UserMenu({ me, onPassword, onSignOut }: { me: Me; onPassword: () => void; onSignOut: () => void }) {
   const t = useTheme()
   const { mode, setMode } = useColorScheme()
+  const { color, setColor } = useColorway()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const open = !!anchor
   const close = () => setAnchor(null)
@@ -59,6 +61,14 @@ export function UserMenu({ me, onPassword, onSignOut }: { me: Me; onPassword: ()
         {THEMES.map(([value, label, Icon]) => (
           <MenuItem key={value} role="menuitemradio" aria-checked={mode === value} onClick={() => setMode(value)}>
             <ListItemIcon><Icon /></ListItemIcon><Box component="span" sx={{ flex: 1 }}>{label}</Box>{mode === value && <FiCheck aria-hidden />}
+          </MenuItem>
+        ))}
+        <Typography variant="caption" color="text.secondary" component="p" sx={{ px: 2, pt: 1 }}>Main colour</Typography>
+        {/* items of the menu itself, side by side, so the arrow keys reach them */}
+        {(Object.keys(COLORWAYS) as Colorway[]).map((c, i) => (
+          <MenuItem key={c} role="menuitemradio" aria-checked={color === c} aria-label={COLORWAYS[c].label} title={COLORWAYS[c].label} onClick={() => setColor(c)}
+            sx={{ display: 'inline-flex', width: 48, height: 40, p: 0, ml: i === 0 ? 1 : 0, mb: 0.5, justifyContent: 'center', borderRadius: 1 }}>
+            <Box component="span" sx={{ width: 24, height: 24, borderRadius: '50%', display: 'grid', placeItems: 'center', color: '#fff', bgcolor: COLORWAYS[c].light.main }}>{color === c && <FiCheck aria-hidden />}</Box>
           </MenuItem>
         ))}
         <Divider />
