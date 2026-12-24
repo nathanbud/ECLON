@@ -1,6 +1,6 @@
 import { ThemeProvider } from '@mui/material'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import { NoticeProvider } from '../notices'
@@ -15,7 +15,7 @@ const batch = {
 }
 const answers: Record<string, unknown> = {
   '/api/cic/batches': [batch], '/api/cic/batches/7': batch, '/api/settings': { providerCode: 'CO008840', mappingConfirmed: false, mappingVersion: 'CSDF-1', unverified: [] },
-  '/api/cic/key': { setUp: true, ready: false }, '/api/cic/batches/7/findings': [],
+  '/api/cic/key': { setUp: true, ready: false }, '/api/cic/batches/7/findings': [], '/api/cic/submission-types': ['Standard', 'Correction', 'Full resubmission'],
 }
 
 afterEach(() => vi.restoreAllMocks())
@@ -27,6 +27,12 @@ it('shows the batch, its data import, and holds Make final back while the mappin
       <BatchesPage admin onSettings={() => {}} />
     </NoticeProvider></QueryClientProvider></ThemeProvider>,
   )
+  // a new batch does not ask the provider code: the server takes it from Settings
+  await userEvent.click(await screen.findByRole('button', { name: 'New batch' }))
+  expect(screen.queryByLabelText('Provider code')).toBeNull()
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Create batch' })).toBeEnabled())
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   // the list first; choosing a batch opens its own tab
   await userEvent.click(await screen.findByRole('cell', { name: 'CIC-2026-0007' }))
   expect(await screen.findByRole('heading', { name: 'CIC-2026-0007' })).toBeInTheDocument()

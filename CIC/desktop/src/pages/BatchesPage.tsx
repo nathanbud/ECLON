@@ -42,7 +42,7 @@ const RECORD_COLUMNS: Column<CicRecord>[] = [
   { key: 'in', label: 'In the file', value: (r) => (r.excluded ? 'Left out' : 'Yes') },
 ]
 
-/** The header of a new batch, in a dialog. */
+/** The header of a new batch, in a dialog. The provider code is not asked: the server takes it from Settings into the batch and its file. */
 function NewBatchDialog({ provider, onClose, onMade }: { provider: string | null | undefined; onClose: () => void; onMade: (b: CicBatch) => void }) {
   const note = useNotice()
   const kinds = useQuery({ queryKey: ['submission-types'], queryFn: listSubmissionTypes, staleTime: Infinity })
@@ -58,11 +58,10 @@ function NewBatchDialog({ provider, onClose, onMade }: { provider: string | null
           </TextField>
           <TextField label="Cut-off date" type="date" value={form.cutOffDate} onChange={(e) => setForm({ ...form, cutOffDate: e.target.value })} slotProps={{ inputLabel: { shrink: true } }}
             helperText="The records come from the import of this date" />
-          <TextField label="Provider code" value={provider ?? 'Not set'} error={provider === null} slotProps={{ input: { readOnly: true } }}
-            helperText={provider === null ? 'An administrator sets it in Settings' : 'From Settings'} />
           <TextField label="Version" value={form.version} onChange={(e) => setForm({ ...form, version: e.target.value })} />
-          <TextField label="Remarks" value={form.remarks} onChange={(e) => setForm({ ...form, remarks: e.target.value })} sx={{ gridColumn: { sm: 'span 2' } }} />
+          <TextField label="Remarks" value={form.remarks} onChange={(e) => setForm({ ...form, remarks: e.target.value })} />
         </Box>
+        {provider === null && <Alert severity="warning" sx={{ mt: 1.5 }}>The provider code is not set, so no batch can be made. An administrator sets it in Settings.</Alert>}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={make.isPending}>Cancel</Button>
