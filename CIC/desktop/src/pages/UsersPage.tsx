@@ -25,6 +25,7 @@ export default function UsersPage({ me }: { me: string }) {
   const add = useMutation({
     mutationFn: () => createUser(form),
     onSuccess: (d) => { done(d, `${form.username} added. Give them the temporary password; they choose their own at first sign-in.`); setAdding(false); setForm({ username: '', fullName: '', role: 'CIC_OFFICER', temporaryPassword: '' }) },
+    onError: note.error,
   })
   const apply = useMutation({
     mutationFn: (reason: string) => {
@@ -34,6 +35,7 @@ export default function UsersPage({ me }: { me: string }) {
       return setUserRole(u, role, reason)
     },
     onSuccess: (d) => { done(d, 'Saved.'); setChange(null); setTemp('') },
+    onError: note.error,
   })
 
   const columns: Column<User>[] = [
@@ -71,7 +73,6 @@ export default function UsersPage({ me }: { me: string }) {
             <TextField label="Temporary password" value={form.temporaryPassword} onChange={(e) => setForm({ ...form, temporaryPassword: e.target.value })}
               error={tooShort(form.temporaryPassword)} helperText="At least 10 characters" />
           </Box>
-          {add.error && <Typography color="error" variant="body2" sx={{ mt: 1.5 }}>{(add.error as Error).message}</Typography>}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setAdding(false)} disabled={add.isPending}>Cancel</Button>
@@ -79,7 +80,7 @@ export default function UsersPage({ me }: { me: string }) {
         </DialogActions>
       </Dialog>
 
-      <ReasonDialog open={!!change} confirm="Save" busy={apply.isPending} error={apply.error ? (apply.error as Error).message : null}
+      <ReasonDialog open={!!change} confirm="Save" busy={apply.isPending}
         canSubmit={change?.kind !== 'password' || temp.length >= 10}
         title={!change ? '' : change.kind === 'enable' ? `Switch ${change.user.username} ${change.user.enabled ? 'off' : 'on'}?` : change.kind === 'password' ? `New temporary password for ${change.user.username}?` : `Change ${change.user.username}'s role?`}
         intro={!change ? '' : change.kind === 'enable' ? (change.user.enabled ? 'They can no longer sign in. Their past work stays on record.' : 'They can sign in again with their password.')

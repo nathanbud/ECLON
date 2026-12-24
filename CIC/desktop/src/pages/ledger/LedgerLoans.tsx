@@ -55,6 +55,7 @@ function NewLoan({ open, onClose, onSaved }: { open: boolean; onClose: () => voi
   useEffect(() => { if (open) { setWho(''); setMember(null); setSchedule(''); setF((x) => ({ ...x, loanType: '', loanTypeName: '', referenceNo: '', amount: '', maturesOn: '' })) } }, [open])
   const found = useQuery({ queryKey: ['ledger-members', who, 0], queryFn: () => listLedgerMembers(who, 0), enabled: open && who.trim().length > 1 && !member })
   const parsed = parseSchedule(schedule)
+  const note = useNotice()
   const save = useMutation({
     mutationFn: () => addLedgerLoan({
       branch: member!.branch, memberNo: member!.member_no, loanType: Number(f.loanType), loanTypeName: f.loanTypeName, referenceNo: Number(f.referenceNo),
@@ -62,6 +63,7 @@ function NewLoan({ open, onClose, onSaved }: { open: boolean; onClose: () => voi
       paymentMode: f.paymentMode, schedule: parsed.rows,
     }),
     onSuccess: onSaved,
+    onError: note.error,
   })
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
   const ready = !!member && !!f.loanType && !!f.referenceNo && !!f.amount && !!f.releasedOn && parsed.problems.length === 0
@@ -95,7 +97,6 @@ function NewLoan({ open, onClose, onSaved }: { open: boolean; onClose: () => voi
           <TextField label="Pays" select value={f.paymentMode} onChange={set('paymentMode')}>{MODES.map(([c, w]) => <MenuItem key={c} value={c}>{w}</MenuItem>)}</TextField>
         </Box>
         <SchedulePaste value={schedule} onChange={setSchedule} />
-        {save.error && <Alert severity="error" sx={{ mt: 1.5 }}>{(save.error as Error).message}</Alert>}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={save.isPending}>Cancel</Button>
@@ -130,10 +131,10 @@ function LoanPanel({ id }: { id: number }) {
     onSuccess: () => { fresh(`Payment recorded on ${l?.contract_no}.`); setPay({ ...pay, principal: '', interest: '', receiptNo: '', note: '' }) },
     onError: note.error,
   })
-  const reverse = useMutation({ mutationFn: (reason: string) => reverseEntry(reversing!.id, reason), onSuccess: () => { fresh('Payment reversed.'); setReversing(null) } })
-  const status = useMutation({ mutationFn: (reason: string) => changeLoanStatus(id, newStatus, statusOn, reason), onSuccess: () => { fresh('Status changed.'); setStatusOpen(false) } })
+  const reverse = useMutation({ mutationFn: (reason: string) => reverseEntry(reversing!.id, reason), onSuccess: () => { fresh('Payment reversed.'); setReversing(null) }, onError: note.error })
+  const status = useMutation({ mutationFn: (reason: string) => changeLoanStatus(id, newStatus, statusOn, reason), onSuccess: () => { fresh('Status changed.'); setStatusOpen(false) }, onError: note.error })
   const parsed = parseSchedule(schedule)
-  const sched = useMutation({ mutationFn: (reason: string) => replaceSchedule(id, parsed.rows, reason), onSuccess: () => { fresh('Schedule saved.'); setScheduleOpen(false); setSchedule('') } })
+  const sched = useMutation({ mutationFn: (reason: string) => replaceSchedule(id, parsed.rows, reason), onSuccess: () => { fresh('Schedule saved.'); setScheduleOpen(false); setSchedule('') }, onError: note.error })
   if (q.error) return <Alert severity="error">{(q.error as Error).message}</Alert>
   if (!l) return null
   const fg = l.figures
@@ -198,9 +199,9 @@ function LoanPanel({ id }: { id: number }) {
 
       <ReasonDialog open={!!reversing} title="Reverse the payment?" confirm="Reverse"
         intro={reversing ? `The payment of ${money(-reversing.principal)} principal and ${money(reversing.interest)} interest on ${reversing.entry_on}${reversing.receipt_no ? ` (receipt ${reversing.receipt_no})` : ''} is undone by an entry of the opposite amount. The payment stays on record.` : ''}
-        busy={reverse.isPending} error={reverse.error ? (reverse.error as Error).message : null} onCancel={() => setReversing(null)} onConfirm={(r) => reverse.mutate(r)} />
+        busy={reverse.isPending} onCancel={() => setReversing(null)} onConfirm={(r) => reverse.mutate(r)} />
       <ReasonDialog open={statusOpen} title="Change the status" confirm="Change" intro="The file as at any later cut-off carries the new status."
-        busy={status.isPending} error={status.error ? (status.error as Error).message : null} onCancel={() => setStatusOpen(false)} onConfirm={(r) => status.mutate(r)}>
+        busy={status.isPending} onCancel={() => setStatusOpen(false)} onConfirm={(r) => status.mutate(r)}>
         <Stack direction="row" spacing={1.5} sx={{ mb: 2 }}>
           <TextField label="Status" select value={newStatus} onChange={(e) => setNewStatus(e.target.value)} sx={{ width: 200 }}>
             {['Current', 'Written off', 'Litigation'].map((s) => <MenuItem key={s} value={s}>{s === 'Litigation' ? 'In litigation' : s}</MenuItem>)}
@@ -211,7 +212,7 @@ function LoanPanel({ id }: { id: number }) {
       <ReasonDialog open={scheduleOpen} title={l.schedule.length ? 'Replace the schedule' : 'Paste the schedule'} confirm="Save the schedule" optional={!l.schedule.length}
         intro="Copy the loan's schedule from your system. The principal of the instalments must add up to the amount granted."
         canSubmit={parsed.rows.length > 0 && parsed.problems.length === 0}
-        busy={sched.isPending} error={sched.error ? (sched.error as Error).message : null} onCancel={() => setScheduleOpen(false)} onConfirm={(r) => sched.mutate(r)}>
+        busy={sched.isPending} onCancel={() => setScheduleOpen(false)} onConfirm={(r) => sched.mutate(r)}>
         <Box sx={{ mb: 2 }}><SchedulePaste value={schedule} onChange={setSchedule} /></Box>
       </ReasonDialog>
     </Box>

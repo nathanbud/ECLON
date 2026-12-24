@@ -44,9 +44,11 @@ function MemberForm({ open, member, onClose, onSaved }: { open: boolean; member:
     setV(Object.fromEntries(MEMBER_FIELDS.map((k) => [k, member?.[k] == null ? '' : String(member[k])])))
     setBranch(member ? String(member.branch) : '1'); setNo(member ? String(member.member_no) : '')
   }, [open, member])
+  const note = useNotice()
   const save = useMutation({
     mutationFn: () => (member ? changeLedgerMember(member.branch, member.member_no, v, reason.trim()) : addLedgerMember(Number(branch), Number(no), v)),
     onSuccess: onSaved,
+    onError: note.error,
   })
   const field = (k: MemberField) => {
     const common = { key: k, label: LABEL[k], value: v[k] ?? '', onChange: (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value }) }
@@ -74,7 +76,6 @@ function MemberForm({ open, member, onClose, onSaved }: { open: boolean; member:
           </Box>
         ))}
         {member && <TextField label="Reason for the change (kept in the audit log)" value={reason} onChange={(e) => setReason(e.target.value)} fullWidth multiline minRows={2} required />}
-        {save.error && <Alert severity="error" sx={{ mt: 1.5 }}>{(save.error as Error).message}</Alert>}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={save.isPending}>Cancel</Button>

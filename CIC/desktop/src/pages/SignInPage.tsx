@@ -1,8 +1,9 @@
 import { Alert, Box, Button, Collapse, Link, TextField, Typography } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { doSetup, getMe, getSetup, type Me } from '../api'
 import { choosesServer, getServer, setServer, signIn, signOut } from '../http'
+import { useNotice } from '../notices'
 import { ACCENT, card } from '../theme'
 
 /**
@@ -13,14 +14,15 @@ export default function SignInPage({ onSignedIn, reason }: { onSignedIn: (me: Me
   const [showServer, setShowServer] = useState(false)
   const setup = useQuery({ queryKey: ['setup', server], queryFn: getSetup, retry: false })
   const [form, setForm] = useState({ username: '', password: '', fullName: '', confirm: '', setupCode: '' })
-  const [error, setError] = useState<string | null>(reason ?? null)
+  const note = useNotice()
+  // signed out by the server: say why
+  useEffect(() => { if (reason) note.error(reason) }, [reason, note])
   const [busy, setBusy] = useState(false)
   const first = setup.data?.needed === true
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    setError(null)
-    if (first && form.password !== form.confirm) { setError('The two passwords are not the same.'); return }
+    if (first && form.password !== form.confirm) { note.error('The two passwords are not the same.'); return }
     setBusy(true)
     try {
       if (first) await doSetup({ username: form.username, fullName: form.fullName, password: form.password, setupCode: form.setupCode })
@@ -28,7 +30,7 @@ export default function SignInPage({ onSignedIn, reason }: { onSignedIn: (me: Me
       onSignedIn(await getMe())
     } catch (x) {
       signOut()
-      setError(x instanceof Error ? x.message : String(x))
+      note.error(x)
       void setup.refetch()
     } finally {
       setBusy(false)
@@ -50,7 +52,6 @@ export default function SignInPage({ onSignedIn, reason }: { onSignedIn: (me: Me
         {first && <TextField label="Password again" type="password" value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })} required autoComplete="new-password" />}
         {first && setup.data?.codeNeeded && <TextField label="Setup code" value={form.setupCode} onChange={(e) => setForm({ ...form, setupCode: e.target.value })} required autoComplete="off"
           helperText="In the server's log: docker compose logs server" />}
-        {error && <Alert severity="error">{error}</Alert>}
         <Button type="submit" variant="contained" disabled={busy || !form.username || !form.password}>{first ? 'Make administrator and sign in' : 'Sign in'}</Button>
         {choosesServer() && <Box>
           <Link component="button" type="button" variant="body2" onClick={() => setShowServer(!showServer)} sx={{ color: ACCENT }}>Server: {server || 'this computer (development)'}</Link>

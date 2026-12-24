@@ -36,6 +36,7 @@ function ProviderCard() {
   const save = useMutation({
     mutationFn: (reason: string) => setProviderCode(code, reason),
     onSuccess: (d) => { qc.setQueryData(['settings'], d); setValue(null); note.done(`Provider code saved: ${code}. New batches carry it.`) },
+    onError: note.error,
   })
   return (
     <Card id="provider-title" title="Provider code">
@@ -46,7 +47,7 @@ function ProviderCard() {
           <Box><Button variant="outlined" onClick={() => setValue(s.providerCode ?? '')}>{s.providerCode ? 'Change the provider code' : 'Set the provider code'}</Button></Box>
           <ReasonDialog open={value !== null} title={s.providerCode ? 'Change the provider code?' : 'Set the provider code?'} optional={!s.providerCode}
             intro="New CIC batches carry it in their header and file name. Batches already made keep theirs." confirm="Save"
-            canSubmit={code !== '' && !bad && code !== (s.providerCode ?? '')} busy={save.isPending} error={save.error ? (save.error as Error).message : null}
+            canSubmit={code !== '' && !bad && code !== (s.providerCode ?? '')} busy={save.isPending}
             onCancel={() => setValue(null)} onConfirm={(r) => save.mutate(r)}>
             <TextField label="Provider code" value={value ?? ''} onChange={(e) => setValue(e.target.value.toUpperCase())} fullWidth autoFocus error={bad} sx={{ mb: 1.5 }}
               helperText={bad ? 'Exactly as the CIC gave it: 3 to 20 capital letters and digits.' : 'As the CIC gave it, for example CO008840.'} slotProps={{ htmlInput: { spellCheck: false, style: MONO } }} />
@@ -104,6 +105,7 @@ function MappingCard() {
   const save = useMutation({
     mutationFn: (reason: string) => setMappingConfirmed(!s!.mappingConfirmed, reason),
     onSuccess: (d) => { qc.setQueryData(['settings'], d); setAsking(false); note.done(d.mappingConfirmed ? 'Mapping marked confirmed: batches can be made final.' : 'Mapping marked not confirmed.') },
+    onError: note.error,
   })
   if (!s) return null
   return (
@@ -118,7 +120,7 @@ function MappingCard() {
       </Stack>
       <ReasonDialog open={asking} title={s.mappingConfirmed ? 'Mark the mapping not confirmed?' : 'Mark the mapping confirmed?'} confirm="Save"
         intro={s.mappingConfirmed ? 'Batches can then only be previewed until it is confirmed again.' : 'Do this only after the CIC has accepted a file made by this app. Batches can then be made final.'}
-        busy={save.isPending} error={save.error ? (save.error as Error).message : null} onCancel={() => setAsking(false)} onConfirm={(r) => save.mutate(r)} />
+        busy={save.isPending} onCancel={() => setAsking(false)} onConfirm={(r) => save.mutate(r)} />
     </Card>
   )
 }

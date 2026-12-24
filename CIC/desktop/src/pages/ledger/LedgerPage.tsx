@@ -29,8 +29,8 @@ function Uploads() {
   const [payOut, setPayOut] = useState<UploadOutcome | null>(null)
   const [schedOut, setSchedOut] = useState<UploadOutcome | null>(null)
   const fresh = () => { void qc.invalidateQueries({ queryKey: ['ledger'] }); void qc.invalidateQueries({ queryKey: ['ledger-loans'] }); void qc.invalidateQueries({ queryKey: ['ledger-loan'] }) }
-  const pays = useMutation({ mutationFn: () => uploadPayments(payFile!), onSuccess: (r) => { setPayOut(r); if (!r.errorCount) { setPayFile(null); fresh() } }, onError: note.error })
-  const scheds = useMutation({ mutationFn: () => uploadSchedules(schedFile!, reason), onSuccess: (r) => { setSchedOut(r); if (!r.errorCount) { setSchedFile(null); setReason(''); fresh() } }, onError: note.error })
+  const pays = useMutation({ mutationFn: () => uploadPayments(payFile!), onSuccess: (r) => { setPayOut(r); if (!r.errorCount) { setPayFile(null); fresh() } else note.error(r.message) }, onError: note.error })
+  const scheds = useMutation({ mutationFn: () => uploadSchedules(schedFile!, reason), onSuccess: (r) => { setSchedOut(r); if (!r.errorCount) { setSchedFile(null); setReason(''); fresh() } else note.error(r.message) }, onError: note.error })
   const pick = (file: File | null, set: (f: File | null) => void, label: string, clear: () => void) => (
     <Button component="label" variant="outlined" startIcon={<FiUpload />}>
       {file ? file.name : label}
@@ -89,6 +89,7 @@ export default function LedgerPage({ onImports }: { onImports: () => void }) {
       note.done(`Import ${r.import?.ref} made from the ledger as at ${cutOff}: ${r.import?.borrowers} borrowers, ${r.import?.loans} loans. Start the batch of that cut-off under Batches.`)
       void qc.invalidateQueries({ queryKey: ['imports'] })
     },
+    onError: note.error,
   })
 
   if (s.error) return <Alert severity="error">{(s.error as Error).message}</Alert>
@@ -120,7 +121,6 @@ export default function LedgerPage({ onImports }: { onImports: () => void }) {
           <TextField label="Cut-off" type="date" value={cutOff} onChange={(e) => { setCutOff(e.target.value); make.reset() }} slotProps={{ inputLabel: { shrink: true } }} sx={{ width: 160 }} />
           <Button variant="contained" disabled={!cutOff || make.isPending} onClick={() => make.mutate()}>{make.isPending ? 'Making…' : "Make the month's import"}</Button>
         </Stack>
-        {make.error && <Alert severity="error" sx={{ mt: 1.5 }}>{(make.error as Error).message}</Alert>}
         {make.data?.warnings.length ? <Alert severity="warning" sx={{ mt: 1.5 }}>{make.data.warnings.join(' ')}</Alert> : null}
       </Box>
       <Tabs value={part} onChange={(_, v: typeof part) => setPart(v)} aria-label="Ledger parts">
