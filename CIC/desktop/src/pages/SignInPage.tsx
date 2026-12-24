@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { doSetup, getMe, getSetup, type Me } from '../api'
 import { choosesServer, getServer, setServer, signIn, signOut } from '../http'
 import { useNotice } from '../notices'
-import { ACCENT, card } from '../theme'
+import { card } from '../theme'
 
 /**
  * Sign-in, and on a new installation the first administrator (made on the computer the server runs on, or with the setup code from its log). The server address can be changed here and is kept on this computer.
@@ -54,7 +54,7 @@ export default function SignInPage({ onSignedIn, reason }: { onSignedIn: (me: Me
           helperText="In the server's log: docker compose logs server" />}
         <Button type="submit" variant="contained" disabled={busy || !form.username || !form.password}>{first ? 'Make administrator and sign in' : 'Sign in'}</Button>
         {choosesServer() && <Box>
-          <Link component="button" type="button" variant="body2" onClick={() => setShowServer(!showServer)} sx={{ color: ACCENT }}>Server: {server || 'this computer (development)'}</Link>
+          <Link component="button" type="button" variant="body2" onClick={() => setShowServer(!showServer)}>Server: {server || 'this computer (development)'}</Link>
           <Collapse in={showServer}>
             <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
               <TextField label="Server address" value={server} onChange={(e) => setServerText(e.target.value)} placeholder="http://localhost:8095" fullWidth />

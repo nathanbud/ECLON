@@ -1,9 +1,9 @@
-import { alpha, Avatar, Box, ButtonBase, Divider, ListItemIcon, Menu, MenuItem, Typography, useTheme } from '@mui/material'
+import { alpha, Avatar, Box, ButtonBase, Divider, ListItemIcon, Menu, MenuItem, Typography, useColorScheme, useTheme } from '@mui/material'
 import { useState } from 'react'
-import { FiChevronDown, FiKey, FiLogOut, FiServer } from 'react-icons/fi'
+import { FiChevronDown, FiCheck, FiKey, FiLogOut, FiMonitor, FiMoon, FiServer, FiSun } from 'react-icons/fi'
 import { ROLE_WORDS, type Me } from '../api'
 import { getServer } from '../http'
-import { LIGHT, MONO } from '../theme'
+import { MONO } from '../theme'
 
 /** "Juana Dela Cruz" → "JC": the first and last word's first letters. */
 export function initials(name: string): string {
@@ -12,9 +12,12 @@ export function initials(name: string): string {
   return ((words[0][0] ?? '') + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase()
 }
 
-/** The signed-in person at the header's right: avatar, name and role; opens a menu with who they are, the server, Change password and Sign out. */
+const THEMES = [['light', 'Light', FiSun], ['dark', 'Dark', FiMoon], ['system', 'Same as this computer', FiMonitor]] as const
+
+/** The signed-in person at the header's right: avatar, name and role; opens a menu with who they are, the server, the colour theme, Change password and Sign out. */
 export function UserMenu({ me, onPassword, onSignOut }: { me: Me; onPassword: () => void; onSignOut: () => void }) {
   const t = useTheme()
+  const { mode, setMode } = useColorScheme()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const open = !!anchor
   const close = () => setAnchor(null)
@@ -28,7 +31,7 @@ export function UserMenu({ me, onPassword, onSignOut }: { me: Me; onPassword: ()
       <ButtonBase id="user-button" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? 'user-menu' : undefined} aria-label={`Account: ${me.fullName}, ${ROLE_WORDS[me.role]}`}
         onClick={(e) => setAnchor(e.currentTarget)}
         sx={{ display: 'flex', alignItems: 'center', gap: 1, pl: 0.5, pr: 1, py: 0.5, borderRadius: 999, transition: 'background-color 150ms',
-          bgcolor: open ? LIGHT.mint : 'transparent', '&:hover': { bgcolor: LIGHT.mint }, '&.Mui-focusVisible': { outline: `2px solid ${t.palette.primary.main}`, outlineOffset: 2 } }}>
+          bgcolor: open ? 'mint' : 'transparent', '&:hover': { bgcolor: 'mint' }, '&.Mui-focusVisible': { outline: `2px solid ${t.palette.primary.main}`, outlineOffset: 2 } }}>
         {avatar(30)}
         <Box sx={{ textAlign: 'left', display: { xs: 'none', md: 'block' }, lineHeight: 1.2 }}>
           <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.25 }}>{me.fullName}</Typography>
@@ -47,10 +50,17 @@ export function UserMenu({ me, onPassword, onSignOut }: { me: Me; onPassword: ()
             <Typography variant="body2" color="text.secondary" noWrap>{me.username} · {ROLE_WORDS[me.role]}</Typography>
           </Box>
         </Box>
-        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mx: 2, mb: 1, px: 1, py: 0.75, borderRadius: 1, bgcolor: LIGHT.canvas, color: 'text.secondary' }}>
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mx: 2, mb: 1, px: 1, py: 0.75, borderRadius: 1, bgcolor: 'background.default', color: 'text.secondary' }}>
           <FiServer aria-hidden />
           <Typography variant="caption" noWrap title={server} sx={MONO}>{server}</Typography>
         </Box>
+        <Divider />
+        <Typography variant="caption" color="text.secondary" component="p" sx={{ px: 2, pt: 1 }}>Colour theme</Typography>
+        {THEMES.map(([value, label, Icon]) => (
+          <MenuItem key={value} role="menuitemradio" aria-checked={mode === value} onClick={() => setMode(value)}>
+            <ListItemIcon><Icon /></ListItemIcon><Box component="span" sx={{ flex: 1 }}>{label}</Box>{mode === value && <FiCheck aria-hidden />}
+          </MenuItem>
+        ))}
         <Divider />
         <MenuItem onClick={() => { close(); onPassword() }}>
           <ListItemIcon><FiKey /></ListItemIcon>Change password

@@ -11,8 +11,8 @@ const client = new QueryClient({ defaultOptions: { queries: { retry: false, refe
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
+    <ThemeProvider theme={theme} defaultMode="system">
+      <CssBaseline enableColorScheme />
       <QueryClientProvider client={client}>
         <NoticeProvider>
           <App />

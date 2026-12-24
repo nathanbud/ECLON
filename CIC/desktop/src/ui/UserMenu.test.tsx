@@ -12,6 +12,16 @@ test('initials take the first and last word', () => {
   expect(initials('  ')).toBe('?')
 })
 
+test('the colour theme is chosen in the menu, which stays open, and is kept', async () => {
+  render(<ThemeProvider theme={theme} defaultMode="system"><UserMenu me={me} onPassword={vi.fn()} onSignOut={vi.fn()} /></ThemeProvider>)
+  await userEvent.click(screen.getByRole('button', { name: /Account/ }))
+  expect(screen.getByRole('menuitemradio', { name: 'Same as this computer' })).toBeChecked()
+  await userEvent.click(screen.getByRole('menuitemradio', { name: 'Dark' }))
+  expect(screen.getByRole('menuitemradio', { name: 'Dark' })).toBeChecked()
+  expect(localStorage.getItem('mui-mode')).toBe('dark')
+  localStorage.clear()
+})
+
 test('the account button opens the menu; its items call back and close it', async () => {
   const onPassword = vi.fn(), onSignOut = vi.fn()
   render(<ThemeProvider theme={theme}><UserMenu me={me} onPassword={onPassword} onSignOut={onSignOut} /></ThemeProvider>)

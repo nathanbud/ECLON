@@ -2,7 +2,7 @@ import { Box, Button, IconButton, LinearProgress, Portal, Typography, alpha, use
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { FiCheck, FiDownload, FiFolder, FiX } from 'react-icons/fi'
 import { dismissDownload, downloadsNow, FOLDER, openSaved, sizeText, subscribeDownloads, type DownloadItem } from '../download'
-import { LIGHT, SURFACE_RADIUS } from '../theme'
+import { SURFACE_RADIUS } from '../theme'
 
 /** How long a saved file's card stays (not while the pointer or focus is on it). */
 const DONE_MS = 8000
@@ -41,7 +41,7 @@ function Card({ d }: { d: DownloadItem }) {
     <Box role="status" aria-live="polite" aria-label={`${d.name}: ${status}`}
       onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}
       sx={{
-        pointerEvents: 'auto', width: 360, maxWidth: 'calc(100vw - 32px)', px: 2, py: 1.5, borderRadius: `${SURFACE_RADIUS + 4}px`, bgcolor: LIGHT.paper,
+        pointerEvents: 'auto', width: 360, maxWidth: 'calc(100vw - 32px)', px: 2, py: 1.5, borderRadius: `${SURFACE_RADIUS + 4}px`, bgcolor: 'background.paper',
         boxShadow: `0 10px 24px -8px ${alpha(t.palette.common.black, 0.25)}, 0 0 0 1px ${alpha(tone, 0.18)}`,
         animation: 'cicDownloadIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both',
         '@keyframes cicDownloadIn': { from: { opacity: 0, transform: 'translateY(16px) scale(0.97)' }, to: { opacity: 1, transform: 'none' } },
