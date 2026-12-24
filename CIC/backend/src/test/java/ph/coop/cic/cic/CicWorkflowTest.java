@@ -69,6 +69,22 @@ class CicWorkflowTest {
     }
 
     @Test
+    void onlyADraftWithoutRecordsIsDeleted() throws Exception {
+        long draft = batch();
+        assertThrows(ResponseStatusException.class, () -> cic.remove(draft, new CicController.Removal(" "), officer), "a reason");
+        String ref = String.valueOf(cic.remove(draft, new CicController.Removal("made twice"), officer).get("removed"));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM cic_batch WHERE id = ?", Integer.class, draft));
+        assertEquals("made twice", jdbc.queryForObject("SELECT reason FROM cic_audit_log WHERE action = 'cic.batch.deleted' AND entity_ref = ?", String.class, ref));
+
+        importSamples();
+        long made = batch();
+        cic.generate(made, 0, officer);
+        var e = assertThrows(ResponseStatusException.class, () -> cic.remove(made, new CicController.Removal("no"), officer));
+        assertTrue(e.getReason().contains("already has records"), e.getReason());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM cic_batch WHERE id = ?", Integer.class, made));
+    }
+
+    @Test
     void withoutAnImportOfTheCutOffThereIsNothingToGenerate() {
         long id = batch();
         var e = assertThrows(ResponseStatusException.class, () -> cic.generate(id, 0, officer));

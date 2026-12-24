@@ -6,12 +6,13 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { FiArrowLeft, FiDownload, FiGrid, FiLock, FiPlus } from 'react-icons/fi'
 import {
   approveBatch, correctionBatch, createBatch, downloadBatchExcel, downloadBatchFile, generateBatch, getBatch, getCicKey, getSettings, listBatches, listFindings, listRecords, listSubmissionTypes,
-  submitBatch, validateBatch, CIC_WORDS, type CicBatch, type CicFinding, type CicKey, type CicRecord,
+  removeBatch, submitBatch, validateBatch, CIC_WORDS, type CicBatch, type CicFinding, type CicKey, type CicRecord,
 } from '../api'
 import { useNotice } from '../notices'
 import { card, MONO, RADIUS } from '../theme'
 import { today } from './ledger/words'
 import { STEPS } from './months'
+import { ReasonDialog } from '../ui/ReasonDialog'
 import { Figure, Pager, Table, type Column } from '../ui/Table'
 
 const tone = (s: string) => (s === 'ERROR' ? 'error' : s === 'WARNING' ? 'warning' : 'success')
@@ -157,6 +158,7 @@ export default function BatchesPage({ admin, onSettings, openId = null }: { admi
   const cicKey = useQuery({ queryKey: ['cic-key'], queryFn: getCicKey })
   const [selected, setSelected] = useState<number | null>(openId)
   const [making, setMaking] = useState(false)
+  const [removing, setRemoving] = useState(false)
   /** the list of batches, or the open batch's work area */
   const [pane, setPane] = useState<'list' | 'batch'>(openId === null ? 'list' : 'batch')
   const [tab, setTab] = useState<'findings' | 'records' | 'log'>('findings')
@@ -180,6 +182,17 @@ export default function BatchesPage({ admin, onSettings, openId = null }: { admi
       void qc.invalidateQueries({ queryKey: ['imports'] })
       void qc.invalidateQueries({ queryKey: ['records'] })
       void qc.invalidateQueries({ queryKey: ['findings'] })
+    },
+    onError: note.error,
+  })
+  const remove = useMutation({
+    mutationFn: ({ id, reason }: { id: number; reason: string }) => removeBatch(id, reason),
+    onSuccess: (r, { id: gone }) => {
+      note.done(`Draft ${r.removed} deleted.`)
+      // out of the list at once, so the page does not ask for the deleted one again
+      qc.setQueryData<CicBatch[]>(['batches'], (all) => all?.filter((x) => x.id !== gone))
+      setRemoving(false); setPane('list'); setSelected(null)
+      void qc.invalidateQueries({ queryKey: ['batches'] })
     },
     onError: note.error,
   })
@@ -226,6 +239,8 @@ export default function BatchesPage({ admin, onSettings, openId = null }: { admi
               cut-off {b.cut_off_date} · provider {b.provider_code} · made by {b.created_by}{b.importRef ? ` · data ${b.importRef}` : ''}{b.approved_by ? ` · made final by ${b.approved_by}` : ''}
               {b.corrects_batch_id ? ' · correction submission' : ''}
             </Typography>
+            <Box sx={{ flex: 1 }} />
+            {b.status === 'DRAFT' && <Button color="error" disabled={run.isPending} onClick={() => setRemoving(true)}>Delete draft</Button>}
           </Box>
           <Stepper activeStep={b.status === 'SUBMITTED' ? STEPS.length : stepAt + 1} alternativeLabel aria-label="Steps" sx={{ mb: 2 }}>
             {STEPS.map((s) => <Step key={s} completed={STEPS.indexOf(s) <= stepAt}><StepLabel>{word(s)}</StepLabel></Step>)}
@@ -277,6 +292,9 @@ export default function BatchesPage({ admin, onSettings, openId = null }: { admi
           )}
         </Box>
       )}
+      <ReasonDialog open={removing} title={`Delete draft ${b?.ref ?? ''}?`} confirm="Delete draft"
+        intro="It has no records yet, so no member or loan data is lost. Its number is not used again. The audit log keeps that it was deleted, by whom and why."
+        busy={remove.isPending} onCancel={() => setRemoving(false)} onConfirm={(reason) => b && remove.mutate({ id: b.id, reason })} />
       {making && <NewBatchDialog provider={provider} onClose={() => setMaking(false)} onMade={(nb) => { setMaking(false); open(nb); void qc.invalidateQueries({ queryKey: ['batches'] }) }} />}
     </Box>
   )

@@ -1,6 +1,6 @@
 import { ThemeProvider } from '@mui/material'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import { NoticeProvider } from '../notices'
@@ -39,9 +39,35 @@ it('shows the submission, its data import, and holds Make final back while the m
   expect(screen.getByRole('tab', { name: /CIC-2026-0007/, selected: true })).toBeInTheDocument()
   expect(screen.getByText(/data IMP-2026-0001/)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Make final' })).toBeDisabled()
+  expect(screen.queryByRole('button', { name: 'Delete draft' })).toBeNull()
   expect(screen.getByText(/has not been checked against a file the CIC accepted/)).toBeInTheDocument()
   expect(screen.getByLabelText(/Leave out the 2 records with errors/)).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'All submissions' }))
   expect(screen.queryByRole('heading', { name: 'CIC-2026-0007' })).toBeNull()
   expect(screen.getByRole('tab', { name: /All submissions/, selected: true })).toBeInTheDocument()
+})
+
+it('deletes a draft once a reason is given, and goes back to the list', async () => {
+  const draft = { ...batch, status: 'DRAFT', importRef: null }
+  let gone = false
+  const sent: string[] = []
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+    const path = String(url).replace(/^.*?(\/api)/, '$1')
+    if (init?.method === 'DELETE') { gone = true; sent.push(`${path} ${String(init.body)}`); return new Response(JSON.stringify({ removed: draft.ref })) }
+    if (path === '/api/cic/batches') return new Response(JSON.stringify(gone ? [] : [draft]))
+    return new Response(JSON.stringify(path === '/api/cic/batches/7' ? draft : answers[path] ?? {}))
+  })
+  render(
+    <ThemeProvider theme={theme}><QueryClientProvider client={new QueryClient()}><NoticeProvider>
+      <BatchesPage admin openId={7} onSettings={() => {}} />
+    </NoticeProvider></QueryClientProvider></ThemeProvider>,
+  )
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete draft' }))
+  const confirm = within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete draft' })
+  expect(confirm).toBeDisabled()
+  await userEvent.type(screen.getByLabelText(/Reason/), 'made twice')
+  await userEvent.click(confirm)
+  expect(await screen.findByText('Draft CIC-2026-0007 deleted.')).toBeInTheDocument()
+  expect(await screen.findByText(/No submissions yet/)).toBeInTheDocument()
+  expect(sent).toEqual(['/api/cic/batches/7 {"reason":"made twice"}'])
 })

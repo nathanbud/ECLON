@@ -47,6 +47,8 @@ const TOPICS: { id: string; title: string; intro?: string; items: { title: strin
   {
     id: 'doc-wrong', title: 'When something is wrong',
     items: [
+      { title: 'A submission made by mistake', to: 'batches',
+        text: <>While it is still a draft, without records, open it and choose <b>Delete draft</b>. The reason is kept in the audit log. Once it has records it is kept.</> },
       { title: 'Before the submission is final',
         text: <>Correct the detail in your own system, export again and import the new file with the same cut-off date. Then open the submission and choose <b>Generate again</b>: it takes the newest import.</> },
       { title: 'After Generate File',

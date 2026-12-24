@@ -112,6 +112,7 @@ export const generateBatch = (id: number, sample: number) => send<CicBatch>('POS
 export const validateBatch = (id: number) => send<CicBatch>('POST', `/api/cic/batches/${id}/validate`, {})
 export const approveBatch = (id: number, excludeErrors: boolean, note: string) => send<CicBatch>('POST', `/api/cic/batches/${id}/approve`, { excludeErrors, note })
 export const submitBatch = (id: number) => send<CicBatch>('POST', `/api/cic/batches/${id}/submit`, {})
+export const removeBatch = (id: number, reason: string) => send<{ removed: string }>('DELETE', `/api/cic/batches/${id}`, { reason })
 export const correctionBatch = (id: number) => send<CicBatch>('POST', `/api/cic/batches/${id}/correction`, {})
 export const listRecords = (id: number, type: string, status: string, page: number) =>
   getJson<{ total: number; items: CicRecord[] }>(`/api/cic/batches/${id}/records?type=${type}&status=${status}&page=${page}&size=25`)

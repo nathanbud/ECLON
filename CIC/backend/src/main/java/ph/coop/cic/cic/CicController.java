@@ -16,6 +16,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -518,6 +519,26 @@ public class CicController {
         log(nid, "FILES", "Correction submission for " + b.get("ref") + ".");
         AuditLog.write(jdbc, auth.getName(), "cic.batch.correction", "cic_batch", ref, null, "corrects " + b.get("ref"), null);
         return get(nid);
+    }
+
+    public record Removal(String reason) {}
+
+    /** Deletes a draft no records were made for. Its number is not used again; the audit log keeps what it was, by whom it was deleted and why. */
+    @DeleteMapping("/batches/{id}")
+    @Transactional
+    public Map<String, Object> remove(@PathVariable long id, @RequestBody Removal in, Authentication auth) {
+        Map<String, Object> b = one(id);
+        String reason = in == null || in.reason() == null ? "" : in.reason().trim();
+        if (reason.isEmpty()) throw bad("Give the reason for deleting the draft; it is kept in the audit log. Nothing was deleted.");
+        if (reason.length() > 500) throw bad("The reason can be at most 500 characters. Nothing was deleted.");
+        String kept = "Submission " + b.get("ref") + " already has records, so it is kept. Only a draft without records can be deleted. Nothing was deleted.";
+        if (!"DRAFT".equals(status(b))) throw conflict(kept);
+        jdbc.update("DELETE FROM cic_batch_log WHERE batch_id = ?", id);
+        // the status is asked again: someone may have generated its records in the meantime
+        if (jdbc.update("DELETE FROM cic_batch WHERE id = ? AND status = 'DRAFT'", id) == 0) throw conflict(kept);
+        AuditLog.write(jdbc, auth.getName(), "cic.batch.deleted", "cic_batch", String.valueOf(b.get("ref")),
+            SUBMISSION_TYPES.get(((Number) b.get("submission_type")).intValue()) + ", cut-off " + b.get("cut_off_date") + ", draft made by " + b.get("created_by"), null, reason);
+        return Map.of("removed", b.get("ref"));
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------------
