@@ -7,3 +7,4 @@ Get-Content (Join-Path $root '.env') | Where-Object { $_ -match '^\s*([A-Z_]+)\s
 }
 Push-Location (Join-Path $root 'backend')
 try { mvn test } finally { Pop-Location }
+exit $LASTEXITCODE

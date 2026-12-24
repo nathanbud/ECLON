@@ -1,0 +1,33 @@
+{
+	admin off
+	# port 80 is not published, so there is nothing to redirect from
+	auto_https disable_redirects
+	# a browser that opens the server by its IP address sends no name
+	default_sni {$CIC_HOST:localhost}
+	# no HTTP/3: only TCP is published
+	servers {
+		protocols h1 h2
+	}
+}
+
+https://{$CIC_HOST:localhost} {
+	# Caddy's own certificate authority: works without internet; each PC trusts its root certificate once (README)
+	tls internal
+	encode
+	# no Strict-Transport-Security: on "localhost" it would force HTTPS on every other local program too
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+	handle /api/* {
+		reverse_proxy server:8095
+	}
+	handle {
+		root * /srv
+		header Cache-Control no-cache
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+}

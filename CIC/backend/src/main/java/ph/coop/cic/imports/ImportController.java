@@ -189,6 +189,8 @@ public class ImportController {
         if (reason.isEmpty()) throw bad("Give the reason for removing the import; it is kept in the audit log. Nothing was removed.");
         long used = jdbc.queryForObject("SELECT COUNT(*) FROM cic_batch WHERE import_id = ?", Long.class, id);
         if (used > 0) throw conflict("Import " + i.get("ref") + " was used by " + used + " batch" + (used == 1 ? "" : "es") + ", so it is kept as their record. Nothing was removed.");
+        Long start = jdbc.queryForObject("SELECT COUNT(*) FROM cic_ledger_start WHERE import_id = ?", Long.class, id);
+        if (start != null && start > 0) throw conflict("Import " + i.get("ref") + " is where the loan ledger started, so it is kept as its record. Nothing was removed.");
         jdbc.update("DELETE FROM cic_import WHERE id = ?", id);
         AuditLog.write(jdbc, auth.getName(), "import.removed", "import", String.valueOf(i.get("ref")), i.get("borrowers") + " borrowers, " + i.get("loans") + " loans, cut-off " + i.get("cut_off_date"), null, reason);
         return Map.of("removed", i.get("ref"));

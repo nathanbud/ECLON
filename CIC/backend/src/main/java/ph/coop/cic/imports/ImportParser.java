@@ -184,7 +184,7 @@ public final class ImportParser {
         DateTimeFormatter.ofPattern("M/d/uuuu").withResolverStyle(ResolverStyle.STRICT));
 
     /** yyyy-mm-dd (also with slashes) or m/d/yyyy as Excel writes it here; a time after the date is ignored. */
-    static LocalDate date(String v) {
+    public static LocalDate date(String v) {
         String s = v.trim();
         int space = s.indexOf(' '), t = s.indexOf('T');
         int cut = space > 0 ? space : t > 0 ? t : -1;
@@ -204,7 +204,7 @@ public final class ImportParser {
     }
 
     /** 1 male, 2 female, as the mapping expects. */
-    static String gender(String v) {
+    public static String gender(String v) {
         return switch (word(v)) {
             case "" -> "";
             case "m", "male", "1" -> "1";
@@ -214,7 +214,7 @@ public final class ImportParser {
     }
 
     /** 1 married, 2 single, 3 widowed, 4 separated, 5 divorced, as the mapping expects. */
-    static String civil(String v) {
+    public static String civil(String v) {
         return switch (word(v)) {
             case "" -> "";
             case "married" -> "1";
@@ -227,7 +227,7 @@ public final class ImportParser {
     }
 
     /** 1 daily ... 7 annual, 9 lump sum; the system's own digits are taken too. */
-    static Integer paymentMode(String v) {
+    public static Integer paymentMode(String v) {
         return switch (word(v)) {
             case "daily", "1" -> 1;
             case "weekly", "2" -> 2;
@@ -242,7 +242,7 @@ public final class ImportParser {
     }
 
     /** null current, 13 written off, 14 in litigation; -1 when the word is not known. */
-    static Integer status(String v) {
+    public static Integer status(String v) {
         return switch (word(v)) {
             case "", "current", "active", "performing", "past due", "pd" -> null;
             case "written off", "write off", "writeoff", "wo" -> 13;

@@ -8,20 +8,38 @@ A separate app that makes a cooperative's CIC (Credit Information Corporation) s
 
 | Folder | What |
 |---|---|
-| `backend/` | Spring Boot 3.5 server (Java 21), package `ph.coop.cic`, Flyway migrations in `src/main/resources/db/migration` |
+| `backend/` | Spring Boot 4.2 server (Java 25), package `ph.coop.cic`, Flyway migrations in `src/main/resources/db/migration` |
 | `desktop/` | Tauri 2 + React + MUI desktop app (`npm run dev` on :5175, `npx tauri build` for installers) |
-| `docker-compose.yml`, `docker/` | PostgreSQL 16 (`cic-postgres`, port 5450 on 127.0.0.1, databases `cic` and `cic_test`), plus the server with `--profile app` |
+| `docker-compose.yml`, `docker/` | The whole app: PostgreSQL 16 (`cic-postgres`, port 5450 on 127.0.0.1, databases `cic` and `cic_test`), the server (`cic-server`, not published), the screens over HTTPS (`cic-web`, Caddy, port 8443) and a daily backup (`cic-backup`) |
 | `samples/` | Fictional sample import (CSV) used by the tests |
 | `scripts/` | `run-server.ps1`, `test-server.ps1` |
 
-## First run
+## Running it (everything in Docker)
 
-1. Copy `.env.example` to `.env` and choose `CIC_DB_PASSWORD` (`.env` is git-ignored).
-2. `docker compose up -d db` (only the database), or `docker compose --profile app up -d` (database and server in Docker).
-3. Without Docker for the server: `powershell -File scripts/run-server.ps1` (builds `backend/target/cic-server.jar` the first time and runs it on http://localhost:8095).
-4. Desktop: `cd desktop && npm install && npm run dev` (browser at http://localhost:5175), or `npx tauri dev` for the desktop window.
-5. On the first sign-in screen, make the first administrator. This works only on the computer the server runs on, and only while there are no users.
-6. Settings (administrator): set the provider code and the CIC's public key. Mark the column mapping confirmed only after the CIC has accepted a file.
+1. Copy `.env.example` to `.env` and choose a long `CIC_DB_PASSWORD` **before the first start**: PostgreSQL keeps the one it was first started with (`.env` is git-ignored).
+2. `docker compose up -d --build` (the first build downloads a lot), then `docker compose ps`: all four must say *healthy* or *Up*.
+3. Open https://localhost:8443. The browser warns until this PC trusts the app's certificate: `docker compose cp web:/data/caddy/pki/authorities/local/root.crt cic-root.crt`, then in an administrator PowerShell `Import-Certificate cic-root.crt -CertStoreLocation Cert:\LocalMachine\Root`. Check that it is your own server's file before trusting it.
+4. Make the first administrator with the **setup code** in the server's log: `docker compose logs server`. It works only while there are no users and changes at each start.
+5. Settings (administrator): set the provider code and the CIC's public key. Mark the column mapping confirmed only after the CIC has accepted a file.
+
+**Other PCs:** in `.env` set `CIC_HOST` to the server's name or IP address (the only address the app then answers to) and `CIC_BIND=0.0.0.0`, run `docker compose up -d`, allow the port in the firewall for the local network only, and trust the same `cic-root.crt` on each PC. Do not open it to the internet. On Docker Desktop (Windows) the audit log shows Docker's own address for everyone, and the pause after 10 wrong passwords (5 minutes) then applies to the user name from every PC; on a Linux server each PC's address is seen.
+
+**Update:** `docker compose restart backup` (takes a backup now), get the new version, `docker compose up -d --build`. Database changes are applied when the server starts.
+
+**Backups:** at every start and every 24 hours a full dump goes to `backups/`, kept `CIC_BACKUP_DAYS` days (30). `docker compose ps` shows `cic-backup` *unhealthy* when the newest is over 26 hours old. They hold members' data and are **not encrypted**, and they are on the same disk as the database: copy them to a protected place on another machine. To put one back (**everything entered since then is lost**):
+
+```
+docker compose stop server
+docker compose run --rm --no-deps --entrypoint pg_restore backup --clean --if-exists --create --exit-on-error -d postgres /backups/cic-YYYYMMDD-HHMMSS.dump
+docker compose up -d
+```
+
+`docker compose down` keeps the data; **`docker compose down -v` deletes the database**.
+
+## Development
+
+1. `docker compose up -d db` (only the database), then `powershell -File scripts/run-server.ps1` (builds `backend/target/cic-server.jar` the first time and runs it on http://localhost:8095).
+2. `cd desktop && npm install && npm run dev` (browser at http://localhost:5175), or `npx tauri dev` for the desktop window. On this computer the first administrator needs no setup code.
 
 ## Steps
 
@@ -43,7 +61,7 @@ A new person gets a temporary password and must choose their own at first sign-i
 
 ## Privacy
 
-Imports and the files made from them hold members' personal data. They stay in this app's database and in `Desktop\CIC_System` (the desktop app saves files there). Do not commit or share them; `*_CSDF_*` and `data/` are git-ignored. The server listens on 127.0.0.1 unless `SERVER_ADDRESS` says otherwise. If other PCs need to reach it, put HTTPS in front first.
+Imports and the files made from them hold members' personal data. They stay in this app's database, its backups (`backups/`) and in `Desktop\CIC_System` (the desktop app saves files there; a browser saves to its downloads folder). Do not commit or share them; `*_CSDF_*` and `data/` are git-ignored. The app is reached only over HTTPS and only from this computer unless `CIC_BIND` says otherwise (see Running it).
 
 ## Not confirmed yet
 

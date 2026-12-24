@@ -7,6 +7,7 @@ import AuditPage from './pages/AuditPage'
 import BatchesPage from './pages/BatchesPage'
 import ChangePasswordPage from './pages/ChangePasswordPage'
 import ImportsPage from './pages/ImportsPage'
+import LedgerPage from './pages/ledger/LedgerPage'
 import MembersPage from './pages/MembersPage'
 import SettingsPage from './pages/SettingsPage'
 import SignInPage from './pages/SignInPage'
@@ -14,9 +15,9 @@ import UsersPage from './pages/UsersPage'
 import { LIGHT } from './theme'
 import { UserMenu } from './ui/UserMenu'
 
-type View = 'batches' | 'members' | 'imports' | 'settings' | 'users' | 'audit' | 'password'
+type View = 'batches' | 'ledger' | 'members' | 'imports' | 'settings' | 'users' | 'audit' | 'password'
 
-/** The CIC app: sign-in, then the batches, the members (read only), the data imports and (administrators) settings, users and the audit log. */
+/** The CIC app: sign-in, then the batches, the loan ledger, the members (read only), the data imports and (administrators) settings, users and the audit log. */
 export default function App() {
   const qc = useQueryClient()
   const [me, setMe] = useState<Me | null>(null)
@@ -35,7 +36,7 @@ export default function App() {
   if (!me) return <SignInPage reason={reason} onSignedIn={(m) => { setReason(null); setMe(m) }} />
   if (me.mustChangePassword) return <ChangePasswordPage me={me} forced onDone={setMe} />
 
-  const tabs: [View, string][] = [['batches', 'Batches'], ['members', 'Members'], ['imports', 'Data imports']]
+  const tabs: [View, string][] = [['batches', 'Batches'], ['ledger', 'Loan ledger'], ['members', 'Members'], ['imports', 'Data imports']]
   if (me.admin) tabs.push(['settings', 'Settings'], ['users', 'Users'], ['audit', 'Audit log'])
 
   return (
@@ -49,6 +50,7 @@ export default function App() {
       </Box>
       <Box component="main" sx={{ p: { xs: 2, md: 3 } }}>
         {view === 'batches' && <BatchesPage admin={me.admin} onSettings={() => setView('settings')} />}
+        {view === 'ledger' && <LedgerPage onImports={() => setView('imports')} />}
         {view === 'members' && <MembersPage />}
         {view === 'imports' && <ImportsPage admin={me.admin} />}
         {view === 'settings' && me.admin && <SettingsPage />}

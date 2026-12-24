@@ -7,8 +7,8 @@ export const ROLE_WORDS: Record<Role, string> = { ADMIN: 'Administrator', CIC_OF
 export interface Me { username: string; fullName: string; role: Role; admin: boolean; mustChangePassword: boolean }
 export interface User { username: string; full_name: string; role: Role; enabled: boolean; must_change_password: boolean; created_by: string; created_at: string; password_changed_at: string | null }
 
-export const getSetup = () => getJson<{ needed: boolean }>('/api/setup')
-export const doSetup = (b: { username: string; fullName: string; password: string }) => send<{ username: string }>('POST', '/api/setup', b)
+export const getSetup = () => getJson<{ needed: boolean; codeNeeded: boolean }>('/api/setup')
+export const doSetup = (b: { username: string; fullName: string; password: string; setupCode: string }) => send<{ username: string }>('POST', '/api/setup', b)
 export const getMe = () => getJson<Me>('/api/me')
 export const changeOwnPassword = (current: string, next: string) => send<Me>('POST', '/api/me/password', { current, next })
 export const listUsers = () => getJson<User[]>('/api/users')
@@ -125,3 +125,76 @@ export const downloadBatchFile = (id: number, encrypted = false) =>
 // ---- audit --------------------------------------------------------------------------------------------------------------
 export interface AuditRow { id: number; at: string; username: string; action: string; entity: string; entity_ref: string | null; old_value: string | null; new_value: string | null; reason: string | null; ip: string | null }
 export const listAudit = (q: string, page: number) => getJson<{ total: number; items: AuditRow[] }>(`/api/audit?q=${encodeURIComponent(q)}&page=${page}&size=50`)
+
+// ---- the loan ledger: members and loans kept month to month --------------------------------------------------------------
+export interface LedgerStatus {
+  started: boolean; importRef?: string; startCutOff?: string; startedBy?: string; members?: number; loans?: number; withoutSchedule?: number; closedThrough: string | null
+}
+export const getLedger = () => getJson<LedgerStatus>('/api/ledger')
+export const startLedger = (importId: number) => send<LedgerStatus>('POST', '/api/ledger/start', { importId })
+
+export const MEMBER_FIELDS = ['last_name', 'first_name', 'middle_name', 'suffix', 'gender', 'civil_status', 'birth_date', 'tin', 'sss', 'gsis', 'philhealth', 'pagibig', 'mobile',
+  'street', 'barangay', 'city', 'province', 'prov_street', 'prov_barangay', 'prov_city', 'prov_province', 'employer', 'spouse_first_name', 'spouse_last_name', 'spouse_middle_name',
+  'beneficiaries'] as const
+export type MemberField = typeof MEMBER_FIELDS[number]
+export interface LedgerMemberRow {
+  branch: number; member_no: number; last_name: string | null; first_name: string | null; middle_name: string | null; suffix: string | null; birth_date: string | null
+  tin: string | null; mobile: string | null; loans: number
+}
+export type LedgerMember = Record<MemberField, string | number | null> & {
+  branch: number; member_no: number; changed_by: string | null; changed_at: string | null
+  loans: { id: number; contract_no: string; loan_type: number; loan_type_name: string | null; reference_no: number; amount: number; released_on: string; balance: number }[]
+}
+export const listLedgerMembers = (q: string, page: number) =>
+  getJson<{ total: number; items: LedgerMemberRow[] }>(`/api/ledger/members?${new URLSearchParams({ q, page: String(page) })}`)
+export const getLedgerMember = (branch: number, memberNo: number) => getJson<LedgerMember>(`/api/ledger/members/${branch}/${memberNo}`)
+export const addLedgerMember = (branch: number, memberNo: number, fields: Record<string, string>) =>
+  send<LedgerMember>('POST', '/api/ledger/members', { branch, memberNo, fields })
+export const changeLedgerMember = (branch: number, memberNo: number, fields: Record<string, string>, reason: string) =>
+  send<LedgerMember>('PUT', `/api/ledger/members/${branch}/${memberNo}`, { fields, reason })
+
+export interface LedgerLoanRow {
+  id: number; contract_no: string; branch: number; member_no: number; loan_type: number; loan_type_name: string | null; reference_no: number; amount: number
+  released_on: string; last_name: string | null; first_name: string | null; balance: number; has_schedule: boolean; status: number | null
+}
+export interface Instalment { seq: number; dueOn: string; principal: number; interest: number }
+export interface LedgerFigures {
+  instalments: number; instalment: number; firstDue: string; nextDue: string | null; nextAmount: number | null; unpaid: number; overdue: number; pastDue: number; daysPastDue: number
+}
+export interface LedgerEntry {
+  id: number; entry_on: string; kind: 'RELEASE' | 'OPENING' | 'PAYMENT' | 'REVERSAL'; principal: number; interest: number; receipt_no: string | null; reverses_id: number | null
+  note: string | null; batch_ref: string | null; created_by: string; created_at: string; reversed_by: number | null
+}
+export interface LedgerLoan {
+  id: number; contract_no: string; branch: number; member_no: number; member_name: string; loan_type: number; loan_type_name: string | null; reference_no: number
+  cic_contract_type: number | null; amount: number; released_on: string; matures_on: string | null; payment_mode: number; as_of: string; balance: number; status: number | null
+  paid_off_on: string | null; last_payment_on: string | null; last_payment_amount: number | null; figures: LedgerFigures | null; schedule: Instalment[]; entries: LedgerEntry[]
+  statuses: { status_on: string; status: number | null; reason: string; created_by: string; created_at: string }[]; closed_through: string | null
+}
+export type LoanShow = 'open' | 'all' | 'noschedule'
+export const listLedgerLoans = (q: string, show: LoanShow, page: number) =>
+  getJson<{ total: number; items: LedgerLoanRow[] }>(`/api/ledger/loans?${new URLSearchParams({ q, show, page: String(page) })}`)
+export const getLedgerLoan = (id: number, asOf?: string) => getJson<LedgerLoan>(`/api/ledger/loans/${id}${asOf ? `?asOf=${asOf}` : ''}`)
+export interface InstalmentIn { seq: number; dueOn: string; principal: number; interest: number }
+export interface NewLoan {
+  branch: number; memberNo: number; loanType: number; loanTypeName: string; referenceNo: number; cicContractType: number | null; amount: number; releasedOn: string
+  maturesOn: string; paymentMode: string; schedule: InstalmentIn[]
+}
+export const addLedgerLoan = (l: NewLoan) => send<LedgerLoan>('POST', '/api/ledger/loans', l)
+export const replaceSchedule = (id: number, schedule: InstalmentIn[], reason: string) => send<LedgerLoan>('PUT', `/api/ledger/loans/${id}/schedule`, { schedule, reason })
+export const recordPayment = (id: number, p: { paidOn: string; principal: number; interest: number; receiptNo: string; note: string }) =>
+  send<LedgerLoan>('POST', `/api/ledger/loans/${id}/payments`, p)
+export const reverseEntry = (entryId: number, reason: string) => send<LedgerLoan>('POST', `/api/ledger/entries/${entryId}/reverse`, { reason })
+export const changeLoanStatus = (id: number, status: string, on: string, reason: string) => send<LedgerLoan>('POST', `/api/ledger/loans/${id}/status`, { status, on, reason })
+
+export interface UploadOutcome { saved: number; replaced?: number; errors: string[]; errorCount: number; message: string; ref?: string }
+async function uploadTo(path: string, file: File, extra: Record<string, string> = {}): Promise<UploadOutcome> {
+  const f = new FormData()
+  f.append('file', file)
+  for (const [k, v] of Object.entries(extra)) if (v) f.append(k, v)
+  return (await http(path, { method: 'POST', body: f })).json() as Promise<UploadOutcome>
+}
+export const uploadPayments = (file: File) => uploadTo('/api/ledger/payments/upload', file)
+export const uploadSchedules = (file: File, reason: string) => uploadTo('/api/ledger/schedules/upload', file, { reason })
+export const downloadLedgerTemplate = (what: 'payments' | 'schedules') => saveDownload(() => http(`/api/ledger/templates/${what}`), `CIC_ledger_${what}_template.xlsx`)
+export const makeMonthImport = (cutOffDate: string, note: string) => send<ImportOutcome & { noSchedule: number }>('POST', '/api/ledger/snapshot', { cutOffDate, note })

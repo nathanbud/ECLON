@@ -4,9 +4,12 @@ server:
   # Loopback only by default: the desktop app on this PC talks to it. Set SERVER_ADDRESS=0.0.0.0 to serve other PCs (and put HTTPS in front).
   address: ${SERVER_ADDRESS:127.0.0.1}
   error:
-    include-message: always
+    include-message: always   # Spring Boot 3 name; Boot 4 reads spring.web.error below
 
 spring:
+  web:
+    error:
+      include-message: always
   application:
     name: cic-server
   datasource:
@@ -23,8 +26,9 @@ spring:
       max-file-size: 60MB
       max-request-size: 120MB
   jackson:
-    serialization:
-      write-dates-as-timestamps: false
+    datatype:
+      datetime:
+        write-dates-as-timestamps: false
 
 management:
   endpoints:

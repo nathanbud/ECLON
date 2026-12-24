@@ -2,7 +2,7 @@ import { Alert, Box, Button, Chip, Stack, Tab, Tabs, TextField, Typography } fro
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { FiDownload, FiUpload } from 'react-icons/fi'
-import { downloadTemplate, listImportRows, listImports, removeImport, uploadImport, type DataImport, type ImportOutcome } from '../api'
+import { downloadTemplate, getLedger, startLedger, listImportRows, listImports, removeImport, uploadImport, type DataImport, type ImportOutcome } from '../api'
 import { useNotice } from '../notices'
 import { card } from '../theme'
 import { ReasonDialog } from '../ui/ReasonDialog'
@@ -77,6 +77,12 @@ export default function ImportsPage({ admin }: { admin: boolean }) {
     onSuccess: (r) => { note.done(`Import ${r.removed} removed.`); setRemoving(null); setOpenId(null); void qc.invalidateQueries({ queryKey: ['imports'] }) },
   })
   const opened = list.data?.find((i) => i.id === openId) ?? null
+  const ledger = useQuery({ queryKey: ['ledger'], queryFn: getLedger, enabled: admin })
+  const [starting, setStarting] = useState(false)
+  const start = useMutation({
+    mutationFn: () => startLedger(opened!.id),
+    onSuccess: (r) => { note.done(`The loan ledger started from ${r.importRef}: ${r.members} members, ${r.loans} loans with a balance.`); setStarting(false); void qc.invalidateQueries({ queryKey: ['ledger'] }) },
+  })
 
   const pick = (k: keyof typeof files, accept: string, label: string) => (
     <Button component="label" variant="outlined" startIcon={<FiUpload />}>
@@ -133,12 +139,16 @@ export default function ImportsPage({ admin }: { admin: boolean }) {
             <Typography variant="body2" color="text.secondary">cut-off {opened.cut_off_date} · {opened.file_name}</Typography>
             {opened.batches > 0 && <Chip size="small" label={`Used by ${opened.batches} batch${opened.batches === 1 ? '' : 'es'}`} />}
             <Box sx={{ flex: 1 }} />
-            {admin && opened.batches === 0 && <Button color="error" onClick={() => setRemoving(opened)}>Remove import</Button>}
+            {admin && ledger.data && !ledger.data.started && <Button variant="outlined" onClick={() => setStarting(true)}>Start the loan ledger from this import</Button>}
+            {admin && opened.batches === 0 && ledger.data?.importRef !== opened.ref && <Button color="error" onClick={() => setRemoving(opened)}>Remove import</Button>}
           </Box>
           {opened.note && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{opened.note}</Typography>}
           <Rows key={opened.id} imp={opened} />
         </Box>
       )}
+      <ReasonDialog open={starting} optional title={`Start the loan ledger from ${opened?.ref ?? ''}?`} confirm="Start the ledger"
+        intro={`Its ${opened?.borrowers ?? 0} borrowers become the ledger's members and its ${opened?.open_loans ?? 0} loans with a balance its loans, as at ${opened?.cut_off_date ?? ''}. From then on, payments and new loans are entered under Loan ledger and each month's import is made from it. The ledger starts once.`}
+        busy={start.isPending} error={start.error ? (start.error as Error).message : null} onCancel={() => setStarting(false)} onConfirm={() => start.mutate()} />
       <ReasonDialog open={!!removing} title={`Remove import ${removing?.ref ?? ''}?`} confirm="Remove"
         intro="Its borrowers and loans are deleted from this app. No batch was made from it. The audit log keeps that it was removed, by whom and why."
         busy={remove.isPending} error={remove.error ? (remove.error as Error).message : null} onCancel={() => setRemoving(null)} onConfirm={(r) => remove.mutate(r)} />

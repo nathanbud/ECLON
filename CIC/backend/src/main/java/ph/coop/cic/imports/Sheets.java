@@ -34,6 +34,17 @@ public final class Sheets {
 
     // ---- Excel ------------------------------------------------------------------------------------------------------
 
+    /** The first sheet of an .xlsx workbook, whatever its name: for the loan ledger's uploads (payments, schedules), which have one sheet. */
+    public static Table firstSheet(byte[] data) {
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(data))) {
+            if (wb.getNumberOfSheets() == 0) throw new Unreadable("The workbook has no sheet. Nothing was saved.");
+            return sheet(wb.getSheetAt(0), new DataFormatter());
+        } catch (IOException | RuntimeException e) {
+            if (e instanceof Unreadable u) throw u;
+            throw new Unreadable("The file could not be read as an Excel workbook (.xlsx). Save it from Excel as .xlsx, or use a CSV file. Nothing was saved.");
+        }
+    }
+
     /** The named sheets of an .xlsx workbook; a sheet is found by name without regard to case ("Borrowers", "borrowers"). */
     public static Map<String, Table> workbook(byte[] data, List<String> names) {
         Map<String, Table> out = new LinkedHashMap<>();

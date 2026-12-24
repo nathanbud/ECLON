@@ -13,6 +13,11 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -27,7 +32,7 @@ import ph.coop.cic.audit.AuditLog;
 
 /**
  * The CIC app's own people: administrators (people, settings, the CIC key) and CIC officers (imports and every step of a batch). The first administrator is made once, from
- * this computer only, while there is nobody yet; after that an administrator adds people with a temporary password they must change at first sign-in.
+ * this computer or with the setup code from the server log, while there is nobody yet; after that an administrator adds people with a temporary password they must change at first sign-in.
  */
 @RestController
 public class UserController {
@@ -35,7 +40,7 @@ public class UserController {
     public static final List<String> ROLES = List.of("ADMIN", "CIC_OFFICER");
     static final int MIN_PASSWORD = 10;
 
-    public record Setup(String username, String fullName, String password) {}
+    public record Setup(String username, String fullName, String password, String setupCode) {}
 
     public record NewUser(String username, String fullName, String role, String temporaryPassword) {}
 
@@ -46,6 +51,11 @@ public class UserController {
     public record RoleChange(String role, String reason) {}
 
     public record PasswordChange(String current, String next) {}
+
+    private static final Logger log = LoggerFactory.getLogger(UserController.class);
+
+    /** New at every start: whoever can read the server log may make the first administrator (in Docker no request comes from loopback). */
+    private final String setupCode = UUID.randomUUID().toString();
 
     private final JdbcTemplate jdbc;
     private final PasswordEncoder encoder;
@@ -70,16 +80,26 @@ public class UserController {
         return jdbc.queryForObject("SELECT COUNT(*) FROM cic_user", Long.class);
     }
 
-    @GetMapping("/api/setup")
-    public Map<String, Object> setupNeeded() {
-        return Map.of("needed", count() == 0);
+    String setupCode() {
+        return setupCode;
     }
 
-    /** The first administrator: only while there is nobody, and only from the computer the server runs on. */
+    @EventListener(ApplicationReadyEvent.class)
+    public void tellSetupCode() {
+        if (count() == 0) log.info("There are no users yet. Setup code for the first administrator: {}", setupCode);
+    }
+
+    @GetMapping("/api/setup")
+    public Map<String, Object> setupNeeded(HttpServletRequest req) {
+        return Map.of("needed", count() == 0, "codeNeeded", !loopback(req.getRemoteAddr()));
+    }
+
+    /** The first administrator: only while there is nobody, and only from the computer the server runs on or with the setup code. */
     @PostMapping("/api/setup")
     @Transactional
     public Map<String, Object> setup(@RequestBody Setup in, HttpServletRequest req) {
-        if (!loopback(req.getRemoteAddr())) throw forbidden("The first administrator can only be made on the computer the CIC server runs on. Nothing was saved.");
+        if (!loopback(req.getRemoteAddr()) && (in.setupCode() == null || !setupCode.equals(in.setupCode().trim())))
+            throw forbidden("The setup code is not right. Copy it from the CIC server's log (docker compose logs server); it changes each time the server starts. Nothing was saved.");
         jdbc.execute("LOCK TABLE cic_user IN EXCLUSIVE MODE");
         if (count() > 0) throw conflict("The CIC app already has its administrator. Sign in, or ask that administrator to add you. Nothing was saved.");
         String username = username(in.username());

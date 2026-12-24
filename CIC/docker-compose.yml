@@ -1,14 +1,19 @@
-# The CIC app's own PostgreSQL (and, with --profile app, its server).
-#   docker compose up -d                 database only (for running the server from Maven or the jar)
-#   docker compose --profile app up -d   database and server
+# The whole CIC app: PostgreSQL, the server, the screens over HTTPS (Caddy) and a daily database backup.
+#   docker compose up -d --build   everything, at https://localhost:8443
+#   docker compose up -d db        database only (for running the server from Maven or the jar)
 # Set CIC_DB_PASSWORD in CIC/.env (git-ignored) first; see README.md.
 name: cic
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
 
 services:
   db:
     image: postgres:16
     container_name: cic-postgres
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_DB: cic
       POSTGRES_USER: cic
@@ -24,25 +29,91 @@ services:
       timeout: 3s
       retries: 20
 
+  # Not published: it trusts the address Caddy passes on, so only Caddy may reach it.
   server:
-    profiles: ["app"]
     build: ./backend
     container_name: cic-server
     restart: unless-stopped
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
     depends_on:
       db:
         condition: service_healthy
     environment:
+      TZ: Asia/Manila   # dates and times are the server's local time
       CIC_DB_HOST: db
       CIC_DB_PORT: 5432
       CIC_DB_PASSWORD: ${CIC_DB_PASSWORD}
       SERVER_ADDRESS: 0.0.0.0
+      SERVER_FORWARD_HEADERS_STRATEGY: native   # the audit log gets the person's address, not Caddy's
       CIC_LOG_FILE: /app/logs/cic-server.log
-    ports:
-      - "127.0.0.1:${CIC_SERVER_PORT:-8095}:8095"
     volumes:
       - cic-logs:/app/logs
+    healthcheck:
+      # the image has no curl or wget
+      test: ["CMD", "bash", "-c", 'exec 3<>/dev/tcp/127.0.0.1/8095 && printf "GET /actuator/health HTTP/1.0\r\n\r\n" >&3 && grep -q UP <&3']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+
+  web:
+    build: ./desktop
+    container_name: cic-web
+    restart: unless-stopped
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      server:
+        condition: service_healthy
+    environment:
+      CIC_HOST: ${CIC_HOST:-localhost}
+    ports:
+      - "${CIC_BIND:-127.0.0.1}:${CIC_PORT:-8443}:443"
+    volumes:
+      - cic-caddy:/data
+
+  # A dump at every start and then every 24 hours, into backups/. Unhealthy when the newest is over 26 hours old.
+  backup:
+    image: postgres:16
+    container_name: cic-backup
+    restart: unless-stopped
+    init: true
+    logging: *logging
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Manila
+      PGHOST: db
+      PGUSER: cic
+      PGPASSWORD: ${CIC_DB_PASSWORD}
+      KEEP_DAYS: ${CIC_BACKUP_DAYS:-30}
+    volumes:
+      - ./backups:/backups
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        umask 077
+        while :; do
+          f=/backups/cic-$$(date +%Y%m%d-%H%M%S).dump
+          if pg_dump -Fc -d cic -f "$$f.part" && mv "$$f.part" "$$f"; then
+            echo "Saved $$f"
+            find /backups -name 'cic-*.dump' -mtime +"$$KEEP_DAYS" -delete
+            sleep 86400
+          else
+            echo "BACKUP FAILED, trying again in 10 minutes" >&2
+            rm -f "$$f.part"
+            sleep 600
+          fi
+        done
+    healthcheck:
+      test: ["CMD-SHELL", "find /backups -name 'cic-*.dump' -mmin -1560 | grep -q ."]
+      interval: 5m
+      start_period: 1m
+      start_interval: 5s
 
 volumes:
   cic-data:
   cic-logs:
+  cic-caddy:

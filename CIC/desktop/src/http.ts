@@ -1,11 +1,13 @@
 /**
  * Talking to the CIC server: HTTP Basic on every request (the server keeps no session), errors as the server words them.
- * The server address is chosen on the sign-in screen and kept on this computer; while developing, /api goes through Vite to :8095.
+ * In the browser the server is where the page came from (Caddy, or Vite while developing). In the desktop app its address is chosen on the sign-in screen and kept on this computer.
  */
 const SERVER_KEY = 'cic.server'
 const AUTH_KEY = 'cic.auth'
 
-export const defaultServer = () => (import.meta.env.DEV ? '' : 'http://localhost:8095')
+/** Only the desktop app chooses its server; the page's Content Security Policy allows no other in a browser. */
+export const choosesServer = () => '__TAURI_INTERNALS__' in window
+export const defaultServer = () => (import.meta.env.DEV || !choosesServer() ? '' : 'http://localhost:8095')
 export const getServer = () => localStorage.getItem(SERVER_KEY) ?? defaultServer()
 export const setServer = (url: string) => {
   const v = url.trim().replace(/\/+$/, '')
@@ -48,7 +50,7 @@ export async function http(path: string, init: RequestInit = {}): Promise<Respon
   try {
     res = await fetch(getServer() + path, { ...init, headers })
   } catch {
-    throw new ApiError(0, `The CIC server at ${getServer() || 'this computer'} could not be reached. Check that it is running, or change the server address on the sign-in screen.`)
+    throw new ApiError(0, `The CIC server at ${getServer() || window.location.origin} could not be reached. Check that it is running${choosesServer() ? ', or change the server address on the sign-in screen' : ''}.`)
   }
   if (!res.ok) {
     let body: { message?: string; code?: string } | undefined

@@ -1,15 +1,16 @@
-# Builds and runs the CIC server. Used by docker compose --profile app.
-FROM maven:3.9-eclipse-temurin-21 AS build
+# Builds and runs the CIC server. Used by docker compose.
+FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /src
 COPY pom.xml .
-RUN mvn -q -B dependency:go-offline
 COPY src ./src
-RUN mvn -q -B -DskipTests package
+# the cache keeps the downloaded libraries between builds
+RUN --mount=type=cache,target=/root/.m2 mvn -q -B -Dmaven.test.skip=true package
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 WORKDIR /app
 RUN useradd --system --home /app cic && mkdir -p /app/logs && chown cic /app/logs
 COPY --from=build /src/target/cic-server.jar /app/cic-server.jar
 USER cic
 EXPOSE 8095
-ENTRYPOINT ["java", "-jar", "/app/cic-server.jar"]
+# out of memory: stop, so Docker starts it again
+ENTRYPOINT ["java", "-XX:+ExitOnOutOfMemoryError", "-jar", "/app/cic-server.jar"]

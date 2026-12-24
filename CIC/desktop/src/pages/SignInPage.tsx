@@ -2,17 +2,17 @@ import { Alert, Box, Button, Collapse, Link, TextField, Typography } from '@mui/
 import { useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { doSetup, getMe, getSetup, type Me } from '../api'
-import { getServer, setServer, signIn, signOut } from '../http'
+import { choosesServer, getServer, setServer, signIn, signOut } from '../http'
 import { ACCENT, card } from '../theme'
 
 /**
- * Sign-in, and on a new installation the first administrator (made only on the computer the server runs on). The server address can be changed here and is kept on this computer.
+ * Sign-in, and on a new installation the first administrator (made on the computer the server runs on, or with the setup code from its log). The server address can be changed here and is kept on this computer.
  */
 export default function SignInPage({ onSignedIn, reason }: { onSignedIn: (me: Me) => void; reason?: string | null }) {
   const [server, setServerText] = useState(getServer())
   const [showServer, setShowServer] = useState(false)
   const setup = useQuery({ queryKey: ['setup', server], queryFn: getSetup, retry: false })
-  const [form, setForm] = useState({ username: '', password: '', fullName: '', confirm: '' })
+  const [form, setForm] = useState({ username: '', password: '', fullName: '', confirm: '', setupCode: '' })
   const [error, setError] = useState<string | null>(reason ?? null)
   const [busy, setBusy] = useState(false)
   const first = setup.data?.needed === true
@@ -23,7 +23,7 @@ export default function SignInPage({ onSignedIn, reason }: { onSignedIn: (me: Me
     if (first && form.password !== form.confirm) { setError('The two passwords are not the same.'); return }
     setBusy(true)
     try {
-      if (first) await doSetup({ username: form.username, fullName: form.fullName, password: form.password })
+      if (first) await doSetup({ username: form.username, fullName: form.fullName, password: form.password, setupCode: form.setupCode })
       signIn(form.username.trim(), form.password)
       onSignedIn(await getMe())
     } catch (x) {
@@ -48,9 +48,11 @@ export default function SignInPage({ onSignedIn, reason }: { onSignedIn: (me: Me
         <TextField label="Password" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required
           autoComplete={first ? 'new-password' : 'current-password'} helperText={first ? 'At least 10 characters' : undefined} />
         {first && <TextField label="Password again" type="password" value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })} required autoComplete="new-password" />}
+        {first && setup.data?.codeNeeded && <TextField label="Setup code" value={form.setupCode} onChange={(e) => setForm({ ...form, setupCode: e.target.value })} required autoComplete="off"
+          helperText="In the server's log: docker compose logs server" />}
         {error && <Alert severity="error">{error}</Alert>}
         <Button type="submit" variant="contained" disabled={busy || !form.username || !form.password}>{first ? 'Make administrator and sign in' : 'Sign in'}</Button>
-        <Box>
+        {choosesServer() && <Box>
           <Link component="button" type="button" variant="body2" onClick={() => setShowServer(!showServer)} sx={{ color: ACCENT }}>Server: {server || 'this computer (development)'}</Link>
           <Collapse in={showServer}>
             <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
@@ -58,7 +60,7 @@ export default function SignInPage({ onSignedIn, reason }: { onSignedIn: (me: Me
               <Button onClick={() => { setServer(server); setServerText(getServer()); void setup.refetch() }}>Use</Button>
             </Box>
           </Collapse>
-        </Box>
+        </Box>}
         <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>Version {__APP_VERSION__} · Developed By: NSK Tech</Typography>
       </Box>
     </Box>
