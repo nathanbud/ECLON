@@ -4,9 +4,11 @@ import { useEffect, useState } from 'react'
 import { getMe, type Me } from './api'
 import { signedIn, signOut, whenSignedOut } from './http'
 import AuditPage from './pages/AuditPage'
+import BackupsPage from './pages/BackupsPage'
 import BatchesPage from './pages/BatchesPage'
 import ChangePasswordPage from './pages/ChangePasswordPage'
-import DashboardPage from './pages/DashboardPage'
+import DashboardPage, { type Go } from './pages/DashboardPage'
+import DocumentationPage from './pages/DocumentationPage'
 import ImportsPage from './pages/ImportsPage'
 import LedgerPage from './pages/ledger/LedgerPage'
 import MembersPage from './pages/MembersPage'
@@ -16,9 +18,9 @@ import UsersPage from './pages/UsersPage'
 import { LIGHT } from './theme'
 import { UserMenu } from './ui/UserMenu'
 
-type View = 'home' | 'batches' | 'ledger' | 'members' | 'imports' | 'settings' | 'users' | 'audit' | 'password'
+type View = 'home' | 'batches' | 'ledger' | 'members' | 'imports' | 'settings' | 'users' | 'audit' | 'backups' | 'docs' | 'password'
 
-/** The CIC app: sign-in, then the dashboard, the batches, the loan ledger, the members (read only), the data imports and (administrators) settings, users and the audit log. */
+/** The CIC app: sign-in, then the dashboard, the batches, the loan ledger, the members (read only), the data imports and (administrators) settings, users, the audit log and the backups. */
 export default function App() {
   const qc = useQueryClient()
   const [me, setMe] = useState<Me | null>(null)
@@ -40,19 +42,21 @@ export default function App() {
   if (me.mustChangePassword) return <ChangePasswordPage me={me} forced onDone={setMe} />
 
   const tabs: [View, string][] = [['home', 'Dashboard'], ['batches', 'Batches'], ['ledger', 'Loan ledger'], ['members', 'Members'], ['imports', 'Data imports']]
-  if (me.admin) tabs.push(['settings', 'Settings'], ['users', 'Users'], ['audit', 'Audit log'])
+  if (me.admin) tabs.push(['settings', 'Settings'], ['users', 'Users'], ['audit', 'Audit log'], ['backups', 'Backups'])
+  tabs.push(['docs', 'Documentation'])
+  const go: Go = (to, id) => { setBatchId(id ?? null); setView(to); window.scrollTo(0, 0) }
 
   return (
     <Box sx={{ minHeight: '100dvh', bgcolor: LIGHT.canvas }}>
       <Box component="header" sx={{ display: 'flex', alignItems: 'center', gap: 2, px: 2, borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
         <Typography variant="subtitle2" component="p" sx={{ fontSize: 15 }}>CIC Submission</Typography>
-        <Tabs value={view === 'password' ? false : view} onChange={(_, v: View) => { setBatchId(null); setView(v) }} sx={{ flex: 1 }} aria-label="Screens">
+        <Tabs value={view === 'password' ? false : view} onChange={(_, v: View) => { setBatchId(null); setView(v) }} variant="scrollable" sx={{ flex: 1, minWidth: 0 }} aria-label="Screens">
           {tabs.map(([v, label]) => <Tab key={v} value={v} label={label} />)}
         </Tabs>
         <UserMenu me={me} onPassword={() => setView('password')} onSignOut={() => out(null)} />
       </Box>
       <Box component="main" sx={{ p: { xs: 2, md: 3 } }}>
-        {view === 'home' && <DashboardPage admin={me.admin} go={(to, id) => { setBatchId(id ?? null); setView(to) }} />}
+        {view === 'home' && <DashboardPage admin={me.admin} go={go} />}
         {view === 'batches' && <BatchesPage openId={batchId} admin={me.admin} onSettings={() => setView('settings')} />}
         {view === 'ledger' && <LedgerPage onImports={() => setView('imports')} />}
         {view === 'members' && <MembersPage />}
@@ -60,6 +64,8 @@ export default function App() {
         {view === 'settings' && me.admin && <SettingsPage />}
         {view === 'users' && me.admin && <UsersPage me={me.username} />}
         {view === 'audit' && me.admin && <AuditPage />}
+        {view === 'backups' && me.admin && <BackupsPage />}
+        {view === 'docs' && <DocumentationPage admin={me.admin} go={go} />}
         {view === 'password' && <ChangePasswordPage me={me} forced={false} onDone={(m) => { setMe(m); setView('home') }} onCancel={() => setView('home')} />}
       </Box>
     </Box>

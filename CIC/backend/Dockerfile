@@ -8,7 +8,8 @@ RUN --mount=type=cache,target=/root/.m2 mvn -q -B -Dmaven.test.skip=true package
 
 FROM eclipse-temurin:25-jre
 WORKDIR /app
-RUN useradd --system --home /app cic && mkdir -p /app/logs && chown cic /app/logs
+# 999: the backup container gives its files to this number, so the server can read them
+RUN useradd --system --uid 999 --home /app cic && mkdir -p /app/logs && chown cic /app/logs
 COPY --from=build /src/target/cic-server.jar /app/cic-server.jar
 USER cic
 EXPOSE 8095

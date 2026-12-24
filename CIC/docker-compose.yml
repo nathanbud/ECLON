@@ -47,8 +47,10 @@ services:
       SERVER_ADDRESS: 0.0.0.0
       SERVER_FORWARD_HEADERS_STRATEGY: native   # the audit log gets the person's address, not Caddy's
       CIC_LOG_FILE: /app/logs/cic-server.log
+      CIC_BACKUP_DIR: /backups
     volumes:
       - cic-logs:/app/logs
+      - ./backups:/backups:ro   # an administrator downloads copies in the app
     healthcheck:
       # the image has no curl or wget
       test: ["CMD", "bash", "-c", 'exec 3<>/dev/tcp/127.0.0.1/8095 && printf "GET /actuator/health HTTP/1.0\r\n\r\n" >&3 && grep -q UP <&3']
@@ -97,7 +99,7 @@ services:
         umask 077
         while :; do
           f=/backups/cic-$$(date +%Y%m%d-%H%M%S).dump
-          if pg_dump -Fc -d cic -f "$$f.part" && mv "$$f.part" "$$f"; then
+          if pg_dump -Fc -d cic -f "$$f.part" && chown 999 "$$f.part" && mv "$$f.part" "$$f"; then
             echo "Saved $$f"
             find /backups -name 'cic-*.dump' -mtime +"$$KEEP_DAYS" -delete
             sleep 86400

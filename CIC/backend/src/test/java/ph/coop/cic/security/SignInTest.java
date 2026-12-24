@@ -87,6 +87,9 @@ class SignInTest {
             .content("{\"current\":\"temporary-pass\",\"next\":\"my-own-password\"}")).andExpect(status().isOk());
         mvc.perform(get("/api/cic/batches").with(httpBasic("clerk", "my-own-password"))).andExpect(status().isOk());
         mvc.perform(get("/api/users").with(httpBasic("clerk", "my-own-password"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/backups").with(httpBasic("clerk", "my-own-password"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/backups/cic-20261225-013008.dump/file").with(httpBasic("clerk", "my-own-password"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/backups").with(httpBasic("admin", PW))).andExpect(status().isOk());
 
         mvc.perform(post("/api/users/clerk/enabled").with(httpBasic("admin", PW)).contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false,\"reason\":\"left\"}"))
             .andExpect(status().isOk());

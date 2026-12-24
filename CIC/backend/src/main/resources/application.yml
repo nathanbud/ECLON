@@ -30,6 +30,10 @@ spring:
       datetime:
         write-dates-as-timestamps: false
 
+cic:
+  # where the backup container keeps its dumps (docker-compose.yml); empty: no backups to show
+  backup-dir: ${CIC_BACKUP_DIR:}
+
 management:
   endpoints:
     web:

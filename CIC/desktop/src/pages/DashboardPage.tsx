@@ -1,8 +1,9 @@
 import { Alert, Box, Button, Chip, Stack, Typography } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
-import { CIC_WORDS, getCicKey, getLedger, getSettings, listBatches, listImports, type CicBatch } from '../api'
+import { CIC_WORDS, getBackups, getCicKey, getLedger, getSettings, listBatches, listImports, type CicBatch } from '../api'
 import { card } from '../theme'
 import { Table, type Column } from '../ui/Table'
+import { LATE } from './BackupsPage'
 import { focusOf, monthName, monthsOf, type Month } from './months'
 
 export type Go = (to: 'imports' | 'ledger' | 'batches' | 'settings', batchId?: number) => void
@@ -21,6 +22,7 @@ export default function DashboardPage({ admin, go }: { admin: boolean; go: Go })
   const settings = useQuery({ queryKey: ['settings'], queryFn: getSettings })
   const key = useQuery({ queryKey: ['cic-key'], queryFn: getCicKey })
   const ledger = useQuery({ queryKey: ['ledger'], queryFn: getLedger })
+  const backups = useQuery({ queryKey: ['backups'], queryFn: getBackups, enabled: admin })
   const all = [imports, batches, settings, key, ledger]
   const failed = all.find((q) => q.error)
   if (failed) return <Alert severity="error">{(failed.error as Error).message}</Alert>
@@ -66,6 +68,7 @@ export default function DashboardPage({ admin, go }: { admin: boolean; go: Go })
     <Box sx={{ maxWidth: 1180, mx: 'auto', display: 'grid', gap: 2 }}>
       <Typography variant="h4" component="h1">Dashboard</Typography>
       {late.length > 0 && <Alert severity="warning">No finished batch yet for {late.map((x) => monthName(x.month)).join(', ')}.</Alert>}
+      {backups.data?.late && <Alert severity="error">{LATE}</Alert>}
       <Box component="section" aria-labelledby="next-title" sx={{ ...card, p: 2 }}>
         <Typography id="next-title" variant="h5" component="h2" sx={{ mb: 0.5 }}>{m.done ? name : `Next step for ${name}`}</Typography>
         <Stack direction="row" spacing={2} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>

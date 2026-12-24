@@ -126,6 +126,11 @@ export const downloadBatchFile = (id: number, encrypted = false) =>
 export interface AuditRow { id: number; at: string; username: string; action: string; entity: string; entity_ref: string | null; old_value: string | null; new_value: string | null; reason: string | null; ip: string | null }
 export const listAudit = (q: string, page: number) => getJson<{ total: number; items: AuditRow[] }>(`/api/audit?q=${encodeURIComponent(q)}&page=${page}&size=50`)
 
+// ---- backups (administrators) --------------------------------------------------------------------------------------------
+export interface Backup { name: string; at: string; size: number }
+export const getBackups = () => getJson<{ setUp: boolean; late: boolean; items: Backup[] }>('/api/backups')
+export const downloadBackup = (name: string) => saveDownload(() => http(`/api/backups/${name}/file`), name)
+
 // ---- the loan ledger: members and loans kept month to month --------------------------------------------------------------
 export interface LedgerStatus {
   started: boolean; importRef?: string; startCutOff?: string; startedBy?: string; members?: number; loans?: number; withoutSchedule?: number; closedThrough: string | null

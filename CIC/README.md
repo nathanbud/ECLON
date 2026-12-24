@@ -26,7 +26,7 @@ A separate app that makes a cooperative's CIC (Credit Information Corporation) s
 
 **Update:** `docker compose restart backup` (takes a backup now), get the new version, `docker compose up -d --build`. Database changes are applied when the server starts.
 
-**Backups:** at every start and every 24 hours a full dump goes to `backups/`, kept `CIC_BACKUP_DAYS` days (30). `docker compose ps` shows `cic-backup` *unhealthy* when the newest is over 26 hours old. They hold members' data and are **not encrypted**, and they are on the same disk as the database: copy them to a protected place on another machine. To put one back (**everything entered since then is lost**):
+**Backups:** at every start and every 24 hours a full dump goes to `backups/`, kept `CIC_BACKUP_DAYS` days (30). `docker compose ps` shows `cic-backup` *unhealthy* when the newest is over 26 hours old. They hold members' data and are **not encrypted**, and they are on the same disk as the database: copy them to a protected place on another machine (an administrator can download them in the app under **Backups**; each download is audited). The Dashboard warns administrators when the newest is late. To put one back (**everything entered since then is lost**):
 
 ```
 docker compose stop server
@@ -43,6 +43,8 @@ docker compose up -d
 
 ## Steps
 
+The app's **Documentation** tab gives these steps to its users in the screens' own words; change `DocumentationPage.tsx` when a step, button or rule changes.
+
 The **Dashboard** opens first: a warning for each month that is over without a finished batch (from the first month this app has data for), the next step to take, what is missing in the settings, and each month's import and batch.
 
 Data imports → New batch (cut-off date) → Generate records (from the newest import of that cut-off) → Check → Make final (the mapping must be confirmed; records with errors can be left out) → Download for the CIC (`.zip.gpg`) → Generate File (the last step; the file is sent to the CIC outside this app), or start a correction batch. From Checked on, **Excel (.xlsx)** downloads the batch's data to read and check (Summary, Borrowers, Loans, Findings, and the file's lines a field per cell, named like the file); it is never sent to the CIC. Each step is recorded in the audit log. When a batch reaches Generate File, every loan it carried is kept in the **loan history** (`cic_loan_history`, insert-only: balance, past due, days past due, and whether it went open or closed). The next batch reads it: a paid-off loan the CIC still has open is sent closed even if a month was missed, a loan already sent closed is not sent again, and the check warns about loans the CIC still has open that are missing from the new import (the cooperative adds them to its export, paid off with the date or with the balance). Before the first submission, loans paid off since the cut-off's month began go once, as closed.
@@ -51,7 +53,7 @@ Data imports → New batch (cut-off date) → Generate records (from the newest 
 
 ## People
 
-- **Administrator**: users, settings, CIC key, removing an unused import, audit log, and every step of a batch.
+- **Administrator**: users, settings, backups, CIC key, removing an unused import, audit log, and every step of a batch.
 - **CIC officer**: imports and every step of a batch.
 
 A new person gets a temporary password and must choose their own at first sign-in. Switching someone off, resetting a password and changing a role each ask for a reason. The last administrator still switched on cannot be switched off or demoted.
