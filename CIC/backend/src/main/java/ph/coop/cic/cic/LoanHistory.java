@@ -94,6 +94,6 @@ public class LoanHistory {
                 """, Long.class)) {
             n += record(id);
         }
-        if (n > 0) log.info("Loan history: {} loans recorded from batches sent before it was kept.", n);
+        if (n > 0) log.info("Loan history: {} loans recorded from submissions sent before it was kept.", n);
     }
 }

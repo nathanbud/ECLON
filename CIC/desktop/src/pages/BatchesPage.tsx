@@ -29,7 +29,7 @@ const BATCH_COLUMNS: Column<CicBatch>[] = [
 const FINDING_COLUMNS: Column<CicFinding>[] = [
   { key: 'sev', label: 'Kind', width: 90, value: (f) => <Chip size="small" color={tone(f.severity)} label={word(f.severity)} /> },
   { key: 'member', label: 'Member no.', value: (f) => (f.member_no != null ? <Box component="span" sx={MONO}>{f.branch}-{f.member_no}</Box> : '') },
-  { key: 'name', label: 'Name', value: (f) => f.member_name ?? (f.record_type ? '' : 'Whole batch') },
+  { key: 'name', label: 'Name', value: (f) => f.member_name ?? (f.record_type ? '' : 'Whole submission') },
   { key: 'rec', label: 'Record', value: (f) => (f.record_type ? <>{f.record_type} <Box component="span" sx={MONO}>{f.contract_no ?? f.subject_key}</Box></> : '') },
   { key: 'field', label: 'About', value: (f) => f.field },
   { key: 'msg', label: 'What is wrong', value: (f) => f.message },
@@ -47,10 +47,10 @@ function NewBatchDialog({ provider, onClose, onMade }: { provider: string | null
   const note = useNotice()
   const kinds = useQuery({ queryKey: ['submission-types'], queryFn: listSubmissionTypes, staleTime: Infinity })
   const [form, setForm] = useState({ submissionType: 'Standard', cutOffDate: today(), version: '1.0', remarks: '' })
-  const make = useMutation({ mutationFn: () => createBatch(form), onSuccess: (b) => { note.done(`Batch ${b.ref} made. Generate its records next.`); onMade(b) }, onError: note.error })
+  const make = useMutation({ mutationFn: () => createBatch(form), onSuccess: (b) => { note.done(`Submission ${b.ref} made. Generate its records next.`); onMade(b) }, onError: note.error })
   return (
     <Dialog open onClose={make.isPending ? undefined : onClose} fullWidth maxWidth="sm" aria-labelledby="new-batch-title">
-      <DialogTitle id="new-batch-title">New CIC batch</DialogTitle>
+      <DialogTitle id="new-batch-title">New CIC submission</DialogTitle>
       <DialogContent>
         <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, pt: 1 }}>
           <TextField select label="Submission type" value={form.submissionType} onChange={(e) => setForm({ ...form, submissionType: e.target.value })}>
@@ -61,11 +61,11 @@ function NewBatchDialog({ provider, onClose, onMade }: { provider: string | null
           <TextField label="Version" value={form.version} onChange={(e) => setForm({ ...form, version: e.target.value })} />
           <TextField label="Remarks" value={form.remarks} onChange={(e) => setForm({ ...form, remarks: e.target.value })} />
         </Box>
-        {provider === null && <Alert severity="warning" sx={{ mt: 1.5 }}>The provider code is not set, so no batch can be made. An administrator sets it in Settings.</Alert>}
+        {provider === null && <Alert severity="warning" sx={{ mt: 1.5 }}>The provider code is not set, so no submission can be made. An administrator sets it in Settings.</Alert>}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={make.isPending}>Cancel</Button>
-        <Button variant="contained" disabled={make.isPending || !provider} onClick={() => make.mutate()}>Create batch</Button>
+        <Button variant="contained" disabled={make.isPending || !provider} onClick={() => make.mutate()}>Create submission</Button>
       </DialogActions>
     </Dialog>
   )
@@ -132,7 +132,7 @@ function NextStep({ b, busy, act, keyInfo }: { b: CicBatch; busy: boolean; act: 
       body = (
         <Stack {...row}>
           {sendFile(true)}
-          <Button disabled={busy} onClick={() => act(() => correctionBatch(b.id), 'Correction batch made.')}>Start a correction batch</Button>
+          <Button disabled={busy} onClick={() => act(() => correctionBatch(b.id), 'Correction submission made.')}>Start a correction submission</Button>
         </Stack>
       )
       break
@@ -190,8 +190,8 @@ export default function BatchesPage({ admin, onSettings, openId = null }: { admi
   return (
     <Box sx={{ maxWidth: 1180, mx: 'auto' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2, flexWrap: 'wrap' }}>
-        <Typography variant="h4" component="h1" sx={{ flex: 1 }}>CIC submission</Typography>
-        <Button variant="contained" startIcon={<FiPlus />} onClick={() => setMaking(true)}>New batch</Button>
+        <Typography variant="h4" component="h1" sx={{ flex: 1 }}>Submissions</Typography>
+        <Button variant="contained" startIcon={<FiPlus />} onClick={() => setMaking(true)}>New submission</Button>
       </Box>
       <Box component="section" aria-label="From the CIC" sx={{ ...card, px: 2, py: 1.25, mb: 2, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
         <Typography variant="body2" color="text.secondary">Provider code</Typography>
@@ -203,27 +203,27 @@ export default function BatchesPage({ admin, onSettings, openId = null }: { admi
         {admin && <Button size="small" onClick={onSettings}>Settings</Button>}
       </Box>
 
-      <Tabs value={pane === 'batch' && b ? 'batch' : 'list'} onChange={(_, v: typeof pane) => setPane(v)} aria-label="Batches or the open batch" sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}>
-        <Tab value="list" label={`All batches${batches.data ? ` (${batches.data.length})` : ''}`} />
-        <Tab value="batch" disabled={!b} label={b ? `${b.ref} · ${word(b.status)}` : 'Open batch'} />
+      <Tabs value={pane === 'batch' && b ? 'batch' : 'list'} onChange={(_, v: typeof pane) => setPane(v)} aria-label="Submissions or the open submission" sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}>
+        <Tab value="list" label={`All submissions${batches.data ? ` (${batches.data.length})` : ''}`} />
+        <Tab value="batch" disabled={!b} label={b ? `${b.ref} · ${word(b.status)}` : 'Open submission'} />
       </Tabs>
 
       {(pane === 'list' || !b) && (
-        <Box component="section" aria-label="Batches" sx={{ ...card, p: 2 }}>
+        <Box component="section" aria-label="Submissions" sx={{ ...card, p: 2 }}>
           {batches.error && <Alert severity="error">{(batches.error as Error).message}</Alert>}
-          {batches.data && <Table rows={batches.data} columns={BATCH_COLUMNS} rowKey={(r) => String(r.id)} label="Batches" maxHeight={560} selected={id === null ? null : String(id)}
-            onRowClick={(r) => { setSelected(r.id); setPage(0); setPane('batch') }} empty="No batches yet. Import the cooperative's data first, then choose New batch." />}
+          {batches.data && <Table rows={batches.data} columns={BATCH_COLUMNS} rowKey={(r) => String(r.id)} label="Submissions" maxHeight={560} selected={id === null ? null : String(id)}
+            onRowClick={(r) => { setSelected(r.id); setPage(0); setPane('batch') }} empty="No submissions yet. Import the cooperative's data first, then choose New submission." />}
         </Box>
       )}
 
       {pane === 'batch' && b && (
         <Box component="section" aria-labelledby="batch-title" sx={{ ...card, p: 2 }}>
           <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, mb: 1.5, flexWrap: 'wrap' }}>
-            <Button size="small" startIcon={<FiArrowLeft />} onClick={() => setPane('list')} sx={{ alignSelf: 'center', mr: 0.5 }}>All batches</Button>
+            <Button size="small" startIcon={<FiArrowLeft />} onClick={() => setPane('list')} sx={{ alignSelf: 'center', mr: 0.5 }}>All submissions</Button>
             <Typography id="batch-title" variant="h5" component="h2">{b.ref}</Typography>
             <Typography variant="body2" color="text.secondary">
               cut-off {b.cut_off_date} · provider {b.provider_code} · made by {b.created_by}{b.importRef ? ` · data ${b.importRef}` : ''}{b.approved_by ? ` · made final by ${b.approved_by}` : ''}
-              {b.corrects_batch_id ? ' · correction batch' : ''}
+              {b.corrects_batch_id ? ' · correction submission' : ''}
             </Typography>
           </Box>
           <Stepper activeStep={b.status === 'SUBMITTED' ? STEPS.length : stepAt + 1} alternativeLabel aria-label="Steps" sx={{ mb: 2 }}>

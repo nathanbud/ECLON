@@ -1,6 +1,6 @@
 # CIC Submission (stand-alone)
 
-A separate app that makes a cooperative's CIC (Credit Information Corporation) submission file. It has its own server, database, users and audit log, and shares nothing with the Coop Platform at run time. The CSDF mapping (`Csdf1`), the record checks (`CicValidator`), the CIC code lists, the OpenPGP encryption (`CicPgp`) and the batch steps were copied from the Coop Platform's CIC module.
+A separate app that makes a cooperative's CIC (Credit Information Corporation) submission file. It has its own server, database, users and audit log, and shares nothing with the Coop Platform at run time. The CSDF mapping (`Csdf1`), the record checks (`CicValidator`), the CIC code lists, the OpenPGP encryption (`CicPgp`) and the submission steps were copied from the Coop Platform's CIC module.
 
 **Where the data comes from:** the cooperative exports its borrowers and loans **as at the cut-off date** from its own system into the import template (one Excel workbook with the sheets Borrowers and Loans, or two CSV files). Balances and schedule figures (instalments, next due, past due, days late) come from that file; this app does not compute them.
 
@@ -43,18 +43,20 @@ docker compose up -d
 
 ## Steps
 
+The screens say **submission**; the code, tables and audit actions keep the older name, batch (`cic_batch`).
+
 The app's **Documentation** tab gives these steps to its users in the screens' own words; change `DocumentationPage.tsx` when a step, button or rule changes.
 
-The **Dashboard** opens first: a warning for each month that is over without a finished batch (from the first month this app has data for), the next step to take, what is missing in the settings, and each month's import and batch.
+The **Dashboard** opens first: a warning for each month that is over without a finished submission (from the first month this app has data for), the next step to take, what is missing in the settings, and each month's import and submission.
 
-Data imports → New batch (cut-off date) → Generate records (from the newest import of that cut-off) → Check → Make final (the mapping must be confirmed; records with errors can be left out) → Download for the CIC (`.zip.gpg`) → Generate File (the last step; the file is sent to the CIC outside this app), or start a correction batch. From Checked on, **Excel (.xlsx)** downloads the batch's data to read and check (Summary, Borrowers, Loans, Findings, and the file's lines a field per cell, named like the file); it is never sent to the CIC. Each step is recorded in the audit log. When a batch reaches Generate File, every loan it carried is kept in the **loan history** (`cic_loan_history`, insert-only: balance, past due, days past due, and whether it went open or closed). The next batch reads it: a paid-off loan the CIC still has open is sent closed even if a month was missed, a loan already sent closed is not sent again, and the check warns about loans the CIC still has open that are missing from the new import (the cooperative adds them to its export, paid off with the date or with the balance). Before the first submission, loans paid off since the cut-off's month began go once, as closed.
+Data imports → New submission (cut-off date) → Generate records (from the newest import of that cut-off) → Check → Make final (the mapping must be confirmed; records with errors can be left out) → Download for the CIC (`.zip.gpg`) → Generate File (the last step; the file is sent to the CIC outside this app), or start a correction submission. From Checked on, **Excel (.xlsx)** downloads the submission's data to read and check (Summary, Borrowers, Loans, Findings, and the file's lines a field per cell, named like the file); it is never sent to the CIC. Each step is recorded in the audit log. When a submission reaches Generate File, every loan it carried is kept in the **loan history** (`cic_loan_history`, insert-only: balance, past due, days past due, and whether it went open or closed). The next submission reads it: a paid-off loan the CIC still has open is sent closed even if a month was missed, a loan already sent closed is not sent again, and the check warns about loans the CIC still has open that are missing from the new import (the cooperative adds them to its export, paid off with the date or with the balance). Before the first submission, loans paid off since the cut-off's month began go once, as closed.
 
-**Members** (read only): the borrowers of an import (the newest unless another cut-off is chosen), found by name or member number, or only those with open or past-due loans. A member shows the details the CIC receives (with a note when there is no TIN, SSS, PhilHealth or GSIS number), each loan with its CIC contract number, what the last batch sent about it and its history batch by batch, loans the CIC still has open that the import lacks, and the batches that carried the member. Nothing is changed there: a wrong detail is corrected in the cooperative's own system and comes back with the next import.
+**Members** (read only): the borrowers of an import (the newest unless another cut-off is chosen), found by name or member number, or only those with open or past-due loans. A member shows the details the CIC receives (with a note when there is no TIN, SSS, PhilHealth or GSIS number), each loan with its CIC contract number, what the last submission sent about it and its history submission by submission, loans the CIC still has open that the import lacks, and the submissions that carried the member. Nothing is changed there: a wrong detail is corrected in the cooperative's own system and comes back with the next import.
 
 ## People
 
-- **Administrator**: users, settings, backups, CIC key, removing an unused import, audit log, and every step of a batch.
-- **CIC officer**: imports and every step of a batch.
+- **Administrator**: users, settings, backups, CIC key, removing an unused import, audit log, and every step of a submission.
+- **CIC officer**: imports and every step of a submission.
 
 A new person gets a temporary password and must choose their own at first sign-in. Switching someone off, resetting a password and changing a role each ask for a reason. The last administrator still switched on cannot be switched off or demoted.
 
@@ -69,4 +71,4 @@ Imports and the files made from them hold members' personal data. They stay in t
 
 ## Not confirmed yet
 
-The same open points as the Coop Platform's mapping: they are listed under Settings › Column mapping and on every batch's findings.
+The same open points as the Coop Platform's mapping: they are listed under Settings › Column mapping and on every submission's findings.

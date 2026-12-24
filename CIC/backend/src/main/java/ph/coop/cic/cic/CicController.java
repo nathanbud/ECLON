@@ -98,7 +98,7 @@ public class CicController {
         int type = SUBMISSION_TYPES.indexOf(in.submissionType() == null ? "" : in.submissionType().trim());
         if (type < 0) throw bad("Choose the submission type: " + String.join(", ", SUBMISSION_TYPES) + ".");
         String provider = providerCode();
-        if (provider == null) throw conflict("The cooperative's CIC provider code is not set, so a batch cannot be made and nothing was saved. An administrator sets it in "
+        if (provider == null) throw conflict("The cooperative's CIC provider code is not set, so a submission cannot be made and nothing was saved. An administrator sets it in "
             + "Settings, as the CIC gave it.");
         String version = in.version() == null ? "" : in.version().trim();
         if (!version.matches("\\d+(\\.\\d+)*")) throw bad("The version must look like 1.0.");
@@ -136,7 +136,7 @@ public class CicController {
     }
 
     private void require(Map<String, Object> b, String what, String... allowed) {
-        if (!List.of(allowed).contains(status(b))) throw conflict(what + " is not possible while batch " + b.get("ref") + " is " + WORDS.getOrDefault(status(b), status(b)) + ". Nothing was changed.");
+        if (!List.of(allowed).contains(status(b))) throw conflict(what + " is not possible while submission " + b.get("ref") + " is " + WORDS.getOrDefault(status(b), status(b)) + ". Nothing was changed.");
     }
 
     private void log(long id, String kind, String line) {
@@ -167,7 +167,7 @@ public class CicController {
         LocalDate paidAfter = sent.isEmpty() || sent.get(0) == null ? cutOff.withDayOfMonth(1).minusDays(1) : sent.get(0).toLocalDate();
         // the data: the newest import of the batch's cut-off date
         List<Map<String, Object>> imports = jdbc.queryForList("SELECT id, ref FROM cic_import WHERE cut_off_date = ? ORDER BY id DESC LIMIT 1", java.sql.Date.valueOf(cutOff));
-        if (imports.isEmpty()) throw conflict("No borrowers and loans have been imported for the cut-off date " + cutOff + ", so there is nothing to build batch " + b.get("ref")
+        if (imports.isEmpty()) throw conflict("No borrowers and loans have been imported for the cut-off date " + cutOff + ", so there is nothing to build submission " + b.get("ref")
             + " from. Import the cooperative's file as at " + cutOff + " in Data imports, then generate again. Nothing was changed.");
         long importId = ((Number) imports.get(0).get("id")).longValue();
         String importRef = String.valueOf(imports.get(0).get("ref"));
@@ -406,7 +406,7 @@ public class CicController {
         boolean final_ = ORDER.indexOf(status(b)) >= ORDER.indexOf("APPROVED");
         Map<String, Object> key = null;
         if (encrypted) {
-            if (!final_) throw conflict("Batch " + b.get("ref") + " is not final yet, so only a preview can be downloaded, and a preview is never encrypted for sending. Make the batch final first. Nothing was downloaded.");
+            if (!final_) throw conflict("Submission " + b.get("ref") + " is not final yet, so only a preview can be downloaded, and a preview is never encrypted for sending. Make the submission final first. Nothing was downloaded.");
             key = keyRow();
             if (key == null) throw conflict("No CIC public key is set, so the file cannot be encrypted. An administrator adds it in Settings, CIC public key. Nothing was downloaded.");
         }
@@ -511,7 +511,7 @@ public class CicController {
             java.sql.Date.valueOf(LocalDate.parse(String.valueOf(b.get("cut_off_date")))), b.get("provider_code"), b.get("version"), "Corrects " + b.get("ref"), auth.getName(), Timestamp.valueOf(LocalDateTime.now()), id);
         String ref = "CIC-" + LocalDate.now().getYear() + "-" + String.format("%04d", nid);
         jdbc.update("UPDATE cic_batch SET ref = ? WHERE id = ?", ref, nid);
-        log(nid, "FILES", "Correction batch for " + b.get("ref") + ".");
+        log(nid, "FILES", "Correction submission for " + b.get("ref") + ".");
         AuditLog.write(jdbc, auth.getName(), "cic.batch.correction", "cic_batch", ref, null, "corrects " + b.get("ref"), null);
         return get(nid);
     }
@@ -520,7 +520,7 @@ public class CicController {
 
     private Map<String, Object> one(long id) {
         List<Map<String, Object>> rows = jdbc.queryForList("SELECT * FROM cic_batch WHERE id = ?", id);
-        if (rows.isEmpty()) throw notFound("Submission batch not found.");
+        if (rows.isEmpty()) throw notFound("Submission not found.");
         return plain(rows.get(0));
     }
 

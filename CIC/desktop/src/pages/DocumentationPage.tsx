@@ -4,7 +4,7 @@ import { card, HEADER } from '../theme'
 import type { Go } from './DashboardPage'
 
 type Screen = Parameters<Go>[0]
-const SCREEN: Record<Screen, string> = { imports: 'Data imports', ledger: 'Loan ledger', batches: 'Batches', settings: 'Settings' }
+const SCREEN: Record<Screen, string> = { imports: 'Data imports', ledger: 'Loan ledger', batches: 'Submissions', settings: 'Settings' }
 
 /** The text of the page, in the words of the screens; the outline is made from it. When a step, button or rule changes, change it here too. */
 const TOPICS: { id: string; title: string; intro?: string; items: { title: string; to?: Screen; text: ReactNode }[] }[] = [
@@ -12,13 +12,13 @@ const TOPICS: { id: string; title: string; intro?: string; items: { title: strin
     id: 'doc-first', title: 'Before the first submission', intro: 'An administrator does this once.',
     items: [
       { title: 'Set the provider code', to: 'settings',
-        text: <>In Settings, enter the code the CIC gave the cooperative. No batch can be made without it.</> },
+        text: <>In Settings, enter the code the CIC gave the cooperative. No submission can be made without it.</> },
       { title: 'Add the CIC public key', to: 'settings',
         text: <>In Settings, paste the CIC&apos;s public key or open the file the CIC sent, then choose <b>Save key</b>. Compare the fingerprint shown with the CIC&apos;s own. The file for the CIC is encrypted to this key.</> },
       { title: 'Add the people who will use the app',
         text: <>In Users, add each person with a temporary password. They choose their own when they first sign in. Keep at least two administrators, so one can reset the other&apos;s password.</> },
       { title: 'Confirm the column mapping', to: 'settings',
-        text: <>Until this is done, a file can only be previewed. Make a batch (see below), choose <b>Download preview</b>, and ask the CIC how to have a trial file checked. Only after the CIC has accepted it, choose <b>Mark confirmed</b> in Settings.</> },
+        text: <>Until this is done, a file can only be previewed. Make a submission (see below), choose <b>Download preview</b>, and ask the CIC how to have a trial file checked. Only after the CIC has accepted it, choose <b>Mark confirmed</b> in Settings.</> },
     ],
   },
   {
@@ -28,29 +28,29 @@ const TOPICS: { id: string; title: string; intro?: string; items: { title: strin
         text: <>In Data imports, download the <b>Import template (.xlsx)</b>. Fill its Borrowers and Loans sheets from your own system, with the balances as at the cut-off date, usually the last day of the month. Include loans paid off since the last submission, with the date they were paid off. The Columns sheet says what each column holds.</> },
       { title: 'Import it',
         text: <>Choose the cut-off date and the workbook (or the two CSV files), then <b>Import</b>. A file is taken whole or not at all: if rows are wrong they are listed, and nothing is saved. Correct them and import again.</> },
-      { title: 'Make a batch', to: 'batches',
-        text: <>In Batches, choose <b>New batch</b>. Pick the type Standard and <b>the same cut-off date as the import</b>, then <b>Create batch</b>.</> },
+      { title: 'Make a submission', to: 'batches',
+        text: <>In Submissions, choose <b>New submission</b>. Pick the type Standard and <b>the same cut-off date as the import</b>, then <b>Create submission</b>.</> },
       { title: 'Generate the records',
         text: <>Choose <b>Generate records</b> and leave Sample empty to include every loan. The records are made from the newest import of that cut-off date and checked at once.</> },
       { title: 'Read the findings',
         text: <>The Findings tab names each member and what is wrong. An <b>error</b> keeps the file from being final unless that record is left out. A <b>warning</b> does not, but read it. To correct something, see &ldquo;When something is wrong&rdquo; below. <b>Excel (.xlsx)</b> downloads the data to read and check; it is never sent to the CIC.</> },
       { title: 'Make it final',
-        text: <>Choose <b>Make final</b>. If records still have errors, you must tick the box to leave them out; those members are then missing from the file. Nothing in the batch can be changed after this.</> },
+        text: <>Choose <b>Make final</b>. If records still have errors, you must tick the box to leave them out; those members are then missing from the file. Nothing in the submission can be changed after this.</> },
       { title: 'Download the file for the CIC',
         text: <>Choose <b>Download for the CIC (.gpg)</b>. This is the encrypted file. Do not send the .zip that is not encrypted.</> },
       { title: 'Send it to the CIC',
         text: <>Send the .gpg file the way the CIC told your cooperative to. This is done <b>outside this app</b>: the app does not send anything and cannot know whether it was sent.</> },
       { title: 'Finish with Generate File',
-        text: <>Choose <b>Generate File</b>. The batch is finished and its loans are kept in the loan history, which the next month&apos;s batch is compared with. The Dashboard then shows the month as Finished.</> },
+        text: <>Choose <b>Generate File</b>. The submission is finished and its loans are kept in the loan history, which the next month&apos;s submission is compared with. The Dashboard then shows the month as Finished.</> },
     ],
   },
   {
     id: 'doc-wrong', title: 'When something is wrong',
     items: [
-      { title: 'Before the batch is final',
-        text: <>Correct the detail in your own system, export again and import the new file with the same cut-off date. Then open the batch and choose <b>Generate again</b>: it takes the newest import.</> },
+      { title: 'Before the submission is final',
+        text: <>Correct the detail in your own system, export again and import the new file with the same cut-off date. Then open the submission and choose <b>Generate again</b>: it takes the newest import.</> },
       { title: 'After Generate File',
-        text: <>Import the corrected data with the same cut-off date, open the finished batch and choose <b>Start a correction batch</b>. Take it through the same steps.</> },
+        text: <>Import the corrected data with the same cut-off date, open the finished submission and choose <b>Start a correction submission</b>. Take it through the same steps.</> },
       { title: 'A pop-up says it could not be done',
         text: <>Read it: it says why, whether anything was saved and what to do. If it gives a reference, pass it to the person who looks after the server.</> },
     ],
@@ -63,7 +63,7 @@ const TOPICS: { id: string; title: string; intro?: string; items: { title: strin
       { title: 'Enter the month', to: 'ledger',
         text: <>Add new members and loans with their schedules, and record payments one by one or under Uploads. A wrong payment is reversed, never erased.</> },
       { title: "Make the month's import",
-        text: <>Enter the cut-off date at the top of the Loan ledger and choose <b>Make the month&apos;s import</b>. This replaces the first two steps of &ldquo;Each month&rdquo;; go on with Make a batch.</> },
+        text: <>Enter the cut-off date at the top of the Loan ledger and choose <b>Make the month&apos;s import</b>. This replaces the first two steps of &ldquo;Each month&rdquo;; go on with Make a submission.</> },
     ],
   },
 ]

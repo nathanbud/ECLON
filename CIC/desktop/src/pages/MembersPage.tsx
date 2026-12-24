@@ -48,7 +48,7 @@ const LOAN_COLUMNS: Column<MemberLoan>[] = [
 
 const HISTORY_COLUMNS: Column<LoanSent>[] = [
   { key: 'cut', label: 'Cut-off', value: (h) => h.cut_off_date },
-  { key: 'ref', label: 'Batch', value: (h) => h.ref },
+  { key: 'ref', label: 'Submission', value: (h) => h.ref },
   { key: 'bal', label: 'Balance', align: 'right', value: (h) => money(h.balance) },
   { key: 'pd', label: 'Past due', align: 'right', value: (h) => ((h.past_due_principal ?? 0) > 0 ? money(h.past_due_principal) : '') },
   { key: 'dpd', label: 'Days past due', align: 'right', value: (h) => ((h.days_past_due ?? 0) > 0 ? h.days_past_due : '') },
@@ -57,9 +57,9 @@ const HISTORY_COLUMNS: Column<LoanSent>[] = [
 ]
 
 const BATCH_COLUMNS: Column<MemberBatch>[] = [
-  { key: 'ref', label: 'Batch', value: (b) => b.ref },
+  { key: 'ref', label: 'Submission', value: (b) => b.ref },
   { key: 'cut', label: 'Cut-off', value: (b) => b.cut_off_date },
-  { key: 'st', label: 'Batch status', value: (b) => CIC_WORDS[b.status] ?? b.status },
+  { key: 'st', label: 'Submission status', value: (b) => CIC_WORDS[b.status] ?? b.status },
   { key: 'subj', label: 'Member record', value: (b) => (b.subject_status ? <Chip size="small" variant="outlined" color={tone(b.subject_status)} label={CIC_WORDS[b.subject_status]} /> : '') },
   { key: 'c', label: 'Loan records', align: 'right', value: (b) => b.contracts },
   { key: 'x', label: 'Left out', value: (b) => (b.excluded ? 'Yes' : '') },
@@ -109,7 +109,7 @@ function Detail({ importId, branch, memberNo }: { importId: number | null; branc
         {q.data.missing.length > 0 && (
           <Alert severity="warning" sx={{ mb: 1 }}>
             The CIC still has {q.data.missing.length === 1 ? 'this loan' : 'these loans'} open, but {q.data.missing.length === 1 ? 'it is' : 'they are'} not in this import,
-            so the next batch neither updates nor closes {q.data.missing.length === 1 ? 'it' : 'them'}:{' '}
+            so the next submission neither updates nor closes {q.data.missing.length === 1 ? 'it' : 'them'}:{' '}
             {q.data.missing.map((l, i) => (
               <Box component="button" type="button" key={l.contract_no} onClick={() => setLoanKey(l.contract_no)}
                 sx={{ font: 'inherit', color: 'inherit', textDecoration: 'underline', background: 'none', border: 0, p: 0, cursor: 'pointer' }}>
@@ -120,7 +120,7 @@ function Detail({ importId, branch, memberNo }: { importId: number | null; branc
         )}
         <Table rows={q.data.loans} columns={LOAN_COLUMNS} rowKey={(l) => l.contract_no} label="Loans" empty="No loans in this import." maxHeight={320}
           selected={loanKey} onRowClick={(l) => setLoanKey(l.contract_no === loanKey ? null : l.contract_no)} />
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Choose a loan to see what the CIC was told about it, batch by batch.</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Choose a loan to see what the CIC was told about it, submission by submission.</Typography>
       </Box>
       {chosen && (
         <Box>
@@ -128,12 +128,12 @@ function Detail({ importId, branch, memberNo }: { importId: number | null; branc
             Sent to the CIC: {chosen.loan_type_name ?? `Type ${chosen.loan_type}`} ref {chosen.reference_no} <Box component="span" sx={{ ...MONO, color: 'text.secondary' }}>{chosen.contract_no}</Box>
           </Typography>
           <Table rows={chosen.history} columns={HISTORY_COLUMNS} rowKey={(h) => `${h.ref}-${h.cut_off_date}`} label="Loan history" maxHeight={240}
-            empty="Not in any batch that reached Generate File yet. The history starts there." />
+            empty="Not in any submission that reached Generate File yet. The history starts there." />
         </Box>
       )}
       <Box>
-        <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>Batches that carried this member</Typography>
-        <Table rows={q.data.batches} columns={BATCH_COLUMNS} rowKey={(b) => String(b.id)} label="Batches" empty="None yet." maxHeight={220} />
+        <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>Submissions that carried this member</Typography>
+        <Table rows={q.data.batches} columns={BATCH_COLUMNS} rowKey={(b) => String(b.id)} label="Submissions" empty="None yet." maxHeight={220} />
       </Box>
     </Box>
   )

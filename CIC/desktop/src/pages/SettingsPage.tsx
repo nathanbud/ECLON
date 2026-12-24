@@ -35,18 +35,18 @@ function ProviderCard() {
   const bad = code !== '' && !/^[A-Z0-9]{3,20}$/.test(code)
   const save = useMutation({
     mutationFn: (reason: string) => setProviderCode(code, reason),
-    onSuccess: (d) => { qc.setQueryData(['settings'], d); setValue(null); note.done(`Provider code saved: ${code}. New batches carry it.`) },
+    onSuccess: (d) => { qc.setQueryData(['settings'], d); setValue(null); note.done(`Provider code saved: ${code}. New submissions carry it.`) },
     onError: note.error,
   })
   return (
     <Card id="provider-title" title="Provider code">
       {s && (
         <Stack spacing={1.25}>
-          <Line label="Code">{s.providerCode ? <Box component="span" sx={{ ...MONO, fontWeight: 600 }}>{s.providerCode}</Box> : <Chip size="small" color="warning" variant="outlined" label="Not set: a batch cannot be made" />}</Line>
+          <Line label="Code">{s.providerCode ? <Box component="span" sx={{ ...MONO, fontWeight: 600 }}>{s.providerCode}</Box> : <Chip size="small" color="warning" variant="outlined" label="Not set: a submission cannot be made" />}</Line>
           {s.providerSetBy && <Line label="Set by">{s.providerSetBy}{s.providerSetAt ? `, ${s.providerSetAt.slice(0, 16).replace('T', ' ')}` : ''}</Line>}
           <Box><Button variant="outlined" onClick={() => setValue(s.providerCode ?? '')}>{s.providerCode ? 'Change the provider code' : 'Set the provider code'}</Button></Box>
           <ReasonDialog open={value !== null} title={s.providerCode ? 'Change the provider code?' : 'Set the provider code?'} optional={!s.providerCode}
-            intro="New CIC batches carry it in their header and file name. Batches already made keep theirs." confirm="Save"
+            intro="New CIC submissions carry it in their header and file name. Submissions already made keep theirs." confirm="Save"
             canSubmit={code !== '' && !bad && code !== (s.providerCode ?? '')} busy={save.isPending}
             onCancel={() => setValue(null)} onConfirm={(r) => save.mutate(r)}>
             <TextField label="Provider code" value={value ?? ''} onChange={(e) => setValue(e.target.value.toUpperCase())} fullWidth autoFocus error={bad} sx={{ mb: 1.5 }}
@@ -104,7 +104,7 @@ function MappingCard() {
   const [asking, setAsking] = useState(false)
   const save = useMutation({
     mutationFn: (reason: string) => setMappingConfirmed(!s!.mappingConfirmed, reason),
-    onSuccess: (d) => { qc.setQueryData(['settings'], d); setAsking(false); note.done(d.mappingConfirmed ? 'Mapping marked confirmed: batches can be made final.' : 'Mapping marked not confirmed.') },
+    onSuccess: (d) => { qc.setQueryData(['settings'], d); setAsking(false); note.done(d.mappingConfirmed ? 'Mapping marked confirmed: submissions can be made final.' : 'Mapping marked not confirmed.') },
     onError: note.error,
   })
   if (!s) return null
@@ -119,7 +119,7 @@ function MappingCard() {
         <Box><Button variant="outlined" onClick={() => setAsking(true)}>{s.mappingConfirmed ? 'Mark not confirmed' : 'Mark confirmed'}</Button></Box>
       </Stack>
       <ReasonDialog open={asking} title={s.mappingConfirmed ? 'Mark the mapping not confirmed?' : 'Mark the mapping confirmed?'} confirm="Save"
-        intro={s.mappingConfirmed ? 'Batches can then only be previewed until it is confirmed again.' : 'Do this only after the CIC has accepted a file made by this app. Batches can then be made final.'}
+        intro={s.mappingConfirmed ? 'Submissions can then only be previewed until it is confirmed again.' : 'Do this only after the CIC has accepted a file made by this app. Submissions can then be made final.'}
         busy={save.isPending} onCancel={() => setAsking(false)} onConfirm={(r) => save.mutate(r)} />
     </Card>
   )

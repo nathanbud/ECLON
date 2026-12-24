@@ -86,7 +86,7 @@ export default function LedgerPage({ onImports }: { onImports: () => void }) {
   const make = useMutation({
     mutationFn: () => makeMonthImport(cutOff, ''),
     onSuccess: (r) => {
-      note.done(`Import ${r.import?.ref} made from the ledger as at ${cutOff}: ${r.import?.borrowers} borrowers, ${r.import?.loans} loans. Start the batch of that cut-off under Batches.`)
+      note.done(`Import ${r.import?.ref} made from the ledger as at ${cutOff}: ${r.import?.borrowers} borrowers, ${r.import?.loans} loans. Start the submission of that cut-off under Submissions.`)
       void qc.invalidateQueries({ queryKey: ['imports'] })
     },
     onError: note.error,

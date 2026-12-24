@@ -41,7 +41,7 @@ export default function App() {
   if (!me) return <SignInPage reason={reason} onSignedIn={(m) => { setReason(null); setMe(m) }} />
   if (me.mustChangePassword) return <ChangePasswordPage me={me} forced onDone={setMe} />
 
-  const tabs: [View, string][] = [['home', 'Dashboard'], ['batches', 'Batches'], ['ledger', 'Loan ledger'], ['members', 'Members'], ['imports', 'Data imports']]
+  const tabs: [View, string][] = [['home', 'Dashboard'], ['batches', 'Submissions'], ['ledger', 'Loan ledger'], ['members', 'Members'], ['imports', 'Data imports']]
   if (me.admin) tabs.push(['settings', 'Settings'], ['users', 'Users'], ['audit', 'Audit log'], ['backups', 'Backups'])
   tabs.push(['docs', 'Documentation'])
   const go: Go = (to, id) => { setBatchId(id ?? null); setView(to); window.scrollTo(0, 0) }

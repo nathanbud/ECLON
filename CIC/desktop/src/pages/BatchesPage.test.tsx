@@ -20,7 +20,7 @@ const answers: Record<string, unknown> = {
 
 afterEach(() => vi.restoreAllMocks())
 
-it('shows the batch, its data import, and holds Make final back while the mapping is not confirmed', async () => {
+it('shows the submission, its data import, and holds Make final back while the mapping is not confirmed', async () => {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => new Response(JSON.stringify(answers[String(url).replace(/^.*?(\/api)/, '$1')] ?? {})))
   render(
     <ThemeProvider theme={theme}><QueryClientProvider client={new QueryClient()}><NoticeProvider>
@@ -28,9 +28,9 @@ it('shows the batch, its data import, and holds Make final back while the mappin
     </NoticeProvider></QueryClientProvider></ThemeProvider>,
   )
   // a new batch does not ask the provider code: the server takes it from Settings
-  await userEvent.click(await screen.findByRole('button', { name: 'New batch' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'New submission' }))
   expect(screen.queryByLabelText('Provider code')).toBeNull()
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Create batch' })).toBeEnabled())
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Create submission' })).toBeEnabled())
   await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   // the list first; choosing a batch opens its own tab
@@ -41,7 +41,7 @@ it('shows the batch, its data import, and holds Make final back while the mappin
   expect(screen.getByRole('button', { name: 'Make final' })).toBeDisabled()
   expect(screen.getByText(/has not been checked against a file the CIC accepted/)).toBeInTheDocument()
   expect(screen.getByLabelText(/Leave out the 2 records with errors/)).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'All batches' }))
+  await userEvent.click(screen.getByRole('button', { name: 'All submissions' }))
   expect(screen.queryByRole('heading', { name: 'CIC-2026-0007' })).toBeNull()
-  expect(screen.getByRole('tab', { name: /All batches/, selected: true })).toBeInTheDocument()
+  expect(screen.getByRole('tab', { name: /All submissions/, selected: true })).toBeInTheDocument()
 })

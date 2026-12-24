@@ -46,7 +46,7 @@ class BatchWorkbook {
             Sheet sum = wb.createSheet("Summary");
             String importRef = importId == null ? "" : jdbc.queryForObject("SELECT ref FROM cic_import WHERE id = ?", String.class, importId);
             Object[][] facts = {
-                {"Batch", b.get("ref")}, {"Step", STEP.getOrDefault(String.valueOf(b.get("status")), String.valueOf(b.get("status")))}, {"Cut-off date", date(b.get("cut_off_date"))},
+                {"Submission", b.get("ref")}, {"Step", STEP.getOrDefault(String.valueOf(b.get("status")), String.valueOf(b.get("status")))}, {"Cut-off date", date(b.get("cut_off_date"))},
                 {"Provider code", b.get("provider_code")}, {"Data import", importRef}, {"File", fileName}, {"Borrowers (ID records)", b.get("subjects")},
                 {"Installment loans (CI records)", b.get("installment_contracts")}, {"Lump-sum loans (CN records)", b.get("other_contracts")},
                 {"Records with errors", b.get("errors")}, {"Records with warnings", b.get("warnings")}, {"Left out of the file", b.get("excluded")},
@@ -108,7 +108,7 @@ class BatchWorkbook {
             r = 1;
             for (Map<String, Object> f : findings) {
                 row(fs.createRow(r++), st, CHECK.get(f.get("severity")), f.get("member_no") == null ? null : f.get("branch") + "-" + f.get("member_no"),
-                    f.get("member_name") != null ? f.get("member_name") : f.get("record_type") == null ? "Whole batch" : null, f.get("record_type"),
+                    f.get("member_name") != null ? f.get("member_name") : f.get("record_type") == null ? "Whole submission" : null, f.get("record_type"),
                     f.get("contract_no") != null ? f.get("contract_no") : f.get("subject_key"), f.get("field"), f.get("message"));
             }
             fs.setColumnWidth(6, 90 * 256);

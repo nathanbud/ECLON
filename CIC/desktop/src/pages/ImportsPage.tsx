@@ -18,7 +18,7 @@ const COLUMNS: Column<DataImport>[] = [
   { key: 'paid', label: 'Paid off', align: 'right', value: (r) => n(r.paid_off) },
   { key: 'file', label: 'File', value: (r) => r.file_name },
   { key: 'by', label: 'Imported by', value: (r) => `${r.imported_by}, ${r.imported_at.slice(0, 16).replace('T', ' ')}` },
-  { key: 'used', label: 'Batches', align: 'right', value: (r) => r.batches },
+  { key: 'used', label: 'Submissions', align: 'right', value: (r) => r.batches },
 ]
 
 const BORROWER_COLUMNS: Column<Record<string, unknown>>[] = ['branch', 'member_no', 'last_name', 'first_name', 'birth_date', 'tin', 'mobile', 'city']
@@ -139,7 +139,7 @@ export default function ImportsPage({ admin }: { admin: boolean }) {
           <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, mb: 1, flexWrap: 'wrap' }}>
             <Typography id="import-title" variant="h5" component="h2">{opened.ref}</Typography>
             <Typography variant="body2" color="text.secondary">cut-off {opened.cut_off_date} · {opened.file_name}</Typography>
-            {opened.batches > 0 && <Chip size="small" label={`Used by ${opened.batches} batch${opened.batches === 1 ? '' : 'es'}`} />}
+            {opened.batches > 0 && <Chip size="small" label={`Used by ${opened.batches} submission${opened.batches === 1 ? '' : 's'}`} />}
             <Box sx={{ flex: 1 }} />
             {admin && ledger.data && !ledger.data.started && <Button variant="outlined" onClick={() => setStarting(true)}>Start the loan ledger from this import</Button>}
             {admin && opened.batches === 0 && ledger.data?.importRef !== opened.ref && <Button color="error" onClick={() => setRemoving(opened)}>Remove import</Button>}
@@ -152,7 +152,7 @@ export default function ImportsPage({ admin }: { admin: boolean }) {
         intro={`Its ${opened?.borrowers ?? 0} borrowers become the ledger's members and its ${opened?.open_loans ?? 0} loans with a balance its loans, as at ${opened?.cut_off_date ?? ''}. From then on, payments and new loans are entered under Loan ledger and each month's import is made from it. The ledger starts once.`}
         busy={start.isPending} onCancel={() => setStarting(false)} onConfirm={() => start.mutate()} />
       <ReasonDialog open={!!removing} title={`Remove import ${removing?.ref ?? ''}?`} confirm="Remove"
-        intro="Its borrowers and loans are deleted from this app. No batch was made from it. The audit log keeps that it was removed, by whom and why."
+        intro="Its borrowers and loans are deleted from this app. No submission was made from it. The audit log keeps that it was removed, by whom and why."
         busy={remove.isPending} onCancel={() => setRemoving(null)} onConfirm={(r) => remove.mutate(r)} />
     </Box>
   )

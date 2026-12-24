@@ -34,7 +34,7 @@ export default function DashboardPage({ admin, go }: { admin: boolean; go: Go })
   const name = monthName(m.month)
 
   const missing = [
-    !settings.data.providerCode && 'The provider code is not set, so no batch can be made.',
+    !settings.data.providerCode && 'The provider code is not set, so no submission can be made.',
     !key.data.ready && 'The CIC public key is not set, so the file cannot be encrypted for the CIC.',
     key.data.expired && `The CIC public key expired on ${key.data.expires}.`,
     !settings.data.mappingConfirmed && 'The column mapping is not confirmed, so no file can be made final.',
@@ -42,12 +42,12 @@ export default function DashboardPage({ admin, go }: { admin: boolean; go: Go })
 
   let text: string, action: string, onClick: () => void
   if (m.done) {
-    text = 'The batch is finished. Nothing is due now.'; action = 'Open the batch'; onClick = () => go('batches', m.batch?.id)
+    text = 'The submission is finished. Nothing is due now.'; action = 'Open the submission'; onClick = () => go('batches', m.batch?.id)
   } else if (m.batch) {
     const b = m.batch
-    text = `Batch ${b.ref} is at ${CIC_WORDS[b.status]}. ${NEXT[b.status as keyof typeof NEXT]}`; action = 'Open the batch'; onClick = () => go('batches', b.id)
+    text = `Submission ${b.ref} is at ${CIC_WORDS[b.status]}. ${NEXT[b.status as keyof typeof NEXT]}`; action = 'Open the submission'; onClick = () => go('batches', b.id)
   } else if (m.imp) {
-    text = `The data is imported (${m.imp.ref}, cut-off ${m.imp.cut_off_date}). Make a batch with that cut-off.`; action = 'Go to Batches'; onClick = () => go('batches')
+    text = `The data is imported (${m.imp.ref}, cut-off ${m.imp.cut_off_date}). Make a submission with that cut-off.`; action = 'Go to Submissions'; onClick = () => go('batches')
   } else if (ledger.data.started) {
     text = "Enter the month's payments and new loans, then make the month's import."; action = 'Go to Loan ledger'; onClick = () => go('ledger')
   } else {
@@ -56,10 +56,10 @@ export default function DashboardPage({ admin, go }: { admin: boolean; go: Go })
 
   const columns: Column<Month>[] = [
     { key: 'm', label: 'Month', value: (r) => monthName(r.month) },
-    { key: 's', label: 'Submission', value: (r) => (r.done ? <Chip size="small" color="success" label="Finished" />
+    { key: 's', label: 'Status', value: (r) => (r.done ? <Chip size="small" color="success" label="Finished" />
       : r.ended ? <Chip size="small" color="warning" label="Not finished" /> : <Chip size="small" variant="outlined" label="Month still running" />) },
     { key: 'i', label: 'Newest import', value: (r) => (r.imp ? `${r.imp.ref} (${r.imp.cut_off_date})` : 'None') },
-    { key: 'b', label: 'Batch', value: (r) => (r.batch ? `${r.batch.ref}: ${CIC_WORDS[r.batch.status]}` : 'None') },
+    { key: 'b', label: 'Submission', value: (r) => (r.batch ? `${r.batch.ref}: ${CIC_WORDS[r.batch.status]}` : 'None') },
     { key: 'e', label: 'With errors', align: 'right', value: (r) => r.batch?.errors.toLocaleString('en-PH') ?? '' },
     { key: 'c', label: 'Correction under way', value: (r) => (r.correction ? `${r.correction.ref}: ${CIC_WORDS[r.correction.status]}` : '') },
   ]
@@ -67,7 +67,7 @@ export default function DashboardPage({ admin, go }: { admin: boolean; go: Go })
   return (
     <Box sx={{ maxWidth: 1180, mx: 'auto', display: 'grid', gap: 2 }}>
       <Typography variant="h4" component="h1">Dashboard</Typography>
-      {late.length > 0 && <Alert severity="warning">No finished batch yet for {late.map((x) => monthName(x.month)).join(', ')}.</Alert>}
+      {late.length > 0 && <Alert severity="warning">No finished submission yet for {late.map((x) => monthName(x.month)).join(', ')}.</Alert>}
       {backups.data?.late && <Alert severity="error">{LATE}</Alert>}
       <Box component="section" aria-labelledby="next-title" sx={{ ...card, p: 2 }}>
         <Typography id="next-title" variant="h5" component="h2" sx={{ mb: 0.5 }}>{m.done ? name : `Next step for ${name}`}</Typography>
