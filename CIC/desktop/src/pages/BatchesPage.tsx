@@ -6,13 +6,13 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { FiArrowLeft, FiDownload, FiGrid, FiLock, FiPlus } from 'react-icons/fi'
 import {
   approveBatch, correctionBatch, createBatch, downloadBatchExcel, downloadBatchFile, generateBatch, getBatch, getCicKey, getSettings, listBatches, listFindings, listRecords, listSubmissionTypes,
-  submitBatch, validateBatch, CIC_WORDS, type CicBatch, type CicFinding, type CicKey, type CicRecord, type CicStatus,
+  submitBatch, validateBatch, CIC_WORDS, type CicBatch, type CicFinding, type CicKey, type CicRecord,
 } from '../api'
 import { useNotice } from '../notices'
 import { card, MONO, RADIUS } from '../theme'
+import { STEPS } from './months'
 import { Figure, Pager, Table, type Column } from '../ui/Table'
 
-const STEPS: CicStatus[] = ['DRAFT', 'GENERATED', 'VALIDATED', 'APPROVED', 'SUBMITTED']
 const today = () => new Date().toISOString().slice(0, 10)
 const tone = (s: string) => (s === 'ERROR' ? 'error' : s === 'WARNING' ? 'warning' : 'success')
 const n = (v: number) => v.toLocaleString('en-PH')
@@ -150,16 +150,16 @@ function NextStep({ b, busy, act, keyInfo }: { b: CicBatch; busy: boolean; act: 
  * CIC submission (copied from the Coop Platform). One person with CIC access takes a batch through every step: make it, generate its records from the import of its cut-off
  * date, read what the check found, make the file final, download it encrypted for the CIC, and finish with Generate File. Every step is audited.
  */
-export default function BatchesPage({ admin, onSettings }: { admin: boolean; onSettings: () => void }) {
+export default function BatchesPage({ admin, onSettings, openId = null }: { admin: boolean; openId?: number | null; onSettings: () => void }) {
   const qc = useQueryClient()
   const note = useNotice()
   const batches = useQuery({ queryKey: ['batches'], queryFn: listBatches })
   const settings = useQuery({ queryKey: ['settings'], queryFn: getSettings })
   const cicKey = useQuery({ queryKey: ['cic-key'], queryFn: getCicKey })
-  const [selected, setSelected] = useState<number | null>(null)
+  const [selected, setSelected] = useState<number | null>(openId)
   const [making, setMaking] = useState(false)
   /** the list of batches, or the open batch's work area */
-  const [pane, setPane] = useState<'list' | 'batch'>('list')
+  const [pane, setPane] = useState<'list' | 'batch'>(openId === null ? 'list' : 'batch')
   const [tab, setTab] = useState<'findings' | 'records' | 'log'>('findings')
   const [type, setType] = useState('')
   const [rstatus, setRstatus] = useState('')

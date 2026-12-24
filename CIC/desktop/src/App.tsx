@@ -6,6 +6,7 @@ import { signedIn, signOut, whenSignedOut } from './http'
 import AuditPage from './pages/AuditPage'
 import BatchesPage from './pages/BatchesPage'
 import ChangePasswordPage from './pages/ChangePasswordPage'
+import DashboardPage from './pages/DashboardPage'
 import ImportsPage from './pages/ImportsPage'
 import LedgerPage from './pages/ledger/LedgerPage'
 import MembersPage from './pages/MembersPage'
@@ -15,17 +16,19 @@ import UsersPage from './pages/UsersPage'
 import { LIGHT } from './theme'
 import { UserMenu } from './ui/UserMenu'
 
-type View = 'batches' | 'ledger' | 'members' | 'imports' | 'settings' | 'users' | 'audit' | 'password'
+type View = 'home' | 'batches' | 'ledger' | 'members' | 'imports' | 'settings' | 'users' | 'audit' | 'password'
 
-/** The CIC app: sign-in, then the batches, the loan ledger, the members (read only), the data imports and (administrators) settings, users and the audit log. */
+/** The CIC app: sign-in, then the dashboard, the batches, the loan ledger, the members (read only), the data imports and (administrators) settings, users and the audit log. */
 export default function App() {
   const qc = useQueryClient()
   const [me, setMe] = useState<Me | null>(null)
   const [checking, setChecking] = useState(signedIn())
   const [reason, setReason] = useState<string | null>(null)
-  const [view, setView] = useState<View>('batches')
+  const [view, setView] = useState<View>('home')
+  /** the batch the dashboard sent the person to; a tab opens the list */
+  const [batchId, setBatchId] = useState<number | null>(null)
 
-  const out = (why: string | null) => { signOut(); setMe(null); setView('batches'); setReason(why); qc.clear() }
+  const out = (why: string | null) => { signOut(); setMe(null); setView('home'); setReason(why); qc.clear() }
   useEffect(() => {
     whenSignedOut((e) => out(e.message))
     if (signedIn()) getMe().then(setMe, () => signOut()).finally(() => setChecking(false))
@@ -36,27 +39,28 @@ export default function App() {
   if (!me) return <SignInPage reason={reason} onSignedIn={(m) => { setReason(null); setMe(m) }} />
   if (me.mustChangePassword) return <ChangePasswordPage me={me} forced onDone={setMe} />
 
-  const tabs: [View, string][] = [['batches', 'Batches'], ['ledger', 'Loan ledger'], ['members', 'Members'], ['imports', 'Data imports']]
+  const tabs: [View, string][] = [['home', 'Dashboard'], ['batches', 'Batches'], ['ledger', 'Loan ledger'], ['members', 'Members'], ['imports', 'Data imports']]
   if (me.admin) tabs.push(['settings', 'Settings'], ['users', 'Users'], ['audit', 'Audit log'])
 
   return (
     <Box sx={{ minHeight: '100dvh', bgcolor: LIGHT.canvas }}>
       <Box component="header" sx={{ display: 'flex', alignItems: 'center', gap: 2, px: 2, borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
         <Typography variant="subtitle2" component="p" sx={{ fontSize: 15 }}>CIC Submission</Typography>
-        <Tabs value={view === 'password' ? false : view} onChange={(_, v: View) => setView(v)} sx={{ flex: 1 }} aria-label="Screens">
+        <Tabs value={view === 'password' ? false : view} onChange={(_, v: View) => { setBatchId(null); setView(v) }} sx={{ flex: 1 }} aria-label="Screens">
           {tabs.map(([v, label]) => <Tab key={v} value={v} label={label} />)}
         </Tabs>
         <UserMenu me={me} onPassword={() => setView('password')} onSignOut={() => out(null)} />
       </Box>
       <Box component="main" sx={{ p: { xs: 2, md: 3 } }}>
-        {view === 'batches' && <BatchesPage admin={me.admin} onSettings={() => setView('settings')} />}
+        {view === 'home' && <DashboardPage admin={me.admin} go={(to, id) => { setBatchId(id ?? null); setView(to) }} />}
+        {view === 'batches' && <BatchesPage openId={batchId} admin={me.admin} onSettings={() => setView('settings')} />}
         {view === 'ledger' && <LedgerPage onImports={() => setView('imports')} />}
         {view === 'members' && <MembersPage />}
         {view === 'imports' && <ImportsPage admin={me.admin} />}
         {view === 'settings' && me.admin && <SettingsPage />}
         {view === 'users' && me.admin && <UsersPage me={me.username} />}
         {view === 'audit' && me.admin && <AuditPage />}
-        {view === 'password' && <ChangePasswordPage me={me} forced={false} onDone={(m) => { setMe(m); setView('batches') }} onCancel={() => setView('batches')} />}
+        {view === 'password' && <ChangePasswordPage me={me} forced={false} onDone={(m) => { setMe(m); setView('home') }} onCancel={() => setView('home')} />}
       </Box>
     </Box>
   )
