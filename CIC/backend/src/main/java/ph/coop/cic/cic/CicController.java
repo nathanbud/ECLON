@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import ph.coop.cic.audit.AuditLog;
+import ph.coop.cic.ledger.LedgerController;
 import ph.coop.cic.settings.Settings;
 
 /**
@@ -48,13 +49,15 @@ public class CicController {
     private final CicSource source;
     private final LoanHistory history;
     private final BatchWorkbook workbook;
+    private final LedgerController ledger;
 
-    CicController(JdbcTemplate jdbc, Settings settings, CicSource source, LoanHistory history, BatchWorkbook workbook) {
+    CicController(JdbcTemplate jdbc, Settings settings, CicSource source, LoanHistory history, BatchWorkbook workbook, LedgerController ledger) {
         this.jdbc = jdbc;
         this.settings = settings;
         this.source = source;
         this.history = history;
         this.workbook = workbook;
+        this.ledger = ledger;
     }
 
     private long insertId(String sql, Object... args) {
@@ -165,7 +168,8 @@ public class CicController {
         List<java.sql.Date> sent = jdbc.queryForList("SELECT MAX(cut_off_date) FROM cic_batch WHERE id <> ? AND cut_off_date < ? AND status = 'SUBMITTED'",
             java.sql.Date.class, id, java.sql.Date.valueOf(cutOff));
         LocalDate paidAfter = sent.isEmpty() || sent.get(0) == null ? cutOff.withDayOfMonth(1).minusDays(1) : sent.get(0).toLocalDate();
-        // the data: the newest import of the batch's cut-off date
+        // the data: the newest import of the batch's cut-off date, made from the loan ledger first when that is where the data is kept
+        ledger.refresh(cutOff, auth);
         List<Map<String, Object>> imports = jdbc.queryForList("SELECT id, ref FROM cic_import WHERE cut_off_date = ? ORDER BY id DESC LIMIT 1", java.sql.Date.valueOf(cutOff));
         if (imports.isEmpty()) throw conflict("No borrowers and loans have been imported for the cut-off date " + cutOff + ", so there is nothing to build submission " + b.get("ref")
             + " from. Import the cooperative's file as at " + cutOff + " in Data imports, then generate again. Nothing was changed.");

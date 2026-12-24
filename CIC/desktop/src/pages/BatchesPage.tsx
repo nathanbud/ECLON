@@ -10,10 +10,10 @@ import {
 } from '../api'
 import { useNotice } from '../notices'
 import { card, MONO, RADIUS } from '../theme'
+import { today } from './ledger/words'
 import { STEPS } from './months'
 import { Figure, Pager, Table, type Column } from '../ui/Table'
 
-const today = () => new Date().toISOString().slice(0, 10)
 const tone = (s: string) => (s === 'ERROR' ? 'error' : s === 'WARNING' ? 'warning' : 'success')
 const n = (v: number) => v.toLocaleString('en-PH')
 const word = (s: string) => CIC_WORDS[s] ?? s
@@ -57,7 +57,7 @@ function NewBatchDialog({ provider, onClose, onMade }: { provider: string | null
             {(kinds.data ?? [form.submissionType]).map((s) => <MenuItem key={s} value={s}>{s}</MenuItem>)}
           </TextField>
           <TextField label="Cut-off date" type="date" value={form.cutOffDate} onChange={(e) => setForm({ ...form, cutOffDate: e.target.value })} slotProps={{ inputLabel: { shrink: true } }}
-            helperText="The records come from the import of this date" />
+            helperText="The balances and payments up to this date are sent" />
           <TextField label="Version" value={form.version} onChange={(e) => setForm({ ...form, version: e.target.value })} />
           <TextField label="Remarks" value={form.remarks} onChange={(e) => setForm({ ...form, remarks: e.target.value })} />
         </Box>
@@ -95,7 +95,7 @@ function NextStep({ b, busy, act, keyInfo }: { b: CicBatch; busy: boolean; act: 
   switch (b.status) {
     case 'DRAFT':
     case 'GENERATED':
-      title = b.status === 'DRAFT' ? 'Make the records from the imported data' : 'Check the records'
+      title = b.status === 'DRAFT' ? 'Make the records from the import or the loan ledger' : 'Check the records'
       body = (
         <Stack {...row}>
           <TextField label="Sample (loans)" value={sample} onChange={(e) => setSample(e.target.value.replace(/\D/g, ''))} sx={{ width: 150 }} helperText="Empty: every loan" />
@@ -113,7 +113,7 @@ function NextStep({ b, busy, act, keyInfo }: { b: CicBatch; busy: boolean; act: 
           <Button variant="contained" disabled={busy || !b.mappingConfirmed || (b.errors > 0 && !excludeErrors)} onClick={() => act(() => approveBatch(b.id, excludeErrors, remark), 'The file is final. Download it and send it to the CIC.')}>Make final</Button>
           <Button disabled={busy} onClick={download} startIcon={<FiDownload />}>Download preview</Button>
           {excel}
-          <Button disabled={busy} onClick={() => act(() => generateBatch(b.id, Number(sample) || 0), 'Records made again from the import.')}>Generate again</Button>
+          <Button disabled={busy} onClick={() => act(() => generateBatch(b.id, Number(sample) || 0), 'Records made again.')}>Generate again</Button>
           <Button disabled={busy} onClick={() => act(() => validateBatch(b.id), 'Checked again.')}>Check again</Button>
         </Stack>
       )
@@ -177,6 +177,7 @@ export default function BatchesPage({ admin, onSettings, openId = null }: { admi
       if (typeof r === 'string') note.done(r)
       else { open(r); if (done) note.done(done) }
       void qc.invalidateQueries({ queryKey: ['batches'] })
+      void qc.invalidateQueries({ queryKey: ['imports'] })
       void qc.invalidateQueries({ queryKey: ['records'] })
       void qc.invalidateQueries({ queryKey: ['findings'] })
     },

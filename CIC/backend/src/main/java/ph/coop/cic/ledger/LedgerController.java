@@ -521,7 +521,7 @@ public class LedgerController {
         }
         if (loanRows.isEmpty()) throw conflict("The ledger has no loan with a balance on " + cutOff + " and none paid off since " + start + ", so there is nothing to send. Nothing was made.");
 
-        String fileName = "Loan ledger as at " + cutOff;
+        String fileName = fileName(cutOff);
         Long importId = jdbc.queryForObject("""
                 INSERT INTO cic_import (cut_off_date, file_name, borrowers, loans, open_loans, paid_off, note, imported_by, imported_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
                 """, Long.class, Date.valueOf(cutOff), fileName, people.size(), loanRows.size(), open, paidOff,
@@ -558,7 +558,32 @@ public class LedgerController {
         return out;
     }
 
+    /**
+     * Makes the import of the cut-off from the ledger when a submission needs one: none exists yet, or the newest was made from the ledger and the ledger changed since.
+     * An uploaded import is never replaced, and nothing is made before the ledger's start.
+     */
+    @Transactional
+    public void refresh(LocalDate cutOff, Authentication auth) {
+        Map<String, Object> s = ledger.start();
+        if (s == null || !cutOff.isAfter(((Date) s.get("cut_off_date")).toLocalDate())) return;
+        List<Map<String, Object>> newest = jdbc.queryForList("SELECT ref, file_name FROM cic_import WHERE cut_off_date = ? ORDER BY id DESC LIMIT 1", Date.valueOf(cutOff));
+        if (!newest.isEmpty()) {
+            if (!fileName(cutOff).equals(newest.get(0).get("file_name"))) return;
+            // every ledger change is audited, so a ledger entry after the import's own is a change since
+            Boolean changed = jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM cic_audit_log WHERE action LIKE 'ledger.%' AND id > (SELECT MAX(id) FROM cic_audit_log WHERE action = 'import.created' AND entity_ref = ?))
+                    """, Boolean.class, newest.get(0).get("ref"));
+            if (!Boolean.TRUE.equals(changed)) return;
+        }
+        snapshot(new SnapshotIn(cutOff.toString(), null), auth);
+    }
+
     // ---- helpers ----------------------------------------------------------------------------------------------------
+
+    /** The file name of an import made from the ledger; it also tells such an import from an uploaded one. */
+    private static String fileName(LocalDate cutOff) {
+        return "Loan ledger as at " + cutOff;
+    }
 
     private Map<String, Object> memberRow(int branch, int memberNo) {
         List<Map<String, Object>> r = jdbc.queryForList("SELECT * FROM cic_member WHERE branch = ? AND member_no = ?", branch, memberNo);

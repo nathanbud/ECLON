@@ -118,6 +118,38 @@ class LedgerTest {
     }
 
     @Test
+    void generatingTakesTheLedgerAsItStands() throws Exception {
+        ledger.start(new LedgerController.Start(importSamples()), admin);
+        long l = loanId(21, 4321);
+        ledger.pay(l, new LedgerController.PaymentIn("2025-12-01", new BigDecimal("2000.00"), new BigDecimal("800.00"), "OR-1", null), officer);
+        long batch = ((Number) cic.create(new CicController.NewBatch("Standard", "2025-12-29", "1.0", "test"), officer).get("id")).longValue();
+
+        assertEquals("VALIDATED", cic.generate(batch, 0, officer).get("status"), "no import was made by hand");
+        assertEquals(0, new BigDecimal("28123.50").compareTo(sentBalance(batch)), "the payment counts");
+        long first = importOf(batch);
+        cic.generate(batch, 0, officer);
+        assertEquals(first, importOf(batch), "nothing changed in the ledger: the same import");
+
+        ledger.pay(l, new LedgerController.PaymentIn("2025-12-05", new BigDecimal("123.50"), null, "OR-2", null), officer);
+        cic.generate(batch, 0, officer);
+        assertEquals(0, new BigDecimal("28000.00").compareTo(sentBalance(batch)), "a payment recorded later counts when generated again");
+
+        // an uploaded import of the date is used as it is, whatever the ledger says
+        Map<String, Object> up = imports.upload("2025-12-29", null, file("borrowers", "borrowers.csv"), file("loans", "loans.csv"), "test", officer);
+        ledger.pay(l, new LedgerController.PaymentIn("2025-12-06", new BigDecimal("1.00"), null, "OR-3", null), officer);
+        cic.generate(batch, 0, officer);
+        assertEquals(((Number) ((Map<?, ?>) up.get("import")).get("id")).longValue(), importOf(batch));
+    }
+
+    private long importOf(long batch) {
+        return jdbc.queryForObject("SELECT import_id FROM cic_batch WHERE id = ?", Long.class, batch);
+    }
+
+    private BigDecimal sentBalance(long batch) {
+        return jdbc.queryForObject("SELECT balance FROM cic_import_loan WHERE import_id = ? AND reference_no = 4321", BigDecimal.class, importOf(batch));
+    }
+
+    @Test
     void decemberIsMadeFromTheLedgerAndThenClosed() throws Exception {
         long imp = importSamples();
         ledger.start(new LedgerController.Start(imp), admin);

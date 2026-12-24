@@ -62,8 +62,8 @@ const TOPICS: { id: string; title: string; intro?: string; items: { title: strin
         text: <>An administrator opens an import in Data imports and chooses <b>Start the loan ledger from this import</b>. It starts only once, so choose an import you have checked.</> },
       { title: 'Enter the month', to: 'ledger',
         text: <>Add new members and loans with their schedules, and record payments one by one or under Uploads. A wrong payment is reversed, never erased.</> },
-      { title: "Make the month's import",
-        text: <>Enter the cut-off date at the top of the Loan ledger and choose <b>Make the month&apos;s import</b>. This replaces the first two steps of &ldquo;Each month&rdquo;; go on with Make a submission.</> },
+      { title: 'Make the submission', to: 'batches',
+        text: <>Skip the first two steps of &ldquo;Each month&rdquo; and go on with Make a submission. <b>Generate records</b> takes the loans from the ledger as at the cut-off date, so a payment dated after it is left for the next submission. If you record something afterwards, choose <b>Generate again</b>. An import you uploaded for the same date is used instead of the ledger.</> },
     ],
   },
 ]

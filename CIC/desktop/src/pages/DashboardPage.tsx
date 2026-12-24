@@ -49,7 +49,7 @@ export default function DashboardPage({ admin, go }: { admin: boolean; go: Go })
   } else if (m.imp) {
     text = `The data is imported (${m.imp.ref}, cut-off ${m.imp.cut_off_date}). Make a submission with that cut-off.`; action = 'Go to Submissions'; onClick = () => go('batches')
   } else if (ledger.data.started) {
-    text = "Enter the month's payments and new loans, then make the month's import."; action = 'Go to Loan ledger'; onClick = () => go('ledger')
+    text = "Enter the month's payments and new loans, then make a submission with the cut-off date."; action = 'Go to Loan ledger'; onClick = () => go('ledger')
   } else {
     text = "Import the cooperative's borrowers and loans as at the cut-off date."; action = 'Go to Data imports'; onClick = () => go('imports')
   }
