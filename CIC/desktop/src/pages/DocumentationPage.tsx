@@ -1,73 +1,109 @@
-import { Box, Button, Typography } from '@mui/material'
+import { Box, Button, Link, Typography } from '@mui/material'
 import type { ReactNode } from 'react'
 import { card } from '../theme'
 import type { Go } from './DashboardPage'
 
-function Section({ id, title, intro, children }: { id: string; title: string; intro?: string; children: ReactNode }) {
-  return (
-    <Box component="section" aria-labelledby={id} sx={{ ...card, p: 3 }}>
-      <Typography id={id} variant="h5" component="h2">{title}</Typography>
-      {intro && <Typography variant="body1" color="text.secondary" sx={{ mt: 0.5 }}>{intro}</Typography>}
-      {children}
-    </Box>
-  )
-}
-const Steps = ({ children }: { children: ReactNode }) => <Box component="ol" sx={{ m: 0, mt: 2, pl: 3, display: 'grid', gap: 2, '& > li::marker': { fontWeight: 650 } }}>{children}</Box>
-function Item({ title, children, action, onClick }: { title: string; children: ReactNode; action?: string; onClick?: () => void }) {
-  return (
-    <li>
-      <Typography variant="subtitle2" component="h3">{title}</Typography>
-      <Typography variant="body1" component="div" sx={{ maxWidth: '75ch' }}>{children}</Typography>
-      {action && <Button size="small" onClick={onClick} sx={{ ml: -0.6 }}>{action}</Button>}
-    </li>
-  )
-}
+type Screen = Parameters<Go>[0]
+const SCREEN: Record<Screen, string> = { imports: 'Data imports', ledger: 'Loan ledger', batches: 'Batches', settings: 'Settings' }
 
-/** How to use the app for the monthly submission, step by step, in the words of the screens. When a step, button or rule changes, change it here too. */
+/** The text of the page, in the words of the screens; the outline is made from it. When a step, button or rule changes, change it here too. */
+const TOPICS: { id: string; title: string; intro?: string; items: { title: string; to?: Screen; text: ReactNode }[] }[] = [
+  {
+    id: 'doc-first', title: 'Before the first submission', intro: 'An administrator does this once.',
+    items: [
+      { title: 'Set the provider code', to: 'settings',
+        text: <>In Settings, enter the code the CIC gave the cooperative. No batch can be made without it.</> },
+      { title: 'Add the CIC public key', to: 'settings',
+        text: <>In Settings, paste the CIC&apos;s public key or open the file the CIC sent, then choose <b>Save key</b>. Compare the fingerprint shown with the CIC&apos;s own. The file for the CIC is encrypted to this key.</> },
+      { title: 'Add the people who will use the app',
+        text: <>In Users, add each person with a temporary password. They choose their own when they first sign in. Keep at least two administrators, so one can reset the other&apos;s password.</> },
+      { title: 'Confirm the column mapping', to: 'settings',
+        text: <>Until this is done, a file can only be previewed. Make a batch (see below), choose <b>Download preview</b>, and ask the CIC how to have a trial file checked. Only after the CIC has accepted it, choose <b>Mark confirmed</b> in Settings.</> },
+    ],
+  },
+  {
+    id: 'doc-month', title: 'Each month', intro: 'A CIC officer or an administrator does this. The Dashboard always shows the next step.',
+    items: [
+      { title: 'Prepare the data', to: 'imports',
+        text: <>In Data imports, download the <b>Import template (.xlsx)</b>. Fill its Borrowers and Loans sheets from your own system, with the balances as at the cut-off date, usually the last day of the month. Include loans paid off since the last submission, with the date they were paid off. The Columns sheet says what each column holds.</> },
+      { title: 'Import it',
+        text: <>Choose the cut-off date and the workbook (or the two CSV files), then <b>Import</b>. A file is taken whole or not at all: if rows are wrong they are listed, and nothing is saved. Correct them and import again.</> },
+      { title: 'Make a batch', to: 'batches',
+        text: <>In Batches, choose <b>New batch</b>. Pick the type Standard and <b>the same cut-off date as the import</b>, then <b>Create batch</b>.</> },
+      { title: 'Generate the records',
+        text: <>Choose <b>Generate records</b> and leave Sample empty to include every loan. The records are made from the newest import of that cut-off date and checked at once.</> },
+      { title: 'Read the findings',
+        text: <>The Findings tab names each member and what is wrong. An <b>error</b> keeps the file from being final unless that record is left out. A <b>warning</b> does not, but read it. To correct something, see &ldquo;When something is wrong&rdquo; below. <b>Excel (.xlsx)</b> downloads the data to read and check; it is never sent to the CIC.</> },
+      { title: 'Make it final',
+        text: <>Choose <b>Make final</b>. If records still have errors, you must tick the box to leave them out; those members are then missing from the file. Nothing in the batch can be changed after this.</> },
+      { title: 'Download the file for the CIC',
+        text: <>Choose <b>Download for the CIC (.gpg)</b>. This is the encrypted file. Do not send the .zip that is not encrypted.</> },
+      { title: 'Send it to the CIC',
+        text: <>Send the .gpg file the way the CIC told your cooperative to. This is done <b>outside this app</b>: the app does not send anything and cannot know whether it was sent.</> },
+      { title: 'Finish with Generate File',
+        text: <>Choose <b>Generate File</b>. The batch is finished and its loans are kept in the loan history, which the next month&apos;s batch is compared with. The Dashboard then shows the month as Finished.</> },
+    ],
+  },
+  {
+    id: 'doc-wrong', title: 'When something is wrong',
+    items: [
+      { title: 'Before the batch is final',
+        text: <>Correct the detail in your own system, export again and import the new file with the same cut-off date. Then open the batch and choose <b>Generate again</b>: it takes the newest import.</> },
+      { title: 'After Generate File',
+        text: <>Import the corrected data with the same cut-off date, open the finished batch and choose <b>Start a correction batch</b>. Take it through the same steps.</> },
+      { title: 'A pop-up says it could not be done',
+        text: <>Read it: it says why, whether anything was saved and what to do. If it gives a reference, pass it to the person who looks after the server.</> },
+    ],
+  },
+  {
+    id: 'doc-ledger', title: 'With the loan ledger', intro: 'Optional. The app keeps the members and loans, so you do not export everything each month.',
+    items: [
+      { title: 'Start it once',
+        text: <>An administrator opens an import in Data imports and chooses <b>Start the loan ledger from this import</b>. It starts only once, so choose an import you have checked.</> },
+      { title: 'Enter the month', to: 'ledger',
+        text: <>Add new members and loans with their schedules, and record payments one by one or under Uploads. A wrong payment is reversed, never erased.</> },
+      { title: "Make the month's import",
+        text: <>Enter the cut-off date at the top of the Loan ledger and choose <b>Make the month&apos;s import</b>. This replaces the first two steps of &ldquo;Each month&rdquo;; go on with Make a batch.</> },
+    ],
+  },
+]
+
+const list = { m: 0, p: 0, listStyle: 'none' } as const
+
+/** How to use the app for the monthly submission, step by step, with an outline of the topics at the side (above the text on a narrow window). */
 export default function DocumentationPage({ admin, go }: { admin: boolean; go: Go }) {
-  const toSettings = admin ? { action: 'Go to Settings', onClick: () => go('settings') } : {}
   return (
-    <Box sx={{ maxWidth: 900, mx: 'auto', display: 'grid', gap: 2 }}>
-      <Typography variant="h4" component="h1">Documentation</Typography>
-
-      <Section id="doc-first" title="Before the first submission" intro="An administrator does this once.">
-        <Steps>
-          <Item title="Set the provider code" {...toSettings}>In Settings, enter the code the CIC gave the cooperative. No batch can be made without it.</Item>
-          <Item title="Add the CIC public key" {...toSettings}>In Settings, paste the CIC&apos;s public key or open the file the CIC sent, then choose <b>Save key</b>. Compare the fingerprint shown with the CIC&apos;s own. The file for the CIC is encrypted to this key.</Item>
-          <Item title="Add the people who will use the app">In Users, add each person with a temporary password. They choose their own when they first sign in. Keep at least two administrators, so one can reset the other&apos;s password.</Item>
-          <Item title="Confirm the column mapping" {...toSettings}>Until this is done, a file can only be previewed. Make a batch (see below), choose <b>Download preview</b>, and ask the CIC how to have a trial file checked. Only after the CIC has accepted it, choose <b>Mark confirmed</b> in Settings.</Item>
-        </Steps>
-      </Section>
-
-      <Section id="doc-month" title="Each month" intro="A CIC officer or an administrator does this. The Dashboard always shows the next step.">
-        <Steps>
-          <Item title="Prepare the data" action="Go to Data imports" onClick={() => go('imports')}>In Data imports, download the <b>Import template (.xlsx)</b>. Fill its Borrowers and Loans sheets from your own system, with the balances as at the cut-off date, usually the last day of the month. Include loans paid off since the last submission, with the date they were paid off. The Columns sheet says what each column holds.</Item>
-          <Item title="Import it">Choose the cut-off date and the workbook (or the two CSV files), then <b>Import</b>. A file is taken whole or not at all: if rows are wrong they are listed, and nothing is saved. Correct them and import again.</Item>
-          <Item title="Make a batch" action="Go to Batches" onClick={() => go('batches')}>In Batches, choose <b>New batch</b>. Pick the type Standard and <b>the same cut-off date as the import</b>, then <b>Create batch</b>.</Item>
-          <Item title="Generate the records">Choose <b>Generate records</b> and leave Sample empty to include every loan. The records are made from the newest import of that cut-off date and checked at once.</Item>
-          <Item title="Read the findings">The Findings tab names each member and what is wrong. An <b>error</b> keeps the file from being final unless that record is left out. A <b>warning</b> does not, but read it. To correct something, see &ldquo;When something is wrong&rdquo; below. <b>Excel (.xlsx)</b> downloads the data to read and check; it is never sent to the CIC.</Item>
-          <Item title="Make it final">Choose <b>Make final</b>. If records still have errors, you must tick the box to leave them out; those members are then missing from the file. Nothing in the batch can be changed after this.</Item>
-          <Item title="Download the file for the CIC">Choose <b>Download for the CIC (.gpg)</b>. This is the encrypted file. Do not send the .zip that is not encrypted.</Item>
-          <Item title="Send it to the CIC">Send the .gpg file the way the CIC told your cooperative to. This is done <b>outside this app</b>: the app does not send anything and cannot know whether it was sent.</Item>
-          <Item title="Finish with Generate File">Choose <b>Generate File</b>. The batch is finished and its loans are kept in the loan history, which the next month&apos;s batch is compared with. The Dashboard then shows the month as Finished.</Item>
-        </Steps>
-      </Section>
-
-      <Section id="doc-wrong" title="When something is wrong">
-        <Steps>
-          <Item title="Before the batch is final">Correct the detail in your own system, export again and import the new file with the same cut-off date. Then open the batch and choose <b>Generate again</b>: it takes the newest import.</Item>
-          <Item title="After Generate File">Import the corrected data with the same cut-off date, open the finished batch and choose <b>Start a correction batch</b>. Take it through the same steps.</Item>
-          <Item title="A pop-up says it could not be done">Read it: it says why, whether anything was saved and what to do. If it gives a reference, pass it to the person who looks after the server.</Item>
-        </Steps>
-      </Section>
-
-      <Section id="doc-ledger" title="With the loan ledger" intro="Optional. The app keeps the members and loans, so you do not export everything each month.">
-        <Steps>
-          <Item title="Start it once">An administrator opens an import in Data imports and chooses <b>Start the loan ledger from this import</b>. It starts only once, so choose an import you have checked.</Item>
-          <Item title="Enter the month" action="Go to Loan ledger" onClick={() => go('ledger')}>Add new members and loans with their schedules, and record payments one by one or under Uploads. A wrong payment is reversed, never erased.</Item>
-          <Item title="Make the month's import">Enter the cut-off date at the top of the Loan ledger and choose <b>Make the month&apos;s import</b>. This replaces the first two steps of &ldquo;Each month&rdquo;; go on with Make a batch.</Item>
-        </Steps>
-      </Section>
+    <Box sx={{ maxWidth: 1180, mx: 'auto', display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '260px minmax(0, 1fr)' }, alignItems: 'start' }}>
+      <Typography variant="h4" component="h1" sx={{ gridColumn: '1 / -1' }}>Documentation</Typography>
+      <Box component="nav" aria-label="Topics" sx={{ ...card, p: 2, position: { md: 'sticky' }, top: 16, maxHeight: { md: 'calc(100dvh - 32px)' }, overflowY: 'auto' }}>
+        <Box component="ul" sx={{ ...list, display: 'grid', gap: 1.5 }}>
+          {TOPICS.map((t) => (
+            <li key={t.id}>
+              <Link href={`#${t.id}`} variant="subtitle2" underline="hover" color="text.primary">{t.title}</Link>
+              <Box component="ul" sx={{ ...list, mt: 0.5, pl: 1.25, borderLeft: 1, borderColor: 'divider' }}>
+                {t.items.map((x, i) => <li key={x.title}><Link href={`#${t.id}-${i + 1}`} variant="body2" underline="hover" color="text.secondary" sx={{ display: 'block', py: 0.4 }}>{x.title}</Link></li>)}
+              </Box>
+            </li>
+          ))}
+        </Box>
+      </Box>
+      <Box sx={{ display: 'grid', gap: 2, '& [id]': { scrollMarginTop: 16 } }}>
+        {TOPICS.map((t) => (
+          <Box key={t.id} id={t.id} component="section" aria-labelledby={`${t.id}-title`} sx={{ ...card, p: 3 }}>
+            <Typography id={`${t.id}-title`} variant="h5" component="h2">{t.title}</Typography>
+            {t.intro && <Typography variant="body1" color="text.secondary" sx={{ mt: 0.5 }}>{t.intro}</Typography>}
+            <Box component="ol" sx={{ m: 0, mt: 2, pl: 3, display: 'grid', gap: 2, '& > li::marker': { fontWeight: 650 } }}>
+              {t.items.map((x, i) => (
+                <li key={x.title} id={`${t.id}-${i + 1}`}>
+                  <Typography variant="subtitle2" component="h3">{x.title}</Typography>
+                  <Typography variant="body1" component="div" sx={{ maxWidth: '75ch' }}>{x.text}</Typography>
+                  {x.to && (x.to !== 'settings' || admin) && <Button size="small" onClick={() => go(x.to!)} sx={{ ml: -0.6 }}>Go to {SCREEN[x.to]}</Button>}
+                </li>
+              ))}
+            </Box>
+          </Box>
+        ))}
+      </Box>
     </Box>
   )
 }
