@@ -4,6 +4,8 @@ import { createTheme } from '@mui/material/styles'
 export const LIGHT = { canvas: '#F2F5F3', paper: '#FAFBFA', mint: '#E8F2EC', sage: '#DCE8E0', hairline: 'rgba(16, 24, 20, 0.10)' }
 export const ACCENT = '#2F7A4F'
 export const RADIUS = 5
+/** The height of the header, which stays at the top while the page scrolls: what sticks or is jumped to goes below it. */
+export const HEADER = 49
 export const SURFACE_RADIUS = 10
 export const MONO = { fontFamily: 'Consolas, "Courier New", monospace' }
 

@@ -1,6 +1,6 @@
 import { Box, Button, Link, Typography } from '@mui/material'
 import type { ReactNode } from 'react'
-import { card } from '../theme'
+import { card, HEADER } from '../theme'
 import type { Go } from './DashboardPage'
 
 type Screen = Parameters<Go>[0]
@@ -75,7 +75,7 @@ export default function DocumentationPage({ admin, go }: { admin: boolean; go: G
   return (
     <Box sx={{ maxWidth: 1180, mx: 'auto', display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '260px minmax(0, 1fr)' }, alignItems: 'start' }}>
       <Typography variant="h4" component="h1" sx={{ gridColumn: '1 / -1' }}>Documentation</Typography>
-      <Box component="nav" aria-label="Topics" sx={{ ...card, p: 2, position: { md: 'sticky' }, top: 16, maxHeight: { md: 'calc(100dvh - 32px)' }, overflowY: 'auto' }}>
+      <Box component="nav" aria-label="Topics" sx={{ ...card, p: 2, position: { md: 'sticky' }, top: HEADER + 16, maxHeight: { md: `calc(100dvh - ${HEADER + 32}px)` }, overflowY: 'auto' }}>
         <Box component="ul" sx={{ ...list, display: 'grid', gap: 1.5 }}>
           {TOPICS.map((t) => (
             <li key={t.id}>
@@ -87,7 +87,7 @@ export default function DocumentationPage({ admin, go }: { admin: boolean; go: G
           ))}
         </Box>
       </Box>
-      <Box sx={{ display: 'grid', gap: 2, '& [id]': { scrollMarginTop: 16 } }}>
+      <Box sx={{ display: 'grid', gap: 2, '& [id]': { scrollMarginTop: HEADER + 16 } }}>
         {TOPICS.map((t) => (
           <Box key={t.id} id={t.id} component="section" aria-labelledby={`${t.id}-title`} sx={{ ...card, p: 3 }}>
             <Typography id={`${t.id}-title`} variant="h5" component="h2">{t.title}</Typography>

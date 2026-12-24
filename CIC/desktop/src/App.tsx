@@ -15,7 +15,7 @@ import MembersPage from './pages/MembersPage'
 import SettingsPage from './pages/SettingsPage'
 import SignInPage from './pages/SignInPage'
 import UsersPage from './pages/UsersPage'
-import { LIGHT } from './theme'
+import { HEADER, LIGHT } from './theme'
 import { UserMenu } from './ui/UserMenu'
 
 type View = 'home' | 'batches' | 'ledger' | 'members' | 'imports' | 'settings' | 'users' | 'audit' | 'backups' | 'docs' | 'password'
@@ -48,7 +48,7 @@ export default function App() {
 
   return (
     <Box sx={{ minHeight: '100dvh', bgcolor: LIGHT.canvas }}>
-      <Box component="header" sx={{ display: 'flex', alignItems: 'center', gap: 2, px: 2, borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
+      <Box component="header" sx={{ position: 'sticky', top: 0, zIndex: 'appBar', height: HEADER, display: 'flex', alignItems: 'center', gap: 2, px: 2, borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
         <Typography variant="subtitle2" component="p" sx={{ fontSize: 15 }}>CIC Submission</Typography>
         <Tabs value={view === 'password' ? false : view} onChange={(_, v: View) => { setBatchId(null); setView(v) }} variant="scrollable" sx={{ flex: 1, minWidth: 0 }} aria-label="Screens">
           {tabs.map(([v, label]) => <Tab key={v} value={v} label={label} />)}
