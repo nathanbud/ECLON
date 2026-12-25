@@ -95,6 +95,8 @@ export interface CicBatch {
   approved_by: string | null; approved_at: string | null; submitted_by: string | null; submitted_at: string | null; corrects_batch_id: number | null
   validated_at?: string | null; generated_at?: string | null
   logs?: Record<'MEMBERS' | 'LOANS' | 'FILES', string[]>; importRef?: string | null
+  /** the records in the file by kind, as the CIC's transmittal asks them */
+  inFile?: Record<'ID' | 'CI' | 'CN', number>
   mappingVersion?: string; mappingConfirmed?: boolean; unverified?: string[]
 }
 export interface CicRecord { id: number; record_type: 'ID' | 'CI' | 'CN'; seq: number; subject_key: string; contract_no: string | null; status: 'VALID' | 'WARNING' | 'ERROR'; excluded: number }

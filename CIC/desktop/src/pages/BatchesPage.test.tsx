@@ -9,13 +9,13 @@ import BatchesPage from './BatchesPage'
 
 const batch = {
   id: 7, ref: 'CIC-2026-0007', submission_type: 0, cut_off_date: '2025-11-30', provider_code: 'CO008840', version: '1.0', remarks: null, status: 'VALIDATED',
-  created_by: 'officer', created_at: '2026-12-15T10:00', subjects: 3, installment_contracts: 3, other_contracts: 1, errors: 2, warnings: 1, excluded: 0,
+  created_by: 'officer', created_at: '2026-12-15T10:00', inFile: { ID: 2, CI: 2, CN: 1 }, subjects: 3, installment_contracts: 3, other_contracts: 1, errors: 2, warnings: 1, excluded: 0,
   approved_by: null, approved_at: null, submitted_by: null, submitted_at: null, corrects_batch_id: null, importRef: 'IMP-2026-0001',
   logs: { MEMBERS: [], LOANS: [], FILES: [] }, mappingVersion: 'CSDF-1', mappingConfirmed: false, unverified: ['a', 'b'],
 }
 const answers: Record<string, unknown> = {
   '/api/cic/batches': [batch], '/api/cic/batches/7': batch, '/api/settings': { providerCode: 'CO008840', mappingConfirmed: false, mappingVersion: 'CSDF-1', unverified: [] },
-  '/api/cic/key': { setUp: true, ready: false }, '/api/cic/batches/7/findings': [], '/api/cic/submission-types': ['Standard', 'Correction', 'Full resubmission'],
+  '/api/cic/key': { setUp: true, ready: false }, '/api/cic/batches/7/findings': [], '/api/cic/submission-types': ['Standard', 'Correction'],
 }
 
 afterEach(() => vi.restoreAllMocks())
@@ -91,4 +91,15 @@ it('shows a draft as it is now when it cannot be deleted because its records wer
   expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
   expect(await screen.findByRole('button', { name: 'Make final', hidden: true })).toBeInTheDocument()
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete draft', hidden: true })).toBeNull())
+})
+
+it('gives the numbers of the file for the transmittal once the submission is final', async () => {
+  const final = { ...answers, '/api/cic/batches/7': { ...batch, status: 'APPROVED', mappingConfirmed: true } }
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => new Response(JSON.stringify(final[String(url).replace(/^.*?(\/api)/, '$1') as keyof typeof final] ?? {})))
+  render(
+    <ThemeProvider theme={theme}><QueryClientProvider client={new QueryClient()}><NoticeProvider>
+      <BatchesPage admin openId={7} onSettings={() => {}} />
+    </NoticeProvider></QueryClientProvider></ThemeProvider>,
+  )
+  expect((await screen.findByText(/For the transmittal/)).textContent).toContain('Subject (Individual) 2, Subject (Business) 0, Contract (Installment) 2, Contract (Non-Installment) 1')
 })

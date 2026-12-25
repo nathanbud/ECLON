@@ -31,10 +31,10 @@ final class Csdf {
         return s.toString();
     }
 
-    /** A value as it goes into a field: no pipe or line break (they would break the line), no space at either end. Null is an empty field. */
+    /** A value as it goes into a field: no pipe, line break or other control character (the CIC's manual refuses them), no space at either end. Null is an empty field. */
     static String clean(String v) {
         if (v == null) return "";
-        return v.replace('|', ' ').replace('\r', ' ').replace('\n', ' ').trim();
+        return v.replaceAll("[|\\p{Cntrl}\\x{80}-\\x{9F}]", " ").trim();
     }
 
     static String date(LocalDate d) {

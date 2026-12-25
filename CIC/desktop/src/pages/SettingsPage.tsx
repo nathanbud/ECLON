@@ -32,7 +32,7 @@ function ProviderCard() {
   const s = q.data
   const [value, setValue] = useState<string | null>(null)
   const code = (value ?? '').trim().toUpperCase()
-  const bad = code !== '' && !/^[A-Z0-9]{3,20}$/.test(code)
+  const bad = code !== '' && !/^[A-Z0-9]{8}$/.test(code)
   const save = useMutation({
     mutationFn: (reason: string) => setProviderCode(code, reason),
     onSuccess: (d) => { qc.setQueryData(['settings'], d); setValue(null); note.done(`Provider code saved: ${code}. New submissions carry it.`) },
@@ -50,7 +50,7 @@ function ProviderCard() {
             canSubmit={code !== '' && !bad && code !== (s.providerCode ?? '')} busy={save.isPending}
             onCancel={() => setValue(null)} onConfirm={(r) => save.mutate(r)}>
             <TextField label="Provider code" value={value ?? ''} onChange={(e) => setValue(e.target.value.toUpperCase())} fullWidth autoFocus error={bad} sx={{ mb: 1.5 }}
-              helperText={bad ? 'Exactly as the CIC gave it: 3 to 20 capital letters and digits.' : 'As the CIC gave it, for example CO008840.'} slotProps={{ htmlInput: { spellCheck: false, style: MONO } }} />
+              helperText={bad ? 'Exactly as the CIC gave it: 8 capital letters and digits.' : 'As the CIC gave it, for example CO008840.'} slotProps={{ htmlInput: { spellCheck: false, style: MONO } }} />
           </ReasonDialog>
         </Stack>
       )}

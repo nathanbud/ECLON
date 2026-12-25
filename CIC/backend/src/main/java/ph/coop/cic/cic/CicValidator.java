@@ -5,13 +5,14 @@ import java.time.LocalDate;
 import java.time.Period;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Checks one record of a batch the way the CIC will read it, field by field, and says what is wrong in words a person can act on (guide step 11.3: VALID, WARNING, ERROR). It reads
  * the stored line, so what is checked is what would be sent. An ERROR must be corrected, or the record left out of the file by the reviewer; a WARNING is shown and can be approved.
  * <p>
- * Two rules come from how the cooperative's previous submission was made, not from the CIC's own text: a member with no identification number, and a loan with no CIC contract type,
- * were left out of that file, so they are errors here. A member with no mobile number was left out far more often than not, so that is a warning.
+ * What is an ERROR is what the CIC's data submission manual (version 1.6) calls mandatory or refuses: names, gender, an age of 18 to 100, an address, a contact number and a TIN, SSS or
+ * GSIS number of a borrower; the dates, amounts, number of instalments and contract type of a loan. The civil status and the spouse are not mandatory.
  */
 final class CicValidator {
 
@@ -87,27 +88,36 @@ final class CicValidator {
         else if (birth.isAfter(cutOff)) err(out, "Date of birth", "The date of birth is after the cut-off date.");
         else {
             int age = Period.between(birth, cutOff).getYears();
-            if (age < 18) warn(out, "Date of birth", "The borrower is " + age + " years old at the cut-off date.");
-            else if (age > 100) warn(out, "Date of birth", "The borrower would be " + age + " years old at the cut-off date.");
+            if (age < 18 || age > 100) err(out, "Date of birth", "The borrower would be " + age + " years old at the cut-off date; the CIC takes 18 to 100.");
         }
         String civil = get(f, "S");
         if (civil.isEmpty()) warn(out, "Civil status", "The civil status is not known.");
         else if (!codes.has("ID/CivilStatusDomain", civil)) err(out, "Civil status", "'" + civil + "' is not a CIC civil status.");
         String idType = get(f, "BB"), idNo = get(f, "BC");
-        if (idNo.isEmpty()) err(out, "Identification number", "There is no identification number (TIN, SSS, PhilHealth or GSIS). The previous submission left such members out.");
+        if (idNo.isEmpty()) err(out, "Identification number", "There is no identification number. The CIC needs the TIN, or else the SSS or GSIS number.");
         else {
             if (!codes.has("ID/IdentificationTypeDomain", idType)) err(out, "Identification type", "'" + idType + "' is not a CIC identification type.");
             if (idNo.length() < 9) warn(out, "Identification number", "The identification number has only " + idNo.length() + " digits.");
         }
         String second = get(f, "BD");
+        if (!idNo.isEmpty() && !List.of("10", "11", "12").contains(idType) && !List.of("10", "11", "12").contains(second)) {
+            err(out, "Identification number", "There is no TIN, SSS or GSIS number. The CIC needs one of them; PhilHealth alone is not enough.");
+        }
         if (!second.isEmpty() && !codes.has("ID/IdentificationTypeDomain", second)) err(out, "Identification type", "'" + second + "' is not a CIC identification type.");
         String hdmf = get(f, "BH");
         if (!hdmf.isEmpty() && !codes.has("ID/IDTypeDomain", hdmf)) err(out, "Identity document type", "'" + hdmf + "' is not a CIC identity document type.");
         String mobile = get(f, "CA");
-        if (mobile.isEmpty()) warn(out, "Mobile number", "There is no mobile number.");
+        if (mobile.isEmpty()) err(out, "Mobile number", "There is no mobile number. The CIC needs a contact number for every borrower.");
         else if (mobile.length() < 10 || mobile.length() > 12) warn(out, "Mobile number", "The mobile number has " + mobile.length() + " digits.");
-        if (get(f, "AG").isEmpty()) warn(out, "Address", "There is no residence address.");
+        if (get(f, "AG").isEmpty()) err(out, "Address", "There is no residence address.");
+        LENGTHS.forEach((column, most) -> {
+            int n = get(f, column).length();
+            if (n > most) err(out, "Length", CsdfFields.name("ID", column) + " has " + n + " characters; the CIC takes at most " + most + ".");
+        });
     }
+
+    /** The longest text the CIC takes in the columns people type. */
+    private static final Map<String, Integer> LENGTHS = new java.util.TreeMap<>(Map.of("G", 70, "H", 70, "I", 70, "J", 40, "V", 70, "W", 70, "X", 70, "AG", 400, "AR", 400, "CD", 120));
 
     private static void contract(String[] f, String type, LocalDate cutOff, List<Finding> out) {
         CicCodes codes = CicCodes.get();
@@ -119,32 +129,39 @@ final class CicValidator {
         if (contractType.isEmpty()) err(out, "Contract type", "Loan type " + loanType + " has no CIC contract type.");
         else if (!codes.has(list, contractType)) err(out, "Contract type", "'" + contractType + "' is not a CIC " + ("CI".equals(type) ? "installment" : "non-installment") + " contract type.");
         if (!"B".equals(get(f, "F"))) err(out, "Role", "The role must be B (borrower).");
-        LocalDate start = parseDate(get(f, "N")), end = parseDate(get(f, "O")), last = parseDate(get(f, "Q"));
-        if (parseDate(get(f, "M")) == null) err(out, "Request date", "The request date is not a date (ddmmyyyy).");
+        LocalDate start = parseDate(get(f, "M")), end = parseDate(get(f, "O")), last = parseDate(get(f, "Q"));
+        if (parseDate(get(f, "N")) == null) err(out, "Request date", "The request date is not a date (ddmmyyyy).");
         if (start == null) err(out, "Start date", "The start date is not a date (ddmmyyyy).");
         else if (start.isAfter(cutOff)) err(out, "Start date", "The contract starts after the cut-off date.");
-        if (get(f, "O").isEmpty()) warn(out, "End date", "The contract has no end date.");
+        if (get(f, "O").isEmpty()) err(out, "End date", "The contract has no maturity date.");
         else if (end == null) err(out, "End date", "The end date is not a date (ddmmyyyy).");
-        else if (start != null && end.isBefore(start)) err(out, "End date", "The contract ends before it starts.");
+        else if (start != null && !end.isAfter(start)) err(out, "End date", "The maturity date must be after the date of release.");
         if (!get(f, "Q").isEmpty()) {
             if (last == null) err(out, "Last payment date", "The last payment date is not a date (ddmmyyyy).");
             else if (last.isAfter(cutOff)) err(out, "Last payment date", "The last payment is after the cut-off date.");
-            else if (start != null && last.isBefore(start)) warn(out, "Last payment date", "The last payment is before the contract started.");
+            else if (start != null && !last.isAfter(start)) err(out, "Last payment date", "The last payment must be after the date of release.");
         }
         double amount = number(get(f, "T"));
         if (Double.isNaN(amount) || amount <= 0) err(out, "Contract amount", "The contract amount must be more than zero.");
         if ("CI".equals(type)) {
             if (!codes.has("CI/PaymentPeriodicityDomain", get(f, "X"))) err(out, "Payment period", "'" + get(f, "X") + "' is not a CIC payment period.");
+            String count = get(f, "U");
+            if (!count.isEmpty() && !count.matches("[1-9]\\d{0,2}")) err(out, "Instalments", "The number of instalments is " + count + "; the CIC takes 1 to 999.");
+            LocalDate first = parseDate(get(f, "AA"));
+            if (first != null && start != null && !first.isAfter(start)) err(out, "First payment date", "The first instalment must be due after the date of release.");
         }
         // the CIC's Outstanding Balance column: AF in an installment contract, W (Utilisation / Outstanding Balance) in a non-installment one
         double balance = number(get(f, "CI".equals(type) ? "AF" : "W"));
-        if (Double.isNaN(balance) || balance < 0) err(out, "Outstanding balance", "The outstanding balance is missing or negative.");
-        else if (!Double.isNaN(amount) && balance > amount + 1) warn(out, "Outstanding balance", "The outstanding balance is more than the contract amount.");
         String phase = get(f, "I");
+        // a closed installment contract has none: the CIC wants the column empty
+        boolean none = "CI".equals(type) && "CL".equals(phase) && Double.isNaN(balance);
+        if (!none && (Double.isNaN(balance) || balance < 0)) err(out, "Outstanding balance", "The outstanding balance is missing or negative.");
+        else if (!Double.isNaN(amount) && balance > amount + 1) warn(out, "Outstanding balance", "The outstanding balance is more than the contract amount.");
         if ("CL".equals(phase)) {
             LocalDate closed = parseDate(get(f, "P"));
             if (closed == null) err(out, "End date", "A closed contract needs the date it was paid off (ddmmyyyy).");
             else if (closed.isAfter(cutOff)) err(out, "End date", "The contract was paid off after the cut-off date.");
+            else if (start != null && !closed.isAfter(start)) err(out, "End date", "The date it was paid off must be after the date of release.");
             if (!Double.isNaN(balance) && balance > 0) err(out, "Outstanding balance", "A closed contract still shows a balance.");
         } else if (!"AC".equals(phase)) err(out, "Contract phase", "'" + phase + "' is not a phase this cooperative reports (AC active, CL closed).");
         // an open loan with no schedule has no overdue figures at all: sent like that it would read as not past due. A lump sum not yet matured has nothing due, so it needs none

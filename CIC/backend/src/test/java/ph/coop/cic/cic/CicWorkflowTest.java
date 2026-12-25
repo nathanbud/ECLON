@@ -122,14 +122,17 @@ class CicWorkflowTest {
         var excel = cic.excel(id, officer);
         assertTrue(excel.getHeaders().getFirst("Content-Disposition").matches(".*PREVIEW_CO008840_CSDF_\\d{14}\\.xlsx\"$"), "named like the file, a preview before it is final");
         try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new ByteArrayInputStream(excel.getBody()))) {
-            assertEquals(List.of("Summary", "Borrowers", "Loans", "Findings", "CSDF lines"), java.util.stream.IntStream.range(0, wb.getNumberOfSheets()).mapToObj(wb::getSheetName).toList());
+            assertEquals(List.of("Summary", "Borrowers", "Loans", "Findings", "template"), java.util.stream.IntStream.range(0, wb.getNumberOfSheets()).mapToObj(wb::getSheetName).toList());
             assertEquals(3, wb.getSheet("Borrowers").getLastRowNum(), "a row per ID record");
             assertEquals(4, wb.getSheet("Loans").getLastRowNum(), "a row per CI and CN record");
             assertEquals("Dela Cruz", wb.getSheet("Borrowers").getRow(1).getCell(5).getStringCellValue(), "names from the import, in member number order");
-            assertEquals(lines.size(), wb.getSheet("CSDF lines").getLastRowNum(), "the file's lines, header to footer");
-            assertEquals("HD", wb.getSheet("CSDF lines").getRow(1).getCell(0).getStringCellValue());
+            var template = wb.getSheet("template");
+            assertEquals("Provider Code", template.getRow(0).getCell(1).getStringCellValue(), "laid out like the CIC's own template: names, then records");
+            assertEquals("HD", template.getRow(1).getCell(0).getStringCellValue());
+            assertEquals("First Name", template.getRow(3).getCell(6).getStringCellValue());
+            assertEquals("ID", template.getRow(4).getCell(0).getStringCellValue());
+            assertEquals(lines.size() + 5 + 4, template.getLastRowNum() + 1, "the file's lines, a row of names for each of the 5 kinds and an empty row between them");
         }
-        assertEquals("AA", BatchWorkbook.letters(27));
 
         if (((Number) made.get("errors")).intValue() > 0) assertThrows(ResponseStatusException.class, () -> cic.approve(id, new CicController.Approval(false, null), officer));
         assertEquals("APPROVED", cic.approve(id, new CicController.Approval(true, "ok"), officer).get("status"));
@@ -144,7 +147,12 @@ class CicWorkflowTest {
         assertTrue(gpg.getHeaders().getFirst("Content-Disposition").endsWith(".zip.gpg\""));
         assertFalse(new String(gpg.getBody(), StandardCharsets.ISO_8859_1).contains("CO008840"), "nothing readable in the encrypted file");
 
-        assertEquals("SUBMITTED", cic.submit(id, officer).get("status"));
+        var sent = cic.submit(id, officer);
+        assertEquals("SUBMITTED", sent.get("status"));
+        String[] lines2 = unzip(cic.file(id, false, officer).getBody()).split("\r\n");
+        for (String type : new String[] {"ID", "CI", "CN"}) {
+            assertEquals(java.util.Arrays.stream(lines2).filter((l) -> l.startsWith(type + "|")).count(), ((Map<?, ?>) sent.get("inFile")).get(type), type + " records for the transmittal");
+        }
         assertEquals("DRAFT", cic.correction(id, officer).get("status"));
         for (String action : new String[] {"import.created", "cic.batch.generated", "cic.batch.validated", "cic.batch.approved", "cic.key.set", "cic.file.downloaded",
             "cic.batch.submitted", "cic.batch.correction"}) {
@@ -152,6 +160,17 @@ class CicWorkflowTest {
             assertTrue(n != null && n > 0, action + " is audited");
         }
         assertThrows(Exception.class, () -> jdbc.update("DELETE FROM cic_audit_log"), "the audit log is insert-only");
+    }
+
+    @Test
+    void aWrongProviderCodeMakesNoSubmissionAndNoFinalFile() throws Exception {
+        importSamples();
+        long id = batch();
+        cic.generate(id, 0, officer);
+        jdbc.update("UPDATE cic_batch SET provider_code = 'COOO' WHERE id = ?", id);
+        assertThrows(ResponseStatusException.class, () -> cic.approve(id, new CicController.Approval(true, null), officer));
+        jdbc.update("UPDATE cic_setting SET value = 'COOO' WHERE key = 'provider_code'");
+        assertThrows(ResponseStatusException.class, this::batch);
     }
 
     @Test

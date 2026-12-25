@@ -32,6 +32,11 @@ public class Settings {
         return v == null || v.isBlank() ? null : v;
     }
 
+    /** The CIC's provider codes are 8 capital letters and digits (CO008840): the file's name and header are made of it. */
+    public static boolean isProviderCode(String v) {
+        return v != null && v.matches("[A-Z0-9]{8}");
+    }
+
     void set(String key, String value, String user) {
         jdbc.update("UPDATE cic_setting SET value = ?, changed_by = ?, changed_at = now() WHERE key = ?", value, user, key);
     }

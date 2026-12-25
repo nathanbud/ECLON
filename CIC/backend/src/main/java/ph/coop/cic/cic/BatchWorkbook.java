@@ -19,8 +19,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * The batch's data as a workbook people can read and check: Summary, Borrowers (the ID records), Loans (the CI and CN records), Findings, and CSDF lines (the file
- * itself, one field per cell, columns named by the CIC's letters). Names and figures come from the batch's import. Read only.
+ * The batch's data as a workbook people can read and check: Summary, Borrowers (the ID records), Loans (the CI and CN records), Findings, and template (the file
+ * itself, laid out like the template sheet of the CIC's own workbook: each kind of record under a row with the CIC's column names, blue where mandatory). Names and figures come from the batch's import. Read only.
  */
 @Component
 class BatchWorkbook {
@@ -113,15 +113,24 @@ class BatchWorkbook {
             }
             fs.setColumnWidth(6, 90 * 256);
 
-            // ---- CSDF lines: the file itself, a field per cell
-            int widest = lines.stream().mapToInt((l) -> l.split("\\|", -1).length).max().orElse(1);
-            String[] letters = new String[widest];
-            for (int c = 0; c < widest; c++) letters[c] = letters(c + 1);
-            Sheet cs = table(wb, st, "CSDF lines", letters);
-            r = 1;
+            // ---- template: the file itself, a field per cell, as in the CIC's workbook
+            Sheet cs = wb.createSheet("template");
+            cs.setDefaultColumnWidth(18);
+            r = 0;
+            String kind = "";
             for (String line : lines) {
-                Row row = cs.createRow(r++);
                 String[] f = line.split("\\|", -1);
+                if (!kind.equals(f[0])) {
+                    kind = f[0];
+                    if (r > 0) r++;
+                    Row names = cs.createRow(r++);
+                    for (CsdfFields.Field x : CsdfFields.of(kind)) {
+                        Cell n = names.createCell(names.getPhysicalNumberOfCells());
+                        n.setCellValue(x.name());
+                        n.setCellStyle(x.mandatory() ? st.mandatory : st.optional);
+                    }
+                }
+                Row row = cs.createRow(r++);
                 for (int c = 0; c < f.length; c++) if (!f[c].isEmpty()) row.createCell(c).setCellValue(f[c]);
             }
 
@@ -130,13 +139,6 @@ class BatchWorkbook {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-    }
-
-    /** 1 → A, 27 → AA: the CIC's column names. */
-    static String letters(int n) {
-        StringBuilder s = new StringBuilder();
-        for (; n > 0; n = (n - 1) / 26) s.insert(0, (char) ('A' + (n - 1) % 26));
-        return s.toString();
     }
 
     private static String inFile(Map<String, Object> rec) {
@@ -178,7 +180,7 @@ class BatchWorkbook {
         for (int c = 0; c < heads.length; c++) {
             h.createCell(c).setCellValue(heads[c]);
             h.getCell(c).setCellStyle(st.head);
-            s.setColumnWidth(c, Math.max(heads[c].length() + 4, name.equals("CSDF lines") ? 14 : 13) * 256);
+            s.setColumnWidth(c, Math.max(heads[c].length() + 4, 13) * 256);
         }
         s.createFreezePane(0, 1);
         s.setAutoFilter(new org.apache.poi.ss.util.CellRangeAddress(0, 0, 0, heads.length - 1));
@@ -201,7 +203,7 @@ class BatchWorkbook {
     }
 
     private static final class Styles {
-        final CellStyle head, bold, money, date;
+        final CellStyle head, bold, money, date, mandatory, optional;
 
         Styles(XSSFWorkbook wb) {
             Font b = wb.createFont();
@@ -210,12 +212,22 @@ class BatchWorkbook {
             head.setFont(b);
             head.setFillForegroundColor(org.apache.poi.ss.usermodel.IndexedColors.LIGHT_GREEN.getIndex());
             head.setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND);
+            mandatory = columnName(wb, org.apache.poi.ss.usermodel.IndexedColors.PALE_BLUE);
+            optional = columnName(wb, org.apache.poi.ss.usermodel.IndexedColors.LIGHT_YELLOW);
             bold = wb.createCellStyle();
             bold.setFont(b);
             money = wb.createCellStyle();
             money.setDataFormat(wb.createDataFormat().getFormat("#,##0.00"));
             date = wb.createCellStyle();
             date.setDataFormat(wb.createDataFormat().getFormat("yyyy-mm-dd"));
+        }
+
+        private static CellStyle columnName(XSSFWorkbook wb, org.apache.poi.ss.usermodel.IndexedColors colour) {
+            CellStyle s = wb.createCellStyle();
+            s.setFillForegroundColor(colour.getIndex());
+            s.setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND);
+            s.setWrapText(true);
+            return s;
         }
     }
 }

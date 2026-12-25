@@ -1,4 +1,4 @@
 branch,member_no,last_name,first_name,middle_name,suffix,gender,civil_status,birth_date,tin,sss,gsis,philhealth,pagibig,mobile,street,barangay,city,province,prov_street,prov_barangay,prov_city,prov_province,employer,spouse_first_name,spouse_last_name,spouse_middle_name,beneficiaries
 1,100001,Dela Cruz,Juana,Santos,,F,Married,1985-03-09,123-456-789,,,,1234-5678-9012,0917 000 0001,12 Sample St,Poblacion,Sample City,Sample Province,,,,,Sample Trading,Pedro,Dela Cruz,Reyes,2
 1,100002,Bautista,Mario,Lopez,Jr.,M,Single,1990-07-21,,33-1234567-8,,,,0918 000 0002,4 Test Ave,San Isidro,Sample City,Sample Province,,,,,,,,,0
-1,100003,Garcia,Liza,,,F,Widowed,1970-11-02,987654321,,,,,,,,,,,,,,,,,,1
+1,100003,Garcia,Liza,,,F,Widowed,1970-11-02,987654321,,,,,0919 000 0003,7 Trial Rd,Poblacion,Sample City,Sample Province,,,,,,,,,1

@@ -88,6 +88,8 @@ class MemberControllerTest {
         assertEquals(null, loans.get(0).get("last_sent"), "no batch yet");
         assertEquals(List.of(), before.get("batches"));
 
+        // a detail the CIC needs is missing, so the check has something to say
+        jdbc.update("UPDATE cic_import_borrower SET mobile = NULL WHERE import_id = ? AND member_no = 100003", id);
         long batch = ((Number) cic.create(new CicController.NewBatch("Standard", "2025-11-30", "1.0", "test"), officer).get("id")).longValue();
         cic.generate(batch, 0, officer);
         Map<String, Object> after = members.member(1, 100003, id);

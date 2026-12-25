@@ -56,7 +56,7 @@ public class SettingsController {
     @Transactional
     public Map<String, Object> provider(@RequestBody Provider in, Authentication auth) {
         String code = in.value() == null ? "" : in.value().trim().toUpperCase();
-        if (!code.matches("[A-Z0-9]{3,20}")) throw bad("Use the provider code exactly as the CIC gave it: 3 to 20 capital letters and digits. Nothing was saved.");
+        if (!Settings.isProviderCode(code)) throw bad("Use the provider code exactly as the CIC gave it: 8 capital letters and digits, such as CO008840. Nothing was saved.");
         String old = settings.providerCode();
         if (code.equals(old)) throw conflict("The provider code is already " + code + ". Nothing was changed.");
         String reason = in.reason() == null || in.reason().isBlank() ? null : in.reason().trim();

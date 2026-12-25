@@ -75,19 +75,23 @@ class CicValidatorTest {
     }
 
     @Test
-    void anUnusualAgeIsOnlyAWarning() {
-        assertTrue(has(check(Csdf1.individual(subject("123456789", "09171234567", LocalDate.of(2010, 1, 1), "2", "2"), P, FILE)), "WARNING", "Date of birth"));
-        assertTrue(has(check(Csdf1.individual(subject("123456789", "09171234567", LocalDate.of(1900, 1, 1), "2", "2"), P, FILE)), "WARNING", "Date of birth"));
+    void theCicTakesBorrowersOfEighteenToAHundred() {
+        assertTrue(has(check(Csdf1.individual(subject("123456789", "09171234567", LocalDate.of(2010, 1, 1), "2", "2"), P, FILE)), "ERROR", "Date of birth"));
+        assertTrue(has(check(Csdf1.individual(subject("123456789", "09171234567", LocalDate.of(1900, 1, 1), "2", "2"), P, FILE)), "ERROR", "Date of birth"));
+        assertTrue(check(Csdf1.individual(subject("123456789", "09171234567", CUT.minusYears(18), "2", "2"), P, FILE)).isEmpty(), "18 on the cut-off date");
     }
 
     @Test
-    void noIdentificationNumberIsAnErrorAndNoMobileOrAddressIsAWarning() {
+    void noIdentificationNumberMobileOrAddressIsAnError() {
         var noId = check(Csdf1.individual(subject("", "09171234567", LocalDate.of(1985, 3, 9), "2", "1"), P, FILE));
         assertTrue(has(noId, "ERROR", "Identification number"));
         var noPhone = check(Csdf1.individual(subject("123456789", "", LocalDate.of(1985, 3, 9), "2", "1"), P, FILE));
-        assertEquals("WARNING", CicValidator.worst(noPhone));
-        assertTrue(has(noPhone, "WARNING", "Mobile number"));
-        assertTrue(has(check(goodPerson().set("AG", "")), "WARNING", "Address"));
+        assertTrue(has(noPhone, "ERROR", "Mobile number"));
+        assertTrue(has(check(goodPerson().set("AG", "")), "ERROR", "Address"));
+        assertTrue(has(check(goodPerson().set("BB", "13")), "ERROR", "Identification number"), "PhilHealth alone");
+        assertTrue(check(goodPerson().set("BB", "13").set("BD", "12").set("BE", "12345678901")).isEmpty(), "PhilHealth and GSIS");
+        assertTrue(has(check(goodPerson().set("G", "A".repeat(71))), "ERROR", "Length"));
+        assertTrue(check(goodPerson().set("G", "A".repeat(70))).isEmpty());
         assertTrue(has(check(goodPerson().set("S", "")), "WARNING", "Civil status"));
         assertTrue(has(check(goodPerson().set("S", "9")), "ERROR", "Civil status"));
     }
@@ -129,8 +133,14 @@ class CicValidatorTest {
     @Test
     void datesAndAmountsOfAContractAreChecked() {
         assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("O", "01012020")), "ERROR", "End date"), "ends before it starts");
-        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("O", "")), "WARNING", "End date"));
-        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("N", "02022025")), "ERROR", "Start date"), "after the cut-off");
+        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("O", "")), "ERROR", "End date"));
+        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("O", "01032024")), "ERROR", "End date"), "matures on the day of release");
+        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("Q", "01032024")), "ERROR", "Last payment date"), "on the day of release");
+        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("AA", "01032024")), "ERROR", "First payment date"), "on the day of release");
+        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("U", "0")), "ERROR", "Instalments"));
+        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("U", "1000")), "ERROR", "Instalments"));
+        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("AF", "")), "ERROR", "Outstanding balance"), "open with no balance");
+        assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("M", "02022025")), "ERROR", "Start date"), "after the cut-off");
         assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("Q", "05052025")), "ERROR", "Last payment date"));
         assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("T", "0")), "ERROR", "Contract amount"));
         assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("AF", "-5")), "ERROR", "Outstanding balance"));
@@ -144,7 +154,7 @@ class CicValidatorTest {
         assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("I", "RQ")), "ERROR", "Contract phase"));
         assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("I", "CL").set("AF", "0")), "ERROR", "End date"), "closed with no pay-off date");
         assertTrue(has(check(Csdf1.contract(loan(15, 4), P, FILE).set("I", "CL").set("P", "20122024")), "ERROR", "Outstanding balance"), "closed but still owing");
-        assertEquals("VALID", CicValidator.worst(check(Csdf1.contract(loan(15, 4), P, FILE).set("I", "CL").set("P", "20122024").set("AF", "0"))));
+        assertEquals("VALID", CicValidator.worst(check(Csdf1.contract(loan(15, 4), P, FILE).set("I", "CL").set("P", "20122024").set("AF", "").set("AE", ""))));
     }
 
     @Test
