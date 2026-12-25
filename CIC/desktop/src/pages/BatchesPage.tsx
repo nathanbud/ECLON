@@ -194,7 +194,12 @@ export default function BatchesPage({ admin, onSettings, openId = null }: { admi
       setRemoving(false); setPane('list'); setSelected(null)
       void qc.invalidateQueries({ queryKey: ['batches'] })
     },
-    onError: note.error,
+    onError: (e, { id: kept }) => {
+      note.error(e); setRemoving(false)
+      // someone may have made its records in the meantime: show it as it is now
+      void qc.invalidateQueries({ queryKey: ['batch', kept] })
+      void qc.invalidateQueries({ queryKey: ['batches'] })
+    },
   })
   const act: Act = (f, done) => run.mutate({ f, done })
   const stepAt = b ? STEPS.indexOf(b.status) : -1

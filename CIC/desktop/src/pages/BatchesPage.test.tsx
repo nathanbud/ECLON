@@ -71,3 +71,24 @@ it('deletes a draft once a reason is given, and goes back to the list', async ()
   expect(await screen.findByText(/No submissions yet/)).toBeInTheDocument()
   expect(sent).toEqual(['/api/cic/batches/7 {"reason":"made twice"}'])
 })
+
+it('shows a draft as it is now when it cannot be deleted because its records were just made', async () => {
+  let made = false
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+    const path = String(url).replace(/^.*?(\/api)/, '$1')
+    if (init?.method === 'DELETE') { made = true; return new Response(JSON.stringify({ message: 'It already has records.' }), { status: 409 }) }
+    const now = { ...batch, status: made ? 'VALIDATED' : 'DRAFT' }
+    return new Response(JSON.stringify(path === '/api/cic/batches' ? [now] : path === '/api/cic/batches/7' ? now : answers[path] ?? {}))
+  })
+  render(
+    <ThemeProvider theme={theme}><QueryClientProvider client={new QueryClient()}><NoticeProvider>
+      <BatchesPage admin openId={7} onSettings={() => {}} />
+    </NoticeProvider></QueryClientProvider></ThemeProvider>,
+  )
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete draft' }))
+  await userEvent.type(await screen.findByLabelText(/Reason/), 'made twice')
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete draft' }))
+  expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Make final', hidden: true })).toBeInTheDocument()
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete draft', hidden: true })).toBeNull())
+})

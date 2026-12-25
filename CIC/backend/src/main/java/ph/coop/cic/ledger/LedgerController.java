@@ -496,6 +496,8 @@ public class LedgerController {
         String note = in.note() == null || in.note().isBlank() ? null : in.note().trim();
         if (note != null && note.length() > 500) throw bad("The note can be at most 500 characters. Nothing was made.");
 
+        // every ledger change ends with its audit entry, so holding those back until this import is saved keeps "changed since the import" (refresh) true
+        jdbc.execute("LOCK TABLE cic_audit_log IN SHARE ROW EXCLUSIVE MODE");
         List<Object[]> loanRows = new ArrayList<>();
         java.util.Set<List<Integer>> people = new java.util.LinkedHashSet<>();
         int open = 0, paidOff = 0, noSchedule = 0, n = 0;
@@ -576,6 +578,19 @@ public class LedgerController {
             if (!Boolean.TRUE.equals(changed)) return;
         }
         snapshot(new SnapshotIn(cutOff.toString(), null), auth);
+    }
+
+    /** Deletes the cut-off's older imports made from the ledger that no submission uses: members' data is kept no longer than needed. Uploaded imports stay. */
+    @Transactional
+    public void dropReplaced(LocalDate cutOff, Authentication auth) {
+        Date on = Date.valueOf(cutOff);
+        for (Map<String, Object> i : jdbc.queryForList("""
+                DELETE FROM cic_import i WHERE i.cut_off_date = ? AND i.file_name = ? AND i.id < (SELECT MAX(id) FROM cic_import WHERE cut_off_date = ?)
+                  AND NOT EXISTS (SELECT 1 FROM cic_batch b WHERE b.import_id = i.id) RETURNING ref, borrowers, loans
+                """, on, fileName(cutOff), on)) {
+            AuditLog.write(jdbc, auth.getName(), "import.removed", "import", String.valueOf(i.get("ref")), i.get("borrowers") + " borrowers, " + i.get("loans") + " loans, cut-off " + cutOff,
+                null, "Replaced by a newer import; no submission uses it");
+        }
     }
 
     // ---- helpers ----------------------------------------------------------------------------------------------------

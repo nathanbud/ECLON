@@ -210,6 +210,7 @@ public class CicController {
         jdbc.batchUpdate("INSERT INTO cic_record (batch_id, seq, record_type, subject_key, contract_no, line) VALUES (?, ?, ?, ?, ?, ?)", rows);
         jdbc.update("UPDATE cic_batch SET subjects = ?, installment_contracts = ?, other_contracts = ?, generated_at = ?, status = 'GENERATED', errors = 0, warnings = 0, excluded = 0, import_id = ? WHERE id = ?",
             ids, ci, cn, Timestamp.valueOf(LocalDateTime.now()), importId, id);
+        ledger.dropReplaced(cutOff, auth);
         String ref = String.valueOf(b.get("ref"));
         log(id, "MEMBERS", ids + " borrowers read from import " + importRef + ".");
         log(id, "LOANS", ci + " installment and " + cn + " lump-sum loans on " + cutOff + (sample > 0 ? " (sample of " + sample + ")" : "") + ".");

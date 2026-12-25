@@ -147,6 +147,12 @@ final class CicValidator {
             else if (closed.isAfter(cutOff)) err(out, "End date", "The contract was paid off after the cut-off date.");
             if (!Double.isNaN(balance) && balance > 0) err(out, "Outstanding balance", "A closed contract still shows a balance.");
         } else if (!"AC".equals(phase)) err(out, "Contract phase", "'" + phase + "' is not a phase this cooperative reports (AC active, CL closed).");
+        // an open loan with no schedule has no overdue figures at all: sent like that it would read as not past due. A lump sum not yet matured has nothing due, so it needs none
+        boolean unknown = "CI".equals(type) ? get(f, "U").isEmpty() : get(f, "X").isEmpty() && (end == null || !end.isAfter(cutOff));
+        if ("AC".equals(phase) && unknown) {
+            err(out, "Schedule", "The loan has no schedule, so the file cannot say whether it is past due. Upload its schedule under Loan ledger > Uploads, or import the data again with "
+                + "its instalment columns filled, then generate again.");
+        }
         double overdue = number(get(f, "CI".equals(type) ? "AH" : "X"));
         if (!Double.isNaN(overdue) && !Double.isNaN(balance) && overdue > balance + 1) err(out, "Overdue amount", "The overdue amount is more than the outstanding balance.");
         String status = get(f, "J");

@@ -35,7 +35,17 @@ class CicValidatorTest {
     }
 
     private static Loan loan(Integer cic, int mode) {
-        return new Loan(1, 100523, 21, 4321, cic, new BigDecimal("50000"), LocalDate.of(2024, 3, 1), LocalDate.of(2026, 3, 1), LocalDate.of(2024, 12, 15), mode, new BigDecimal("30000"));
+        return new Loan(1, 100523, 21, 4321, cic, new BigDecimal("50000"), LocalDate.of(2024, 3, 1), LocalDate.of(2026, 3, 1), LocalDate.of(2024, 12, 15), mode, new BigDecimal("30000"), null, null, null,
+            new Standing(24, new BigDecimal("2800"), LocalDate.of(2024, 4, 1), LocalDate.of(2025, 1, 1), new BigDecimal("2800"), 15, 0, BigDecimal.ZERO, 0));
+    }
+
+    @Test
+    void anOpenLoanWithNoScheduleIsAnErrorUnlessItIsALumpSumNotYetMatured() {
+        Loan monthly = new Loan(1, 100523, 21, 4321, 15, new BigDecimal("50000"), LocalDate.of(2024, 3, 1), LocalDate.of(2026, 3, 1), LocalDate.of(2024, 12, 15), 4, new BigDecimal("30000"));
+        Loan lump = new Loan(1, 100523, 21, 4321, 22, new BigDecimal("50000"), LocalDate.of(2024, 3, 1), LocalDate.of(2026, 3, 1), LocalDate.of(2024, 12, 15), 9, new BigDecimal("30000"));
+        assertTrue(has(check(Csdf1.contract(monthly, P, FILE)), "ERROR", "Schedule"));
+        assertTrue(has(check(Csdf1.contract(lump, P, FILE).set("O", "31122024")), "ERROR", "Schedule"), "matured on the cut-off");
+        assertEquals("VALID", CicValidator.worst(check(Csdf1.contract(lump, P, FILE).set("O", "01012025"))), "matures the day after");
     }
 
     @Test

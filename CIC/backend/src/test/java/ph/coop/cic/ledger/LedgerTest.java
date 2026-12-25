@@ -43,6 +43,7 @@ class LedgerTest {
     @Autowired ImportController imports;
     @Autowired CicController cic;
     @Autowired JdbcTemplate jdbc;
+    @Autowired javax.sql.DataSource db;
 
     private final Authentication officer = new TestingAuthenticationToken("officer", "x", "ROLE_CIC_OFFICER");
     private final Authentication admin = new TestingAuthenticationToken("boss", "x", "ROLE_ADMIN");
@@ -125,6 +126,10 @@ class LedgerTest {
         long batch = ((Number) cic.create(new CicController.NewBatch("Standard", "2025-12-29", "1.0", "test"), officer).get("id")).longValue();
 
         assertEquals("VALIDATED", cic.generate(batch, 0, officer).get("status"), "no import was made by hand");
+        assertEquals(1, scheduleErrors(batch, 4321), "whether it is past due is not known");
+        ledger.schedule(l, new LedgerController.ScheduleIn(schedule4321(), null), officer);
+        cic.generate(batch, 0, officer);
+        assertEquals(0, scheduleErrors(batch, 4321), "the schedule uploaded since is used");
         assertEquals(0, new BigDecimal("28123.50").compareTo(sentBalance(batch)), "the payment counts");
         long first = importOf(batch);
         cic.generate(batch, 0, officer);
@@ -133,12 +138,33 @@ class LedgerTest {
         ledger.pay(l, new LedgerController.PaymentIn("2025-12-05", new BigDecimal("123.50"), null, "OR-2", null), officer);
         cic.generate(batch, 0, officer);
         assertEquals(0, new BigDecimal("28000.00").compareTo(sentBalance(batch)), "a payment recorded later counts when generated again");
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM cic_import WHERE id = ?", Integer.class, first), "the copy it replaced is not kept");
+        assertChangesWait();
 
         // an uploaded import of the date is used as it is, whatever the ledger says
         Map<String, Object> up = imports.upload("2025-12-29", null, file("borrowers", "borrowers.csv"), file("loans", "loans.csv"), "test", officer);
         ledger.pay(l, new LedgerController.PaymentIn("2025-12-06", new BigDecimal("1.00"), null, "OR-3", null), officer);
         cic.generate(batch, 0, officer);
         assertEquals(((Number) ((Map<?, ?>) up.get("import")).get("id")).longValue(), importOf(batch));
+    }
+
+    /** While an import is being made from the ledger, another person's change (its audit entry) waits until it is saved. */
+    private void assertChangesWait() throws Exception {
+        try (var other = db.getConnection()) {
+            other.setAutoCommit(false);
+            try (var s = other.createStatement()) {
+                s.execute("SET LOCAL lock_timeout = '300ms'");
+                assertThrows(java.sql.SQLException.class, () -> s.execute("LOCK TABLE cic_audit_log IN ROW EXCLUSIVE MODE"));
+            } finally {
+                other.rollback();
+                other.setAutoCommit(true);
+            }
+        }
+    }
+
+    private int scheduleErrors(long batch, long reference) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM cic_validation v JOIN cic_record r ON r.id = v.record_id WHERE v.batch_id = ? AND v.field = 'Schedule' AND v.severity = 'ERROR' AND r.contract_no LIKE ?",
+            Integer.class, batch, "%" + reference);
     }
 
     private long importOf(long batch) {

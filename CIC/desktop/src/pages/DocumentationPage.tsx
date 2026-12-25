@@ -61,7 +61,7 @@ const TOPICS: { id: string; title: string; intro?: string; items: { title: strin
     id: 'doc-ledger', title: 'With the loan ledger', intro: 'Optional. The app keeps the members and loans, so you do not export everything each month.',
     items: [
       { title: 'Start it once',
-        text: <>An administrator opens an import in Data imports and chooses <b>Start the loan ledger from this import</b>. It starts only once, so choose an import you have checked.</> },
+        text: <>An administrator opens an import in Data imports and chooses <b>Start the loan ledger from this import</b>. It starts only once, so choose an import you have checked. Then upload the loans&apos; schedules under Uploads: without its schedule a loan is an error in the submission, because the app cannot tell whether it is past due.</> },
       { title: 'Enter the month', to: 'ledger',
         text: <>Add new members and loans with their schedules, and record payments one by one or under Uploads. A wrong payment is reversed, never erased.</> },
       { title: 'Make the submission', to: 'batches',
