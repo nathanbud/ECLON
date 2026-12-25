@@ -22,7 +22,7 @@ const TOPICS: { id: string; title: string; intro?: string; items: { title: strin
     ],
   },
   {
-    id: 'doc-month', title: 'Each month', intro: 'A CIC officer or an administrator does this. The Dashboard always shows the next step.',
+    id: 'doc-month', title: 'Each month', intro: 'A CIC officer or an administrator does this from the last day of the month. The file is due at the CIC by the 10th of the next month. The Dashboard always shows the next step.',
     items: [
       { title: 'Prepare the data', to: 'imports',
         text: <>In Data imports, download the <b>Import template (.xlsx)</b>. Fill its Borrowers and Loans sheets from your own system, with the balances as at the cut-off date, usually the last day of the month. Include loans paid off since the last submission, with the date they were paid off. The Columns sheet says what each column holds.</> },
@@ -39,7 +39,7 @@ const TOPICS: { id: string; title: string; intro?: string; items: { title: strin
       { title: 'Download the file for the CIC',
         text: <>Choose <b>Download for the CIC (.gpg)</b>. This is the encrypted file. Do not send the .zip that is not encrypted.</> },
       { title: 'Send it to the CIC',
-        text: <>Send the .gpg file the way the CIC told your cooperative to. This is done <b>outside this app</b>: the app does not send anything and cannot know whether it was sent.</> },
+        text: <>Send the .gpg file the way the CIC told your cooperative to. It is due by the <b>10th of the next month</b>: December&apos;s data by January 10. This is done <b>outside this app</b>: the app does not send anything and cannot know whether it was sent.</> },
       { title: 'Finish with Generate File',
         text: <>Choose <b>Generate File</b>. The submission is finished and its loans are kept in the loan history, which the next month&apos;s submission is compared with. The Dashboard then shows the month as Finished if the cut-off was its last day.</> },
     ],

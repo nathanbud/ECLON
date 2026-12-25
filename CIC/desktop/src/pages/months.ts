@@ -7,7 +7,11 @@ export interface Month {
   month: string
   /** its last day (yyyy-mm-dd): the cut-off its submission needs */
   end: string
-  /** the month is over, so its submission is due */
+  /** the CIC's deadline for it: the 10th of the next month (yyyy-mm-dd) */
+  due: string
+  /** the deadline has passed and it is not done */
+  overdue: boolean
+  /** the month is over, so its submission can be made */
   ended: boolean
   done: boolean
   /** the newest import as at the month's last day */
@@ -17,6 +21,9 @@ export interface Month {
   /** a correction batch still under way */
   correction?: CicBatch
 }
+
+/** A month's data is due at the CIC by this day of the next month. */
+const DUE_DAY = 10
 
 const ym = (y: number, m: number) => `${y}-${String(m).padStart(2, '0')}`
 
@@ -35,8 +42,11 @@ export function monthsOf(today: Date, imports: DataImport[], batches: CicBatch[]
     const end = `${month}-${new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()}`
     const own = batches.filter((b) => b.cut_off_date === end)
     const batch = own.filter((b) => !b.corrects_batch_id).sort((a, b) => STEPS.indexOf(b.status) - STEPS.indexOf(a.status))[0]
+    const next = new Date(d.getFullYear(), d.getMonth() + 1, DUE_DAY)
+    const done = own.some((b) => b.status === 'SUBMITTED')
     out.push({
-      month, end, ended: month < now, done: own.some((b) => b.status === 'SUBMITTED'), batch,
+      month, end, due: `${ym(next.getFullYear(), next.getMonth() + 1)}-${DUE_DAY}`, overdue: !done && today >= new Date(next.getFullYear(), next.getMonth(), DUE_DAY + 1),
+      ended: month < now, done, batch,
       imp: imports.find((x) => x.cut_off_date === end), correction: own.find((b) => b.corrects_batch_id && b.status !== 'SUBMITTED'),
     })
   }
@@ -46,4 +56,5 @@ export function monthsOf(today: Date, imports: DataImport[], batches: CicBatch[]
 /** The month to work on: the oldest that is over and not done, else the present one. */
 export const focusOf = (months: Month[]): Month => months.findLast((m) => m.ended && !m.done) ?? months[0]
 
+export const dayName = (day: string) => new Date(`${day}T00:00`).toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' })
 export const monthName = (month: string) => new Date(`${month}-01T00:00`).toLocaleDateString('en-PH', { month: 'long', year: 'numeric' })

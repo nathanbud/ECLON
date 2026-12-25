@@ -24,6 +24,13 @@ it('counts only the last day of the month, a leap February included', () => {
   expect([jan.end, jan.done, jan.batch?.id]).toEqual(['2028-01-31', true, 2])
 })
 
+it('is due on the 10th of the next month, and late from the 11th', () => {
+  const dec = (day: Date, status = 'DRAFT') => monthsOf(day, [], [batch(1, '2026-12-31', status)]).find((m) => m.month === '2026-12')!
+  expect(dec(new Date(2027, 0, 10, 23, 59))).toMatchObject({ due: '2027-01-10', ended: true, overdue: false })
+  expect(dec(new Date(2027, 0, 11))).toMatchObject({ overdue: true })
+  expect(dec(new Date(2027, 0, 11), 'SUBMITTED')).toMatchObject({ overdue: false })
+})
+
 it('works on the present month when nothing is due', () => {
   expect(focusOf(monthsOf(today, [], [batch(1, '2027-01-31', 'SUBMITTED')])).month).toBe('2027-02')
 })

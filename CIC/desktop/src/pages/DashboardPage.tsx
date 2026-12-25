@@ -4,7 +4,7 @@ import { CIC_WORDS, getBackups, getCicKey, getLedger, getSettings, listBatches, 
 import { card } from '../theme'
 import { Table, type Column } from '../ui/Table'
 import { LATE } from './BackupsPage'
-import { focusOf, monthName, monthsOf, type Month } from './months'
+import { dayName, focusOf, monthName, monthsOf, type Month } from './months'
 
 export type Go = (to: 'imports' | 'ledger' | 'batches' | 'settings', batchId?: number) => void
 
@@ -54,10 +54,14 @@ export default function DashboardPage({ admin, go }: { admin: boolean; go: Go })
     text = `Import the cooperative's borrowers and loans as at ${m.end}, on that day or later.`; action = 'Go to Data imports'; onClick = () => go('imports')
   }
 
+  if (!m.done) text += ` The CIC ${m.overdue ? 'needed' : 'needs'} the file by ${dayName(m.due)}.`
+
   const columns: Column<Month>[] = [
     { key: 'm', label: 'Month', value: (r) => monthName(r.month) },
     { key: 's', label: 'Status', value: (r) => (r.done ? <Chip size="small" color="success" label="Finished" />
+      : r.overdue ? <Chip size="small" color="error" label="Late" />
       : r.ended ? <Chip size="small" color="warning" label="Not finished" /> : <Chip size="small" variant="outlined" label="Month still running" />) },
+    { key: 'd', label: 'Due at the CIC', value: (r) => r.due },
     { key: 'i', label: 'Month-end import', value: (r) => (r.imp ? `${r.imp.ref} (${r.imp.cut_off_date})` : 'None') },
     { key: 'b', label: 'Month-end submission', value: (r) => (r.batch ? `${r.batch.ref}: ${CIC_WORDS[r.batch.status]}` : 'None') },
     { key: 'e', label: 'With errors', align: 'right', value: (r) => r.batch?.errors.toLocaleString('en-PH') ?? '' },
@@ -67,7 +71,9 @@ export default function DashboardPage({ admin, go }: { admin: boolean; go: Go })
   return (
     <Box sx={{ maxWidth: 1180, mx: 'auto', display: 'grid', gap: 2 }}>
       <Typography variant="h4" component="h1">Dashboard</Typography>
-      {late.length > 0 && <Alert severity="warning">No finished submission yet for {late.map((x) => monthName(x.month)).join(', ')}.</Alert>}
+      {late.length > 0 && <Alert severity={late.some((x) => x.overdue) ? 'error' : 'warning'}>
+        No finished submission yet for {late.map((x) => `${monthName(x.month)} (${x.overdue ? 'was due' : 'due'} at the CIC by ${dayName(x.due)})`).join(', ')}.
+      </Alert>}
       {backups.data?.late && <Alert severity="error">{LATE}</Alert>}
       <Box component="section" aria-labelledby="next-title" sx={{ ...card, p: 2 }}>
         <Typography id="next-title" variant="h5" component="h2" sx={{ mb: 0.5 }}>{m.done ? name : `Next step for ${name}`}</Typography>
