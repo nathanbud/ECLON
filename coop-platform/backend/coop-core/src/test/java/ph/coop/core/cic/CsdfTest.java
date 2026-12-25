@@ -67,9 +67,6 @@ class CsdfTest {
         assertEquals("M", Csdf1.periodicity(4).equals("M") ? "M" : "?");
         assertEquals("Q", Csdf1.periodicity(5));
         assertEquals("S", Csdf1.periodicity(6));
-        assertEquals("A.", Csdf1.initial("A. Reyes"), "keeps the full stop the record has");
-        assertEquals("A", Csdf1.initial("Alma"));
-        assertEquals("", Csdf1.initial(null));
     }
 
     private static Subject subject(String civil, String tin, String sss, String cell) {
@@ -89,7 +86,7 @@ class CsdfTest {
         assertEquals("Ana", r.get("G"), "the first name comes before the last, as in the old file");
         assertEquals("Reyes", r.get("H"));
         assertEquals("Santos", r.get("I"));
-        assertEquals("Santos", r.get("L"), "mother's maiden name is the middle name, written for married members");
+        assertEquals("Santos", r.get("L"), "a married woman's last name before is her middle name");
         assertEquals("F", r.get("M"));
         assertEquals("09031985", r.get("N"));
         assertEquals("PH", r.get("P"));
@@ -97,10 +94,11 @@ class CsdfTest {
         assertEquals("2", r.get("T"), "number of beneficiaries");
         assertEquals("Juan", r.get("V"));
         assertEquals("Reyes", r.get("W"));
-        assertEquals("P", r.get("X"));
+        assertEquals("Perez", r.get("X"), "the spouse's whole middle name");
         assertEquals("MI", r.get("AF"));
         assertEquals("12 Main St, Baguio, Benguet", r.get("AG"));
         assertEquals("AI", r.get("AQ"));
+        assertEquals(r.get("AG"), r.get("AR"), "no second address: the first is repeated, as the CIC's template says");
         assertEquals("10", r.get("BB"));
         assertEquals("123456789", r.get("BC"), "identification numbers are digits only");
         assertEquals("23", r.get("BH"));
@@ -146,7 +144,7 @@ class CsdfTest {
         assertEquals("15122024", r.get("Q"), "last payment");
         assertEquals("50000", r.get("T"), "whole pesos");
         assertEquals("M", r.get("X"));
-        assertEquals("30124", r.get("AF"), "outstanding balance, the template's column AF");
+        assertEquals("30123", r.get("AF"), "outstanding balance, the template's column AF, centavos dropped");
         assertEquals("", r.get("AH"), "AH is the overdue amount, not the balance");
         assertEquals("", r.get("J"), "left empty: not verified");
         assertEquals("", r.get("AI"), "left empty: not verified");
@@ -161,7 +159,7 @@ class CsdfTest {
         assertEquals("50000", r.get("T"));
         assertEquals("50000", r.get("Y"), "the amount is repeated, as in the old file");
         assertEquals("NA", r.get("U"));
-        assertEquals("30124", r.get("W"), "utilisation / outstanding balance");
+        assertEquals("30123", r.get("W"), "utilisation / outstanding balance");
         assertEquals("", r.get("X"));
     }
 
@@ -186,7 +184,7 @@ class CsdfTest {
     private static Loan withStatus(int mode, Integer status, Standing s, LocalDate closedOn) {
         Loan l = loan(mode, 15);
         return new Loan(l.branch(), l.clientId(), l.typeCode(), l.refNo(), l.cicType(), l.amount(), l.released(), l.matures(), l.lastPayment(), l.paymentMode(),
-            closedOn == null ? l.balance() : BigDecimal.ZERO, status, new BigDecimal("2800.40"), closedOn, s);
+            closedOn == null ? l.balance() : BigDecimal.ZERO, status, new BigDecimal("2800.40"), closedOn, s, null);
     }
 
     @Test
@@ -201,11 +199,25 @@ class CsdfTest {
         assertEquals("01012025", r.get("AC"), "next payment date");
         assertEquals("2800", r.get("AD"), "next payment");
         assertEquals("14", r.get("AE"), "instalments still to pay");
-        assertEquals("30124", r.get("AF"), "outstanding balance");
+        assertEquals("30123", r.get("AF"), "outstanding balance");
         assertEquals("3", r.get("AG"), "instalments overdue");
         assertEquals("7500", r.get("AH"), "overdue amount");
         assertEquals("2", r.get("AI"), "31 to 60 days");
         assertEquals("", r.get("P"), "not closed");
+    }
+
+    @Test
+    void unpaidInterestAndFeesAreAddedToTheBalanceAndTheOverdueAmount() {
+        for (int mode : new int[] {4, 9}) {
+            Loan l = withStatus(mode, 12, LATE, null);
+            Loan charged = new Loan(l.branch(), l.clientId(), l.typeCode(), l.refNo(), l.cicType(), l.amount(), l.released(), l.matures(), l.lastPayment(), l.paymentMode(), l.balance(),
+                l.status(), l.lastPaymentAmount(), null, LATE, new BigDecimal("900.60"));
+            Rec r = Csdf1.contract(charged, P, CUT);
+            assertEquals("31024", r.get(mode == 4 ? "AF" : "W"), "30,123.50 and 900.60, centavos dropped after adding");
+            assertEquals("8400", r.get(mode == 4 ? "AH" : "X"), "7,500 and 900.60");
+            Standing current = new Standing(24, new BigDecimal("2800"), LocalDate.of(2024, 4, 1), null, null, 12, 0, BigDecimal.ZERO, 0);
+            assertEquals("0", Csdf1.contract(charged.with(current, charged.charges()), P, CUT).get(mode == 4 ? "AH" : "X"), "nothing past due: a fee alone does not make it so");
+        }
     }
 
     @Test
@@ -231,8 +243,8 @@ class CsdfTest {
         assertEquals("CL", r.get("I"));
         assertEquals("20122024", r.get("P"), "date paid off");
         assertEquals("", r.get("J"));
-        assertEquals("0", r.get("AF"));
-        assertEquals("0", r.get("AE"));
+        assertEquals("", r.get("AF"), "empty for a closed contract, as the CIC's manual says");
+        assertEquals("", r.get("AE"));
         assertEquals("0", r.get("AG"));
         assertEquals("0", r.get("AH"));
         assertEquals("0", r.get("AI"));
@@ -248,6 +260,33 @@ class CsdfTest {
         Rec r = Csdf1.contract(withStatus(9, 12, LATE, null), P, CUT);
         assertEquals("7500", r.get("X"), "overdue payments amount");
         assertEquals("", r.get("J"), "the CIC's non-installment statuses have no past due");
+    }
+
+    @Test
+    void theMonthlyPaymentIsWhatTheInstalmentsComeToAMonth() {
+        Standing s = new Standing(24, new BigDecimal("3000"), LocalDate.of(2024, 4, 1), null, null, 24, 0, BigDecimal.ZERO, 0);
+        int[] modes = {1, 2, 3, 4, 5, 6, 7, 8};
+        // the last one has no fixed period: 72,000 over the 23 months from the first due date to the maturity
+        String[] want = {"91250", "13000", "6000", "3000", "1000", "500", "250", "3130"};
+        for (int i = 0; i < modes.length; i++) assertEquals(want[i], Csdf1.contract(withStatus(modes[i], 11, s, null), P, CUT).get("Z"), "payment mode " + modes[i]);
+    }
+
+    @Test
+    void aPaymentOnTheDayOfReleaseLeavesTheLastPaymentDateEmpty() {
+        Loan l = loan(4, 15);
+        Rec r = Csdf1.contract(new Loan(l.branch(), l.clientId(), l.typeCode(), l.refNo(), l.cicType(), l.amount(), l.released(), l.matures(), l.released(), 4, l.balance()), P, CUT);
+        assertEquals("", r.get("Q"));
+    }
+
+    @Test
+    void theTemplatesColumnsFitTheRecords() {
+        for (var e : java.util.Map.of("HD", Csdf1.HD_WIDTH, "ID", Csdf1.ID_WIDTH, "CI", Csdf1.CI_WIDTH, "CN", Csdf1.CN_WIDTH, "FT", Csdf1.FT_WIDTH).entrySet()) {
+            var fields = CsdfFields.of(e.getKey());
+            assertEquals(e.getValue(), fields.size(), e.getKey());
+            for (int i = 0; i < fields.size(); i++) assertEquals(Csdf.letters(i + 1), fields.get(i).letter(), e.getKey());
+        }
+        assertEquals("Monthly Payment Amount", CsdfFields.name("CI", "Z"));
+        assertEquals("Outstanding Balance", CsdfFields.name("CI", "AF"));
     }
 
     @Test

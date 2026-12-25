@@ -152,6 +152,12 @@ function NextStep({ b, busy, act, keyInfo }: { b: CicBatch; busy: boolean; act: 
     <Box component="section" aria-labelledby="cic-next" sx={(t) => ({ border: 1, borderColor: 'divider', borderRadius: `${SURFACE_RADIUS}px`, p: 1.5, mb: 2, bgcolor: t.palette.background.paper })}>
       <Typography id="cic-next" variant="subtitle2" component="h3" sx={{ mb: 1 }}>{title}</Typography>
       {body}
+      {b.inFile && (b.status === 'APPROVED' || b.status === 'SUBMITTED') && (
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+          For the transmittal in the CIC’s CE portal: Subject (Individual) <b>{n(b.inFile.ID)}</b>, Subject (Business) <b>0</b>, Contract (Installment) <b>{n(b.inFile.CI)}</b>,
+          Contract (Non-Installment) <b>{n(b.inFile.CN)}</b>, Contract (Credit Card) <b>0</b>.
+        </Typography>
+      )}
     </Box>
   )
 }

@@ -89,6 +89,56 @@ public class LoanAging {
             unpaid, overdue, a.pastDuePrincipal(), a.pastDuePrincipal().signum() > 0 ? a.daysPastDue() : 0);
     }
 
+    /**
+     * The unpaid interest and penalty of every loan of the branch with principal owing on the date (any status), keyed like {@link #standing}, as the CIC file adds them to the balance.
+     * Interest is worked out as in the Aging of receivables ({@link ReceivableAccrual}), but up to the last due date only: what has run since then is not due yet, unless the
+     * loan is past its maturity. The penalty is that report's estimate, only where the payment window would suggest one: penalty mode 4, later than the grace days.
+     */
+    public Map<List<Integer>, BigDecimal> charges(int branch, LocalDate asOf) {
+        java.sql.Date date = java.sql.Date.valueOf(asOf);
+        Map<List<Integer>, List<ReceivableAccrual.Entry>> entries = new HashMap<>();
+        jdbc.query("""
+                SELECT SL_CLIENTID, SLT_CODE, REF_NO, TR_DATE, TR_CODE, TR_CTLNO, TR_DOCNO, SLE_CODE, AMT FROM sldtl
+                WHERE SL_BRCODE = ? AND SLC_CODE = ? AND SLE_CODE IN (11, 22, 23, 41, 42) AND TR_DATE <= ? ORDER BY TR_DATE, SEQNO
+                """, (rs) -> {
+            entries.computeIfAbsent(List.of(rs.getInt(1), rs.getInt(2), rs.getInt(3)), (x) -> new ArrayList<>()).add(new ReceivableAccrual.Entry(rs.getDate(4).toLocalDate(), rs.getInt(5),
+                rs.getString(6), rs.getString(7), rs.getInt(8), rs.getBigDecimal(9)));
+        }, branch, CLASS_LOANS, date);
+        entries.values().removeIf((list) -> list.stream().filter((e) -> e.event() == ReceivableAccrual.PRINCIPAL && e.amount() != null).map(ReceivableAccrual.Entry::amount)
+            .reduce(BigDecimal.ZERO, BigDecimal::add).compareTo(new BigDecimal("0.005")) < 0);
+        Map<List<Integer>, List<LoanWorksheet.ScheduleDate>> schedule = new HashMap<>();
+        jdbc.query("""
+                SELECT CLIENTID, SLT_CODE, REF_NO, DUEDATE, PRINBAL FROM amortsched
+                WHERE BR_CODE = ? AND SLC_CODE = ? AND DUEDATE IS NOT NULL AND PRINBAL IS NOT NULL ORDER BY CLIENTID, SLT_CODE, REF_NO, DUEDATE
+                """, (rs) -> {
+            List<Integer> k = List.of(rs.getInt(1), rs.getInt(2), rs.getInt(3));
+            if (entries.containsKey(k)) schedule.computeIfAbsent(k, (x) -> new ArrayList<>()).add(new LoanWorksheet.ScheduleDate(rs.getDate(4).toLocalDate(), rs.getBigDecimal(5)));
+        }, branch, CLASS_LOANS);
+        Map<List<Integer>, Standing> standing = standing(branch, asOf);
+        Map<List<Integer>, BigDecimal> out = new HashMap<>();
+        jdbc.query("""
+                SELECT ClientIDLoan, LoanSLT_CODE, LoanREF_NO, LoanTR_DATE, LoanMAT_DATE, LoanINT_RATE, COALESCE(LoanPENGP, 0), LoanPEN_MODE, LoanPEN_RATE
+                FROM loan WHERE LoanBR_CODE = ? AND LoanSLC_CODE = ? AND LoanTR_DATE <= ?
+                """, (rs) -> {
+            List<Integer> k = List.of(rs.getInt(1), rs.getInt(2), rs.getInt(3));
+            if (!entries.containsKey(k)) return;
+            Standing s = standing.get(k);
+            boolean penalty = rs.getInt(8) == 4 && s != null && s.daysPastDue() > rs.getInt(7);
+            java.sql.Date matures = rs.getDate(5);
+            out.put(k, charges(rs.getDate(4).toLocalDate(), matures != null && !matures.toLocalDate().isAfter(asOf), rs.getBigDecimal(6), penalty ? rs.getBigDecimal(9) : null,
+                entries.get(k), schedule.getOrDefault(k, List.of()), asOf));
+        }, branch, CLASS_LOANS, date);
+        return out;
+    }
+
+    static BigDecimal charges(LocalDate released, boolean matured, BigDecimal interestRate, BigDecimal penaltyRate, List<ReceivableAccrual.Entry> entries,
+                              List<LoanWorksheet.ScheduleDate> schedule, LocalDate asOf) {
+        LoanWorksheet.Result r = LoanWorksheet.compute(released, interestRate == null ? BigDecimal.ZERO : interestRate, penaltyRate, ReceivableAccrual.postings(entries), schedule, asOf);
+        LoanWorksheet.Row cutOff = r.rows().get(r.rows().size() - 1); // its interest is what has run since the last due date or payment
+        BigDecimal interest = matured ? cutOff.interestBalance() : cutOff.interestBalance().subtract(cutOff.interestDebit());
+        return interest.max(BigDecimal.ZERO).add(r.summary().penaltyDue());
+    }
+
     /** The aging bucket of a number of days past due, as the portfolio-at-risk reports group them. */
     public static String bucket(long daysPastDue) {
         if (daysPastDue <= 0) return "CURRENT";

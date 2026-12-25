@@ -62,7 +62,12 @@ class CicWorkflowTest {
         var file = cic.file(id, false, maker);
         assertTrue(!file.getHeaders().getFirst("Content-Disposition").contains("PREVIEW_"));
         if (db.tableExists("ecis_cic_key")) encryptedForTheCic(id, file.getBody());
-        assertEquals("SUBMITTED", status(cic.submit(id, maker)));
+        Map<String, Object> sent = cic.submit(id, maker);
+        assertEquals("SUBMITTED", status(sent));
+        String[] lines = CicControllerTest.unzip(file.getBody()).split("\r\n");
+        for (String type : new String[] {"ID", "CI", "CN"}) {
+            assertEquals(java.util.Arrays.stream(lines).filter((l) -> l.startsWith(type + "|")).count(), ((Number) ((Map<?, ?>) sent.get("inFile")).get(type)).longValue(), type + " records for the transmittal");
+        }
         assertThrows(ResponseStatusException.class, () -> cic.submit(id, maker), "Generate File is the last step, done once");
         Map<String, Object> fix = cic.correction(id, maker);
         assertEquals("DRAFT", status(fix));
@@ -72,6 +77,17 @@ class CicWorkflowTest {
             Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM ecis_audit_log WHERE action = ?", Integer.class, action);
             assertTrue(n != null && n > 0, action + " is audited");
         }
+    }
+
+    @Test
+    void aWrongProviderCodeMakesNoBatchAndNoFinalFile() {
+        long id = batch();
+        cic.generate(id, 5, maker);
+        jdbc.update("UPDATE ecis_cic_batch SET provider_code = 'COOO' WHERE id = ?", id);
+        ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> cic.approve(id, new CicController.Approval(true, null), maker));
+        assertTrue(e.getReason().contains("COOO"), e.getReason());
+        jdbc.update("UPDATE ecis_setting SET setting_value = 'COOO' WHERE setting_key = ?", ph.coop.core.config.Policies.CIC_PROVIDER_CODE);
+        assertThrows(ResponseStatusException.class, this::batch);
     }
 
     /** The file sent: the same zip, encrypted to the CIC key an administrator set; refused before a key is set, and for a preview. */

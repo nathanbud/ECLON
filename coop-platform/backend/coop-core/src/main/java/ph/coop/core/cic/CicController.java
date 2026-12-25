@@ -41,8 +41,8 @@ public class CicController {
     /** Injected, not the static lookup: each server (or test setup) reads its own settings. */
     @org.springframework.beans.factory.annotation.Autowired private ph.coop.core.config.Policies policies;
 
-    /** Index = the code written in the header's Submission Type column (0 Standard, 1 Correction, 2 Full resubmission). To confirm against the CIC layout. */
-    static final List<String> SUBMISSION_TYPES = List.of("Standard", "Correction", "Full resubmission");
+    /** Index = the code written in the header's Submission Type column (0 Standard, 1 Correction): the only two the CIC takes. */
+    static final List<String> SUBMISSION_TYPES = List.of("Standard", "Correction");
 
     /** A new batch's header; the provider code is not typed: it is the cooperative's own (CIC settings). */
     public record NewBatch(String submissionType, String cutOffDate, String version, String remarks) {}
@@ -80,6 +80,12 @@ public class CicController {
             logs.merge(String.valueOf(r.get("kind")), List.of(String.valueOf(r.get("line"))), (a, c) -> java.util.stream.Stream.concat(a.stream(), c.stream()).toList());
         }
         out.put("logs", logs);
+        // the records in the file by kind: the numbers the cooperative types in the CIC's transmittal
+        Map<String, Object> inFile = new LinkedHashMap<>(Map.of("ID", 0L, "CI", 0L, "CN", 0L));
+        for (Map<String, Object> r : jdbc.queryForList("SELECT record_type, COUNT(*) AS n FROM ecis_cic_record WHERE batch_id = ? AND excluded = 0 GROUP BY record_type", id)) {
+            inFile.put(String.valueOf(r.get("record_type")), r.get("n"));
+        }
+        out.put("inFile", inFile);
         out.put("mappingVersion", Csdf1.VERSION);
         out.put("mappingConfirmed", policies.on(ph.coop.core.config.Policies.CIC_MAPPING_CONFIRMED));
         out.put("unverified", Csdf1.UNVERIFIED);
@@ -95,6 +101,7 @@ public class CicController {
         String provider = providerCode();
         if (provider == null) throw conflict("The cooperative's CIC provider code is not set, so a batch cannot be made and nothing was saved. An administrator sets it in "
             + "Settings > Compliance and Audit > CIC settings, as the CIC gave it.");
+        requireCode(provider);
         String version = in.version() == null ? "" : in.version().trim();
         if (!version.matches("\\d+(\\.\\d+)*")) throw bad("The version must look like 1.0.");
         LocalDate cutOff;
@@ -113,6 +120,12 @@ public class CicController {
         jdbc.update("INSERT INTO ecis_cic_log (batch_id, kind, at, line) VALUES (?, 'FILES', ?, ?)", id, Timestamp.valueOf(LocalDateTime.now()), "Header created for cut-off " + cutOff + ".");
         AuditLog.write(jdbc, auth.getName(), "cic.batch.created", "cic_batch", ref, null, SUBMISSION_TYPES.get(type) + ", cut-off " + cutOff + ", provider " + provider, remarks);
         return get(id);
+    }
+
+    /** A file under a wrong provider code is refused by the CIC, so it is not made. */
+    private static void requireCode(String provider) {
+        if (!ph.coop.core.config.Policies.isCicProviderCode(provider)) throw conflict("The provider code " + (provider == null ? "(not set)" : provider) + " is not one of the CIC's: theirs have 8 letters and digits, "
+            + "such as CO008840. Nothing was saved. An administrator corrects it in Settings > Compliance and Audit > CIC settings; then make a new batch.");
     }
 
     // ---- the workflow: generate, validate, approve, file, submit, correction ----------------------------------------------
@@ -258,6 +271,7 @@ public class CicController {
     public Map<String, Object> approve(@PathVariable long id, @RequestBody Approval in, Authentication auth) {
         Map<String, Object> b = one(id);
         require(b, "Making the file final", "VALIDATED");
+        requireCode(String.valueOf(b.get("provider_code")));
         if (!policies.on(ph.coop.core.config.Policies.CIC_MAPPING_CONFIRMED)) throw conflict("The column mapping " + Csdf1.VERSION + " is not confirmed yet: it has not been checked against a file the CIC accepted, so the file can be previewed but not made final. Nothing was changed. An administrator turns it on in Settings > Policies once the CIC has accepted a file.");
         int errors = ((Number) b.get("errors")).intValue();
         int excluded = 0;
@@ -420,8 +434,11 @@ public class CicController {
     public Map<String, Object> correction(@PathVariable long id, Authentication auth) {
         Map<String, Object> b = one(id);
         require(b, "A correction", "SUBMITTED");
+        // the code set now, not the one the first file carried: that may be what was wrong
+        String provider = providerCode();
+        requireCode(provider);
         long nid = db.insertReturningId("INSERT INTO ecis_cic_batch (submission_type, cut_off_date, provider_code, version, remarks, status, created_by, created_at, corrects_batch_id) VALUES (1, ?, ?, ?, ?, 'DRAFT', ?, ?, ?)", "id",
-            java.sql.Date.valueOf(LocalDate.parse(String.valueOf(b.get("cut_off_date")))), b.get("provider_code"), b.get("version"), "Corrects " + b.get("ref"), auth.getName(), Timestamp.valueOf(LocalDateTime.now()), id);
+            java.sql.Date.valueOf(LocalDate.parse(String.valueOf(b.get("cut_off_date")))), provider, b.get("version"), "Corrects " + b.get("ref"), auth.getName(), Timestamp.valueOf(LocalDateTime.now()), id);
         String ref = "CIC-" + LocalDate.now().getYear() + "-" + String.format("%04d", nid);
         jdbc.update("UPDATE ecis_cic_batch SET ref = ? WHERE id = ?", ref, nid);
         log(nid, "FILES", "Correction batch for " + b.get("ref") + ".");

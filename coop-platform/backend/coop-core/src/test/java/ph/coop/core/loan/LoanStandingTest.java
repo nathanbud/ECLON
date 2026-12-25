@@ -54,4 +54,37 @@ class LoanStandingTest {
         assertNull(s.nextDue());
         assertNull(s.nextAmount());
     }
+
+    /** 4,000 at 12 per cent a year from 31 December 2023; nothing paid unless added. */
+    private static BigDecimal charges(boolean matured, String penaltyRate, LocalDate asOf, ReceivableAccrual.Entry... paid) {
+        List<ReceivableAccrual.Entry> all = new java.util.ArrayList<>(List.of(new ReceivableAccrual.Entry(LocalDate.of(2023, 12, 31), 1, "1", "1", 11, new BigDecimal("4000"))));
+        all.addAll(List.of(paid));
+        List<LoanWorksheet.ScheduleDate> balances = List.of(new LoanWorksheet.ScheduleDate(LocalDate.of(2024, 1, 31), new BigDecimal("3000")),
+            new LoanWorksheet.ScheduleDate(LocalDate.of(2024, 2, 29), new BigDecimal("2000")), new LoanWorksheet.ScheduleDate(LocalDate.of(2024, 3, 31), new BigDecimal("0")));
+        return LoanAging.charges(LocalDate.of(2023, 12, 31), matured, new BigDecimal("12"), penaltyRate == null ? null : new BigDecimal(penaltyRate), all, balances, asOf);
+    }
+
+    private static void same(String want, BigDecimal got) {
+        assertEquals(0, new BigDecimal(want).compareTo(got), "wanted " + want + ", got " + got);
+    }
+
+    @Test
+    void unpaidInterestIsCountedToTheLastDueDateNotToTheCutOff() {
+        same("0", charges(false, null, LocalDate.of(2024, 1, 30)));
+        same("40.77", charges(false, null, LocalDate.of(2024, 1, 31)));
+        same("40.77", charges(false, null, LocalDate.of(2024, 2, 15)));
+        same("78.91", charges(false, null, LocalDate.of(2024, 2, 29)));
+        same("0", charges(false, null, LocalDate.of(2024, 2, 15), new ReceivableAccrual.Entry(LocalDate.of(2024, 1, 31), 2, "2", "2", 23, new BigDecimal("-40.77"))));
+        same("0", charges(false, null, LocalDate.of(2024, 2, 15), new ReceivableAccrual.Entry(LocalDate.of(2023, 12, 31), 1, "1", "1", 22, new BigDecimal("-120"))));
+    }
+
+    @Test
+    void afterTheMaturityAllTheInterestIsOwedAndThePenaltyIsAdded() {
+        // 40.77 + 38.14 + 40.77 to the maturity, then 30 days more: 39.45
+        same("119.68", charges(false, null, LocalDate.of(2024, 4, 30)));
+        same("159.13", charges(true, null, LocalDate.of(2024, 4, 30)));
+        // 36 per cent a year: 1,000 late for 29 days (28.60), 2,000 for 31 (61.15), 4,000 for 30 (118.36)
+        same("367.24", charges(true, "36", LocalDate.of(2024, 4, 30)));
+        same("327.24", charges(true, "36", LocalDate.of(2024, 4, 30), new ReceivableAccrual.Entry(LocalDate.of(2024, 4, 30), 3, "3", "3", 42, new BigDecimal("-40"))));
+    }
 }

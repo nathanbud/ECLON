@@ -46,7 +46,7 @@ final class PolicyRules {
             case SWITCH:
                 return v.equals("true") || v.equals("false") ? null : "Choose on or off.";
             case TEXT:
-                if (Policies.CIC_PROVIDER_CODE.equals(d.key())) return v.matches("[A-Z0-9]{3,20}") ? null : "Use the code exactly as the CIC gave it: 3 to 20 capital letters and digits.";
+                if (Policies.CIC_PROVIDER_CODE.equals(d.key())) return Policies.isCicProviderCode(v) ? null : "Use the code exactly as the CIC gave it: 8 capital letters and digits.";
                 return v.length() <= 80 ? null : "Use at most 80 characters.";
             default:
                 break;

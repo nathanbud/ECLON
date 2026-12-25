@@ -43,7 +43,7 @@ describe('CicSettingsPage', () => {
     const field = within(dialog).getByRole('textbox', { name: 'Provider code' })
     await userEvent.type(field, 'co-88')
     await userEvent.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Letter from the CIC')
-    expect(within(dialog).getByText(/3 to 20 capital letters and digits/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/8 capital letters and digits/)).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled()
     await userEvent.clear(field)
     await userEvent.type(field, 'co008840')

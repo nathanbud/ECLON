@@ -45,7 +45,7 @@ function ProviderCard() {
   const p = q.data?.policies.find((x) => x.key === CIC_PROVIDER_POLICY)
   const [value, setValue] = useState<string | null>(null)
   const code = (value ?? '').trim().toUpperCase()
-  const bad = code !== '' && !/^[A-Z0-9]{3,20}$/.test(code)
+  const bad = code !== '' && !/^[A-Z0-9]{8}$/.test(code)
   const save = useMutation({
     mutationFn: (reason: string) => changePolicy(CIC_PROVIDER_POLICY, code, reason),
     onSuccess: (d) => {
@@ -79,7 +79,7 @@ function ProviderCard() {
           >
             <Box sx={{ mb: 1.5 }}>
               <TextField label="Provider code" value={value ?? ''} onChange={(e) => setValue(e.target.value.toUpperCase())} fullWidth autoFocus error={bad}
-                helperText={bad ? 'Use the code exactly as the CIC gave it: 3 to 20 capital letters and digits.' : 'As the CIC gave it, for example CO008840.'}
+                helperText={bad ? 'Use the code exactly as the CIC gave it: 8 capital letters and digits.' : 'As the CIC gave it, for example CO008840.'}
                 slotProps={{ htmlInput: { spellCheck: false, style: MONO } }} />
             </Box>
           </ReasonDialog>

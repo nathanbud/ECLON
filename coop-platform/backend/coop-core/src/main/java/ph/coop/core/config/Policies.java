@@ -113,6 +113,11 @@ public class Policies {
     /** Values an outside body assigns to the cooperative (the CIC's provider code): no starting value, never assumed; what needs one is refused until it is set. */
     public static final java.util.Set<String> ASSIGNED = java.util.Set.of(CIC_PROVIDER_CODE);
 
+    /** The CIC's provider codes have 8 capital letters and digits (its data submission manual 1.6). */
+    public static boolean isCicProviderCode(String v) {
+        return v != null && v.matches("[A-Z0-9]{8}");
+    }
+
     private static BigDecimal n(String v) {
         return v == null ? null : new BigDecimal(v);
     }

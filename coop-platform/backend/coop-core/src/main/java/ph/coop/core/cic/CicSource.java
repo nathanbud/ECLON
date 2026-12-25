@@ -83,16 +83,18 @@ class CicSource {
         args.add(Date.valueOf(cutOff));
         return jdbc.query(sql, (rs, i) -> new Loan(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getObject(5) == null ? null : rs.getInt(5), rs.getBigDecimal(6),
             localDate(rs.getDate(7)), localDate(rs.getDate(8)), localDate(rs.getDate(9)), rs.getInt(10), closed ? BigDecimal.ZERO : rs.getBigDecimal(11),
-            rs.getObject(12) == null ? null : rs.getInt(12), rs.getBigDecimal(13), closed ? localDate(rs.getDate(14)) : null, null), args.toArray());
+            rs.getObject(12) == null ? null : rs.getInt(12), rs.getBigDecimal(13), closed ? localDate(rs.getDate(14)) : null, null, null), args.toArray());
     }
 
-    /** The loans with what their schedules say on the cut-off ({@link LoanAging#standing}), read once per branch. */
+    /** The loans with what their schedules say on the cut-off ({@link LoanAging#standing}) and their unpaid interest and penalty ({@link LoanAging#charges}), read once per branch. */
     List<Loan> withSchedules(List<Loan> loans, LocalDate cutOff) {
         Map<Integer, Map<List<Integer>, LoanAging.Standing>> byBranch = new HashMap<>();
+        Map<Integer, Map<List<Integer>, BigDecimal>> charges = new HashMap<>();
         List<Loan> out = new ArrayList<>(loans.size());
         for (Loan l : loans) {
-            var s = byBranch.computeIfAbsent(l.branch(), (b) -> aging.standing(b, cutOff)).get(List.of(l.clientId(), l.typeCode(), l.refNo()));
-            out.add(l.with(s));
+            List<Integer> key = List.of(l.clientId(), l.typeCode(), l.refNo());
+            var s = byBranch.computeIfAbsent(l.branch(), (b) -> aging.standing(b, cutOff)).get(key);
+            out.add(l.with(s, l.closed() ? null : charges.computeIfAbsent(l.branch(), (b) -> aging.charges(b, cutOff)).get(key)));
         }
         return out;
     }

@@ -1,0 +1,403 @@
+HD	A	M	Record Type
+HD	B	M	Provider Code
+HD	C	M	File Reference Date
+HD	D	M	Version
+HD	E	M	Submission Type
+HD	F	O	Provider Comments
+ID	A	M	Record Type
+ID	B	M	Provider Code
+ID	C	O	Branch Code
+ID	D	M	Subject Reference Date
+ID	E	M	Provider Subject No
+ID	F	O	Title
+ID	G	M	First Name
+ID	H	M	Last Name
+ID	I	O	Middle Name
+ID	J	O	Suffix
+ID	K	O	Nickname
+ID	L	O	Previous Last Name
+ID	M	M	Gender
+ID	N	M	Date of Birth
+ID	O	O	Place of Birth
+ID	P	O	Country of Birth (Code)
+ID	Q	O	Nationality
+ID	R	O	Resident
+ID	S	O	Civil Status
+ID	T	O	Number of Dependents
+ID	U	O	Car/s Owned
+ID	V	O	Spouse First Name
+ID	W	O	Spouse Last Name
+ID	X	O	Spouse Middle Name
+ID	Y	O	Mother’s Maiden First Name
+ID	Z	O	Mother’s Maiden FULL NAME
+ID	AA	O	Mother’s Maiden Middle Name
+ID	AB	O	Father First Name
+ID	AC	O	Father Last Name
+ID	AD	O	Father Middle Name
+ID	AE	O	Father Suffix
+ID	AF	M	Address 1: Address Type
+ID	AG	O	Address 1: FullAddress
+ID	AH	O	Address 1: StreetNo
+ID	AI	O	Address 1: PostalCode
+ID	AJ	O	Address 1: Subdivision
+ID	AK	O	Address 1: Barangay
+ID	AL	O	Address 1: City
+ID	AM	O	Address 1: Province
+ID	AN	O	Address 1: Country
+ID	AO	O	Address 1: House Owner/Lessee
+ID	AP	O	Address 1: Occupied Since
+ID	AQ	M	Address 2: Address Type
+ID	AR	O	Address 2: FullAddress
+ID	AS	O	Address 2: StreetNo
+ID	AT	O	Address 2: PostalCode
+ID	AU	O	Address 2: Subdivision
+ID	AV	O	Address 2: Barangay
+ID	AW	O	Address 2: City
+ID	AX	O	Address 2: Province
+ID	AY	O	Address 2: Country
+ID	AZ	O	Address 2: House Owner/Lessee
+ID	BA	O	Address 2: Occupied Since
+ID	BB	M	Identification 1: Type
+ID	BC	O	Identification 1: Number
+ID	BD	O	Identification 2: Type
+ID	BE	O	Identification 2: Number
+ID	BF	O	Identification 3: Type
+ID	BG	O	Identification 3: Number
+ID	BH	O	ID 1: Type
+ID	BI	O	ID 1: Number
+ID	BJ	O	ID 1: IssueDate
+ID	BK	O	ID 1: IssueCountry
+ID	BL	O	ID 1: ExpiryDate
+ID	BM	O	ID 1: Issued By
+ID	BN	O	ID 2: Type
+ID	BO	O	ID 2: Number
+ID	BP	O	ID 2: IssueDate
+ID	BQ	O	ID 2: IssueCountry
+ID	BR	O	ID 2: ExpiryDate
+ID	BS	O	ID 2: Issued By
+ID	BT	O	ID 3: Type
+ID	BU	O	ID 3: Number
+ID	BV	O	ID 3: IssueDate
+ID	BW	O	ID 3: IssueCountry
+ID	BX	O	ID 3: ExpiryDate
+ID	BY	O	ID 3: Issued By
+ID	BZ	M	Contact 1: Type
+ID	CA	O	Contact 1: Value
+ID	CB	O	Contact 2: Type
+ID	CC	O	Contact 2: Value
+ID	CD	O	Employment: Trade Name
+ID	CE	O	Employment: TIN
+ID	CF	O	Employment: Phone Number
+ID	CG	O	Employment: PSIC
+ID	CH	O	Employment: GrossIncome
+ID	CI	O	Employment: Annual/Monthly Indicator
+ID	CJ	O	Employment: Currency
+ID	CK	O	Employment: OccupationStatus
+ID	CL	O	Employment: DateHiredFrom
+ID	CM	O	Employment: DateHiredTo
+ID	CN	O	Employment: Occupation
+ID	CO	O	Sole Trader: TradeName
+ID	CP	O	Sole Trader 1: Address Type
+ID	CQ	O	Sole Trader 1: FullAddress
+ID	CR	O	Sole Trader 1: StreetNo
+ID	CS	O	Sole Trader 1: PostalCode
+ID	CT	O	Sole Trader 1: Subdivision
+ID	CU	O	Sole Trader 1: Barangay
+ID	CV	O	Sole Trader 1: City
+ID	CW	O	Sole Trader 1: Province
+ID	CX	O	Sole Trader 1: Country
+ID	CY	O	Sole Trader 1: House Owner/Lessee
+ID	CZ	O	Sole Trader 1: Occupied Since
+ID	DA	O	Sole Trader 2: Address Type
+ID	DB	O	Sole Trader 2: FullAddress
+ID	DC	O	Sole Trader 2: StreetNo
+ID	DD	O	Sole Trader 2: PostalCode
+ID	DE	O	Sole Trader 2: Subdivision
+ID	DF	O	Sole Trader 2: Barangay
+ID	DG	O	Sole Trader 2: City
+ID	DH	O	Sole Trader 2: Province
+ID	DI	O	Sole Trader 2: Country
+ID	DJ	O	Sole Trader 2: House Owner/Lessee
+ID	DK	O	Sole Trader 2: Occupied Since
+ID	DL	O	Sole Trader 1: Identification Type
+ID	DM	O	Sole Trader 1: Identification Number
+ID	DN	O	Sole Trader 2: Identification Type
+ID	DO	O	Sole Trader 2: Identification Number
+ID	DP	O	Sole Trader 1: Contact Type
+ID	DQ	O	Sole Trader 1: Contact Value
+ID	DR	O	Sole Trader 2: Contact Type
+ID	DS	O	Sole Trader 2: Contact Value
+CI	A	M	Record Type
+CI	B	M	Provider Code
+CI	C	O	Branch Code
+CI	D	M	Contract Reference Date
+CI	E	M	Provider Subject No
+CI	F	M	Role
+CI	G	M	Provider Contract No
+CI	H	M	Contract Type
+CI	I	M	Contract Phase
+CI	J	O	Contract Status
+CI	K	M	Currency
+CI	L	M	Original Currency
+CI	M	O	Contract Start Date
+CI	N	O	Contract Request Date
+CI	O	O	Contract End Planned Date
+CI	P	O	Contract End Actual Date
+CI	Q	O	Last Payment Date
+CI	R	O	Reorganized Credit Code
+CI	S	O	Board Resolution flag
+CI	T	M	Financed Amount
+CI	U	M	Installments Number
+CI	V	M	Transaction Type / Sub-facility
+CI	W	O	Purpose of credit
+CI	X	M	Payment Periodicity
+CI	Y	O	Payment Method
+CI	Z	O	Monthly Payment Amount
+CI	AA	O	First Payment Date
+CI	AB	O	Last payment amount
+CI	AC	O	Next Payment Date
+CI	AD	O	Next Payment
+CI	AE	O	Outstanding Payments Number
+CI	AF	O	Outstanding Balance
+CI	AG	O	Overdue Payments Number
+CI	AH	O	Overdue Payments Amount
+CI	AI	O	Overdue Days
+CI	AJ	O	Good Type
+CI	AK	O	Good Value
+CI	AL	O	New/Used Code
+CI	AM	O	Good Brand
+CI	AN	O	Manufacturing Date
+CI	AO	O	Registration number
+CI	AP	O	Provider Guarantee No 1
+CI	AQ	O	Provider Subject No (Guarantor)
+CI	AR	O	Guarantor Name
+CI	AS	O	Guaranteed Amount
+CI	AT	O	Currency
+CI	AU	O	Validity Start Date
+CI	AV	O	Validity End Date
+CI	AW	O	Guarantee Type
+CI	AX	O	Asset Code
+CI	AY	O	Asset Description
+CI	AZ	O	Asset Location
+CI	BA	O	Asset Appraised Value
+CI	BB	O	Asset Registry External Link
+CI	BC	O	Customer Type
+CI	BD	O	Provider Guarantee No 2
+CI	BE	O	Provider Subject No (Guarantor)
+CI	BF	O	Guarantor Name
+CI	BG	O	Guaranteed Amount
+CI	BH	O	Currency
+CI	BI	O	Validity Start Date
+CI	BJ	O	Validity End Date
+CI	BK	O	Guarantee Type
+CI	BL	O	Asset Code
+CI	BM	O	Asset Description
+CI	BN	O	Asset Location
+CI	BO	O	Asset Appraised Value
+CI	BP	O	Asset Registry External Link
+CI	BQ	O	Customer Type
+CI	BR	O	Provider Guarantee No 3
+CI	BS	O	Provider Subject No (Guarantor)
+CI	BT	O	Guarantor Name
+CI	BU	O	Guaranteed Amount
+CI	BV	O	Currency
+CI	BW	O	Validity Start Date
+CI	BX	O	Validity End Date
+CI	BY	O	Guarantee Type
+CI	BZ	O	Asset Code
+CI	CA	O	Asset Description
+CI	CB	O	Asset Location
+CI	CC	O	Asset Appraised Value
+CI	CD	O	Asset Registry External Link
+CI	CE	O	Customer Type
+CI	CF	O	Provider Guarantee No 4
+CI	CG	O	Provider Subject No (Guarantor)
+CI	CH	O	Guarantor Name
+CI	CI	O	Guaranteed Amount
+CI	CJ	O	Currency
+CI	CK	O	Validity Start Date
+CI	CL	O	Validity End Date
+CI	CM	O	Guarantee Type
+CI	CN	O	Asset Code
+CI	CO	O	Asset Description
+CI	CP	O	Asset Location
+CI	CQ	O	Asset Appraised Value
+CI	CR	O	Asset Registry External Link
+CI	CS	O	Customer Type
+CI	CT	O	Provider Guarantee No 5
+CI	CU	O	Provider Subject No (Guarantor)
+CI	CV	O	Guarantor Name
+CI	CW	O	Guaranteed Amount
+CI	CX	O	Currency
+CI	CY	O	Validity Start Date
+CI	CZ	O	Validity End Date
+CI	DA	O	Guarantee Type
+CI	DB	O	Asset Code
+CI	DC	O	Asset Description
+CI	DD	O	Asset Location
+CI	DE	O	Asset Appraised Value
+CI	DF	O	Asset Registry External Link
+CI	DG	O	Customer Type
+CI	DH	O	Provider Guarantee No 6
+CI	DI	O	Provider Subject No (Guarantor)
+CI	DJ	O	Guarantor Name
+CI	DK	O	Guaranteed Amount
+CI	DL	O	Currency
+CI	DM	O	Validity Start Date
+CI	DN	O	Validity End Date
+CI	DO	O	Guarantee Type
+CI	DP	O	Asset Code
+CI	DQ	O	Asset Description
+CI	DR	O	Asset Location
+CI	DS	O	Asset Appraised Value
+CI	DT	O	Asset Registry External Link
+CI	DU	O	Customer Type
+CI	DV	O	Provider Subject No (Linked Subject 1)
+CI	DW	O	Role
+CI	DX	O	Name of the Linked Subject
+CI	DY	O	Provider Subject No (Linked Subject 2)
+CI	DZ	O	Role
+CI	EA	O	Name of the Linked Subject
+CI	EB	O	Provider Subject No (Linked Subject 3)
+CI	EC	O	Role
+CI	ED	O	Name of the Linked Subject
+CI	EE	O	Provider Subject No (Linked Subject 4)
+CI	EF	O	Role
+CI	EG	O	Name of the Linked Subject
+CI	EH	O	Provider Subject No (Linked Subject 5)
+CI	EI	O	Role
+CI	EJ	O	Name of the Linked Subject
+CI	EK	O	Provider Subject No (Linked Subject 6)
+CI	EL	O	Role
+CI	EM	O	Name of the Linked Subject
+CN	A	M	Record Type
+CN	B	M	Provider Code
+CN	C	O	Branch Code
+CN	D	M	Contract Reference Date
+CN	E	M	Provider Subject No
+CN	F	M	Role
+CN	G	M	Provider Contract No
+CN	H	M	Contract Type
+CN	I	M	Contract Phase
+CN	J	O	Contract Status
+CN	K	M	Currency
+CN	L	M	Original Currency
+CN	M	O	Contract Start Date
+CN	N	O	Contract Request Date
+CN	O	O	Contract End Planned Date
+CN	P	O	Contract End Actual Date
+CN	Q	O	Last Payment Date
+CN	R	O	Reorganized Credit Code
+CN	S	O	Board Resolution flag
+CN	T	M	Credit Limit
+CN	U	M	Transaction Type / Sub-facility
+CN	V	O	Purpose of credit
+CN	W	O	Utilisation\Outstanding Balance
+CN	X	O	Overdue Payments Amount
+CN	Y	O	Overall Credit Limit
+CN	Z	O	Provider Guarantee No
+CN	AA	O	Provider Subject No (Guarantor)
+CN	AB	O	Guarantor Name
+CN	AC	O	Guaranteed Amount
+CN	AD	O	Currency
+CN	AE	O	Validity Start Date
+CN	AF	O	Validity End Date
+CN	AG	O	Guarantee Type
+CN	AH	O	Asset Code
+CN	AI	O	Asset Description
+CN	AJ	O	Asset Location
+CN	AK	O	Asset Appraised Value
+CN	AL	O	Asset Registry External Link
+CN	AM	O	Customer Type
+CN	AN	O	Provider Guarantee No
+CN	AO	O	Provider Subject No (Guarantor)
+CN	AP	O	Guarantor Name
+CN	AQ	O	Guaranteed Amount
+CN	AR	O	Currency
+CN	AS	O	Validity Start Date
+CN	AT	O	Validity End Date
+CN	AU	O	Guarantee Type
+CN	AV	O	Asset Code
+CN	AW	O	Asset Description
+CN	AX	O	Asset Location
+CN	AY	O	Asset Appraised Value
+CN	AZ	O	Asset Registry External Link
+CN	BA	O	Customer Type
+CN	BB	O	Provider Guarantee No
+CN	BC	O	Provider Subject No (Guarantor)
+CN	BD	O	Guarantor Name
+CN	BE	O	Guaranteed Amount
+CN	BF	O	Currency
+CN	BG	O	Validity Start Date
+CN	BH	O	Validity End Date
+CN	BI	O	Guarantee Type
+CN	BJ	O	Asset Code
+CN	BK	O	Asset Description
+CN	BL	O	Asset Location
+CN	BM	O	Asset Appraised Value
+CN	BN	O	Asset Registry External Link
+CN	BO	O	Customer Type
+CN	BP	O	Provider Guarantee No
+CN	BQ	O	Provider Subject No (Guarantor)
+CN	BR	O	Guarantor Name
+CN	BS	O	Guaranteed Amount
+CN	BT	O	Currency
+CN	BU	O	Validity Start Date
+CN	BV	O	Validity End Date
+CN	BW	O	Guarantee Type
+CN	BX	O	Asset Code
+CN	BY	O	Asset Description
+CN	BZ	O	Asset Location
+CN	CA	O	Asset Appraised Value
+CN	CB	O	Asset Registry External Link
+CN	CC	O	Customer Type
+CN	CD	O	Provider Guarantee No
+CN	CE	O	Provider Subject No (Guarantor)
+CN	CF	O	Guarantor Name
+CN	CG	O	Guaranteed Amount
+CN	CH	O	Currency
+CN	CI	O	Validity Start Date
+CN	CJ	O	Validity End Date
+CN	CK	O	Guarantee Type
+CN	CL	O	Asset Code
+CN	CM	O	Asset Description
+CN	CN	O	Asset Location
+CN	CO	O	Asset Appraised Value
+CN	CP	O	Asset Registry External Link
+CN	CQ	O	Customer Type
+CN	CR	O	Provider Guarantee No
+CN	CS	O	Provider Subject No (Guarantor)
+CN	CT	O	Guarantor Name
+CN	CU	O	Guaranteed Amount
+CN	CV	O	Currency
+CN	CW	O	Validity Start Date
+CN	CX	O	Validity End Date
+CN	CY	O	Guarantee Type
+CN	CZ	O	Asset Code
+CN	DA	O	Asset Description
+CN	DB	O	Asset Location
+CN	DC	O	Asset Appraised Value
+CN	DD	O	Asset Registry External Link
+CN	DE	O	Customer Type
+CN	DF	O	Provider Subject No (Linked Subject)
+CN	DG	O	Role
+CN	DH	O	Name of the Linked Subject
+CN	DI	O	Provider Subject No (Linked Subject)
+CN	DJ	O	Role
+CN	DK	O	Name of the Linked Subject
+CN	DL	O	Provider Subject No (Linked Subject)
+CN	DM	O	Role
+CN	DN	O	Name of the Linked Subject
+CN	DO	O	Provider Subject No (Linked Subject)
+CN	DP	O	Role
+CN	DQ	O	Name of the Linked Subject
+CN	DR	O	Provider Subject No (Linked Subject)
+CN	DS	O	Role
+CN	DT	O	Name of the Linked Subject
+CN	DU	O	Provider Subject No (Linked Subject)
+CN	DV	O	Role
+CN	DW	O	Name of the Linked Subject
+FT	A	M	Record Type
+FT	B	M	Provider Code
+FT	C	M	File Reference Date
+FT	D	M	No. of records

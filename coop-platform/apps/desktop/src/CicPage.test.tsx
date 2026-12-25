@@ -17,7 +17,7 @@ const batch = (status: CicBatch['status'], over: Partial<CicBatch> = {}): CicBat
 })
 
 const api = vi.hoisted(() => ({
-  listCicBatches: vi.fn(), listCicSubmissionTypes: vi.fn(() => Promise.resolve(['Standard', 'Correction', 'Full resubmission'])), getCicBatch: vi.fn(), createCicBatch: vi.fn(), generateCic: vi.fn(), validateCic: vi.fn(), approveCic: vi.fn(), submitCic: vi.fn(),
+  listCicBatches: vi.fn(), listCicSubmissionTypes: vi.fn(() => Promise.resolve(['Standard', 'Correction'])), getCicBatch: vi.fn(), createCicBatch: vi.fn(), generateCic: vi.fn(), validateCic: vi.fn(), approveCic: vi.fn(), submitCic: vi.fn(),
   correctionCic: vi.fn(), listCicRecords: vi.fn(), listCicFindings: vi.fn(), downloadCicFile: vi.fn(), getCicKey: vi.fn(), getCicProvider: vi.fn(),
 }))
 vi.mock('./api/cic', async (orig) => ({ ...(await orig<typeof import('./api/cic')>()), ...api }))
@@ -39,6 +39,11 @@ function show(b: CicBatch | null, key: CicKey = { setUp: true, ready: false }, a
 
 describe('CicPage', () => {
   beforeEach(() => vi.clearAllMocks())
+
+  it('gives the numbers of the file for the transmittal once the batch is final', async () => {
+    show(batch('APPROVED', { inFile: { ID: 2, CI: 3, CN: 1 } }))
+    expect((await screen.findByText(/For the transmittal/)).textContent).toContain('Subject (Individual) 2, Subject (Business) 0, Contract (Installment) 3, Contract (Non-Installment) 1')
+  })
 
   it('shows an empty list and makes a batch in a dialog with the provider code from CIC settings', async () => {
     show(null)
