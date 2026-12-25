@@ -18,6 +18,12 @@ it('takes the batch that got furthest, and works on the oldest month that is ove
   expect(focusOf(months).month).toBe('2027-01')
 })
 
+it('counts only the last day of the month, a leap February included', () => {
+  const [feb, jan] = monthsOf(new Date(2028, 1, 29), [imp(1, '2028-02-28')], [batch(3, '2028-02-28', 'SUBMITTED'), batch(2, '2028-01-31', 'SUBMITTED'), batch(1, '2028-01-30', 'DRAFT')])
+  expect([feb.end, feb.done, feb.batch, feb.imp]).toEqual(['2028-02-29', false, undefined, undefined])
+  expect([jan.end, jan.done, jan.batch?.id]).toEqual(['2028-01-31', true, 2])
+})
+
 it('works on the present month when nothing is due', () => {
   expect(focusOf(monthsOf(today, [], [batch(1, '2027-01-31', 'SUBMITTED')])).month).toBe('2027-02')
 })

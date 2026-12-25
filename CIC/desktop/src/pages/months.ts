@@ -5,12 +5,14 @@ export const STEPS: CicStatus[] = ['DRAFT', 'GENERATED', 'VALIDATED', 'APPROVED'
 export interface Month {
   /** yyyy-mm */
   month: string
+  /** its last day (yyyy-mm-dd): the cut-off its submission needs */
+  end: string
   /** the month is over, so its submission is due */
   ended: boolean
   done: boolean
-  /** the newest import with a cut-off in the month */
+  /** the newest import as at the month's last day */
   imp?: DataImport
-  /** the month's batch that got furthest (the newest of those) */
+  /** the batch of the month's last day that got furthest (the newest of those) */
   batch?: CicBatch
   /** a correction batch still under way */
   correction?: CicBatch
@@ -19,8 +21,8 @@ export interface Month {
 const ym = (y: number, m: number) => `${y}-${String(m).padStart(2, '0')}`
 
 /**
- * The months from the first one this app has data for up to the present one, newest first, at most twelve. A month is done once a batch with a cut-off in it reached Generate
- * File. Months before the app was used are not asked for. {@code imports} and {@code batches} come newest first, as the server lists them.
+ * The months from the first one this app has data for up to the present one, newest first, at most twelve. A month is done once a batch with its last day as the
+ * cut-off reached Generate File; imports and batches of another day (a trial, a part of the month) do not count. Months before the app was used are not asked for. {@code imports} and {@code batches} come newest first, as the server lists them.
  */
 export function monthsOf(today: Date, imports: DataImport[], batches: CicBatch[]): Month[] {
   const now = ym(today.getFullYear(), today.getMonth() + 1)
@@ -30,11 +32,12 @@ export function monthsOf(today: Date, imports: DataImport[], batches: CicBatch[]
     const d = new Date(today.getFullYear(), today.getMonth() - i, 1)
     const month = ym(d.getFullYear(), d.getMonth() + 1)
     if (month < first) break
-    const own = batches.filter((b) => b.cut_off_date.startsWith(month))
+    const end = `${month}-${new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()}`
+    const own = batches.filter((b) => b.cut_off_date === end)
     const batch = own.filter((b) => !b.corrects_batch_id).sort((a, b) => STEPS.indexOf(b.status) - STEPS.indexOf(a.status))[0]
     out.push({
-      month, ended: month < now, done: own.some((b) => b.status === 'SUBMITTED'), batch,
-      imp: imports.find((x) => x.cut_off_date.startsWith(month)), correction: own.find((b) => b.corrects_batch_id && b.status !== 'SUBMITTED'),
+      month, end, ended: month < now, done: own.some((b) => b.status === 'SUBMITTED'), batch,
+      imp: imports.find((x) => x.cut_off_date === end), correction: own.find((b) => b.corrects_batch_id && b.status !== 'SUBMITTED'),
     })
   }
   return out

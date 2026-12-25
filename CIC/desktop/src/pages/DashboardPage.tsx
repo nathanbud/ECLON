@@ -49,17 +49,17 @@ export default function DashboardPage({ admin, go }: { admin: boolean; go: Go })
   } else if (m.imp) {
     text = `The data is imported (${m.imp.ref}, cut-off ${m.imp.cut_off_date}). Make a submission with that cut-off.`; action = 'Go to Submissions'; onClick = () => go('batches')
   } else if (ledger.data.started) {
-    text = "Enter the month's payments and new loans, then make a submission with the cut-off date."; action = 'Go to Loan ledger'; onClick = () => go('ledger')
+    text = `Enter the month's payments and new loans, then make a submission with the cut-off date ${m.end}, on that day or later.`; action = 'Go to Loan ledger'; onClick = () => go('ledger')
   } else {
-    text = "Import the cooperative's borrowers and loans as at the cut-off date."; action = 'Go to Data imports'; onClick = () => go('imports')
+    text = `Import the cooperative's borrowers and loans as at ${m.end}, on that day or later.`; action = 'Go to Data imports'; onClick = () => go('imports')
   }
 
   const columns: Column<Month>[] = [
     { key: 'm', label: 'Month', value: (r) => monthName(r.month) },
     { key: 's', label: 'Status', value: (r) => (r.done ? <Chip size="small" color="success" label="Finished" />
       : r.ended ? <Chip size="small" color="warning" label="Not finished" /> : <Chip size="small" variant="outlined" label="Month still running" />) },
-    { key: 'i', label: 'Newest import', value: (r) => (r.imp ? `${r.imp.ref} (${r.imp.cut_off_date})` : 'None') },
-    { key: 'b', label: 'Submission', value: (r) => (r.batch ? `${r.batch.ref}: ${CIC_WORDS[r.batch.status]}` : 'None') },
+    { key: 'i', label: 'Month-end import', value: (r) => (r.imp ? `${r.imp.ref} (${r.imp.cut_off_date})` : 'None') },
+    { key: 'b', label: 'Month-end submission', value: (r) => (r.batch ? `${r.batch.ref}: ${CIC_WORDS[r.batch.status]}` : 'None') },
     { key: 'e', label: 'With errors', align: 'right', value: (r) => r.batch?.errors.toLocaleString('en-PH') ?? '' },
     { key: 'c', label: 'Correction under way', value: (r) => (r.correction ? `${r.correction.ref}: ${CIC_WORDS[r.correction.status]}` : '') },
   ]

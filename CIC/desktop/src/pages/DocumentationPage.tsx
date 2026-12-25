@@ -41,7 +41,7 @@ const TOPICS: { id: string; title: string; intro?: string; items: { title: strin
       { title: 'Send it to the CIC',
         text: <>Send the .gpg file the way the CIC told your cooperative to. This is done <b>outside this app</b>: the app does not send anything and cannot know whether it was sent.</> },
       { title: 'Finish with Generate File',
-        text: <>Choose <b>Generate File</b>. The submission is finished and its loans are kept in the loan history, which the next month&apos;s submission is compared with. The Dashboard then shows the month as Finished.</> },
+        text: <>Choose <b>Generate File</b>. The submission is finished and its loans are kept in the loan history, which the next month&apos;s submission is compared with. The Dashboard then shows the month as Finished if the cut-off was its last day.</> },
     ],
   },
   {
