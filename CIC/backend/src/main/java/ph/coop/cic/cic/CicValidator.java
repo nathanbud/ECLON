@@ -156,7 +156,7 @@ final class CicValidator {
         // a closed installment contract has none: the CIC wants the column empty
         boolean none = "CI".equals(type) && "CL".equals(phase) && Double.isNaN(balance);
         if (!none && (Double.isNaN(balance) || balance < 0)) err(out, "Outstanding balance", "The outstanding balance is missing or negative.");
-        else if (!Double.isNaN(amount) && balance > amount + 1) warn(out, "Outstanding balance", "The outstanding balance is more than the contract amount.");
+        else if (!Double.isNaN(amount) && balance > amount + 1) warn(out, "Outstanding balance", "The outstanding balance is more than the contract amount. That is right only if unpaid interest and fees explain it.");
         if ("CL".equals(phase)) {
             LocalDate closed = parseDate(get(f, "P"));
             if (closed == null) err(out, "End date", "A closed contract needs the date it was paid off (ddmmyyyy).");

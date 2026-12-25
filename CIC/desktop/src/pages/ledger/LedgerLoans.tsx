@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useEffect, useState } from 'react'
 import { FiPlus } from 'react-icons/fi'
 import {
-  addLedgerLoan, changeLoanStatus, getLedgerLoan, listLedgerLoans, listLedgerMembers, recordPayment, replaceSchedule, reverseEntry,
+  addLedgerLoan, changeLoanStatus, getLedgerLoan, listLedgerLoans, listLedgerMembers, recordFee, recordPayment, replaceSchedule, reverseEntry,
   type Instalment, type LedgerEntry, type LedgerLoan, type LedgerLoanRow, type LoanShow,
 } from '../../api'
 import { useNotice } from '../../notices'
@@ -113,6 +113,7 @@ function LoanPanel({ id }: { id: number }) {
   const [asOf, setAsOf] = useState('')
   const [part, setPart] = useState<'entries' | 'schedule' | 'status'>('entries')
   const [pay, setPay] = useState({ paidOn: today(), principal: '', interest: '', receiptNo: '', note: '' })
+  const [fee, setFee] = useState<{ on: string; amount: string; note: string } | null>(null)
   const [reversing, setReversing] = useState<LedgerEntry | null>(null)
   const [statusOpen, setStatusOpen] = useState(false)
   const [newStatus, setNewStatus] = useState('Current')
@@ -131,7 +132,11 @@ function LoanPanel({ id }: { id: number }) {
     onSuccess: () => { fresh(`Payment recorded on ${l?.contract_no}.`); setPay({ ...pay, principal: '', interest: '', receiptNo: '', note: '' }) },
     onError: note.error,
   })
-  const reverse = useMutation({ mutationFn: (reason: string) => reverseEntry(reversing!.id, reason), onSuccess: () => { fresh('Payment reversed.'); setReversing(null) }, onError: note.error })
+  const reverse = useMutation({ mutationFn: (reason: string) => reverseEntry(reversing!.id, reason), onSuccess: () => { fresh(reversing?.kind === 'FEE' ? 'Fee reversed.' : 'Payment reversed.'); setReversing(null) }, onError: note.error })
+  const charging = useMutation({
+    mutationFn: () => recordFee(id, { chargedOn: fee!.on, amount: amount(fee!.amount), note: fee!.note }),
+    onSuccess: () => { fresh(`Fee added to ${l?.contract_no}.`); setFee(null) }, onError: note.error,
+  })
   const status = useMutation({ mutationFn: (reason: string) => changeLoanStatus(id, newStatus, statusOn, reason), onSuccess: () => { fresh('Status changed.'); setStatusOpen(false) }, onError: note.error })
   const parsed = parseSchedule(schedule)
   const sched = useMutation({ mutationFn: (reason: string) => replaceSchedule(id, parsed.rows, reason), onSuccess: () => { fresh('Schedule saved.'); setScheduleOpen(false); setSchedule('') }, onError: note.error })
@@ -144,11 +149,12 @@ function LoanPanel({ id }: { id: number }) {
     { key: 'd', label: 'Date', value: (e) => e.entry_on },
     { key: 'k', label: 'Entry', value: (e) => KIND[e.kind] + (e.reversed_by ? ' (reversed)' : '') },
     { key: 'p', label: 'Principal', align: 'right', value: (e) => money(e.principal) },
-    { key: 'i', label: 'Interest', align: 'right', value: (e) => (Number(e.interest) ? money(e.interest) : '') },
+    { key: 'i', label: 'Interest and fees paid', align: 'right', value: (e) => (Number(e.interest) ? money(e.interest) : '') },
+    { key: 'f', label: 'Fee charged', align: 'right', value: (e) => (Number(e.fee) ? money(e.fee) : '') },
     { key: 'r', label: 'Receipt', value: (e) => e.receipt_no ?? '' },
     { key: 'n', label: 'Note', value: (e) => e.note ?? (e.batch_ref ? `Upload ${e.batch_ref}` : '') },
     { key: 'by', label: 'By', value: (e) => e.created_by },
-    { key: 'x', label: '', value: (e) => (e.kind === 'PAYMENT' && !e.reversed_by ? <Button size="small" color="error" onClick={() => setReversing(e)}>Reverse</Button> : null) },
+    { key: 'x', label: '', value: (e) => ((e.kind === 'PAYMENT' || e.kind === 'FEE') && !e.reversed_by ? <Button size="small" color="error" onClick={() => setReversing(e)}>Reverse</Button> : null) },
   ]
 
   return (
@@ -161,10 +167,11 @@ function LoanPanel({ id }: { id: number }) {
       </Stack>
       <Stack direction="row" spacing={3} useFlexGap sx={{ flexWrap: 'wrap', mb: 2 }}>
         <Figure label="Amount granted" value={money(l.amount)} />
-        <Figure label="Balance" value={money(l.balance)} />
+        <Figure label="Principal balance" value={money(l.balance)} />
         <Figure label="Status" value={l.paid_off_on ? `Paid off ${l.paid_off_on}` : statusWord(l.status)} />
         <Figure label="Last payment" value={l.last_payment_on ? `${l.last_payment_on} · ${money(l.last_payment_amount)}` : 'None'} />
-        {fg && <Figure label="Past due" value={fg.pastDue > 0 ? `${money(fg.pastDue)} · ${fg.daysPastDue} days` : 'None'} tone={fg.pastDue > 0 ? 'error' : undefined} />}
+        {fg && <Figure label="Principal past due" value={fg.pastDue > 0 ? `${money(fg.pastDue)} · ${fg.daysPastDue} days` : 'None'} tone={fg.pastDue > 0 ? 'error' : undefined} />}
+        {fg && <Figure label="Unpaid interest and fees" value={fg.unpaidCharges > 0 ? money(fg.unpaidCharges) : 'None'} tone={fg.unpaidCharges > 0 ? 'error' : undefined} />}
         {fg && <Figure label="Next due" value={fg.nextDue ? `${fg.nextDue} · ${money(fg.nextAmount)}` : 'None left'} />}
         {fg && <Figure label="Instalments unpaid" value={`${fg.unpaid} of ${fg.instalments}`} />}
       </Stack>
@@ -175,7 +182,7 @@ function LoanPanel({ id }: { id: number }) {
         <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
           <TextField label="Paid on" type="date" value={pay.paidOn} onChange={(e) => setPay({ ...pay, paidOn: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} sx={{ width: 160 }} />
           <TextField label="Principal" value={pay.principal} onChange={(e) => setPay({ ...pay, principal: e.target.value })} sx={{ width: 140 }} />
-          <TextField label="Interest" value={pay.interest} onChange={(e) => setPay({ ...pay, interest: e.target.value })} sx={{ width: 130 }} />
+          <TextField label="Interest and fees" value={pay.interest} onChange={(e) => setPay({ ...pay, interest: e.target.value })} sx={{ width: 150 }} />
           <TextField label="Receipt no." value={pay.receiptNo} onChange={(e) => setPay({ ...pay, receiptNo: e.target.value })} sx={{ width: 150 }} />
           <TextField label="Note" value={pay.note} onChange={(e) => setPay({ ...pay, note: e.target.value })} sx={{ width: 200 }} />
           <Button variant="contained" disabled={paying.isPending || amount(pay.principal) + amount(pay.interest) <= 0 || !pay.paidOn} onClick={() => paying.mutate()}>Record</Button>
@@ -187,6 +194,7 @@ function LoanPanel({ id }: { id: number }) {
         <Tabs value={part} onChange={(_, v: typeof part) => setPart(v)} sx={{ flex: 1 }}>
           <Tab value="entries" label={`Entries (${l.entries.length})`} /><Tab value="schedule" label={`Schedule (${l.schedule.length})`} /><Tab value="status" label="Status changes" />
         </Tabs>
+        {part === 'entries' && !l.paid_off_on && <Button onClick={() => setFee({ on: today(), amount: '', note: '' })}>Add a fee or penalty</Button>}
         {part === 'schedule' && <Button onClick={() => setScheduleOpen(true)}>{l.schedule.length ? 'Replace the schedule' : 'Paste the schedule'}</Button>}
         {part === 'status' && <Button onClick={() => { setNewStatus(l.status === null ? 'Written off' : 'Current'); setStatusOn(today()); setStatusOpen(true) }}>Change the status</Button>}
       </Stack>
@@ -197,8 +205,16 @@ function LoanPanel({ id }: { id: number }) {
         { key: 'r', label: 'Reason', value: (s) => s.reason }, { key: 'b', label: 'By', value: (s) => s.created_by },
       ]} />}
 
-      <ReasonDialog open={!!reversing} title="Reverse the payment?" confirm="Reverse"
-        intro={reversing ? `The payment of ${money(-reversing.principal)} principal and ${money(reversing.interest)} interest on ${reversing.entry_on}${reversing.receipt_no ? ` (receipt ${reversing.receipt_no})` : ''} is undone by an entry of the opposite amount. The payment stays on record.` : ''}
+      {fee && <ReasonDialog open title="Add a fee or penalty" confirm="Add" optional intro="As your own system charged it. It is owed until a payment covers it, and the file for the CIC includes it."
+        canSubmit={!!fee.on && amount(fee.amount) > 0} busy={charging.isPending} onCancel={() => setFee(null)} onConfirm={() => charging.mutate()}>
+        <Stack direction="row" spacing={1.5} sx={{ mb: 2 }}>
+          <TextField label="Charged on" type="date" value={fee.on} onChange={(e) => setFee({ ...fee, on: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} sx={{ width: 170 }} />
+          <TextField label="Amount" value={fee.amount} onChange={(e) => setFee({ ...fee, amount: e.target.value })} sx={{ width: 150 }} />
+          <TextField label="Note" value={fee.note} onChange={(e) => setFee({ ...fee, note: e.target.value })} sx={{ flex: 1 }} />
+        </Stack>
+      </ReasonDialog>}
+      <ReasonDialog open={!!reversing} title={reversing?.kind === 'FEE' ? 'Reverse the fee?' : 'Reverse the payment?'} confirm="Reverse"
+        intro={reversing?.kind === 'FEE' ? `The fee of ${money(reversing.fee)} on ${reversing.entry_on} is undone by an entry of the opposite amount. The fee stays on record.` : reversing ? `The payment of ${money(-reversing.principal)} principal and ${money(reversing.interest)} interest and fees on ${reversing.entry_on}${reversing.receipt_no ? ` (receipt ${reversing.receipt_no})` : ''} is undone by an entry of the opposite amount. The payment stays on record.` : ''}
         busy={reverse.isPending} onCancel={() => setReversing(null)} onConfirm={(r) => reverse.mutate(r)} />
       <ReasonDialog open={statusOpen} title="Change the status" confirm="Change" intro="The file as at any later cut-off carries the new status."
         busy={status.isPending} onCancel={() => setStatusOpen(false)} onConfirm={(r) => status.mutate(r)}>

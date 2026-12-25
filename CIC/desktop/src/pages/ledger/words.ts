@@ -8,6 +8,6 @@ export const modeWord = (m: number) => MODES.find(([c]) => c === String(m))?.[1]
 
 export const statusWord = (s: number | null | undefined) => (s === 13 ? 'Written off' : s === 14 ? 'In litigation' : 'Current')
 
-export const KIND: Record<string, string> = { RELEASE: 'Released', OPENING: 'Paid before the ledger', PAYMENT: 'Payment', REVERSAL: 'Reversal' }
+export const KIND: Record<string, string> = { RELEASE: 'Released', OPENING: 'Paid before the ledger', PAYMENT: 'Payment', FEE: 'Fee', REVERSAL: 'Reversal' }
 
 export const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)

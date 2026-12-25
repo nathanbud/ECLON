@@ -184,7 +184,7 @@ class CsdfTest {
     private static Loan withStatus(int mode, Integer status, Standing s, LocalDate closedOn) {
         Loan l = loan(mode, 15);
         return new Loan(l.branch(), l.clientId(), l.typeCode(), l.refNo(), l.cicType(), l.amount(), l.released(), l.matures(), l.lastPayment(), l.paymentMode(),
-            closedOn == null ? l.balance() : BigDecimal.ZERO, status, new BigDecimal("2800.40"), closedOn, s);
+            closedOn == null ? l.balance() : BigDecimal.ZERO, status, new BigDecimal("2800.40"), closedOn, s, null);
     }
 
     @Test
@@ -204,6 +204,20 @@ class CsdfTest {
         assertEquals("7500", r.get("AH"), "overdue amount");
         assertEquals("2", r.get("AI"), "31 to 60 days");
         assertEquals("", r.get("P"), "not closed");
+    }
+
+    @Test
+    void unpaidInterestAndFeesAreAddedToTheBalanceAndTheOverdueAmount() {
+        for (int mode : new int[] {4, 9}) {
+            Loan l = withStatus(mode, 12, LATE, null);
+            Loan charged = new Loan(l.branch(), l.clientId(), l.typeCode(), l.refNo(), l.cicType(), l.amount(), l.released(), l.matures(), l.lastPayment(), l.paymentMode(), l.balance(),
+                l.status(), l.lastPaymentAmount(), null, LATE, new BigDecimal("900.60"));
+            Rec r = Csdf1.contract(charged, P, CUT);
+            assertEquals("31024", r.get(mode == 4 ? "AF" : "W"), "30,123.50 and 900.60, centavos dropped after adding");
+            assertEquals("8400", r.get(mode == 4 ? "AH" : "X"), "7,500 and 900.60");
+            Standing current = new Standing(24, new BigDecimal("2800"), LocalDate.of(2024, 4, 1), null, null, 12, 0, BigDecimal.ZERO, 0);
+            assertEquals("0", Csdf1.contract(charged.with(current), P, CUT).get(mode == 4 ? "AH" : "X"), "nothing past due: a fee alone does not make it so");
+        }
     }
 
     @Test

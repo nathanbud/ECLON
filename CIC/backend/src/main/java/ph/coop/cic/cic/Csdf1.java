@@ -31,7 +31,7 @@ public final class Csdf1 {
         "Installment contract: payment method (Y) is empty (the books do not say how each member pays). The schedule columns, overdue days bucket (AI) and status (J) follow the November 2025 file's rules (96 to 99% the same when aged to the same day). The last instalment's due date (AC) is sent even when it is the maturity date, as in that file; the CIC's manual says it should be before it",
         "Non-installment contract: amount, dates, last payment, outstanding balance (W), overdue amount (X) and status (J) are filled; the rest of the record is empty",
         "Paid-off loans are sent once, in the first submission after they were paid, with phase CL and the date paid off (P). The CIC has another phase, CA, for a loan paid off before its maturity, which is not used; whether the CIC wants status DS for one that had been past due is not confirmed",
-        "Outstanding balance (CI column AF, CN column W) and overdue amount (CI column AH, CN column X) are principal only. The CIC's manual (version 1.6) says both include the interest and fees charged so far; this app does not have those figures yet",
+        "Outstanding balance (CI column AF, CN column W) and overdue amount (CI column AH, CN column X) are the principal plus the interest and fees charged and not paid. Interest that is running but not yet due is not counted",
         "Lump-sum loans are sent as non-installment type 46, as in the November 2025 file. In the CIC's list 46 is a SWAP loan; ask the CIC which type to use",
         "The November 2025 file took balances at 31 December 2024 but counted lateness up to the day it was made (30 November 2025); this build counts both at the cut-off date",
         "The CIC contract type of each loan comes from the import file (column cic_contract_type), as the cooperative maps its loan types; in the cooperative's own system loan type 49 (Co-maker loan) was mapped to 23 but reported as 29 in the November 2025 file; confirm which is right");
@@ -47,13 +47,27 @@ public final class Csdf1 {
                    String philHealth, String pagibig, String cell, String street, String barangay, String city, String province, String provStreet, String provBarangay, String provCity,
                    String provProvince, String employer, String spouseFirst, String spouseLast, String spouseMiddle, int beneficiaries) {}
 
-    /** A loan outstanding at the cut-off date. {@code cicType} is the CIC contract type the import file gives the loan (null when it has none). */
+    /**
+     * A loan outstanding at the cut-off date. {@code cicType} is the CIC contract type the import file gives the loan (null when it has none); {@code balance} is principal and
+     * {@code charges} the interest and fees charged and not paid (null when not known).
+     */
     record Loan(int branch, int clientId, int typeCode, long refNo, Integer cicType, BigDecimal amount, LocalDate released, LocalDate matures, LocalDate lastPayment, int paymentMode,
-                BigDecimal balance, Integer status, BigDecimal lastPaymentAmount, LocalDate closedOn, Standing standing) {
+                BigDecimal balance, Integer status, BigDecimal lastPaymentAmount, LocalDate closedOn, Standing standing, BigDecimal charges) {
         /** A loan with no status, last payment amount, pay-off date or schedule read. */
         Loan(int branch, int clientId, int typeCode, long refNo, Integer cicType, BigDecimal amount, LocalDate released, LocalDate matures, LocalDate lastPayment, int paymentMode,
              BigDecimal balance) {
-            this(branch, clientId, typeCode, refNo, cicType, amount, released, matures, lastPayment, paymentMode, balance, null, null, null, null);
+            this(branch, clientId, typeCode, refNo, cicType, amount, released, matures, lastPayment, paymentMode, balance, null, null, null, null, null);
+        }
+
+        /** What the CIC calls the outstanding balance: principal, interest and fees. */
+        BigDecimal owed() { return charges == null || closed() ? balance : balance.add(charges); }
+
+        /** What the CIC calls the overdue amount: the principal past due with the interest and fees; none when no principal is past due. Null when it is not known. */
+        BigDecimal pastDue() {
+            if (closed()) return BigDecimal.ZERO;
+            if (standing == null) return null;
+            BigDecimal principal = standing.pastDuePrincipal();
+            return charges == null || principal.signum() == 0 ? principal : principal.add(charges);
         }
 
         boolean lumpSum() { return paymentMode == LUMP_SUM_MODE; }
@@ -61,7 +75,7 @@ public final class Csdf1 {
         boolean closed() { return closedOn != null; }
 
         Loan with(Standing s) {
-            return new Loan(branch, clientId, typeCode, refNo, cicType, amount, released, matures, lastPayment, paymentMode, balance, status, lastPaymentAmount, closedOn, s);
+            return new Loan(branch, clientId, typeCode, refNo, cicType, amount, released, matures, lastPayment, paymentMode, balance, status, lastPaymentAmount, closedOn, s, charges);
         }
     }
 
@@ -221,20 +235,19 @@ public final class Csdf1 {
             .set("Q", l.lastPayment() != null && l.lastPayment().equals(l.released()) ? "" : Csdf.date(l.lastPayment()))
             .set("T", whole(l.amount()));
         Standing s = l.standing();
-        BigDecimal pastDue = l.closed() ? BigDecimal.ZERO : s == null ? null : s.pastDuePrincipal();
         if (cn) {
-            r.set("U", "NA").set("V", "32").set("W", whole(l.balance())).set("X", whole(pastDue)).set("Y", whole(l.amount()));
+            r.set("U", "NA").set("V", "32").set("W", whole(l.owed())).set("X", whole(l.pastDue())).set("Y", whole(l.amount()));
             return r;
         }
         r.set("V", "NA").set("W", "32").set("X", periodicity(l.paymentMode()))
-            .set("AB", l.lastPaymentAmount() == null ? "0" : whole(l.lastPaymentAmount())).set("AH", whole(pastDue));
+            .set("AB", l.lastPaymentAmount() == null ? "0" : whole(l.lastPaymentAmount())).set("AH", whole(l.pastDue()));
         if (s != null) {
             r.set("U", Integer.toString(s.instalments())).set("Z", whole(monthly(l))).set("AA", Csdf.date(s.firstDue()));
             if (!l.closed()) r.set("AC", Csdf.date(s.nextDue())).set("AD", whole(s.nextAmount()));
         }
         // the outstanding number (AE) and balance (AF) are left empty for a closed contract, as the CIC's manual says
         if (l.closed()) return r.set("AG", "0").set("AI", "0");
-        r.set("AF", whole(l.balance()));
+        r.set("AF", whole(l.owed()));
         if (s != null) r.set("AE", Integer.toString(s.unpaid())).set("AG", Integer.toString(s.overdue())).set("AI", overdueBucket(s.daysPastDue()));
         return r;
     }

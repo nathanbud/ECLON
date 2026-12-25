@@ -103,14 +103,18 @@ public class Ledger {
     /** When the balance last reached zero by the date (null when it is not zero then). */
     public LocalDate paidOffOn(long loanId, LocalDate on) {
         if (balanceAt(loanId, on).signum() != 0) return null;
-        Date d = jdbc.queryForObject("SELECT MAX(entry_on) FROM cic_loan_entry WHERE loan_id = ? AND entry_on <= ?", Date.class, loanId, Date.valueOf(on));
+        Date d = jdbc.queryForObject("SELECT MAX(entry_on) FROM cic_loan_entry WHERE loan_id = ? AND entry_on <= ? AND principal <> 0", Date.class, loanId, Date.valueOf(on));
         return d == null ? null : d.toLocalDate();
     }
 
     public LoanStanding.Figures figures(Map<String, Object> loan, LocalDate on) {
         long id = ((Number) loan.get("id")).longValue();
         BigDecimal paid = ((BigDecimal) loan.get("amount")).subtract(balanceAt(id, on));
-        return LoanStanding.at(schedule(id), paid, on);
+        LoanStanding.Charges charges = jdbc.queryForObject("""
+                SELECT COALESCE(SUM(-principal) FILTER (WHERE kind = 'OPENING'), 0), COALESCE(SUM(interest), 0), COALESCE(SUM(fee), 0)
+                FROM cic_loan_entry WHERE loan_id = ? AND entry_on <= ?
+                """, (rs, i) -> new LoanStanding.Charges(rs.getBigDecimal(1), rs.getBigDecimal(2), rs.getBigDecimal(3)), id, Date.valueOf(on));
+        return LoanStanding.at(schedule(id), paid, on, charges);
     }
 
     // ---- writing ----------------------------------------------------------------------------------------------------
@@ -154,11 +158,28 @@ public class Ledger {
         return insertEntry(loanId, paidOn, "PAYMENT", principal.negate(), interest, r, null, note, uploadRef, user);
     }
 
+    /** A fee or penalty charged on an open loan, as the cooperative's own system worked it out. It is owed until paid (in the interest and fees of a payment). */
+    public long charge(long loanId, LocalDate on, BigDecimal amount, String note, String user) {
+        Map<String, Object> l = loan(loanId);
+        String contract = contractNo(l);
+        if (amount == null || amount.signum() <= 0 || amount.scale() > 2) throw bad("Loan " + contract + ": the fee is above zero, with at most two decimals. Nothing was saved.");
+        if (note != null && note.length() > 500) throw bad("The note can be at most 500 characters. Nothing was saved.");
+        if (on.isBefore(((Date) l.get("released_on")).toLocalDate())) throw bad("Loan " + contract + " was released on " + l.get("released_on") + "; a fee cannot come before it. Nothing was saved.");
+        requireOpen(on, "The fee on loan " + contract);
+        if (balanceAt(loanId, on).signum() == 0) throw conflict("Loan " + contract + " is paid off on " + on + ", so no fee can be added to it. Nothing was saved.");
+        return insertEntry(loanId, on, "FEE", BigDecimal.ZERO, BigDecimal.ZERO, amount, null, null, note, null, user);
+    }
+
     long insertEntry(long loanId, LocalDate on, String kind, BigDecimal principal, BigDecimal interest, String receipt, Long reverses, String note, String uploadRef, String user) {
+        return insertEntry(loanId, on, kind, principal, interest, BigDecimal.ZERO, receipt, reverses, note, uploadRef, user);
+    }
+
+    long insertEntry(long loanId, LocalDate on, String kind, BigDecimal principal, BigDecimal interest, BigDecimal fee, String receipt, Long reverses, String note, String uploadRef,
+                     String user) {
         return jdbc.queryForObject("""
-                INSERT INTO cic_loan_entry (loan_id, entry_on, kind, principal, interest, receipt_no, reverses_id, note, batch_ref, created_by, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
-                """, Long.class, loanId, Date.valueOf(on), kind, principal, interest, receipt, reverses, note == null || note.isBlank() ? null : note.trim(), uploadRef, user,
+                INSERT INTO cic_loan_entry (loan_id, entry_on, kind, principal, interest, fee, receipt_no, reverses_id, note, batch_ref, created_by, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+                """, Long.class, loanId, Date.valueOf(on), kind, principal, interest, fee, receipt, reverses, note == null || note.isBlank() ? null : note.trim(), uploadRef, user,
             Timestamp.valueOf(LocalDateTime.now()));
     }
 

@@ -36,7 +36,7 @@ class CicValidatorTest {
 
     private static Loan loan(Integer cic, int mode) {
         return new Loan(1, 100523, 21, 4321, cic, new BigDecimal("50000"), LocalDate.of(2024, 3, 1), LocalDate.of(2026, 3, 1), LocalDate.of(2024, 12, 15), mode, new BigDecimal("30000"), null, null, null,
-            new Standing(24, new BigDecimal("2800"), LocalDate.of(2024, 4, 1), LocalDate.of(2025, 1, 1), new BigDecimal("2800"), 15, 0, BigDecimal.ZERO, 0));
+            new Standing(24, new BigDecimal("2800"), LocalDate.of(2024, 4, 1), LocalDate.of(2025, 1, 1), new BigDecimal("2800"), 15, 0, BigDecimal.ZERO, 0), null);
     }
 
     @Test

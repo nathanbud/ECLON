@@ -50,7 +50,7 @@ public class LoanHistory {
         Timestamp now = Timestamp.valueOf(LocalDateTime.now());
         List<Object[]> rows = new ArrayList<>();
         for (Map<String, Object> l : jdbc.queryForList("""
-                SELECT branch, member_no, loan_type, loan_type_name, reference_no, amount, balance, past_due_principal, days_past_due, status, paid_off_on
+                SELECT branch, member_no, loan_type, loan_type_name, reference_no, amount, balance, past_due_principal, days_past_due, status, paid_off_on, unpaid_charges
                 FROM cic_import_loan WHERE import_id = ? ORDER BY branch, member_no, loan_type, reference_no
                 """, b.get("import_id"))) {
             int branch = ((Number) l.get("branch")).intValue();
@@ -58,12 +58,12 @@ public class LoanHistory {
             if (!carried.remove(contract)) continue;
             boolean closed = ((java.math.BigDecimal) l.get("balance")).signum() == 0;
             rows.add(new Object[] {batchId, contract, b.get("cut_off_date"), branch, l.get("member_no"), l.get("loan_type"), l.get("loan_type_name"), l.get("reference_no"),
-                l.get("amount"), l.get("balance"), l.get("past_due_principal"), l.get("days_past_due"), l.get("status"), l.get("paid_off_on"), closed ? CLOSED : OPEN, now});
+                l.get("amount"), l.get("balance"), l.get("past_due_principal"), l.get("days_past_due"), l.get("status"), l.get("paid_off_on"), closed ? CLOSED : OPEN, now, l.get("unpaid_charges")});
         }
         jdbc.batchUpdate("""
                 INSERT INTO cic_loan_history (batch_id, contract_no, cut_off_date, branch, member_no, loan_type, loan_type_name, reference_no, amount, balance,
-                                              past_due_principal, days_past_due, status, paid_off_on, standing, recorded_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                              past_due_principal, days_past_due, status, paid_off_on, standing, recorded_at, unpaid_charges)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, rows);
         return rows.size();
     }

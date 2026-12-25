@@ -69,7 +69,8 @@ public final class Columns {
         new Col("unpaid_instalments", Kind.WHOLE, false, "Instalments not yet paid"),
         new Col("overdue_instalments", Kind.WHOLE, false, "Instalments due and not paid"),
         new Col("past_due_principal", Kind.MONEY, false, "Principal due and not paid at the cut-off"),
-        new Col("days_past_due", Kind.WHOLE, false, "Days the oldest unpaid instalment is late at the cut-off"));
+        new Col("days_past_due", Kind.WHOLE, false, "Days the oldest unpaid instalment is late at the cut-off"),
+        new Col("unpaid_charges", Kind.MONEY, false, "Interest, penalties and other fees charged and not paid at the cut-off; the CIC's balance and overdue amount include them"));
 
     /** "Member No", "member-no" and "MEMBER_NO" are the same header. */
     public static String key(String header) {

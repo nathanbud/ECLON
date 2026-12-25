@@ -25,7 +25,7 @@ const TOPICS: { id: string; title: string; intro?: string; items: { title: strin
     id: 'doc-month', title: 'Each month', intro: 'A CIC officer or an administrator does this from the last day of the month. The file is due at the CIC by the 10th of the next month. The Dashboard always shows the next step.',
     items: [
       { title: 'Prepare the data', to: 'imports',
-        text: <>In Data imports, download the <b>Import template (.xlsx)</b>. Fill its Borrowers and Loans sheets from your own system, with the balances as at the cut-off date, usually the last day of the month. Include loans paid off since the last submission, with the date they were paid off. The Columns sheet says what each column holds. For every borrower the CIC needs an age of 18 to 100, an address, a contact number and a TIN, SSS or GSIS number. The spouse and civil status are not required.</> },
+        text: <>In Data imports, download the <b>Import template (.xlsx)</b>. Fill its Borrowers and Loans sheets from your own system, with the balances as at the cut-off date, usually the last day of the month. The balance is principal only; put the interest, penalties and fees charged and not yet paid in <b>unpaid_charges</b>. The app adds the two for the CIC. Include loans paid off since the last submission, with the date they were paid off. The Columns sheet says what each column holds. For every borrower the CIC needs an age of 18 to 100, an address, a contact number and a TIN, SSS or GSIS number. The spouse and civil status are not required.</> },
       { title: 'Import it',
         text: <>Choose the cut-off date and the workbook (or the two CSV files), then <b>Import</b>. A file is taken whole or not at all: if rows are wrong they are listed, and nothing is saved. Correct them and import again.</> },
       { title: 'Make a submission', to: 'batches',
@@ -69,7 +69,7 @@ const TOPICS: { id: string; title: string; intro?: string; items: { title: strin
       { title: 'Start it once',
         text: <>An administrator opens an import in Data imports and chooses <b>Start the loan ledger from this import</b>. It starts only once, so choose an import you have checked. Then upload the loans&apos; schedules under Uploads: without its schedule a loan is an error in the submission, because the app cannot tell whether it is past due.</> },
       { title: 'Enter the month', to: 'ledger',
-        text: <>Add new members and loans with their schedules, and record payments one by one or under Uploads. A wrong payment is reversed, never erased.</> },
+        text: <>Add new members and loans with their schedules, and record payments one by one or under Uploads. A wrong payment is reversed, never erased. The app works out unpaid interest from the schedule and the payments. Penalties and other fees it cannot know: add each one on the loan with <b>Add a fee or penalty</b>, including those still unpaid when the ledger was started.</> },
       { title: 'Make the submission', to: 'batches',
         text: <>Skip the first two steps of &ldquo;Each month&rdquo; and go on with Make a submission. <b>Generate records</b> takes the loans from the ledger as at the cut-off date, so a payment dated after it is left for the next submission. If you record something afterwards, choose <b>Generate again</b>. An import you uploaded for the same date is used instead of the ledger.</> },
     ],

@@ -119,6 +119,34 @@ class LedgerTest {
     }
 
     @Test
+    void aFeeIsOwedUntilPaidAndGoesInTheFile() throws Exception {
+        ledger.start(new LedgerController.Start(importSamples()), admin);
+        long l = loanId(21, 4321);
+        ledger.schedule(l, new LedgerController.ScheduleIn(schedule4321(), null), officer);
+        // 19,876.50 of principal paid when the ledger started covers 9 instalments (to December 1), so no interest is owed: only the fee
+        ledger.fee(l, new LedgerController.FeeIn("2025-12-02", new BigDecimal("150.00"), "late payment"), officer);
+        assertEquals("150.00", charges(l));
+        assertThrows(ResponseStatusException.class, () -> ledger.fee(l, new LedgerController.FeeIn("2025-11-02", new BigDecimal("1"), null), officer), "before the start");
+        assertThrows(ResponseStatusException.class, () -> ledger.fee(l, new LedgerController.FeeIn("2025-12-02", BigDecimal.ZERO, null), officer));
+        ledger.pay(l, new LedgerController.PaymentIn("2025-12-03", null, new BigDecimal("60.00"), "OR-1", null), officer);
+        assertEquals("90.00", charges(l));
+        long made = ((Number) ((Map<?, ?>) ledger.snapshot(new LedgerController.SnapshotIn("2025-12-31", null), officer).get("import")).get("id")).longValue();
+        assertEquals(0, new BigDecimal("90").compareTo(jdbc.queryForObject("SELECT unpaid_charges FROM cic_import_loan WHERE import_id = ? AND reference_no = 4321", BigDecimal.class, made)));
+        long fee = jdbc.queryForObject("SELECT id FROM cic_loan_entry WHERE loan_id = ? AND kind = 'FEE'", Long.class, l);
+        ledger.reverse(fee, new LedgerController.Reason("waived"), officer);
+        assertEquals("0.00", charges(l));
+        // paying a leftover charge after the principal does not move the date the loan was paid off
+        ledger.pay(l, new LedgerController.PaymentIn("2025-12-10", new BigDecimal("30123.50"), null, "OR-2", null), officer);
+        ledger.pay(l, new LedgerController.PaymentIn("2025-12-12", null, new BigDecimal("5.00"), "OR-3", null), officer);
+        assertEquals("2025-12-10", ledger.loan(l, "2025-12-31").get("paid_off_on"));
+        assertThrows(ResponseStatusException.class, () -> ledger.fee(l, new LedgerController.FeeIn("2025-12-13", BigDecimal.TEN, null), officer), "paid off");
+    }
+
+    private String charges(long loan) {
+        return ((LoanStanding.Figures) ledger.loan(loan, "2025-12-31").get("figures")).unpaidCharges().toPlainString();
+    }
+
+    @Test
     void generatingTakesTheLedgerAsItStands() throws Exception {
         ledger.start(new LedgerController.Start(importSamples()), admin);
         long l = loanId(21, 4321);

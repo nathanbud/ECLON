@@ -35,8 +35,9 @@ const LOAN_COLUMNS: Column<MemberLoan>[] = [
   { key: 'mat', label: 'Matures', value: (l) => l.matures_on ?? '' },
   { key: 'mode', label: 'Pays', value: (l) => MODE[l.payment_mode] ?? l.payment_mode },
   { key: 'amt', label: 'Amount', align: 'right', value: (l) => money(l.amount) },
-  { key: 'bal', label: 'Balance', align: 'right', value: (l) => money(l.balance) },
-  { key: 'pd', label: 'Past due', align: 'right', value: (l) => ((l.past_due_principal ?? 0) > 0 ? money(l.past_due_principal) : '') },
+  { key: 'bal', label: 'Principal balance', align: 'right', value: (l) => money(l.balance) },
+  { key: 'pd', label: 'Principal past due', align: 'right', value: (l) => ((l.past_due_principal ?? 0) > 0 ? money(l.past_due_principal) : '') },
+  { key: 'uc', label: 'Unpaid interest and fees', align: 'right', value: (l) => ((l.unpaid_charges ?? 0) > 0 ? money(l.unpaid_charges) : '') },
   { key: 'state', label: 'Standing', value: (l) => loanState(l) },
   { key: 'sent', label: 'Last sent to the CIC', value: (l) => (l.last_sent
     ? <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
@@ -49,8 +50,9 @@ const LOAN_COLUMNS: Column<MemberLoan>[] = [
 const HISTORY_COLUMNS: Column<LoanSent>[] = [
   { key: 'cut', label: 'Cut-off', value: (h) => h.cut_off_date },
   { key: 'ref', label: 'Submission', value: (h) => h.ref },
-  { key: 'bal', label: 'Balance', align: 'right', value: (h) => money(h.balance) },
-  { key: 'pd', label: 'Past due', align: 'right', value: (h) => ((h.past_due_principal ?? 0) > 0 ? money(h.past_due_principal) : '') },
+  { key: 'bal', label: 'Principal balance', align: 'right', value: (h) => money(h.balance) },
+  { key: 'pd', label: 'Principal past due', align: 'right', value: (h) => ((h.past_due_principal ?? 0) > 0 ? money(h.past_due_principal) : '') },
+  { key: 'uc', label: 'Unpaid interest and fees', align: 'right', value: (h) => ((h.unpaid_charges ?? 0) > 0 ? money(h.unpaid_charges) : '') },
   { key: 'dpd', label: 'Days past due', align: 'right', value: (h) => ((h.days_past_due ?? 0) > 0 ? h.days_past_due : '') },
   { key: 'st', label: 'Sent as', value: (h) => (h.standing === 'CLOSED' ? `Closed${h.paid_off_on ? `, paid off ${h.paid_off_on}` : ''}`
     : h.status === 13 ? 'Open, written off' : h.status === 14 ? 'Open, in litigation' : 'Open') },

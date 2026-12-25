@@ -31,7 +31,7 @@ public final class ImportParser {
     public record Loan(int row, int branch, int memberNo, int loanType, String loanTypeName, long referenceNo, Integer cicContractType, BigDecimal amount, LocalDate releasedOn,
                        LocalDate maturesOn, int paymentMode, BigDecimal balance, Integer status, LocalDate lastPaymentOn, BigDecimal lastPaymentAmount, LocalDate paidOffOn,
                        Integer instalments, BigDecimal instalmentAmount, LocalDate firstDueOn, LocalDate nextDueOn, BigDecimal nextDueAmount, Integer unpaidInstalments,
-                       Integer overdueInstalments, BigDecimal pastDuePrincipal, Integer daysPastDue) {
+                       Integer overdueInstalments, BigDecimal pastDuePrincipal, Integer daysPastDue, BigDecimal unpaidCharges) {
         boolean open() { return balance.signum() > 0; }
     }
 
@@ -281,7 +281,7 @@ public final class ImportParser {
         Integer status = status(c.text("status"));
         if (status != null && status == -1) c.fail("status '" + c.text("status") + "' must be empty, Current, Written off or Litigation");
         BigDecimal lastAmount = c.money("last_payment_amount", false), instalment = c.money("instalment_amount", false), nextAmount = c.money("next_due_amount", false);
-        BigDecimal pastDue = c.money("past_due_principal", false);
+        BigDecimal pastDue = c.money("past_due_principal", false), charges = c.money("unpaid_charges", false);
         LocalDate firstDue = c.date("first_due_on", false), nextDue = c.date("next_due_on", false);
         Long count = c.whole("instalments", false, 9999), unpaid = c.whole("unpaid_instalments", false, 9999), overdue = c.whole("overdue_instalments", false, 9999);
         Long days = c.whole("days_past_due", false, 99_999);
@@ -293,7 +293,7 @@ public final class ImportParser {
         if (c.bad) return null;
         return new Loan(r.number(), branch.intValue(), member.intValue(), type.intValue(), c.text("loan_type_name"), ref, cic == null ? null : cic.intValue(), amount, released,
             matures, mode, balance, status, lastPay, lastAmount, paidOff, count == null ? null : count.intValue(), instalment, firstDue, nextDue, nextAmount,
-            unpaid == null ? null : unpaid.intValue(), overdue == null ? null : overdue.intValue(), pastDue, days == null ? null : days.intValue());
+            unpaid == null ? null : unpaid.intValue(), overdue == null ? null : overdue.intValue(), pastDue, days == null ? null : days.intValue(), charges);
     }
 
     static Map<String, Object> summary(Result r) {

@@ -108,7 +108,7 @@ public class MemberController {
         // what the CIC was told about each of the member's loans, batch by batch (written when a batch reaches Generate File), newest first
         Map<String, List<Map<String, Object>>> told = new LinkedHashMap<>();
         for (Map<String, Object> h : jdbc.queryForList("""
-                SELECT h.contract_no, h.cut_off_date, b.ref, h.balance, h.past_due_principal, h.days_past_due, h.status, h.paid_off_on, h.standing,
+                SELECT h.contract_no, h.cut_off_date, b.ref, h.balance, h.past_due_principal, h.unpaid_charges, h.days_past_due, h.status, h.paid_off_on, h.standing,
                        h.loan_type, h.loan_type_name, h.reference_no, h.amount
                 FROM cic_loan_history h JOIN cic_batch b ON b.id = h.batch_id
                 WHERE h.branch = ? AND h.member_no = ? AND h.cut_off_date <= ?

@@ -37,7 +37,7 @@ class CicSource {
     private static final String LOAN_COLUMNS = """
             SELECT branch, member_no, loan_type, reference_no, cic_contract_type, amount, released_on, matures_on, last_payment_on, payment_mode, balance, status,
                    last_payment_amount, paid_off_on, instalments, instalment_amount, first_due_on, next_due_on, next_due_amount, unpaid_instalments, overdue_instalments,
-                   past_due_principal, days_past_due
+                   past_due_principal, days_past_due, unpaid_charges
             FROM cic_import_loan WHERE import_id = ?
             """;
 
@@ -72,7 +72,7 @@ class CicSource {
         return new Loan(rs.getInt("branch"), rs.getInt("member_no"), rs.getInt("loan_type"), rs.getLong("reference_no"), integer(rs, "cic_contract_type"),
             rs.getBigDecimal("amount"), localDate(rs.getDate("released_on")), localDate(rs.getDate("matures_on")), localDate(rs.getDate("last_payment_on")),
             rs.getInt("payment_mode"), closed ? BigDecimal.ZERO : rs.getBigDecimal("balance"), integer(rs, "status"), rs.getBigDecimal("last_payment_amount"),
-            closed ? localDate(rs.getDate("paid_off_on")) : null, s);
+            closed ? localDate(rs.getDate("paid_off_on")) : null, s, rs.getBigDecimal("unpaid_charges"));
     }
 
     private static int zero(Integer v) {

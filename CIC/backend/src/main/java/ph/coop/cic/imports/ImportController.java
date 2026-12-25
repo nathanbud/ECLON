@@ -170,12 +170,12 @@ public class ImportController {
         List<Object[]> args = new ArrayList<>(rows.size());
         for (Loan x : rows) args.add(new Object[] {id, x.row(), x.branch(), x.memberNo(), x.loanType(), x.loanTypeName(), x.referenceNo(), x.cicContractType(), x.amount(),
             d(x.releasedOn()), d(x.maturesOn()), x.paymentMode(), x.balance(), x.status(), d(x.lastPaymentOn()), x.lastPaymentAmount(), d(x.paidOffOn()), x.instalments(),
-            x.instalmentAmount(), d(x.firstDueOn()), d(x.nextDueOn()), x.nextDueAmount(), x.unpaidInstalments(), x.overdueInstalments(), x.pastDuePrincipal(), x.daysPastDue()});
+            x.instalmentAmount(), d(x.firstDueOn()), d(x.nextDueOn()), x.nextDueAmount(), x.unpaidInstalments(), x.overdueInstalments(), x.pastDuePrincipal(), x.daysPastDue(), x.unpaidCharges()});
         jdbc.batchUpdate("""
                 INSERT INTO cic_import_loan (import_id, row_no, branch, member_no, loan_type, loan_type_name, reference_no, cic_contract_type, amount, released_on, matures_on,
                   payment_mode, balance, status, last_payment_on, last_payment_amount, paid_off_on, instalments, instalment_amount, first_due_on, next_due_on, next_due_amount,
-                  unpaid_instalments, overdue_instalments, past_due_principal, days_past_due)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                  unpaid_instalments, overdue_instalments, past_due_principal, days_past_due, unpaid_charges)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, args);
     }
 

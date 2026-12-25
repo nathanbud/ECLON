@@ -268,7 +268,7 @@ public class LedgerController {
         out.put("figures", ledger.figures(l, on));
         out.put("schedule", ledger.schedule(id));
         out.put("entries", jdbc.queryForList("""
-                SELECT e.id, e.entry_on, e.kind, e.principal, e.interest, e.receipt_no, e.reverses_id, e.note, e.batch_ref, e.created_by, e.created_at,
+                SELECT e.id, e.entry_on, e.kind, e.principal, e.interest, e.fee, e.receipt_no, e.reverses_id, e.note, e.batch_ref, e.created_by, e.created_at,
                        (SELECT x.id FROM cic_loan_entry x WHERE x.reverses_id = e.id) AS reversed_by
                 FROM cic_loan_entry e WHERE e.loan_id = ? ORDER BY e.entry_on, e.id
                 """, id).stream().map(LedgerController::plain).toList());
@@ -335,7 +335,19 @@ public class LedgerController {
         return loan(id, null);
     }
 
-    /** Undoes a payment by an entry of the opposite sign: on the payment's date while its month is open, otherwise today. */
+    public record FeeIn(String chargedOn, BigDecimal amount, String note) {}
+
+    @PostMapping("/loans/{id}/fees")
+    @Transactional
+    public Map<String, Object> fee(@PathVariable long id, @RequestBody FeeIn in, Authentication auth) {
+        Map<String, Object> l = ledger.loan(id);
+        LocalDate on = date(in.chargedOn(), "The date of the fee");
+        long entry = ledger.charge(id, on, in.amount(), in.note(), auth.getName());
+        AuditLog.write(jdbc, auth.getName(), "ledger.fee", "loan", Ledger.contractNo(l), null, "entry " + entry + ": " + on + ", fee " + in.amount(), null);
+        return loan(id, null);
+    }
+
+    /** Undoes a payment or a fee by an entry of the opposite sign: on its date while its month is open, otherwise today. */
     @PostMapping("/entries/{entryId}/reverse")
     @Transactional
     public Map<String, Object> reverse(@PathVariable long entryId, @RequestBody Reason in, Authentication auth) {
@@ -343,18 +355,18 @@ public class LedgerController {
         List<Map<String, Object>> r = jdbc.queryForList("SELECT * FROM cic_loan_entry WHERE id = ?", entryId);
         if (r.isEmpty()) throw notFound("Entry not found. Nothing was changed.");
         Map<String, Object> e = r.get(0);
-        if (!"PAYMENT".equals(e.get("kind"))) throw conflict("Only a payment can be reversed. A loan's release and opening come from how it was set up. Nothing was changed.");
+        if (!List.of("PAYMENT", "FEE").contains(e.get("kind"))) throw conflict("Only a payment or a fee can be reversed. A loan's release and opening come from how it was set up. Nothing was changed.");
         Integer done = jdbc.queryForObject("SELECT COUNT(*) FROM cic_loan_entry WHERE reverses_id = ?", Integer.class, entryId);
-        if (done != null && done > 0) throw conflict("That payment was already reversed. Nothing was changed.");
+        if (done != null && done > 0) throw conflict("That entry was already reversed. Nothing was changed.");
         long loanId = ((Number) e.get("loan_id")).longValue();
         LocalDate paidOn = ((Date) e.get("entry_on")).toLocalDate();
         LocalDate closed = ledger.closedThrough();
         LocalDate on = closed != null && !paidOn.isAfter(closed) ? LocalDate.now() : paidOn;
         ledger.requireOpen(on, "The reversal");
-        long id = ledger.insertEntry(loanId, on, "REVERSAL", ((BigDecimal) e.get("principal")).negate(), ((BigDecimal) e.get("interest")).negate(), (String) e.get("receipt_no"),
+        long id = ledger.insertEntry(loanId, on, "REVERSAL", ((BigDecimal) e.get("principal")).negate(), ((BigDecimal) e.get("interest")).negate(), ((BigDecimal) e.get("fee")).negate(), (String) e.get("receipt_no"),
             entryId, reason, null, auth.getName());
-        AuditLog.write(jdbc, auth.getName(), "ledger.payment.reversed", "loan", Ledger.contractNo(ledger.loan(loanId)),
-            "entry " + entryId + ": " + paidOn + ", principal " + ((BigDecimal) e.get("principal")).negate() + ", interest " + e.get("interest"), "entry " + id + " on " + on, reason);
+        AuditLog.write(jdbc, auth.getName(), "FEE".equals(e.get("kind")) ? "ledger.fee.reversed" : "ledger.payment.reversed", "loan", Ledger.contractNo(ledger.loan(loanId)),
+            "entry " + entryId + ": " + paidOn + ", principal " + ((BigDecimal) e.get("principal")).negate() + ", interest " + e.get("interest") + ", fee " + e.get("fee"), "entry " + id + " on " + on, reason);
         return loan(loanId, null);
     }
 
@@ -518,7 +530,8 @@ public class LedgerController {
                 l.get("amount"), l.get("released_on"), l.get("matures_on"), l.get("payment_mode"), balance, ledger.statusAt(id, cutOff), lastOn, lastAmount,
                 closed ? Date.valueOf(paid) : null, f == null ? null : f.instalments(), f == null ? null : f.instalment(), f == null ? null : Date.valueOf(f.firstDue()),
                 f == null || closed || f.nextDue() == null ? null : Date.valueOf(f.nextDue()), f == null || closed ? null : f.nextAmount(), f == null ? null : closed ? 0 : f.unpaid(),
-                f == null ? null : closed ? 0 : f.overdue(), f == null ? null : closed ? BigDecimal.ZERO : f.pastDue(), f == null ? null : closed ? 0 : f.daysPastDue()});
+                f == null ? null : closed ? 0 : f.overdue(), f == null ? null : closed ? BigDecimal.ZERO : f.pastDue(), f == null ? null : closed ? 0 : f.daysPastDue(),
+                f == null ? null : closed ? BigDecimal.ZERO : f.unpaidCharges()});
             people.add(List.of(((Number) l.get("branch")).intValue(), ((Number) l.get("member_no")).intValue()));
         }
         if (loanRows.isEmpty()) throw conflict("The ledger has no loan with a balance on " + cutOff + " and none paid off since " + start + ", so there is nothing to send. Nothing was made.");
@@ -545,8 +558,8 @@ public class LedgerController {
         jdbc.batchUpdate("""
                 INSERT INTO cic_import_loan (import_id, row_no, branch, member_no, loan_type, loan_type_name, reference_no, cic_contract_type, amount, released_on, matures_on,
                   payment_mode, balance, status, last_payment_on, last_payment_amount, paid_off_on, instalments, instalment_amount, first_due_on, next_due_on, next_due_amount,
-                  unpaid_instalments, overdue_instalments, past_due_principal, days_past_due)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                  unpaid_instalments, overdue_instalments, past_due_principal, days_past_due, unpaid_charges)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, withId);
         AuditLog.write(jdbc, auth.getName(), "import.created", "import", ref, null,
             "cut-off " + cutOff + ", " + people.size() + " borrowers, " + loanRows.size() + " loans (" + open + " open, " + paidOff + " paid off), from the loan ledger", null);

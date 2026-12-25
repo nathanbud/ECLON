@@ -261,6 +261,10 @@ public class CicController {
         if (orphans > 0) findings.add(new Object[] {id, null, "ERROR", "Borrowers", orphans + " loans belong to a member who is not in the import's borrowers."});
         String missing = missingFromImport(id, cutOff);
         if (missing != null) findings.add(new Object[] {id, null, "WARNING", "Loans", missing});
+        Long noCharges = jdbc.queryForObject("SELECT COUNT(*) FROM cic_import_loan l JOIN cic_batch b ON b.import_id = l.import_id WHERE b.id = ? AND l.balance > 0 AND l.past_due_principal > 0 "
+            + "AND l.unpaid_charges IS NULL", Long.class, id);
+        if (noCharges != null && noCharges > 0) findings.add(new Object[] {id, null, "WARNING", "Interest and fees", noCharges + " past-due loans have no figure for unpaid interest and fees, so "
+            + "only their principal is sent; the CIC wants all of it. Fill the column unpaid_charges in the cooperative's file (0 when there is none) and import it again."});
         for (String u : Csdf1.UNVERIFIED) findings.add(new Object[] {id, null, "WARNING", "Mapping " + Csdf1.VERSION, u});
         jdbc.batchUpdate("INSERT INTO cic_validation (batch_id, record_id, severity, field, message) VALUES (?, ?, ?, ?, ?)", findings);
         jdbc.update("UPDATE cic_batch SET errors = ?, warnings = ?, validated_at = ?, status = 'VALIDATED' WHERE id = ?", errors + (orphans > 0 ? 1 : 0), warnings, Timestamp.valueOf(LocalDateTime.now()), id);

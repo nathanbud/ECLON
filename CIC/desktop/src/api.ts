@@ -62,13 +62,13 @@ export interface MemberLoan {
   loan_type: number; loan_type_name: string | null; reference_no: number; contract_no: string; cic_contract_type: number | null; amount: number; balance: number
   released_on: string; matures_on: string | null; payment_mode: number; status: number | null; last_payment_on: string | null; last_payment_amount: number | null
   paid_off_on: string | null; instalments: number | null; instalment_amount: number | null; next_due_on: string | null; next_due_amount: number | null
-  overdue_instalments: number | null; past_due_principal: number | null; days_past_due: number | null
+  overdue_instalments: number | null; past_due_principal: number | null; days_past_due: number | null; unpaid_charges: number | null
   last_sent: { ref: string; cut_off_date: string; status: 'VALID' | 'WARNING' | 'ERROR'; excluded: number; batch_status: CicStatus } | null
   history: LoanSent[]
 }
 /** What the CIC was told about a loan in one submitted batch (the loan history). */
 export interface LoanSent {
-  contract_no: string; cut_off_date: string; ref: string; balance: number; past_due_principal: number | null; days_past_due: number | null; status: number | null
+  contract_no: string; cut_off_date: string; ref: string; balance: number; past_due_principal: number | null; unpaid_charges: number | null; days_past_due: number | null; status: number | null
   paid_off_on: string | null; standing: 'OPEN' | 'CLOSED'; loan_type: number; loan_type_name: string | null; reference_no: number; amount: number
 }
 export interface MemberBatch {
@@ -168,9 +168,11 @@ export interface LedgerLoanRow {
 export interface Instalment { seq: number; dueOn: string; principal: number; interest: number }
 export interface LedgerFigures {
   instalments: number; instalment: number; firstDue: string; nextDue: string | null; nextAmount: number | null; unpaid: number; overdue: number; pastDue: number; daysPastDue: number
+  /** interest and fees charged and not paid */
+  unpaidCharges: number
 }
 export interface LedgerEntry {
-  id: number; entry_on: string; kind: 'RELEASE' | 'OPENING' | 'PAYMENT' | 'REVERSAL'; principal: number; interest: number; receipt_no: string | null; reverses_id: number | null
+  id: number; entry_on: string; kind: 'RELEASE' | 'OPENING' | 'PAYMENT' | 'FEE' | 'REVERSAL'; principal: number; interest: number; fee: number; receipt_no: string | null; reverses_id: number | null
   note: string | null; batch_ref: string | null; created_by: string; created_at: string; reversed_by: number | null
 }
 export interface LedgerLoan {
@@ -192,6 +194,7 @@ export const addLedgerLoan = (l: NewLoan) => send<LedgerLoan>('POST', '/api/ledg
 export const replaceSchedule = (id: number, schedule: InstalmentIn[], reason: string) => send<LedgerLoan>('PUT', `/api/ledger/loans/${id}/schedule`, { schedule, reason })
 export const recordPayment = (id: number, p: { paidOn: string; principal: number; interest: number; receiptNo: string; note: string }) =>
   send<LedgerLoan>('POST', `/api/ledger/loans/${id}/payments`, p)
+export const recordFee = (id: number, f: { chargedOn: string; amount: number; note: string }) => send<LedgerLoan>('POST', `/api/ledger/loans/${id}/fees`, f)
 export const reverseEntry = (entryId: number, reason: string) => send<LedgerLoan>('POST', `/api/ledger/entries/${entryId}/reverse`, { reason })
 export const changeLoanStatus = (id: number, status: string, on: string, reason: string) => send<LedgerLoan>('POST', `/api/ledger/loans/${id}/status`, { status, on, reason })
 

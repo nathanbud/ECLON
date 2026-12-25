@@ -117,6 +117,9 @@ class CicWorkflowTest {
         assertTrue(lines.get(0).startsWith("HD|CO008840|30112025|"));
         assertEquals("FT|CO008840|30112025|7", lines.get(lines.size() - 1));
         assertTrue(lines.stream().anyMatch((l) -> l.startsWith("CI|") && l.contains("|0112210000004100|") && l.contains("|CL|")), "the paid-off loan goes closed");
+        String[] late = lines.stream().filter((l) -> l.contains("|0112210000004322|")).findFirst().orElseThrow().split("\\|", -1);
+        assertEquals("9450", late[Csdf.col("AF") - 1], "9,000 of principal and 450 of unpaid interest and fees");
+        assertEquals("5850", late[Csdf.col("AH") - 1], "5,400 past due and the same 450");
         assertTrue(lines.stream().anyMatch((l) -> l.startsWith("CN|") && l.contains("|46|")));
 
         var excel = cic.excel(id, officer);

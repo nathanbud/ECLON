@@ -87,7 +87,7 @@ class BatchWorkbook {
             }
             Sheet ls = table(wb, st, "Loans", "In the file", "Check", "Record", "CIC contract no.", "Member no.", "Name", "Loan type", "Reference no.", "Amount", "Released", "Matures",
                 "Payment mode", "Balance", "Sent as", "Paid off on", "Last payment on", "Last payment", "Instalments", "Instalment", "Next due on", "Next due", "Overdue instalments",
-                "Past due principal", "Days past due", "Status");
+                "Past due principal", "Days past due", "Unpaid interest and fees", "Status");
             r = 1;
             for (Map<String, Object> rec : jdbc.queryForList("SELECT record_type, subject_key, contract_no, status, excluded FROM cic_record WHERE batch_id = ? AND record_type <> 'ID' ORDER BY "
                 + "CASE record_type WHEN 'CI' THEN 1 ELSE 2 END, seq", id)) {
@@ -100,7 +100,7 @@ class BatchWorkbook {
                     l.get("reference_no"), l.get("amount"), date(l.get("released_on")), date(l.get("matures_on")), l.get("payment_mode") == null ? null : MODE.get(((Number) l.get("payment_mode")).intValue()),
                     l.get("balance"), l.isEmpty() ? null : closed ? "Closed" : "Open", date(l.get("paid_off_on")), date(l.get("last_payment_on")), l.get("last_payment_amount"),
                     l.get("instalments"), l.get("instalment_amount"), date(l.get("next_due_on")), l.get("next_due_amount"), l.get("overdue_instalments"), l.get("past_due_principal"),
-                    l.get("days_past_due"), status == null ? null : ((Number) status).intValue() == 13 ? "Written off" : ((Number) status).intValue() == 14 ? "In litigation" : null);
+                    l.get("days_past_due"), l.get("unpaid_charges"), status == null ? null : ((Number) status).intValue() == 13 ? "Written off" : ((Number) status).intValue() == 14 ? "In litigation" : null);
             }
 
             // ---- Findings
