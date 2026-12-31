@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { FiCornerDownLeft, FiSearch, FiUser, FiX } from 'react-icons/fi'
 import { searchMembers, type Lookups, type Member } from './api'
 import { displayName, initials, memberNo, statusOf, type Id } from './clients'
-import { LIGHT } from './glass'
+import { glass, LIGHT } from './glass'
 import { tileFill, RADIUS } from './theme'
 import { REDUCED_MOTION } from './motion'
 
@@ -276,13 +276,7 @@ export default function FindClientDialog({ open, onClose, onPick, lk }: {
           backgroundColor: dark(t) ? 'rgba(0,0,0,0.5)' : 'rgba(40,50,80,0.28)',
         }) },
         paper: { sx: (t: Theme) => ({
-          alignSelf: 'flex-start', mt: '12vh', borderRadius: `${RADIUS}px`, overflow: 'hidden',
-          backgroundImage: 'none',
-          background: dark(t)
-            ? 'linear-gradient(145deg, rgba(58,58,64,0.62), rgba(28,28,32,0.5))'
-            : 'linear-gradient(145deg, rgba(251,251,252,0.82), rgba(247,248,250,0.66))',
-          backdropFilter: 'blur(30px) saturate(180%)',
-          border: `1px solid ${dark(t) ? 'rgba(255,255,255,0.16)' : LIGHT.hairline}`,
+          alignSelf: 'flex-start', mt: '12vh', overflow: 'hidden', ...glass(t),
           // A lit top edge, a tight contact shadow and one soft ambient shadow.
           boxShadow: dark(t)
             ? 'inset 0 1px 0 rgba(255,255,255,0.12), 0 1px 2px rgba(0,0,0,0.4), 0 16px 40px rgba(0,0,0,0.5)'

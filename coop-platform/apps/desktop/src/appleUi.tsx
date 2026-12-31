@@ -103,7 +103,10 @@ export function SearchField({ value, onChange, placeholder = 'Search', width = 2
   )
 }
 
-/** A segmented control, as in iOS: one pill holds the choices and the chosen one lifts. */
+/** Half the height of a segment, so its ends are round. */
+const PILL = 12
+
+/** A segmented control: one pill holds the choices and the chosen one fills with the accent, as the home page's Applications filter. */
 export function Segmented<T extends string | number>({ value, onChange, options, label }: {
   value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; label: string
 }) {
@@ -111,11 +114,10 @@ export function Segmented<T extends string | number>({ value, onChange, options,
     <ToggleButtonGroup
       exclusive value={value} onChange={(_, v) => v != null && onChange(v as T)} aria-label={label} size="small"
       sx={(t) => ({
-        bgcolor: fill(t), borderRadius: `${SURFACE_RADIUS - 2}px`, p: '2px', gap: '2px', flexWrap: 'wrap',
-        '& .MuiToggleButtonGroup-grouped': { border: 0, borderRadius: '5px !important', minHeight: 24, px: 1.75, py: 0, textTransform: 'none', fontSize: 13, fontWeight: 500, color: t.palette.text.secondary, transition: `background-color 180ms ${EASE}, color 180ms` },
+        bgcolor: fill(t), borderRadius: `${PILL + 2}px`, p: '2px', gap: '2px', flexWrap: 'wrap',
+        '& .MuiToggleButtonGroup-grouped': { border: 0, borderRadius: `${PILL}px !important`, minHeight: PILL * 2, px: 1.75, py: 0, textTransform: 'none', fontSize: 13, fontWeight: 500, color: t.palette.text.secondary, transition: `background-color 180ms ${EASE}, color 180ms` },
         '& .Mui-selected': {
-          bgcolor: `${t.palette.mode === 'dark' ? 'rgba(255,255,255,0.16)' : '#FBFBFC'} !important`, color: `${t.palette.text.primary} !important`,
-          boxShadow: t.palette.mode === 'dark' ? '0 1px 2px rgba(0,0,0,0.4)' : '0 1px 3px rgba(0,0,0,0.12), 0 0 0 0.5px rgba(0,0,0,0.04)',
+          bgcolor: `${t.palette.primary.main} !important`, color: `${t.palette.primary.contrastText} !important`,
         },
       })}
     >

@@ -30,8 +30,10 @@ export function MenuRow({ folded, label, icon, selected, onClick, strong = false
   const name = note ? `${label}, ${note}` : label
   const row = (
     <ListItemButton selected={selected} aria-current={selected ? 'page' : undefined} aria-label={folded || note ? name : undefined} onClick={onClick}
-      sx={{ py: 0.5, flex: folded ? '0 0 auto' : 1, width: folded ? 40 : undefined, justifyContent: folded ? 'center' : undefined, px: folded ? 0 : undefined, position: 'relative' }}>
-      <ListItemIcon sx={{ minWidth: folded ? 0 : 30, color: selected || strong ? 'primary.main' : 'text.secondary', fontSize: 15 }}>{icon}</ListItemIcon>
+      sx={{ py: 0.5, flex: folded ? '0 0 auto' : 1, width: folded ? 40 : undefined, justifyContent: folded ? 'center' : undefined, px: folded ? 0 : undefined, position: 'relative', borderRadius: `${SURFACE_RADIUS}px`,
+        // the open section fills with the accent, as in the app's side menu
+        '&.Mui-selected, &.Mui-selected:hover': { bgcolor: 'primary.main', color: 'primary.contrastText' }, '&.Mui-selected .MuiTypography-root, &.Mui-selected .MuiChip-root': { color: 'inherit', borderColor: 'currentColor' } }}>
+      <ListItemIcon sx={{ minWidth: folded ? 0 : 30, color: selected ? 'inherit' : strong ? 'primary.main' : 'text.secondary', fontSize: 15 }}>{icon}</ListItemIcon>
       {!folded && <ListItemText primary={label} slotProps={strong ? { primary: { sx: { fontWeight: 600 } } } : undefined} />}
       {!folded && end}
     </ListItemButton>

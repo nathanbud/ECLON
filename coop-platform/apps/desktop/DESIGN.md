@@ -36,22 +36,21 @@ colors:
   field: "rgba(250,252,251,0.7)"
   panel: "rgba(250,252,251,0.62)"
   bar: "rgba(245,248,246,0.8)"
-  bar-dark: "rgba(15,18,34,0.82)"
+  bar-dark: "rgba(15,18,34,0.82)"   # NIGHT.bar
   bar-text: "#4D4D4D"
   bar-text-dark: "#CCCCCC"
   wash-mint: "#DDEDE2"
   wash-sage: "#E8EEE6"
   modern-canvas: "#F2F2F7"
   # surfaces (dark)
-  canvas-dark: "#000000"
-  paper-dark: "#1C1C1E"
-  wash-mint-dark: "#14352a"
-  wash-sage-dark: "#1d2e22"
+  # Classic and Modern are navy (glass.ts NIGHT, after pics/design/main.png); Minimal keeps black and #1C1C1E, secondary #98989D
+  canvas-dark: "#0A0E1F"
+  paper-dark: "#171B32"
   # text
   ink: "#1D1D1F"
   ink-dark: "#F5F5F7"
   secondary: "#636366"
-  secondary-dark: "#98989D"
+  secondary-dark: "#A3A8C0"
   # lines
   hairline: "rgba(0,0,0,0.07)"
   divider: "rgba(0,0,0,0.09)"
@@ -77,8 +76,6 @@ colors:
   tile-indigo: "#4F4DC4"
   tile-yellow: "#8A6100"
   tile-gray: "#5A5A5E"
-  # the home page in the dark theme (glass.ts HOME, which also holds the landscape's colours)
-  home-night: "#0A0E1F"
 
 typography:
   family: '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI Variable", "Segoe UI", Inter, Roboto, sans-serif'
@@ -100,7 +97,8 @@ rounded:
   control: 5      # inputs, buttons, chips, toggles, avatars, alerts (kept at 5 on the owner's request)
   tooltip: 6
   menu: 8
-  surface: 10     # cards, panels, glass
+  card: 14        # cards, panels, glass (MODERN_RADIUS)
+  surface: 10     # the pieces inside them: menu rows, icon squares, fields of a search
   dialog: 12
   notice: 16      # the centred refusal card
   pill: 11        # the switch track
@@ -148,8 +146,8 @@ components:
   input-error:           { border: "1px solid {colors.danger}" }
   input-disabled:        { backgroundColor: "{colors.fill-hover}", border: "1px solid {colors.divider}" }
   switch-on:             { trackColor: "{colors.success}", knob: "#FFFFFF", rounded: "{rounded.pill}" }
-  card:                  { backgroundColor: "{colors.paper}", border: "1px solid {colors.divider}", rounded: "{rounded.surface}", shadow: none }
-  glass:                 { background: "linear-gradient(145deg, rgba(251,251,252,0.8), rgba(247,248,250,0.6))", backdropFilter: "blur(24px) saturate(180%)", border: "1px solid {colors.hairline}", rounded: "{rounded.surface}" }
+  card:                  { backgroundColor: "{colors.paper}", border: "1px solid {colors.divider}", rounded: "{rounded.card}", shadow: none }
+  glass:                 { background: "linear-gradient(145deg, rgba(251,251,252,0.8), rgba(247,248,250,0.6))", backdropFilter: "blur(24px) saturate(180%)", border: "1px solid {colors.hairline}", rounded: "{rounded.card}" }
   menu:                  { backgroundColor: "{colors.paper}", rounded: "{rounded.menu}", shadow: "{elevation.floating}" }
   menu-row-hover:        { backgroundColor: "{colors.fill-hover}" }
   menu-row-selected:     { backgroundColor: "{colors.primary} at 14%" }
@@ -219,8 +217,8 @@ screen holds a member, their balances and the form at once without scrolling.
 - The home tiles use the deep `tile-*` fills so a white label reaches 4.5:1; the bright Apple tints (`tint` in `theme.tsx`) are only for accents on
   neutral surfaces.
 - Quick Access tiles are filled with their colour; Applications tiles are a wash of it with an ink label, the icon on a filled square.
-- The home page alone sits on `homeBackground` (navy `{colors.home-night}` in dark) with `homeCard` panels and a drawn landscape (`HomeScene.tsx`)
-  behind the greeting, after `pics/design/main.png` (owner's request 2026-12-31). The accent stays the person's own colour, not the picture's violet.
+- Every screen shares the home page's surfaces: in the dark theme navy `{colors.canvas-dark}` with navy glass (`NIGHT` in `glass.ts`), in both themes
+  `{rounded.card}` corners. Only the home page has the drawn landscape (`HomeScene.tsx`) behind the greeting, after `pics/design/main.png` (owner's request 2026-12-31). The accent stays the person's own colour, not the picture's violet.
 
 ### Looks: Classic, Minimal and Modern
 Each person picks a look in the side menu (Look, above Colour; kept on this computer, `coop.look`); **Classic is the default**. The look is
@@ -228,13 +226,13 @@ Each person picks a look in the side menu (Look, above Colour; kept on this comp
 storage. Minimal (owner's request
 2026-12-06) keeps every control and word, and only quiets the surfaces:
 - the canvas is flat (no wash);
-- the home page has no landscape or navy; its tiles are paper with a divider edge and an ink label, only the icon in its colour;
+- the dark theme is plain greys, not navy, and the home page has no landscape; its tiles are paper with a divider edge and an ink label, only the icon in its colour;
 - Settings' group and item icons are plain in `{colors.secondary}`, not coloured squares;
 - no icon squares or tinted strips beside titles: a screen title is `ScreenTitle` with its line behind an ⓘ, a section heading (`SectionHeader`) is
   its title, an ⓘ and its commands; tabs carry words only (Back Office so far).
 
 Modern (owner's request 2026-12-06, after Apple's grouped style) keeps every control and word too:
-- the canvas is Apple's grouped grey (`{colors.modern-canvas}`, black in dark), flat;
+- the canvas is Apple's grouped grey (`{colors.modern-canvas}`, flat navy in dark);
 - `glass()` and `MuiCard` become grouped cards: near-white, no edge, a soft wide shadow, `MODERN_RADIUS` (14) corners;
 - tabs are a segmented control (a grey track, the open tab a raised pill), set once on `MuiTabs`/`MuiTab`;
 - `ScreenTitle` is a large title (`TYPE.largeTitle`, tighter tracking);
@@ -310,8 +308,8 @@ stays on the screen.
 ## Shapes
 
 ### Border Radius Scale
-`{rounded.control}` controls → `{rounded.tooltip}` tooltips → `{rounded.menu}` menus → `{rounded.surface}` cards and glass → `{rounded.dialog}`
-dialogs → `{rounded.notice}` the refusal card. The bigger and more separate a surface, the rounder. The switch track and the profile photo are the only
+`{rounded.control}` controls → `{rounded.tooltip}` tooltips → `{rounded.menu}` menus → `{rounded.surface}` pieces inside a card → `{rounded.dialog}`
+dialogs → `{rounded.card}` cards and glass → `{rounded.notice}` the refusal card. The bigger and more separate a surface, the rounder. The switch track and the profile photo are the only
 fully round shapes.
 
 ### Icons
@@ -324,7 +322,7 @@ inside buttons and fields, 18 px in alerts.
 - The title bar (`TopBar`, after `pics/design/main.png`) carries the logo button (opens the side menu, with the waiting count), the cooperative's name (on the home page; elsewhere Home and the screen's name or menus), a wide search (Ctrl+K), the business day chip, the time (today's date in its tooltip), and the person's name and initials, which open the account menu (roles, Sign out).
 - Its look (`titleBar` in `src/titleBar.ts`: 44 px, `{colors.bar}` blurred, navy `{colors.bar-dark}` in dark, `{colors.bar-text}` / `{colors.bar-text-dark}`, hairline) and its flat icon buttons (`flatIcon`) are shared: a window with its own toolbar (the person's window in Settings > Users) uses both, a text menu first (like Member Profile ▾), then flat icon buttons with the shortcut in their tooltip.
 - Every window of its own (loan application, Loan Setup, a member's loan, KYC, Portfolio at Risk) has no system title bar: `ui/WindowFrame` draws the same bar (the window's name, its own menus, a drag area, then `WindowButtons`, plain Minimize, Maximize and Close icons, Close red under the pointer). The person's account window draws it with its record actions.
-- The side menu (`SideNav`) is hidden until the logo or M is pressed; it opens under the title bar and closes on a choice, Esc or a click outside.
+- The side menu (`SideNav`) is hidden until the logo or M is pressed; it opens under the title bar and closes on a choice, Esc or a click outside. After `pics/design/main.png`: the cooperative's mark and name at the top, rounded rows with quiet icons, the open screen filled with the accent, Sign out after the screens. The section menus (`MenuRow` in `ui/SideMenu.tsx`: Settings, Reports, Policies, Documentation) fill their open row the same way.
 - Esc goes back one screen (`src/nav/back.ts`); H goes home. Both ask first when there is unsaved work.
 
 ### Buttons
@@ -347,7 +345,7 @@ inside buttons and fields, 18 px in alerts.
 ### Switches, checkboxes, toggles
 - The iOS switch: a grey pill that fills `{colors.success}` with a sliding white knob. A switch takes effect at once; a checkbox is part of a form
   that is saved.
-- Toggle buttons (segmented choices) tint the chosen one in the accent at 12 %.
+- Toggle buttons tint the chosen one in the accent at 12 %. `Segmented` (`appleUi.tsx`) is a pill whose chosen part fills with the accent, as the home page's filter.
 
 ### Cards & Containers
 - `{components.card}` for content; `{components.glass}` (`glass()` in `glass.ts`) for surfaces on the wash or floating. Use `LIGHT.*` for new light

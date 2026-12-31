@@ -9,7 +9,7 @@ import {
 import { getInbox, getTdMaturityCount } from './api'
 import type { InboxItem } from './api/inbox'
 import { inboxFamily } from './inboxKinds'
-import { homeBackground, homeCard } from './glass'
+import { appBackground, glass } from './glass'
 import HomeScene from './HomeScene'
 import { DOMAINS, visibleScreens, type DomainId, type Screen } from './nav/screens'
 import { useMe } from './session'
@@ -136,7 +136,7 @@ function AppTile({ screen, onOpen }: { screen: Screen; onOpen: () => void }) {
 /** One panel of the page: an icon and a heading, what goes at its right, then its content. */
 function Panel({ title, name = title, icon, note, action, busy, children }: { title: string; name?: string; icon: ReactNode; note?: string; action?: ReactNode; busy?: boolean; children: ReactNode }) {
   return (
-    <Box component="section" aria-label={name} aria-busy={busy} sx={(t) => ({ ...homeCard(t), p: 2, minWidth: 0 })}>
+    <Box component="section" aria-label={name} aria-busy={busy} sx={(t) => ({ ...glass(t), p: 2, minWidth: 0 })}>
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.25, mb: 1.25, minHeight: 32 }}>
         <Box aria-hidden sx={{ display: 'flex', fontSize: 22, color: 'primary.main' }}>{icon}</Box>
         <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -275,7 +275,7 @@ function Roles({ titles }: { titles: string[] }) {
   const shown = open || hidden <= 0 ? titles : titles.slice(0, ROLES_SHOWN)
   const action = open ? 'Show fewer roles' : `Show all ${titles.length} roles`
   return (
-    <Box sx={(t) => ({ ...homeCard(t), display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, minHeight: 40, px: 1.75, py: 0.5, borderRadius: '20px' })}>
+    <Box sx={(t) => ({ ...glass(t), display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, minHeight: 40, px: 1.75, py: 0.5, borderRadius: '20px' })}>
       <Box aria-hidden sx={{ display: 'flex', fontSize: 20, color: 'success.main' }}><TbShieldCheckFilled /></Box>
       <Typography id="dashboard-roles" variant="body1" component="p" sx={{ lineHeight: 1.35, overflowWrap: 'anywhere' }}>
         {shown.join(' · ')}{!open && hidden > 0 && ` +${hidden}`}
@@ -310,7 +310,7 @@ export default function Dashboard({ onOpen, onMenu }: { onOpen: (v: View, tab?: 
   useEffect(() => { shownOnce = true }, [])
 
   return (
-    <Box component="main" sx={(t) => ({ position: 'relative', height: 'calc(100dvh - 44px)', overflowY: 'auto', overflowX: 'hidden', px: { xs: 2, md: 4 }, py: 2.5, background: homeBackground(t) })}>
+    <Box component="main" sx={(t) => ({ position: 'relative', height: 'calc(100dvh - 44px)', overflowY: 'auto', overflowX: 'hidden', px: { xs: 2, md: 4 }, py: 2.5, background: appBackground(t) })}>
       <HomeScene />
       <Box sx={{ position: 'relative', maxWidth: 1320, mx: 'auto', display: 'grid', gap: 2, ...(fadeIn ? boardIn : {}) }}>
         <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 4, rowGap: 1 }}>

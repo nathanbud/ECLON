@@ -1,12 +1,13 @@
-import { alpha, Box, ButtonBase, Drawer, Tooltip, Typography } from '@mui/material'
+import { Box, ButtonBase, Drawer, Tooltip, Typography } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { FiChevronDown, FiChevronRight, FiMonitor, FiMoon, FiSun } from 'react-icons/fi'
-import { getInboxCount } from '../api'
+import { FiChevronDown, FiChevronRight, FiLogOut, FiMonitor, FiMoon, FiSun } from 'react-icons/fi'
+import { getInboxCount, signOut } from '../api'
+import { Mark, useBranding } from '../BrandBlock'
 import { ColourChoice } from '../ui/ColourChoice'
 import type { View } from '../Dashboard'
 import { useMe } from '../session'
-import { tileFill, useThemeMode, type AppLook, type ThemeMode, RADIUS } from '../theme'
+import { useThemeMode, type AppLook, type ThemeMode, RADIUS, SURFACE_RADIUS } from '../theme'
 import { nameCase } from '../ui/format'
 import { byDomain, HOME, screenFor, type Screen } from './screens'
 
@@ -76,6 +77,9 @@ function ThemeChoice() {
   )
 }
 
+/** The shape every row of the menu shares. */
+const row = { width: 'calc(100% - 16px)', mx: 1, px: 1.25, display: 'flex', alignItems: 'center', gap: 1.25, justifyContent: 'flex-start', textAlign: 'left', borderRadius: `${SURFACE_RADIUS}px` } as const
+
 const SHUT = 'coop.nav.shut'
 const shutStored = (): string[] => { try { return JSON.parse(localStorage.getItem(SHUT) ?? '[]') as string[] } catch { return [] } }
 
@@ -88,36 +92,36 @@ export function useInboxCount(): number {
 /**
  * The menu, built from the screen registry: what this person may open, grouped by what they are doing. It is hidden until the logo in the title bar is pressed (or the M key),
  * opens as a panel under the title bar, and closes when a screen is chosen, on Esc, or when the screen behind it is pressed.
- * Entries are links (they take you somewhere); the tile on the home page is the button.
+ * Entries are links (they take you somewhere); the tile on the home page is the button. Its look follows `pics/design/main.png`: the cooperative's mark at the top, rounded rows
+ * with quiet icons, the open screen filled with the accent, and Sign out after the screens.
  */
 export default function SideNav({ view, tab, onNavigate, open, onClose }: { view: View; tab?: string; onNavigate: (v: View, tab?: string) => void; open: boolean; onClose: () => void }) {
   const me = useMe()
+  const coop = useBranding()
   const waiting = useInboxCount()
   const [shut, setShut] = useState<string[]>(shutStored)
   const fold = (id: string) => setShut((c) => { const n = c.includes(id) ? c.filter((x) => x !== id) : [...c, id]; try { localStorage.setItem(SHUT, JSON.stringify(n)) } catch { /* storage unavailable */ } return n })
   const here = view === 'home' ? 'home' : screenFor(view, tab)?.id
   const groups = byDomain(me)
 
-  const item = (key: string, label: string, note: string, icon: React.ReactNode, color: string, active: boolean, go: () => void, count = 0, sub = false) => (
+  const item = (key: string, label: string, note: string, icon: React.ReactNode, active: boolean, go: () => void, count = 0, sub = false) => (
     <Box key={key} component="li" sx={{ listStyle: 'none' }}>
       <Tooltip title={note} placement="right" enterDelay={700}>
         <ButtonBase
           role="link" component="a" aria-current={active ? 'page' : undefined} aria-label={count ? `${label}, ${count} waiting` : label} onClick={(e) => { e.preventDefault(); go(); onClose() }}
           sx={(t) => ({
-            width: '100%', display: 'flex', alignItems: 'center', gap: 1.25, justifyContent: 'flex-start', textAlign: 'left', borderRadius: 0,
-            px: 1, pl: sub ? 3.5 : undefined, py: sub ? 0.4 : 0.65, minHeight: sub ? 28 : 34,
-            fontSize: sub ? 13 : 14, fontWeight: active ? 500 : 400, color: 'text.primary',
-            bgcolor: active ? (alpha(t.palette.primary.main, t.palette.mode === 'dark' ? 0.28 : 0.14)) : 'transparent',
-            boxShadow: active ? `inset 2px 0 0 ${t.palette.primary.main}` : 'none',
+            ...row, pl: sub ? 3.5 : 1.25, minHeight: sub ? 30 : 36,
+            fontSize: 13, fontWeight: active ? 500 : 400, color: active ? 'primary.contrastText' : 'text.primary',
+            bgcolor: active ? 'primary.main' : 'transparent',
             transition: `background-color 140ms ${EASE}`,
             '&:hover': { bgcolor: active ? undefined : t.palette.action.hover },
             '&.Mui-focusVisible': { outline: `2px solid ${t.palette.primary.main}`, outlineOffset: -1 },
           })}
         >
-          <Box aria-hidden sx={{ display: 'flex', fontSize: sub ? 14 : 17, color: sub ? 'text.secondary' : color, flexShrink: 0, width: sub ? 14 : 20, justifyContent: 'center' }}>{icon}</Box>
+          <Box aria-hidden sx={{ display: 'flex', fontSize: sub ? 15 : 17, color: active ? 'inherit' : 'text.secondary', flexShrink: 0, width: sub ? 14 : 20, justifyContent: 'center' }}>{icon}</Box>
           <Box component="span" sx={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</Box>
           {count > 0 && (
-            <Box component="span" aria-hidden sx={{ minWidth: 20, height: 20, px: 0.75, borderRadius: `${RADIUS}px`, bgcolor: 'error.main', color: '#fff', fontSize: 12, fontWeight: 700, display: 'grid', placeItems: 'center' }}>{count > 99 ? '99+' : count}</Box>
+            <Box component="span" aria-hidden sx={{ minWidth: 20, height: 20, px: 0.75, borderRadius: '10px', bgcolor: 'error.main', color: 'error.contrastText', fontSize: 12, fontWeight: 700, display: 'grid', placeItems: 'center' }}>{count > 99 ? '99+' : count}</Box>
           )}
         </ButtonBase>
       </Tooltip>
@@ -152,34 +156,41 @@ export default function SideNav({ view, tab, onNavigate, open, onClose }: { view
       }}
       transitionDuration={{ enter: 180, exit: 140 }}
     >
-      <Box aria-label="Signed in as" role="group" sx={(t) => ({ px: 1.25, pt: 0.75, pb: 1, mb: 0.5, borderBottom: `1px solid ${t.palette.divider}` })}>
-        <Typography variant="caption" color="text.secondary">Signed in as</Typography>
-        <Typography noWrap sx={{ fontWeight: 500 }}>{nameCase(me.name)}</Typography>
-        <Typography variant="caption" noWrap color="text.secondary">{me.username}</Typography>
+      <Box sx={{ display: 'grid', justifyItems: 'center', gap: 0.75, px: 2, pt: 2, pb: 1.5, textAlign: 'center' }}>
+        <Mark size={64} logo={coop.logo} alt={coop.name} />
+        <Typography variant="subtitle1" component="p" sx={{ fontWeight: 600, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{coop.name}</Typography>
+        <Box aria-label="Signed in as" role="group" sx={{ minWidth: 0, maxWidth: '100%' }}>
+          <Typography variant="body2" noWrap color="text.secondary">{nameCase(me.name)} · {me.username}</Typography>
+        </Box>
       </Box>
       <Box component="nav" aria-label="Main">
         <Box component="ul" sx={{ m: 0, p: 0, display: 'grid', gap: 0 }}>
-          {item('home', HOME.label, HOME.note, HOME.icon, tileFill.gray, here === 'home', () => onNavigate('home'))}
+          {item('home', HOME.label, HOME.note, HOME.icon, here === 'home', () => onNavigate('home'))}
         </Box>
         {groups.map((g) => {
           const expanded = !shut.includes(g.id)
           return (
-            <Box key={g.id} component="section" aria-label={g.label} sx={(t) => ({ mt: 0.5, borderTop: `1px solid ${t.palette.divider}` })}>
+            <Box key={g.id} component="section" aria-label={g.label} sx={{ mt: 1 }}>
               <ButtonBase
                 onClick={() => fold(g.id)} aria-expanded={expanded} aria-label={`${g.label} section`}
-                sx={(t) => ({ width: '100%', justifyContent: 'flex-start', gap: 0.5, px: 0.75, py: 0.5, '&:hover': { bgcolor: t.palette.action.hover } })}
+                sx={(t) => ({ ...row, gap: 0.5, minHeight: 26, '&:hover': { bgcolor: t.palette.action.hover } })}
               >
                 <Box aria-hidden sx={{ display: 'flex', fontSize: 13, color: 'text.secondary' }}>{expanded ? <FiChevronDown /> : <FiChevronRight />}</Box>
                 <Typography variant="caption" component="h2" sx={{ fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase' }} color="text.secondary">{g.label}</Typography>
               </ButtonBase>
               {expanded && (
                 <Box component="ul" sx={{ m: 0, p: 0, display: 'grid', gap: 0 }}>
-                  {g.screens.map((s: Screen) => item(s.id, s.label, s.note, s.icon, tileFill[g.color], here === s.id, () => onNavigate(s.view, s.tab), s.id === 'waiting' ? waiting : 0, !!s.tab))}
+                  {g.screens.map((s: Screen) => item(s.id, s.label, s.note, s.icon, here === s.id, () => onNavigate(s.view, s.tab), s.id === 'waiting' ? waiting : 0, !!s.tab))}
                 </Box>
               )}
             </Box>
           )
         })}
+      </Box>
+      <Box sx={(t) => ({ mt: 1.5, mb: 1, pt: 1, mx: 1, borderTop: `1px solid ${t.palette.divider}` })}>
+        <ButtonBase onClick={() => signOut()} sx={(t) => ({ ...row, mx: 0, width: '100%', minHeight: 36, fontSize: 13, '&:hover': { bgcolor: t.palette.action.hover } })}>
+          <Box aria-hidden sx={{ display: 'flex', fontSize: 17, color: 'text.secondary', width: 20, justifyContent: 'center' }}><FiLogOut /></Box>Sign out
+        </ButtonBase>
       </Box>
       <ThemeChoice />
     </Drawer>

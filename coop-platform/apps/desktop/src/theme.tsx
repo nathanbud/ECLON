@@ -1,5 +1,5 @@
 import { CssBaseline, ThemeProvider, alpha, createTheme } from '@mui/material'
-import { LIGHT } from './glass'
+import { LIGHT, NIGHT } from './glass'
 import { accentOf, DEFAULT_ACCENT, isAccent, ON_DARK_ACCENT, type AccentId } from './accents'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { materializeIn } from './motion'
@@ -34,7 +34,7 @@ export type Tint = keyof typeof tint
 export const RADIUS = 5
 /** Corner radius of the surfaces controls sit on (cards and panels); menus and dialogs are derived from it below. */
 export const SURFACE_RADIUS = 10
-/** The Modern look's cards and grouped lists: rounder, as on macOS and iOS. */
+/** Glass panels, cards and the home tiles: rounder than the pieces inside them. */
 export const MODERN_RADIUS = 14
 /** The inner padding of every input, select and text area in the app (top and bottom, left and right, in pixels). Change it here and nowhere else. */
 export const INPUT_PAD = { y: 7, x: 10 } as const
@@ -144,13 +144,14 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
 
   const theme = useMemo(() => {
     const dark = resolved === 'dark'
+    const navy = dark && look !== 'minimal' // the dark theme's navy (NIGHT); Minimal keeps plain greys
     const accent = dark ? accentOf(accentId).dark : accentOf(accentId).light // the chosen colour (accents.ts); the dark theme's carries dark text
     const danger = dark ? '#FF453A' : '#FF3B30'
     // Amber that can carry text: on the light theme Apple's #FF9500 reaches only 2.1:1 as text or under white text, so warnings use a deeper amber
     // (4.96:1 on paper, 4.7:1 on the canvas, white on it 5.2:1). The bright one stays in `tint.orange` for decoration.
     const warn = dark ? '#FF9F0A' : '#A85800'
     const ink = dark ? '#F5F5F7' : '#1D1D1F'
-    const secondary = dark ? '#98989D' : '#636366'
+    const secondary = navy ? NIGHT.secondary : dark ? '#98989D' : '#636366'
     const line = dark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.09)'           // dividers and quiet edges
     const edge = dark ? 'rgba(255,255,255,0.20)' : 'rgba(0,0,0,0.17)'           // the edge of a control
     const edgeHover = dark ? 'rgba(255,255,255,0.34)' : 'rgba(0,0,0,0.32)'
@@ -162,7 +163,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
       ? '0 0 0 0.5px rgba(255,255,255,0.14), 0 10px 32px rgba(0,0,0,0.5)'
       : '0 0 0 0.5px rgba(0,0,0,0.10), 0 10px 32px rgba(0,0,0,0.14)'
     const quick = '140ms cubic-bezier(.2,.8,.2,1)'
-    const tip = dark ? 'rgba(72,72,76,0.97)' : 'rgba(38,38,40,0.94)'
+    const tip = navy ? NIGHT.tip : dark ? 'rgba(72,72,76,0.97)' : 'rgba(38,38,40,0.94)'
     const itemSx = { fontSize: TYPE.body, lineHeight: `${LINE + 2}px`, minHeight: CONTROL_H, padding: '4px 8px', margin: '0 4px', borderRadius: RADIUS }
     return createTheme({
       look, minimal: look === 'minimal', modern: look === 'modern',
@@ -172,7 +173,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
         success: { main: dark ? '#30D158' : '#34C759' },
         warning: { main: warn },
         error: { main: danger },
-        background: { default: dark ? '#000000' : LIGHT.canvas, paper: dark ? '#1C1C1E' : LIGHT.paper },
+        background: { default: navy ? NIGHT.canvas : dark ? '#000000' : LIGHT.canvas, paper: navy ? NIGHT.paper : dark ? '#1C1C1E' : LIGHT.paper },
         text: { primary: ink, secondary },
         divider: line,
       },
@@ -226,7 +227,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
         MuiPaper: { styleOverrides: { root: { backgroundImage: 'none' }, rounded: { borderRadius: RADIUS } } },
         MuiCard: { styleOverrides: { root: look === 'modern'
           ? { borderRadius: MODERN_RADIUS, border: 'none', boxShadow: dark ? '0 0 0 1px rgba(255,255,255,0.08)' : '0 1px 2px rgba(0,0,0,0.04), 0 4px 16px rgba(0,0,0,0.06)' }
-          : { borderRadius: SURFACE_RADIUS, boxShadow: 'none', border: `1px solid ${line}` } } },
+          : { borderRadius: MODERN_RADIUS, boxShadow: 'none', border: `1px solid ${line}` } } },
 
         // ---- buttons: no ripple and no lift; a press darkens, and the keyboard focus shows as a ring ----
         MuiButtonBase: {

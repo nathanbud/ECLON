@@ -12,7 +12,7 @@ import FingerprintDialog from '../FingerprintDialog'
 import PrivacyNoticeDialog from '../PrivacyNoticeDialog'
 import { useMe } from '../session'
 import MemberPhotoDialog from '../MemberPhotoDialog'
-import { RADIUS } from '../theme'
+import { MODERN_RADIUS, RADIUS } from '../theme'
 import SignatureDialog from '../SignatureDialog'
 
 const KYC_LABEL = { NONE: 'not started', INCOMPLETE: 'incomplete', EXPIRED: 'ID expired', REVIEW_DUE: 'review due', COMPLETE: 'complete' } as const
@@ -38,8 +38,8 @@ export const tag = (kind: Kind) => {
 export function SideFrame({ children, label }: { children?: ReactNode; label: string }) {
   return (
     <Box component="aside" aria-label={label} sx={(t) => ({
-      display: 'flex', flexDirection: 'column', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', borderRadius: `${RADIUS}px`, color: SIDE.text,
-      backgroundColor: t.palette.mode === 'dark' ? SIDE.bgDark : SIDE.bg,
+      display: 'flex', flexDirection: 'column', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', borderRadius: `${MODERN_RADIUS}px`, color: SIDE.text,
+      backgroundColor: t.palette.mode !== 'dark' ? SIDE.bg : t.minimal ? SIDE.bgPlain : SIDE.bgDark,
       border: `1px solid ${t.palette.mode === 'dark' ? 'rgba(255,255,255,0.1)' : 'transparent'}`,
       boxShadow: t.palette.mode === 'dark' ? 'none' : '0 8px 24px rgba(20,50,35,0.16)',
       scrollbarWidth: 'thin', scrollbarColor: `${SIDE.line} transparent`,

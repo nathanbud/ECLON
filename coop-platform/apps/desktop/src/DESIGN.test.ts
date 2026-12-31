@@ -3,7 +3,7 @@ import { useTheme } from '@mui/material'
 import { render } from '@testing-library/react'
 import { createElement } from 'react'
 import { AppThemeProvider, CONTROL_H, INPUT_PAD, RADIUS, SURFACE_RADIUS, TYPE, tileFill } from './theme'
-import { LIGHT } from './glass'
+import { LIGHT, NIGHT } from './glass'
 
 // DESIGN.md (beside src) describes the look in words and tokens; these checks fail when its tokens and the theme drift apart.
 const files = import.meta.glob('../DESIGN.md', { query: '?raw', import: 'default', eager: true })
@@ -33,6 +33,8 @@ describe('DESIGN.md', () => {
     expect(tokens).toContain('primary: "#2F7A4F"')
     for (const [name, value] of Object.entries({ canvas: LIGHT.canvas, paper: LIGHT.paper, hairline: LIGHT.hairline, 'wash-mint': LIGHT.washMint, 'wash-sage': LIGHT.washSage }))
       expect(tokens).toContain(`${name}: "${value}"`)
+    for (const [name, value] of Object.entries({ canvas: NIGHT.canvas, paper: NIGHT.paper, bar: NIGHT.bar, secondary: NIGHT.secondary })) expect(tokens).toContain(`${name}-dark: "${value}"`)
+    expect(contrast(NIGHT.secondary, NIGHT.paper)).toBeGreaterThanOrEqual(4.5)
     for (const [name, value] of Object.entries(tileFill)) expect(tokens).toContain(`tile-${name}: "${value}"`)
   })
 

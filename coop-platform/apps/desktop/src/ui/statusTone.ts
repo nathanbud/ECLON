@@ -1,5 +1,5 @@
 import { alpha, type Theme } from '@mui/material'
-import { LIGHT } from '../glass'
+import { LIGHT, NIGHT } from '../glass'
 
 /** Status colours only: green done or passed, amber to review or not today, red failed; grey for nothing yet. */
 export type Tone = 'success' | 'warning' | 'error' | 'neutral'
@@ -14,4 +14,4 @@ export const tileGrid = { listStyle: 'none', m: 0, px: 1.5, pb: 1.5, pt: 0, disp
  * left that fades out, over the glass panel. {@code strength} is the wash at the left in the light theme (the dark theme takes a little more).
  */
 export const statusPanel = (t: Theme, tone: Tone, strength = 0.12, fade = 0.03, reach = 65) =>
-  `linear-gradient(110deg, ${alpha(toneColor(t, tone), t.palette.mode === 'dark' ? strength + 0.08 : strength)} 0%, ${alpha(toneColor(t, tone), fade)} ${reach}%), ${t.palette.mode === 'dark' ? 'rgba(40,40,46,0.6)' : LIGHT.panel}`
+  `linear-gradient(110deg, ${alpha(toneColor(t, tone), t.palette.mode === 'dark' ? strength + 0.08 : strength)} 0%, ${alpha(toneColor(t, tone), fade)} ${reach}%), ${t.palette.mode !== 'dark' ? LIGHT.panel : t.minimal ? 'rgba(40,40,46,0.6)' : NIGHT.panel}`

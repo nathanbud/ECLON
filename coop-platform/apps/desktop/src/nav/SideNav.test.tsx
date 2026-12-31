@@ -9,8 +9,9 @@ import SideNav from './SideNav'
 let roles: string[] = []
 let admin = false
 vi.mock('../session', () => ({ useMe: () => ({ username: 'jdcruz', name: 'JUAN DELA CRUZ', roles, canEdit: false, canApprove: false, admin, mustChangePassword: false }) as Me }))
+const signOut = vi.fn()
 const setDefault = vi.fn(async (theme: string) => ({ defaultTheme: theme }))
-vi.mock('../api', async (orig) => ({ ...(await orig<typeof import('../api')>()), getInboxCount: vi.fn(async () => ({ count: 3 })), setDefaultTheme: (t: string) => setDefault(t) }))
+vi.mock('../api', async (orig) => ({ ...(await orig<typeof import('../api')>()), getInboxCount: vi.fn(async () => ({ count: 3 })), setDefaultTheme: (t: string) => setDefault(t), signOut: () => signOut(), getBranding: vi.fn(async () => ({ coopName: 'Sample Coop', hasLogo: false, version: '1' })) }))
 
 function renderNav(view: Parameters<typeof SideNav>[0]['view'] = 'home', tab?: string, open = true) {
   const go = vi.fn()
@@ -38,6 +39,13 @@ describe('the side menu', () => {
     const who = screen.getByRole('group', { name: 'Signed in as' })
     expect(who).toHaveTextContent('Juan Dela Cruz')
     expect(who).toHaveTextContent('jdcruz')
+  })
+
+  it('names the cooperative and signs out', async () => {
+    renderNav()
+    expect(await screen.findByText('Sample Coop')).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Sign out' }))
+    expect(signOut).toHaveBeenCalledTimes(1)
   })
 
   it('chooses the theme at the foot of the menu', async () => {
