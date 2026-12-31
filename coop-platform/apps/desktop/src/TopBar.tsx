@@ -1,7 +1,7 @@
 import { flatIcon, titleBar } from './titleBar'
-import { Badge, Box, IconButton, Tooltip, Typography, alpha, type Theme } from '@mui/material'
+import { Avatar, Badge, Box, ButtonBase, Divider, IconButton, Menu, MenuItem, Tooltip, Typography } from '@mui/material'
 import { useEffect, useState } from 'react'
-import { FiChevronRight, FiHome, FiPower } from 'react-icons/fi'
+import { FiChevronDown, FiChevronRight, FiHome, FiLogOut } from 'react-icons/fi'
 import { VscChromeClose, VscChromeMaximize, VscChromeMinimize, VscChromeRestore } from 'react-icons/vsc'
 import type { Id } from './clients'
 import type { View } from './Dashboard'
@@ -13,6 +13,8 @@ import { useMe } from './session'
 import { tileFill, RADIUS } from './theme'
 import { ToolbarSlotTarget, useHasMenu } from './toolbarSlot'
 import { nameCase } from './ui/format'
+import { roleTitles } from './ui/roleTitles'
+import { useBranding } from './BrandBlock'
 
 // Empty areas of the bar drag the window; interactive children are left out so they stay clickable.
 const drag = { 'data-tauri-drag-region': '' }
@@ -31,6 +33,7 @@ export function Logo() {
   )
 }
 
+/** The time; today's date is in its tooltip, because the date beside it is the business day's. */
 function Clock() {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
@@ -38,11 +41,11 @@ function Clock() {
     return () => clearInterval(t)
   }, [])
   return (
-    <Typography variant="body2" component="time" dateTime={now.toISOString()} {...drag}
-      sx={{ fontWeight: 400, opacity: 0.65, fontVariantNumeric: 'tabular-nums', mr: 1, whiteSpace: 'nowrap', flexShrink: 0 }}>
-      <Box component="span" sx={{ display: { xs: 'none', lg: 'inline' } }}>{now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}{' · '}</Box>
-      {now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
-    </Typography>
+    <Tooltip title={now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}>
+      <Typography variant="body2" component="time" dateTime={now.toISOString()} {...drag} sx={{ display: { xs: 'none', lg: 'block' }, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', flexShrink: 0 }}>
+        {now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+      </Typography>
+    </Tooltip>
   )
 }
 
@@ -70,43 +73,18 @@ export function WindowControls() {
 }
 
 /**
- * Minimize, Maximize (or Restore) and Close on a panel in the person's accent colour, at the right end of a title bar. The app's own window uses it,
- * and so do windows inside the app that copy the title bar (the person's window in Settings > Users), with their own actions.
+ * Minimize, Maximize (or Restore) and Close at the right end of a title bar: plain icons in the bar's own colour, Close turning red under the pointer. The app's
+ * own window uses it, and so do windows inside the app that copy the title bar (the person's window in Settings > Users), with their own actions.
  */
 export function WindowButtons({ maximized, onMinimize, onMaximize, onClose, label = 'Window' }: {
   maximized: boolean; onMinimize: () => void; onMaximize: () => void; onClose: () => void; label?: string
 }) {
-  // The panel takes the colour theme in use (the accent), with the icons in the accent's own text colour, so it follows the person's choice.
-  const panel = (t: Theme) => t.palette.primary.main
-  const ink = (t: Theme) => t.palette.primary.contrastText
-  // The icons glow white: on the dark-text accent of the dark theme a dark glow would read as a shadow.
-  const glow = (t: Theme) => t.palette.common.white
-  const halo = (c: string, strong: boolean) => `drop-shadow(0 0 ${strong ? 3 : 2}px ${alpha(c, strong ? 0.95 : 0.6)}) drop-shadow(0 0 ${strong ? 8 : 5}px ${alpha(c, strong ? 0.7 : 0.35)})`
-  const btn = (label: string, onClick: () => void, icon: React.ReactNode, danger = false) => (
-    <Tooltip title={label}><IconButton aria-label={label} onClick={onClick} disableRipple sx={(t) => ({
-      width: 30, minWidth: 30, p: 0, height: 26, borderRadius: `${RADIUS}px`, color: ink(t), fontSize: 13, opacity: 0.9,
-      transition: 'background-color 120ms ease, color 120ms ease, opacity 120ms ease, box-shadow 160ms ease',
-      '& svg': { filter: halo(glow(t), false), transition: 'filter 160ms ease' },
-      '&:hover svg, &.Mui-focusVisible svg': { filter: halo(danger ? t.palette.error.main : glow(t), true) },
-      '&:hover': {
-        opacity: 1, bgcolor: danger ? t.palette.error.main : alpha(ink(t), 0.16), color: danger ? t.palette.error.contrastText : undefined,
-        boxShadow: `0 0 10px ${alpha(danger ? t.palette.error.main : glow(t), 0.45)}`,
-      },
-      '&:active': { bgcolor: danger ? t.palette.error.dark : alpha(ink(t), 0.26) },
-      '&.Mui-focusVisible': { outline: `2px solid ${ink(t)}`, outlineOffset: -2 },
-    })}>{icon}</IconButton></Tooltip>
+  const btn = (name: string, onClick: () => void, icon: React.ReactNode, danger = false) => (
+    <Tooltip title={name}><IconButton aria-label={name} onClick={onClick}
+      sx={{ ...flatIcon, width: 32, height: 28, p: 0, ...(danger && { '&:hover, &:active': { opacity: 1, bgcolor: 'error.main', color: 'error.contrastText' } }) }}>{icon}</IconButton></Tooltip>
   )
-  // The three sit on that panel at the right end of the bar. Its left edge is an S-shaped curve (drawn as an SVG in the same colour),
-  // wider at the top and sweeping in to the bottom, so the panel meets the sign-out button with a bend instead of a hard line.
   return (
-    <Box role="group" aria-label={label} sx={(t) => ({
-      position: 'relative', display: 'flex', alignItems: 'center', height: 44, flexShrink: 0, gap: '2px', ml: '30px', pl: 0.25, pr: 0.75,
-      bgcolor: panel(t),
-    })}>
-      <Box component="svg" aria-hidden viewBox="0 0 28 44" preserveAspectRatio="none"
-        sx={(t) => ({ position: 'absolute', top: 0, left: -27, width: 28, height: '100%', color: panel(t), pointerEvents: 'none' })}>
-        <path d="M0 0 H28 V44 H18 C8 44 10 0 0 0 Z" fill="currentColor" />
-      </Box>
+    <Box role="group" aria-label={label} sx={{ display: 'flex', alignItems: 'center', flexShrink: 0, gap: 0.25, ml: 0.5, pr: 0.75 }}>
       {btn('Minimize', onMinimize, <VscChromeMinimize />)}
       {btn(maximized ? 'Restore' : 'Maximize', onMaximize, maximized ? <VscChromeRestore /> : <VscChromeMaximize />)}
       {btn('Close', onClose, <VscChromeClose />, true)}
@@ -114,16 +92,46 @@ export function WindowButtons({ maximized, onMinimize, onMaximize, onClose, labe
   )
 }
 
+/** The thin line between parts of the bar. */
+const Rule = () => <Box aria-hidden {...drag} sx={{ width: '1px', height: 20, bgcolor: 'divider', flexShrink: 0, mx: 0.75 }} />
+
+/** Who is signed in: the name and initials, opening a small menu with their roles and Sign out. */
+function Account() {
+  const me = useMe()
+  const [at, setAt] = useState<HTMLElement | null>(null)
+  const name = nameCase(me.name)
+  const initials = me.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || me.username.slice(0, 2).toUpperCase()
+  return (
+    <>
+      <ButtonBase onClick={(e) => setAt(e.currentTarget)} aria-label={`Account, ${name}`} aria-haspopup="menu" aria-expanded={!!at}
+        sx={{ gap: 0.75, height: 34, pl: 0.75, pr: 0.5, borderRadius: `${RADIUS}px`, minWidth: 0, color: 'inherit', '&:hover': { bgcolor: 'action.hover' } }}>
+        <Typography variant="body2" component="span" noWrap sx={{ fontWeight: 500, maxWidth: 160, display: { xs: 'none', lg: 'block' } }}>{name}</Typography>
+        <FiChevronDown aria-hidden style={{ flexShrink: 0 }} />
+        <Avatar aria-hidden sx={{ width: 28, height: 28, borderRadius: '50%', typography: 'caption', fontWeight: 600, color: 'primary.contrastText', bgcolor: 'primary.main' }}>{initials}</Avatar>
+      </ButtonBase>
+      <Menu anchorEl={at} open={!!at} onClose={() => setAt(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        slotProps={{ list: { 'aria-label': 'Account' } }}>
+        <Box component="li" role="presentation" sx={{ px: 1.5, py: 0.75, maxWidth: 260 }}>
+          <Typography variant="subtitle2" component="p">{name}</Typography>
+          <Typography variant="body2" color="text.secondary">{roleTitles(me.roles).join(' · ')}</Typography>
+        </Box>
+        <Divider component="li" sx={{ my: 0.5 }} />
+        <MenuItem onClick={() => { setAt(null); signOut() }} sx={{ gap: 1 }}><FiLogOut aria-hidden />Sign out</MenuItem>
+      </Menu>
+    </>
+  )
+}
+
 export default function TopBar({ title, onHome, onNavigate, onOpenClient, onMenu, menuOpen }: {
   title: string; onHome?: () => void; onNavigate: (v: View, tab?: string) => void; onOpenClient: (id: Id) => void; onMenu: () => void; menuOpen: boolean
 }) {
   const hasMenu = useHasMenu()
-  const me = useMe()
+  const { name: coop } = useBranding()
   const waiting = useInboxCount()
   return (
     <Box component="header" {...drag} sx={(t) => ({
       position: 'sticky', top: 0, zIndex: 10, display: 'grid', alignItems: 'center', gap: 1.5, pl: 1.75, pr: 0,
-      gridTemplateColumns: 'minmax(0, 1fr) minmax(160px, 340px) minmax(0, 1fr)', ...titleBar(t),
+      gridTemplateColumns: 'minmax(0, 1fr) minmax(160px, min(520px, 32vw)) minmax(max-content, 1fr)', ...titleBar(t),
     })}>
       {/* Left: brand, then the current screen (or its menu), level with the window controls like a native title bar. */}
       <Box {...drag} sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
@@ -134,6 +142,8 @@ export default function TopBar({ title, onHome, onNavigate, onOpenClient, onMenu
             <Badge color="error" variant={waiting ? 'dot' : undefined} invisible={!waiting} overlap="circular" sx={{ '& .MuiBadge-badge': { right: -1, top: -1 } }}><Logo /></Badge>
           </IconButton>
         </Tooltip>
+        {/* On the home page the cooperative's name; elsewhere the way back and the screen's name or menus take its place. */}
+        {!onHome && <><Rule /><Typography {...drag} noWrap title={coop} sx={{ fontWeight: 500, minWidth: 0 }}>{coop}</Typography></>}
         {onHome && (
           <>
             <Box aria-hidden sx={{ display: 'flex', color: 'text.disabled', fontSize: 13 }}><FiChevronRight /></Box>
@@ -147,14 +157,12 @@ export default function TopBar({ title, onHome, onNavigate, onOpenClient, onMenu
       {/* Centre: search for the whole app. */}
       <GlobalSearch onNavigate={onNavigate} onOpenClient={onOpenClient} />
 
-      {/* Right: clock, session and window controls (the theme is chosen at the foot of the side menu). */}
+      {/* Right: business day, clock, who is signed in and window controls (the theme is chosen at the foot of the side menu). */}
       <Box {...drag} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 0.5, minWidth: 0 }}>
         <BusinessDayChip onOpen={() => onNavigate('businessday')} />
         <Clock />
-        <Typography {...drag} noWrap sx={{ fontSize: 12, opacity: 0.8, display: { xs: 'none', md: 'block' }, maxWidth: 160 }}>{nameCase(me.name)}</Typography>
-        <Tooltip title={`Sign out (${nameCase(me.name)})`}>
-          <IconButton aria-label={`Sign out ${nameCase(me.name)}`} size="small" sx={flatIcon} onClick={() => signOut()}><FiPower /></IconButton>
-        </Tooltip>
+        <Rule />
+        <Account />
         <WindowControls />
       </Box>
     </Box>

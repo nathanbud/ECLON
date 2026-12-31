@@ -6,7 +6,7 @@ import { searchMembers, type Me } from './api'
 import { displayName, memberNo, type Id } from './clients'
 import type { View } from './Dashboard'
 import { DOMAINS, HOME, visibleScreens } from './nav/screens'
-import { RADIUS } from './theme'
+import { RADIUS, SURFACE_RADIUS } from './theme'
 import { useMe } from './session'
 
 interface Destination { label: string; hint: string; view: View; tab?: string; keywords: string; group: string }
@@ -93,13 +93,14 @@ export default function GlobalSearch({ onNavigate, onOpenClient }: { onNavigate:
         ref.current?.blur()
       }}
       openOnFocus
+      forcePopupIcon={false}
       autoHighlight
       blurOnSelect
       noOptionsText="Nothing matches"
       renderInput={(params) => (
         <TextField
-          {...params} inputRef={ref} placeholder={`Search screens, modules and members  (${GLOBAL_SEARCH_SHORTCUT})`}
-          sx={{ '& .MuiInputBase-root': { color: 'inherit' }, '& input::placeholder': { opacity: 0.75 }, '& .MuiOutlinedInput-root': { borderRadius: `${RADIUS}px`, fontSize: 12, fontWeight: 400, height: 26, py: '0 !important', bgcolor: 'transparent' }, '& .MuiOutlinedInput-notchedOutline': { borderColor: 'divider' }, '& .MuiOutlinedInput-root:hover .MuiOutlinedInput-notchedOutline': { borderColor: 'text.disabled' } }}
+          {...params} inputRef={ref} placeholder={`Search screens, modules and members…  (${GLOBAL_SEARCH_SHORTCUT})`}
+          sx={{ '& .MuiInputBase-root': { color: 'inherit' }, '& input::placeholder': { opacity: 0.75 }, '& .MuiOutlinedInput-root': { borderRadius: `${SURFACE_RADIUS}px`, fontWeight: 400, height: 32, py: '0 !important', pl: '12px !important', bgcolor: 'action.hover' }, '& .MuiOutlinedInput-notchedOutline': { borderColor: 'divider' }, '& .MuiOutlinedInput-root:hover .MuiOutlinedInput-notchedOutline': { borderColor: 'text.disabled' } }}
           slotProps={{
             ...params.slotProps,
             htmlInput: { ...params.slotProps.htmlInput, 'aria-label': 'Search the whole app' },

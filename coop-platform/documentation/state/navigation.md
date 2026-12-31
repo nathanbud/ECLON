@@ -14,3 +14,7 @@ toolbar: `ui/WindowFrame` (name from `document.title` or `title`, optional `tool
 `useThisWindow`) wraps Loan Setup, KYC, Portfolio at Risk and the loan application in `main.tsx`, and the member's loan window (`LoanWindow`) with
 its Loan menu; the person's account window keeps its own toolbar of the same look. Close (and Alt+F4) asks first while `unsavedWork()` has
 something; Esc still asks through `CloseOnEscape`. Pages inside size to the frame (`100%`, not `100dvh`).
+
+**Title bar rebuilt (2026-12-31, after `pics/design/main.png`).** Still 44 px. `TopBar`: the logo (menu), the cooperative's name on Home (`useBranding`), a wider search, the
+business day chip, the time (the date in its tooltip), and `Account` (name and initials) whose menu lists the roles and has Sign out. `WindowButtons` are plain icons, no
+longer on an accent-coloured panel, in every window. There is no photo of a user in the system, so initials are shown. Tested by `TopBar.test.tsx`.

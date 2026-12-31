@@ -57,7 +57,7 @@ cancels (asking first if there are changes) instead of closing the window. The T
 on the right ("Editing. 2 changes not saved."), and Close. It replaces the editing bar under the tabs.
 **Window buttons and the title bar (2026-12-12).** The person's window opens below the app's title bar (Modal root `top: 44`, focus not trapped),
 so the logo and menu, Home, search, business day, clock, the person and the app's window buttons stay in view and usable; `useLeaveGuard` asks before
-leaving with unsaved changes. Its toolbar ends with `WindowButtons` (from `TopBar`, the accent-coloured panel the app's own Minimize/Maximize/Close
+leaving with unsaved changes. Its toolbar ends with `WindowButtons` (from `TopBar`, the plain icons the app's own Minimize/Maximize/Close
 use): Minimize hides the window to a bar at the foot of the screen (name, changes not saved, Restore, Close; edits kept), Maximize fills the space
 under the title bar, Close as before.
 **Colour in the window's toolbar (2026-12-12).** Before the window buttons, a swatch of the colour in use opens the side menu's colour choice

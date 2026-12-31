@@ -58,6 +58,7 @@ export const appBackground = (t: Theme) =>
 /** The home page's own colours (after `pics/design/main.png`): a navy night in the dark theme, a pale dawn in the light one, and the hills drawn behind the greeting (HomeScene). */
 export const HOME = {
   night: '#0A0E1F',
+  bar: 'rgba(15,18,34,0.82)', // the title bar over it, on every screen
   nightCard: 'linear-gradient(160deg, rgba(38,42,72,0.74), rgba(22,25,46,0.74))',
   dark: { sky: '#2B3A7E', glow: '#F0B99A', far: '#26326A', hill: '#1D2857', near: '#141C40', trees: '#0C1229' },
   light: { sky: '#C9D8F0', glow: '#FFD9B8', far: '#C3D0E8', hill: '#AEBFDD', near: '#9FB3CF', trees: '#7F97B0' },
