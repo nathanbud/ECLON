@@ -79,7 +79,7 @@ colors:
 
 typography:
   family: '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI Variable", "Segoe UI", Inter, Roboto, sans-serif'
-  clock:       { fontSize: 44, fontWeight: 500, lineHeight: 1.05, letterSpacing: "-0.01em" }
+  clock:       { fontSize: 36, fontWeight: 500, lineHeight: 1.05, letterSpacing: "-0.01em" }
   display:     { fontSize: 34, fontWeight: 700, lineHeight: 1.15, letterSpacing: "-0.025em" }
   large-title: { fontSize: 28, fontWeight: 700, lineHeight: 1.2,  letterSpacing: "-0.025em" }
   large:       { fontSize: 26, fontWeight: 700, lineHeight: 1.2,  letterSpacing: "-0.02em" }
@@ -248,7 +248,7 @@ would block them in the installed app anyway).
 ### Hierarchy
 | Token | Size | Weight | Use |
 |---|---|---|---|
-| `clock` | 44 | 500 | the time on the home page, nowhere else |
+| `clock` | 36 | 500 | the time on the home page, nowhere else |
 | `display` | 34 | 700 | the sign-in screen's name |
 | `large-title` | 28 | 700 | a big figure on a dashboard tile |
 | `large` | 26 | 700 | |

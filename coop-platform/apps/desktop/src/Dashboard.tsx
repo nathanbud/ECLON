@@ -66,7 +66,8 @@ type Kind = 'Operations' | 'Reports' | 'Admin'
 const KINDS: Kind[] = ['Operations', 'Reports', 'Admin']
 const kindOf = (s: Screen): Kind => (s.domain === 'reports' ? 'Reports' : s.domain === 'compliance' || s.domain === 'admin' ? 'Admin' : 'Operations')
 
-const QUICK_H = 86
+/** The page fits the window at its opening height (720) without scrolling, so its heights and gaps are kept tight. */
+const QUICK_H = 78
 const GAP = 12
 const focusRing = { outline: '3px solid rgba(47,122,79,0.55)', outlineOffset: '2px' }
 const fillOf = (c: string) => `linear-gradient(150deg, color-mix(in srgb, ${c} 86%, white) 0%, ${c} 100%)`
@@ -113,7 +114,7 @@ function AppTile({ screen, onOpen }: { screen: Screen; onOpen: () => void }) {
         const dark = t.palette.mode === 'dark'
         const wash = (a: number) => `linear-gradient(110deg, ${alpha(c, a)}, ${alpha(c, a * 0.45)})`
         return {
-          minHeight: 58, p: 1, gap: 1.25, justifyContent: 'flex-start', textAlign: 'left', borderRadius: `${MODERN_RADIUS}px`, border: 1, borderColor: t.minimal ? 'divider' : alpha(c, dark ? 0.45 : 0.2),
+          minHeight: 54, p: 0.75, gap: 1.25, justifyContent: 'flex-start', textAlign: 'left', borderRadius: `${MODERN_RADIUS}px`, border: 1, borderColor: t.minimal ? 'divider' : alpha(c, dark ? 0.45 : 0.2),
           background: t.minimal ? t.palette.background.paper : wash(dark ? 0.5 : 0.14),
           transition: `transform 160ms ${EASE}, border-color 160ms ${EASE}, background-color 160ms ${EASE}`,
           '&:hover': { borderColor: alpha(dark ? tint[color][1] : c, 0.6), transform: 'translateY(-1px)' },
@@ -161,7 +162,7 @@ const ROW_GAP = 4
 function NothingShown({ children }: { children: ReactNode }) {
   return (
     <Box sx={{ height: TALL, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1.5, textAlign: 'center', color: 'text.secondary' }}>
-      <Box aria-hidden sx={{ fontSize: 44, lineHeight: 0 }}><TbBell strokeWidth={1.4} /></Box>
+      <Box aria-hidden sx={{ fontSize: 36, lineHeight: 0 }}><TbBell strokeWidth={1.4} /></Box>
       <Typography color="text.secondary">{children}</Typography>
     </Box>
   )
@@ -310,18 +311,18 @@ export default function Dashboard({ onOpen, onMenu }: { onOpen: (v: View, tab?: 
   useEffect(() => { shownOnce = true }, [])
 
   return (
-    <Box component="main" sx={(t) => ({ position: 'relative', height: 'calc(100dvh - 44px)', overflowY: 'auto', overflowX: 'hidden', px: { xs: 2, md: 4 }, py: 2.5, background: appBackground(t) })}>
+    <Box component="main" sx={(t) => ({ position: 'relative', height: 'calc(100dvh - 44px)', overflowY: 'auto', overflowX: 'hidden', px: { xs: 2, md: 4 }, py: 1.5, background: appBackground(t) })}>
       <HomeScene />
-      <Box sx={{ position: 'relative', maxWidth: 1320, mx: 'auto', display: 'grid', gap: 2, ...(fadeIn ? boardIn : {}) }}>
+      <Box sx={{ position: 'relative', maxWidth: 1320, mx: 'auto', display: 'grid', gap: 1.5, ...(fadeIn ? boardIn : {}) }}>
         <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 4, rowGap: 1 }}>
           <Box sx={{ minWidth: 0 }}>
             <Typography sx={{ fontSize: TYPE.clock, fontWeight: 500, lineHeight: 1.05, letterSpacing: '-0.01em', fontVariantNumeric: 'tabular-nums' }}>
-              {clock}{half && <Box component="span" sx={{ fontSize: TYPE.large, ml: 1 }}>{half}</Box>}
+              {clock}{half && <Box component="span" sx={{ fontSize: TYPE.title2, ml: 1 }}>{half}</Box>}
             </Typography>
-            <Typography color="text.secondary" sx={{ fontSize: TYPE.title2, lineHeight: 1.3 }}>
+            <Typography color="text.secondary" sx={{ fontSize: TYPE.title3, lineHeight: 1.3 }}>
               {now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
             </Typography>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 1 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 0.5 }}>
               <Box aria-hidden sx={(t) => ({ fontSize: 34, lineHeight: 0, color: day ? tint.orange[t.palette.mode === 'dark' ? 1 : 0] : tint.indigo[t.palette.mode === 'dark' ? 1 : 0] })}>{day ? <TbSunFilled /> : <TbMoonStars />}</Box>
               <Box sx={{ minWidth: 0 }}>
                 <Typography variant="h4" component="h1" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
@@ -334,7 +335,7 @@ export default function Dashboard({ onOpen, onMenu }: { onOpen: (v: View, tab?: 
           <Roles titles={roleTitles(me.roles)} />
         </Box>
 
-        <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.47fr) minmax(0, 1fr)' } }}>
+        <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.47fr) minmax(0, 1fr)' } }}>
           <Panel title="Quick Access" icon={<TbBolt />} action={<Button size="small" endIcon={<FiArrowRight />} aria-label="View all screens" onClick={onMenu}>View all</Button>}>
             <Box sx={{ display: 'grid', gap: `${GAP}px`, gridTemplateColumns: { xs: 'repeat(auto-fill, minmax(130px, 1fr))', md: 'repeat(4, minmax(0, 1fr))' } }}>
               {quick.map((s) => <QuickTile key={s.id} screen={s} onOpen={() => onOpen(s.view, s.tab)} badge={s.view === 'frontoffice' ? tdCount?.[0] : undefined} />)}
