@@ -1,7 +1,7 @@
 import { EditCtx, useEdit } from './editing'
 import { Avatar, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, IconButton, Tooltip, Typography } from '@mui/material'
 import { glass, SIDE } from '../glass'
-import { PHOTO, Ring, tag } from './ProfileHeader'
+import { PHOTO, RecordTag, Ring } from './ProfileHeader'
 import { FiCamera, FiEdit2, FiEdit3, FiPlus, FiSave, FiUser } from 'react-icons/fi'
 import { IoFingerPrint } from 'react-icons/io5'
 import { quietChip } from './fields'
@@ -18,7 +18,7 @@ import SignatureDialog from '../SignatureDialog'
 import { notifyError } from '../ui/notices'
 import StagedFingerprintDialog from '../StagedFingerprintDialog'
 
-/** The identity block in the left panel of a member who is being registered: the square photo (camera to take or upload one), the name as it is typed, and the fingerprint tag. */
+/** The identity block in the left panel of a member who is being registered: the square photo (camera to take or upload one), the name as it is typed, and the fingerprint and signature icons. */
 function NewMemberIdentity({ photo, prints, signed, canImages, onPhoto, onPrints, onSign }: { photo: string | null; prints: number; signed: boolean; canImages: boolean; onPhoto: () => void; onPrints: () => void; onSign: () => void }) {
   const { draft } = useEdit()
   const name = [draft.LName, [draft.FName, draft.MName].filter(Boolean).join(' ')].filter(Boolean).join(', ')
@@ -36,11 +36,9 @@ function NewMemberIdentity({ photo, prints, signed, canImages, onPhoto, onPrints
       <Typography component="h2" sx={{ mt: 1.5, fontSize: 20, fontWeight: 600, letterSpacing: '-0.01em', lineHeight: 1.2, overflowWrap: 'anywhere' }}>{name || 'New member'}</Typography>
       <Typography sx={{ mt: 0.25, color: SIDE.muted }}>Not registered yet</Typography>
       {canImages && (
-        <Box role="group" aria-label="Member records" sx={{ display: 'flex', gap: 0.75, mt: 1.25, justifyContent: 'center' }}>
-          <Chip size="small" variant="outlined" clickable icon={<IoFingerPrint />} onClick={onPrints} aria-label="Fingerprints" sx={tag(prints ? 'success' : 'default')}
-            label={prints ? `Fingerprint \u00b7 ${prints}/10` : 'Fingerprint'} />
-          <Chip size="small" variant="outlined" clickable icon={<FiEdit3 />} onClick={onSign} aria-label="Signature" sx={tag(signed ? 'success' : 'default')}
-            label={signed ? 'Signature \u00b7 taken' : 'Signature'} />
+        <Box role="group" aria-label="Member records" sx={{ display: 'flex', gap: 0.5, mt: 1.25, justifyContent: 'center' }}>
+          <RecordTag icon={<IoFingerPrint />} onClick={onPrints} kind={prints ? 'success' : 'default'} label={prints ? `Fingerprint \u00b7 ${prints}/10` : 'Fingerprint'} />
+          <RecordTag icon={<FiEdit3 />} onClick={onSign} kind={signed ? 'success' : 'default'} label={signed ? 'Signature \u00b7 taken' : 'Signature'} />
         </Box>
       )}
     </Box>

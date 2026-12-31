@@ -23,7 +23,7 @@ export const PHOTO = 168
 type Kind = 'success' | 'warning' | 'error' | 'info' | 'default'
 
 /** A small outlined tag for the dark panel: light text, with the outline tinted by what it says. */
-export const tag = (kind: Kind) => {
+const tag = (kind: Kind) => {
   const edge = kind === 'success' ? SIDE.ok : kind === 'warning' ? SIDE.warn : kind === 'error' ? SIDE.bad : SIDE.line
   const ink = kind === 'success' ? SIDE.ok : kind === 'warning' ? SIDE.warn : kind === 'error' ? SIDE.bad : SIDE.text
   return {
@@ -34,29 +34,31 @@ export const tag = (kind: Kind) => {
   } as const
 }
 
-const GROW = '240ms cubic-bezier(0.22, 1, 0.36, 1)'
+/** Opening and closing share this, its short wait included (so passing over the row does not set every tag moving). */
+const GROW = '240ms cubic-bezier(0.22, 1, 0.36, 1) 70ms'
+/** The words' width in an open tag, enough for the longest ("Privacy notice given"). */
+const WORDS = 110
 
 /**
  * A record's tag as a round icon that opens to its words under the mouse or keyboard focus. The outline keeps the status colour while closed, and the words are its name for screen
- * readers. Kept on one line by its row, so opening one never moves it from under the mouse. Without `onClick` it only tells.
+ * readers. Every tag opens to the same width at the same pace, so as one closes and the next opens
+ * the row keeps its width and the next stays under the mouse. Without `onClick` it only tells.
  */
-function RecordTag({ icon, label, kind, onClick }: { icon: ReactElement; label: string; kind: Kind; onClick?: () => void }) {
+export function RecordTag({ icon, label, kind, onClick }: { icon: ReactElement; label: string; kind: Kind; onClick?: () => void }) {
   const open = '&:hover, &.Mui-focusVisible, &:focus-visible'
   return (
     <Chip
       variant="outlined" icon={icon} aria-label={label} tabIndex={0} {...(onClick ? { clickable: true, onClick } : { role: 'img' })}
-      label={<span><span>{label}</span></span>}
+      label={label}
       sx={{
         ...tag(kind), height: 28, minWidth: 28, borderRadius: '14px', transition: `background-color ${GROW}`,
+        // reaches halfway over the gap to the next tag, so the mouse goes from one straight to the other
+        position: 'relative', '&::after': { content: '""', position: 'absolute', inset: '-3px' },
         '& .MuiChip-icon': { fontSize: 15, width: 15, flexShrink: 0, mx: '5.5px', color: 'inherit' },
-        '& .MuiChip-label': { p: 0, textOverflow: 'clip' },
-        // the column grows from nothing to the words' own width, whatever they say
-        '& .MuiChip-label > span': { display: 'grid', gridTemplateColumns: '0fr', opacity: 0, transition: `grid-template-columns ${GROW}, padding ${GROW}, opacity ${GROW}` },
-        '& .MuiChip-label > span > span': { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-        // a short wait, so passing over the row does not set every tag moving
-        [open]: { bgcolor: SIDE.hover, '& .MuiChip-label > span': { gridTemplateColumns: '1fr', opacity: 1, pr: 1, transitionDelay: '70ms' } },
+        '& .MuiChip-label': { p: 0, width: 0, opacity: 0, textAlign: 'center', transition: `width ${GROW}, opacity ${GROW}` },
+        [open]: { bgcolor: SIDE.hover, '& .MuiChip-label': { width: WORDS, pr: 1, opacity: 1 } },
         '&.Mui-focusVisible, &:focus-visible': { outline: `2px solid ${SIDE.selected}`, outlineOffset: 2 },
-        '@media (prefers-reduced-motion: reduce)': { '& .MuiChip-label > span': { transition: 'opacity 160ms ease-out' } },
+        '@media (prefers-reduced-motion: reduce)': { '& .MuiChip-label': { transition: 'opacity 160ms ease-out' } },
       }}
     />
   )
