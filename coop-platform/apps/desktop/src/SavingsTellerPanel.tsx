@@ -294,9 +294,9 @@ function MemberCard({ id, lk }: { id: Id; lk: ReturnType<typeof getLookups> exte
   return (
     <Card title="Member information" icon={<FiUser />}>
       <Box sx={{ display: 'flex', gap: 1.75, alignItems: 'center', mb: 1.5 }}>
-        {/* the profile's frame: the photo centred in a ring in the member's status colour */}
+        {/* the profile's frame: the photo in a frame of the person's chosen colour, amber when dormant, grey when closed */}
         <Box sx={{ flexShrink: 0 }}>
-          <Ring size={TELLER_PHOTO} color={status?.kind === 'success' ? theme.palette.success.main : status?.kind === 'warning' ? theme.palette.warning.main : theme.palette.divider}>
+          <Ring size={TELLER_PHOTO} color={status?.kind === 'success' ? theme.palette.primary.main : status?.kind === 'warning' ? theme.palette.warning.main : theme.palette.divider}>
             <Avatar variant="square" src={photo ?? undefined} alt={m ? `Photo of ${fullName(m)}` : ''} sx={(t) => ({ width: TELLER_PHOTO, height: TELLER_PHOTO, borderRadius: '2px', bgcolor: t.palette.mode === 'dark' ? '#3A3A3C' : '#E5E7EB', color: 'text.secondary' })}><FiUser size={34} aria-hidden /></Avatar>
           </Ring>
         </Box>
