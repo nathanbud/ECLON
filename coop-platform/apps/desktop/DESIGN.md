@@ -218,7 +218,7 @@ screen holds a member, their balances and the form at once without scrolling.
   neutral surfaces.
 - Quick Access tiles are filled with their colour; Applications tiles are a wash of it with an ink label, the icon on a filled square.
 - Every screen shares the home page's surfaces: in the dark theme navy `{colors.canvas-dark}` with navy glass (`NIGHT` in `glass.ts`), in both themes
-  `{rounded.card}` corners. Only the home page has the drawn landscape (`HomeScene.tsx`) behind the greeting, after `pics/design/main.png` (owner's request 2026-12-31). The accent stays the person's own colour, not the picture's violet.
+  `{rounded.card}` corners. Only the home page has a backdrop behind the greeting: faint flowing lines in the person's colour (`HomeScene.tsx`; abstract, not the picture's mountains, owner's request 2026-12-31). The accent stays the person's own colour, not the picture's violet.
 
 ### Looks: Classic, Minimal and Modern
 Each person picks a look in the side menu (Look, above Colour; kept on this computer, `coop.look`); **Classic is the default**. The look is
@@ -226,7 +226,7 @@ Each person picks a look in the side menu (Look, above Colour; kept on this comp
 storage. Minimal (owner's request
 2026-12-06) keeps every control and word, and only quiets the surfaces:
 - the canvas is flat (no wash);
-- the dark theme is plain greys, not navy, and the home page has no landscape; its tiles are paper with a divider edge and an ink label, only the icon in its colour;
+- the dark theme is plain greys, not navy, and the home page has no lines behind the greeting; its tiles are paper with a divider edge and an ink label, only the icon in its colour;
 - Settings' group and item icons are plain in `{colors.secondary}`, not coloured squares;
 - no icon squares or tinted strips beside titles: a screen title is `ScreenTitle` with its line behind an ⓘ, a section heading (`SectionHeader`) is
   its title, an ⓘ and its commands; tabs carry words only (Back Office so far).

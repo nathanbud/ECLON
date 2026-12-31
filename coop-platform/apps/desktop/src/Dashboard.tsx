@@ -31,7 +31,7 @@ const boardIn = {
 }
 
 /**
- * The home page (after `pics/design/main.png`): the time, date and greeting over a drawn landscape, then Quick Access beside Notifications, then Applications.
+ * The home page (after `pics/design/main.png`): the time, date and greeting over faint flowing lines, then Quick Access beside Notifications, then Applications.
  * Which screens appear still comes from the registry (nav/screens.tsx); this only gives each its order, colour and picture here. A screen not listed comes last, in its area's colour.
  */
 const HOME_LOOK: Record<string, { color: Tint; icon: ReactNode }> = {

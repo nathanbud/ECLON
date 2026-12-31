@@ -53,12 +53,13 @@ export const appBackground = (t: Theme) =>
     : t.minimal
     ? (t.palette.mode === 'dark' ? '#0a0d0b' : LIGHT.canvas)
     : t.palette.mode === 'dark'
-      ? `radial-gradient(1200px 600px at 15% 0%, ${alpha(HOME.dark.sky, 0.34)} 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, ${alpha(t.palette.primary.main, 0.06)} 0%, transparent 55%), ${NIGHT.canvas}`
+      ? `radial-gradient(1200px 600px at 15% 0%, ${alpha(NIGHT.wash, 0.34)} 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, ${alpha(t.palette.primary.main, 0.06)} 0%, transparent 55%), ${NIGHT.canvas}`
       : `radial-gradient(1200px 600px at 15% 0%, ${alpha(t.palette.primary.main, 0.13)} 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, ${alpha(t.palette.primary.main, 0.07)} 0%, transparent 55%), ${LIGHT.canvas}`
 
 /** The dark theme's navy (after `pics/design/main.png`), on every screen of the Classic and Modern looks; Minimal keeps plain greys. */
 export const NIGHT = {
   canvas: '#0A0E1F',
+  wash: '#2B3A7E',                 // the faint light at the top of the page
   paper: '#171B32',                // dialogs, menus, tables, the side menu
   secondary: '#A3A8C0',            // second-in-importance text, 7:1 on paper
   bar: 'rgba(15,18,34,0.82)',      // the title bar
@@ -66,12 +67,6 @@ export const NIGHT = {
   tip: 'rgba(58,63,98,0.97)',      // a tooltip
   card: 'linear-gradient(160deg, rgba(38,42,72,0.74), rgba(22,25,46,0.74))',
   modernCard: 'rgba(25,29,52,0.92)', // the Modern look's near-solid card
-} as const
-
-/** The hills drawn behind the home page's greeting (HomeScene): a night in the dark theme, a pale dawn in the light one. */
-export const HOME = {
-  dark: { sky: '#2B3A7E', glow: '#F0B99A', far: '#26326A', hill: '#1D2857', near: '#141C40', trees: '#0C1229' },
-  light: { sky: '#C9D8F0', glow: '#FFD9B8', far: '#C3D0E8', hill: '#AEBFDD', near: '#9FB3CF', trees: '#7F97B0' },
 } as const
 
 /**
