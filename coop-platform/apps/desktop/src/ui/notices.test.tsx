@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-q
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
+import { AppThemeProvider } from '../theme'
 import { LoadingRow } from './Loading'
 import { Notices, noticeMutationCache, notifyError } from './notices'
 
@@ -15,7 +16,7 @@ function Poster({ fail }: { fail?: boolean }) {
 }
 
 const withClient = (ui: React.ReactNode) => (
-  <QueryClientProvider client={new QueryClient({ mutationCache: noticeMutationCache() })}>{ui}<Notices /></QueryClientProvider>
+  <QueryClientProvider client={new QueryClient({ mutationCache: noticeMutationCache() })}><AppThemeProvider>{ui}<Notices /></AppThemeProvider></QueryClientProvider>
 )
 
 describe('done notices', () => {
