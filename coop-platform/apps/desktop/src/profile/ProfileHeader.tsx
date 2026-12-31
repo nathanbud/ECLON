@@ -1,6 +1,6 @@
 import { getFingerprints, getKyc, getMemberPrivacy, type Lookups, type Member } from '../api'
 import { useEdit } from './editing'
-import { useState, type ReactNode } from 'react'
+import { useState, type ReactElement, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { displayName, memberNo, statusOf } from '../clients'
 import { useMemberImage } from '../memberImage'
@@ -32,6 +32,34 @@ export const tag = (kind: Kind) => {
     '& .MuiChip-label': { px: 0.9 },
     '&.MuiChip-clickable:hover': { bgcolor: SIDE.hover },
   } as const
+}
+
+const GROW = '240ms cubic-bezier(0.22, 1, 0.36, 1)'
+
+/**
+ * A record's tag as a round icon that opens to its words under the mouse or keyboard focus. The outline keeps the status colour while closed, and the words are its name for screen
+ * readers. Kept on one line by its row, so opening one never moves it from under the mouse. Without `onClick` it only tells.
+ */
+function RecordTag({ icon, label, kind, onClick }: { icon: ReactElement; label: string; kind: Kind; onClick?: () => void }) {
+  const open = '&:hover, &.Mui-focusVisible, &:focus-visible'
+  return (
+    <Chip
+      variant="outlined" icon={icon} aria-label={label} tabIndex={0} {...(onClick ? { clickable: true, onClick } : { role: 'img' })}
+      label={<span><span>{label}</span></span>}
+      sx={{
+        ...tag(kind), height: 28, minWidth: 28, borderRadius: '14px', transition: `background-color ${GROW}`,
+        '& .MuiChip-icon': { fontSize: 15, width: 15, flexShrink: 0, mx: '5.5px', color: 'inherit' },
+        '& .MuiChip-label': { p: 0, textOverflow: 'clip' },
+        // the column grows from nothing to the words' own width, whatever they say
+        '& .MuiChip-label > span': { display: 'grid', gridTemplateColumns: '0fr', opacity: 0, transition: `grid-template-columns ${GROW}, padding ${GROW}, opacity ${GROW}` },
+        '& .MuiChip-label > span > span': { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+        // a short wait, so passing over the row does not set every tag moving
+        [open]: { bgcolor: SIDE.hover, '& .MuiChip-label > span': { gridTemplateColumns: '1fr', opacity: 1, pr: 1, transitionDelay: '70ms' } },
+        '&.Mui-focusVisible, &:focus-visible': { outline: `2px solid ${SIDE.selected}`, outlineOffset: 2 },
+        '@media (prefers-reduced-motion: reduce)': { '& .MuiChip-label > span': { transition: 'opacity 160ms ease-out' } },
+      }}
+    />
+  )
 }
 
 /** The dark column down the left of the profile. Its children (the section menu) go under the identity block. */
@@ -113,24 +141,27 @@ export function ProfileHeader({ m, lk, canPhoto = false, onNotice, children }: {
         <Typography sx={{ mt: 0.25, fontVariantNumeric: 'tabular-nums', color: SIDE.muted }}>
           {memberNo(m.id)}{m.referenceId ? ` · Ref ${m.referenceId}` : ''}
         </Typography>
-        {/* The fingerprint, signature and privacy-notice tags. Status and alert are on the right, beside the member type. */}
-        <Box role="group" aria-label="Member records" sx={{ display: 'flex', gap: 0.75, mt: 1.25, flexWrap: 'wrap', justifyContent: 'center' }}>
-          {editing && <Chip size="small" variant="outlined" label="Editing" icon={<FiEdit2 />} sx={tag('default')} />}
-          <Chip size="small" variant="outlined" clickable icon={<IoFingerPrint />} onClick={() => setFingerOpen(true)} aria-label="Fingerprints" sx={tag(prints.data?.fingers.length ? 'success' : 'default')}
+        {/* The member's records as icons that open to their words. Status and alert are on the right, beside the member type. */}
+        <Box role="group" aria-label="Member records" sx={{ display: 'flex', gap: 0.5, mt: 1.25, justifyContent: 'center' }}>
+          <RecordTag icon={<IoFingerPrint />} onClick={() => setFingerOpen(true)} kind={prints.data?.fingers.length ? 'success' : 'default'}
             label={prints.data?.fingers.length ? `Fingerprint · ${prints.data.fingers.length}/10` : 'Fingerprint'} />
-          <Chip size="small" variant="outlined" clickable icon={<FiEdit3 />} onClick={() => setSignatureOpen(true)} aria-label="Signature" sx={tag(signature ? 'success' : 'default')}
-            label={signature ? 'Signature · on file' : 'Signature'} />
+          <RecordTag icon={<FiEdit3 />} onClick={() => setSignatureOpen(true)} kind={signature ? 'success' : 'default'} label={signature ? 'Signature · on file' : 'Signature'} />
           {kyc.data && (
-            <Chip size="small" variant="outlined" icon={<FiUserCheck />} aria-label={`KYC: ${KYC_LABEL[kyc.data.status]}`} sx={tag(kyc.data.status === 'COMPLETE' ? 'success' : kyc.data.status === 'NONE' ? 'default' : 'warning')}
+            <RecordTag icon={<FiUserCheck />} kind={kyc.data.status === 'COMPLETE' ? 'success' : kyc.data.status === 'NONE' ? 'default' : 'warning'}
               label={kyc.data.status === 'COMPLETE' ? 'KYC complete' : `KYC · ${KYC_LABEL[kyc.data.status]}`} />
           )}
-          {m.dosriTag != null && (
-            <Chip size="small" variant="outlined" icon={<FiFlag />} sx={tag('warning')} aria-label={`DOSRI: ${lk?.dosriTag?.[String(m.dosriTag)] ?? `code ${m.dosriTag}`}`}
-              label={`DOSRI · ${lk?.dosriTag?.[String(m.dosriTag)] ?? `code ${m.dosriTag}`}`} />
-          )}
-          <Chip size="small" variant="outlined" clickable icon={<FiShield />} onClick={() => setNoticeOpen(true)} aria-label="Privacy notice" sx={tag(privacy.data?.upToDate ? 'success' : 'default')}
-            label={privacy.data?.upToDate ? 'Privacy notice given' : 'Privacy notice'} />
+          <RecordTag icon={<FiShield />} onClick={() => setNoticeOpen(true)} kind={privacy.data?.upToDate ? 'success' : 'default'} label={privacy.data?.upToDate ? 'Privacy notice given' : 'Privacy notice'} />
         </Box>
+        {/* Always in words: these change how the member is handled */}
+        {(editing || m.dosriTag != null) && (
+          <Box sx={{ display: 'flex', gap: 0.75, mt: 1, flexWrap: 'wrap', justifyContent: 'center' }}>
+            {editing && <Chip size="small" variant="outlined" label="Editing" icon={<FiEdit2 />} sx={tag('default')} />}
+            {m.dosriTag != null && (
+              <Chip size="small" variant="outlined" icon={<FiFlag />} sx={tag('warning')} aria-label={`DOSRI: ${lk?.dosriTag?.[String(m.dosriTag)] ?? `code ${m.dosriTag}`}`}
+                label={`DOSRI · ${lk?.dosriTag?.[String(m.dosriTag)] ?? `code ${m.dosriTag}`}`} />
+            )}
+          </Box>
+        )}
       </Box>
       <SideScroll>{children}</SideScroll>
     </SideFrame>

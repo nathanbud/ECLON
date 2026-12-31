@@ -388,7 +388,8 @@ inside buttons and fields, 18 px in alerts.
   button, not as more of the message. Screens pass a plain `color="inherit"` button; never style it there.
 
 ### Chips, badges, tooltips
-- Chips 22 px (20 small), control radius, footnote text: statuses and tags.
+- Chips 22 px (20 small), control radius, footnote text: statuses and tags. The profile's record tags (`RecordTag` in `ProfileHeader.tsx`) are 28 px round icons in their status colour that open to
+  their words on hover or keyboard focus (240 ms; words only fade with reduced motion).
 - Badges carry counts in caption, 600.
 - Tooltips: dark, caption, after 400 ms.
 
