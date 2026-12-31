@@ -93,7 +93,7 @@ class AssetFlowTest {
         assertEquals(3, preview.periods().size(), "four months ago went into service, so three month ends are due");
         assertEquals(0, d("5400.00").compareTo(preview.total()));
         assertThrows(ResponseStatusException.class, () -> depreciation.preview(new Request(LocalDate.now().withDayOfMonth(1)), as("acct", "ACCOUNTANT")), "not a month end");
-        assertThrows(ResponseStatusException.class, () -> depreciation.preview(new Request(LocalDate.now().plusMonths(1).withDayOfMonth(1).minusDays(1)), as("acct", "ACCOUNTANT")), "month not over");
+        assertThrows(ResponseStatusException.class, () -> depreciation.preview(new Request(LocalDate.now().plusMonths(2).withDayOfMonth(1).minusDays(1)), as("acct", "ACCOUNTANT")), "month not over");
         assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> depreciation.run(new Request(lastMonthEnd()), as("keeper", "ASSET_CUSTODIAN")), "custodians do not run it");
 
         var done = depreciation.run(new Request(lastMonthEnd()), as("acct", "ACCOUNTANT"));

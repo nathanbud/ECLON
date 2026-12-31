@@ -6,7 +6,7 @@ Test data only: never enter real members' details.
 
 Once
 ----
-1. Install Java 21: Eclipse Temurin 21 from https://adoptium.net (JRE or JDK, Windows x64 .msi).
+1. Install Java 25: Eclipse Temurin 25 from https://adoptium.net (JRE or JDK, Windows x64 .msi).
    In the installer, switch on "Add to PATH" and "Set JAVA_HOME".
 2. Install the desktop app (the setup .exe).
 3. Put this folder somewhere that stays, e.g. C:\coop-neon (not on the USB stick).

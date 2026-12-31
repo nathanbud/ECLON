@@ -66,6 +66,6 @@ class AuditChangesTest {
         assertEquals("Last deposit or withdrawal", AuditChanges.label("lastActivity", null));
         assertEquals("Value", AuditChanges.label("", null));
         assertNull(AuditChanges.show(null));
-        assertEquals("0.00", AuditChanges.show(com.fasterxml.jackson.databind.node.DecimalNode.valueOf(new java.math.BigDecimal("0.00"))));
+        assertEquals("0.00", AuditChanges.show(tools.jackson.databind.node.DecimalNode.valueOf(new java.math.BigDecimal("0.00"))));
     }
 }

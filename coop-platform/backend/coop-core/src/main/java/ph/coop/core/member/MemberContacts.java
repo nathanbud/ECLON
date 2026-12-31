@@ -4,9 +4,9 @@ import static ph.coop.core.web.ApiErrors.bad;
 import static ph.coop.core.web.ApiErrors.conflict;
 import static ph.coop.core.web.ApiErrors.notFound;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -162,7 +162,7 @@ class MemberContacts {
             .stream().map((p) -> {
                 try {
                     return json.readValue(p, new TypeReference<Map<String, String>>() {});
-                } catch (JsonProcessingException e) {
+                } catch (JacksonException e) {
                     throw new IllegalStateException(e);
                 }
             }).toList();

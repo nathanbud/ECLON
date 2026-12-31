@@ -36,7 +36,7 @@ Products: share capital (class 31) `share-capital-phase-7-read-only-so-far.md` �
 Front office: teller window `front-office-teller-window.md` · cash, vouchers, teller limits, shortages `cash-and-teller-phase-9.md` · vouchers payable `vouchers-payable.md` · business day `business-day.md` · passbook `passbook-printing.md` · cheques `cheque-receipts-built-grant-pending.md` · printing `printing.md`
 Other modules: procurement `procurement-ecis-pdf-phase-12-stage-1-built.md` · inventory (only `StockService.post`) `inventory-ecis-pdf-phase-13-core-built.md` · POS `point-of-sale-ecis-pdf-phase-14-core-built.md` · fixed assets `fixed-assets-ecis-pdf-phase-15-core-built.md` · reports `reporting-ecis-pdf-phase-20-core-built.md` · documents `document-management-ecis-pdf-phase-16-core-built.md` · workflow `workflow-engine-ecis-pdf-phase-17-core-built.md` · audit `audit-and-compliance.md` · CIC (one person, no second approver; mapping unconfirmed) `cic-submission-phase-11.md` · data privacy `data-privacy-ecis-pdf-phase-19-built.md` · backup (`scripts/backup-app-data.ps1`, no restore screen) `databases.md` · desktop installer `desktop-app.md`
 
-### Backend commands (`coop-platform/backend/coop-core`, Java 21 target, JDK 25 installed)
+### Backend commands (`coop-platform/backend/coop-core`, Java 25)
 
 ```
 mvn -q -DskipTests package                      # build

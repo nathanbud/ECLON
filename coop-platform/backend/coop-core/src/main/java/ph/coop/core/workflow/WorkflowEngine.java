@@ -1,9 +1,9 @@
 package ph.coop.core.workflow;
 
 
-import ph.coop.core.audit.AuditLog;import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import ph.coop.core.audit.AuditLog;import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -75,7 +75,7 @@ public class WorkflowEngine {
     private static List<Stored> parse(String json) {
         try {
             return JSON.readValue(json, new TypeReference<List<Stored>>() {});
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Unreadable workflow steps.", e);
         }
     }
@@ -83,7 +83,7 @@ public class WorkflowEngine {
     private static String write(List<Stored> steps) {
         try {
             return JSON.writeValueAsString(steps);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
     }

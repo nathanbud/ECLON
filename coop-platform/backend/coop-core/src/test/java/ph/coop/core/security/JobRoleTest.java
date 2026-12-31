@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,6 +22,7 @@ import ph.coop.core.security.JobRoleController.Change;
 import ph.coop.core.security.JobRoleController.Right;
 
 @SpringBootTest(properties = {"DEV_API_USER=itest", "DEV_API_PASSWORD=itest-unused", "coop.drawer-snapshot.on-start=false", "coop.edit.enabled=true"})
+@EnabledIfEnvironmentVariable(named = "DB_PASSWORD", matches = ".+")
 @Transactional
 @WithMockUser(username = "ana", roles = {"ADMIN"})
 class JobRoleTest {

@@ -1,5 +1,5 @@
 # Starts the cooperative backend on this PC, connected to the Neon test database, for the desktop app on this same PC (http://localhost:8092).
-# Part of the folder made by scripts\make-neon-package.ps1; needs only Java 21 or newer (Eclipse Temurin 21, https://adoptium.net).
+# Part of the folder made by scripts\make-neon-package.ps1; needs only Java 25 or newer (Eclipse Temurin 25, https://adoptium.net).
 #   start-neon.cmd            double-click: starts it (the first time it asks the passwords)
 #   start-neon.cmd -Forget    forget the remembered passwords and ask again
 # The passwords are kept only encrypted for this Windows account (sign-in.xml beside this file); the Neon address is in settings.json.
@@ -12,13 +12,13 @@ $jar = Join-Path $here 'coop-neon.jar'
 $secretFile = Join-Path $here 'sign-in.xml'
 $port = if ($settings.port) { [int]$settings.port } else { 8092 }
 
-# Java 21 or newer.
+# Java 25 or newer.
 $java = Get-Command java -ErrorAction SilentlyContinue
-if (-not $java) { throw 'Java is not installed. Install Eclipse Temurin 21 (JDK or JRE) from https://adoptium.net, tick "Set JAVA_HOME" and "Add to PATH", then start this again.' }
+if (-not $java) { throw 'Java is not installed. Install Eclipse Temurin 25 (JDK or JRE) from https://adoptium.net, tick "Set JAVA_HOME" and "Add to PATH", then start this again.' }
 $ErrorActionPreference = 'Continue'
 $v = (& java -version 2>&1 | Out-String)
 $ErrorActionPreference = 'Stop'
-if ($v -match 'version "(\d+)' -and [int]$Matches[1] -lt 21) { throw "This needs Java 21 or newer; this PC has Java $($Matches[1]). Install Eclipse Temurin 21 from https://adoptium.net." }
+if ($v -match 'version "(\d+)' -and [int]$Matches[1] -lt 25) { throw "This needs Java 25 or newer; this PC has Java $($Matches[1]). Install Eclipse Temurin 25 from https://adoptium.net." }
 
 # An earlier copy still running on the port.
 $onPort = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | ForEach-Object OwningProcess)

@@ -1,8 +1,8 @@
 package ph.coop.core.member;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -85,7 +85,7 @@ class MemberDraftController {
     private String write(Map<String, String> fields) {
         try {
             return json.writeValueAsString(fields);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw bad("The draft could not be saved, so what you typed is still only on the screen. Try again; if it keeps failing, send the registration instead or copy what you typed.");
         }
     }
@@ -102,7 +102,7 @@ class MemberDraftController {
             try {
                 Map<String, String> f = json.readValue(rs.getString(5), new TypeReference<LinkedHashMap<String, String>>() {});
                 return new Draft(rs.getLong(1), rs.getString(2), rs.getInt(3), rs.getInt(4), f, String.valueOf(rs.getTimestamp(6).toLocalDateTime()));
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "This draft cannot be read, so it cannot be continued. Delete it and start a new registration.");
             }
         }, id, auth.getName());

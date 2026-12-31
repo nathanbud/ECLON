@@ -3,8 +3,8 @@ package ph.coop.core.member;
 
 
 import ph.coop.core.connection.DatabaseChanges;
-import ph.coop.core.audit.AuditLog;import static ph.coop.core.web.ApiErrors.bad;import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import ph.coop.core.audit.AuditLog;import static ph.coop.core.web.ApiErrors.bad;import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -279,7 +279,7 @@ public class MemberImportController {
             try {
                 @SuppressWarnings("unchecked") Map<String, String> m = json.readValue(rs.getString(1), Map.class);
                 keys.add(LifecycleRules.duplicateKey(m));
-            } catch (JsonProcessingException ignored) { /* a payload that cannot be read cannot clash */ }
+            } catch (tools.jackson.core.JacksonException ignored) { /* a payload that cannot be read cannot clash */ }
         });
         return keys;
     }
@@ -324,7 +324,7 @@ public class MemberImportController {
     private String write(Map<String, String> m) {
         try {
             return json.writeValueAsString(m);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
     }
