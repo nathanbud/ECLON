@@ -39,10 +39,10 @@ function TabContent({ tab, m, lk, canImages }: { tab: number; m: Member; lk?: Lo
   return <DetailsTab id={m.id} tab={key} title={TABS[tab]} lk={lk} />
 }
 
-/** The key that opens a menu entry, shown at its right end; `dark` on the lit (selected) entry. */
-function KeyCap({ k, dark }: { k: string; dark: boolean }) {
+/** The key that opens a menu entry, shown at its right end; `lit` on the open section's. */
+function KeyCap({ k, lit }: { k: string; lit: boolean }) {
   return (
-    <Box component="kbd" aria-hidden sx={{ fontFamily: 'inherit', fontSize: 11, fontWeight: 600, lineHeight: 1, px: 0.6, py: 0.35, borderRadius: `${RADIUS}px`, border: `1px solid ${dark ? 'rgba(0,0,0,0.25)' : SIDE.line}`, opacity: 0.8 }}>{k}</Box>
+    <Box component="kbd" aria-hidden sx={{ fontFamily: 'inherit', fontSize: 11, fontWeight: 600, lineHeight: 1, px: 0.6, py: 0.35, borderRadius: `${RADIUS}px`, border: `1px solid ${lit ? 'color-mix(in srgb, currentColor 40%, transparent)' : SIDE.line}`, opacity: 0.8 }}>{k}</Box>
   )
 }
 
@@ -54,7 +54,7 @@ const MAIN: Record<string, { label: string; icon: ReactElement; ownPage: boolean
 }
 
 /**
- * The section menu in the dark panel: a main menu of the groups (Member info, Accounts, Other). Opening one shows its sections as a sub-menu under it, the open section lit as a light
+ * The section menu in the side panel: a main menu of the groups (Member info, Accounts, Other). Opening one shows its sections as a sub-menu under it, the open section lit as a
  * bar. Only one group is open at a time. Pressing a main entry opens its first section (Membership, under Member info). Each sub-menu is a vertical tab
  * list, so the arrow keys move within it, as the two tab strips did before.
  */
@@ -69,7 +69,7 @@ function SideTabs({ groups, tab, onChange }: { groups: { label: string; tabs: nu
     width: '100%', display: 'flex', alignItems: 'center', gap: 1.25, minHeight: 38, px: 2, justifyContent: 'flex-start', textAlign: 'left', borderRadius: 0, fontSize: 13,
     fontWeight: active ? 600 : 500, color: active ? SIDE.selectedText : SIDE.text, backgroundColor: active ? SIDE.selected : 'transparent',
     '&:hover': { backgroundColor: active ? SIDE.selected : SIDE.hover },
-    '&.Mui-focusVisible': { outline: `2px solid ${SIDE.selected}`, outlineOffset: -2 },
+    '&.Mui-focusVisible': { outline: `2px solid ${active ? SIDE.selectedText : SIDE.selected}`, outlineOffset: -2 },
   }) as const
 
   return (
@@ -92,14 +92,14 @@ function SideTabs({ groups, tab, onChange }: { groups: { label: string; tabs: nu
             >
               <Box aria-hidden sx={{ display: 'flex', fontSize: 17, flexShrink: 0, width: 20, justifyContent: 'center' }}>{main.icon}</Box>
               <Box component="span" sx={{ flex: 1, minWidth: 0 }}>{main.label}</Box>
-              {GROUP_KEYS[g.label] && <KeyCap k={GROUP_KEYS[g.label]} dark={mainActive} />}
+              {GROUP_KEYS[g.label] && <KeyCap k={GROUP_KEYS[g.label]} lit={mainActive} />}
               {subs.length > 0 && <Box aria-hidden sx={{ display: 'flex', fontSize: 15, opacity: 0.8 }}>{open ? <FiChevronDown /> : <FiChevronRight />}</Box>}
             </ButtonBase>
             {open && subs.length > 0 && (
               <Tabs
                 id={`profile-sub-${gi}`} orientation="vertical" value={subs.includes(tab) ? tab : false} onChange={(_, v: number) => onChange(v)} aria-label={`${main.label} sections`}
                 sx={{
-                  minHeight: 0, backgroundColor: 'rgba(0,0,0,0.16)',
+                  minHeight: 0, width: '100%', p: 0, borderRadius: 0, backgroundColor: SIDE.sub, // edge to edge in every look (Modern's tabs are a small pill)
                   '& .MuiTabs-indicator': { display: 'none' },
                   '& .MuiTab-root': {
                     minHeight: 34, pl: 5.5, pr: 2, justifyContent: 'flex-start', textAlign: 'left', textTransform: 'none', fontSize: 13, fontWeight: 400, maxWidth: 'none', gap: 1.25,
@@ -108,13 +108,13 @@ function SideTabs({ groups, tab, onChange }: { groups: { label: string; tabs: nu
                     '&:hover': { backgroundColor: SIDE.hover, color: SIDE.text },
                     '&.Mui-focusVisible': { outline: `2px solid ${SIDE.selected}`, outlineOffset: -2 },
                   },
-                  '& .MuiTab-root.Mui-selected': { backgroundColor: SIDE.selected, color: SIDE.selectedText, fontWeight: 600 },
+                  '& .MuiTab-root.Mui-selected': { backgroundColor: SIDE.selected, color: SIDE.selectedText, fontWeight: 600, '&.Mui-focusVisible': { outlineColor: SIDE.selectedText } },
                 }}
               >
                 {subs.map((i) => {
                   const k = SECTION_KEYS[TABS[i]]
                   const label = k
-                    ? <Box component="span" sx={{ flex: 1, display: 'flex', alignItems: 'center', gap: 1 }}><Box component="span" sx={{ flex: 1 }}>{TABS[i]}</Box><KeyCap k={k} dark={i === tab} /></Box>
+                    ? <Box component="span" sx={{ flex: 1, display: 'flex', alignItems: 'center', gap: 1 }}><Box component="span" sx={{ flex: 1 }}>{TABS[i]}</Box><KeyCap k={k} lit={i === tab} /></Box>
                     : TABS[i]
                   return <Tab key={TABS[i]} value={i} icon={tabIcon(TAB_KEYS[i])} iconPosition="start" label={label} aria-keyshortcuts={k} disableRipple />
                 })}

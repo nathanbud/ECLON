@@ -59,11 +59,11 @@ colors:
   # interaction fills
   fill-hover: "rgba(0,0,0,0.045)"
   fill-pressed: "rgba(0,0,0,0.08)"
-  # the member profile's charcoal side panel (same in both themes)
   # the switch's track when off (iOS grey)
   switch-track: "rgba(120,120,128,0.28)"
   switch-track-dark: "rgba(120,120,128,0.36)"
-  side: "#3A3D42"
+  # the member profile's side panel in the dark theme (light: the card, ink and accent of the light theme; `sideVars` in glass.ts)
+  side: "#141831"
   side-text: "#F2F3F5"
   side-selected: "#F3F4F6"
   # home tiles: deep enough for white labels (WCAG AA 4.5:1)
@@ -204,7 +204,8 @@ screen holds a member, their balances and the form at once without scrolling.
   frost (`appBackground` in `glass.ts`); flat, with no wash, in the Minimal look.
 - `{colors.paper}`: dialogs, menus, tables, cards.
 - `{colors.field}`, `{colors.panel}`, `{colors.bar}`: a field, a panel and the title bar on glass.
-- `{colors.side}`: the member profile's charcoal side panel, the same in both themes, with `{colors.side-selected}` as the open section's bar.
+- The member profile's side panel follows the theme (owner's request 2027-01-01): in light a glass card with ink text and the open section filled with the accent; in dark `{colors.side}` with
+  `{colors.side-selected}` as the open section's bar. Its colours are `SIDE` in `glass.ts`, CSS variables set on the panel.
 
 ### Text
 - `{colors.ink}` for text (about 16:1 on paper), `{colors.secondary}` for labels, table heads, hints and anything second in importance. Both pass WCAG AA.

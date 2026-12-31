@@ -25,7 +25,7 @@ function NewMemberIdentity({ photo, prints, signed, canImages, onPhoto, onPrints
   return (
     <Box sx={{ px: 2, pt: 2.5, pb: 1.5, textAlign: 'center' }}>
       <Ring color={SIDE.line}>
-        <Avatar variant="square" src={photo ?? undefined} alt="New photo" sx={{ width: PHOTO, height: PHOTO, borderRadius: '2px', bgcolor: 'rgba(255,255,255,0.14)', color: SIDE.text }}><FiUser size={72} aria-hidden /></Avatar>
+        <Avatar variant="square" src={photo ?? undefined} alt="New photo" sx={{ width: PHOTO, height: PHOTO, borderRadius: '2px', bgcolor: SIDE.photo, color: SIDE.text }}><FiUser size={72} aria-hidden /></Avatar>
         {canImages && (
           <Tooltip title="Take or upload a photo">
             <IconButton size="small" aria-label="Take or upload a photo" onClick={onPhoto}

@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { displayName, memberNo, statusOf } from '../clients'
 import { useMemberImage } from '../memberImage'
 import { Avatar, Box, Chip, IconButton, Tooltip, Typography } from '@mui/material'
-import { SIDE } from '../glass'
+import { glass, SIDE, sideNight, sideVars } from '../glass'
 import { FiCamera, FiEdit2, FiEdit3, FiFlag, FiShield, FiUser, FiUserCheck } from 'react-icons/fi'
 import { IoFingerPrint } from 'react-icons/io5'
 import FingerprintDialog from '../FingerprintDialog'
@@ -22,7 +22,7 @@ export const PHOTO = 168
 
 type Kind = 'success' | 'warning' | 'error' | 'info' | 'default'
 
-/** A small outlined tag for the dark panel: light text, with the outline tinted by what it says. */
+/** A small outlined tag for the side panel, its outline and words tinted by what it says. */
 const tag = (kind: Kind) => {
   const edge = kind === 'success' ? SIDE.ok : kind === 'warning' ? SIDE.warn : kind === 'error' ? SIDE.bad : SIDE.line
   const ink = kind === 'success' ? SIDE.ok : kind === 'warning' ? SIDE.warn : kind === 'error' ? SIDE.bad : SIDE.text
@@ -64,14 +64,13 @@ export function RecordTag({ icon, label, kind, onClick }: { icon: ReactElement; 
   )
 }
 
-/** The dark column down the left of the profile. Its children (the section menu) go under the identity block. */
+/** The column down the left of the profile. Its children (the section menu) go under the identity block. */
 export function SideFrame({ children, label }: { children?: ReactNode; label: string }) {
   return (
     <Box component="aside" aria-label={label} sx={(t) => ({
-      display: 'flex', flexDirection: 'column', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', borderRadius: `${MODERN_RADIUS}px`, color: SIDE.text,
-      backgroundColor: t.palette.mode !== 'dark' ? SIDE.bg : t.minimal ? SIDE.bgPlain : SIDE.bgDark,
-      border: `1px solid ${t.palette.mode === 'dark' ? 'rgba(255,255,255,0.1)' : 'transparent'}`,
-      boxShadow: t.palette.mode === 'dark' ? 'none' : '0 8px 24px rgba(20,50,35,0.16)',
+      ...sideVars(t), color: SIDE.text, display: 'flex', flexDirection: 'column', minHeight: 0, overflowY: 'auto', overflowX: 'hidden',
+      // light: the same card as the rest of the profile
+      ...(t.palette.mode === 'dark' ? { backgroundColor: sideNight(t), border: '1px solid rgba(255,255,255,0.1)', borderRadius: `${MODERN_RADIUS}px` } : glass(t)),
       scrollbarWidth: 'thin', scrollbarColor: `${SIDE.line} transparent`,
     })}>
       {children}
@@ -80,7 +79,7 @@ export function SideFrame({ children, label }: { children?: ReactNode; label: st
 }
 
 /**
- * The part of the dark column that scrolls on its own: the section menu. The photo, name and tags above it stay where they are. If the window is so short that even the
+ * The part of the column that scrolls on its own: the section menu. The photo, name and tags above it stay where they are. If the window is so short that even the
  * identity block does not fit, the whole column scrolls as before.
  */
 export function SideScroll({ children }: { children: ReactNode }) {
@@ -103,7 +102,7 @@ export function Ring({ color, children, size = PHOTO }: { color: string; childre
 }
 
 /**
- * The member's identity, in the dark side panel: photo in a status-coloured ring (with the camera to change it in edit mode), the name, member number, and the tags for status,
+ * The member's identity, in the side panel: photo in a status-coloured ring (with the camera to change it in edit mode), the name, member number, and the tags for status,
  * alert, fingerprints and the privacy notice. The section menu is passed in as children.
  */
 export function ProfileHeader({ m, lk, canPhoto = false, onNotice, children }: { m: Member; lk?: Lookups; canPhoto?: boolean; onNotice?: (msg: string) => void; children?: ReactNode }) {
@@ -129,7 +128,7 @@ export function ProfileHeader({ m, lk, canPhoto = false, onNotice, children }: {
 
       <Box sx={{ px: 2, pt: 2.5, pb: 1.5, textAlign: 'center', '&:hover .photo-edit, &:focus-within .photo-edit': { opacity: 1 } }}>
         <Ring color={ring}>
-          <Avatar variant="square" src={photo ?? undefined} alt={`Photo of ${displayName(m)}`} sx={{ width: PHOTO, height: PHOTO, borderRadius: '2px', bgcolor: 'rgba(255,255,255,0.14)', color: SIDE.text }}><FiUser size={72} aria-hidden /></Avatar>
+          <Avatar variant="square" src={photo ?? undefined} alt={`Photo of ${displayName(m)}`} sx={{ width: PHOTO, height: PHOTO, borderRadius: '2px', bgcolor: SIDE.photo, color: SIDE.text }}><FiUser size={72} aria-hidden /></Avatar>
           {canPhoto && editing && (
             <Tooltip title="Take or upload a photo">
               <IconButton className="photo-edit" size="small" aria-label="Take or upload a photo" onClick={() => setPhotoOpen(true)}

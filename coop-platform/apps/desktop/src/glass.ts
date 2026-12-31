@@ -1,5 +1,5 @@
 import { alpha, type Theme } from '@mui/material'
-import { MODERN_RADIUS } from './theme'
+import { MODERN_RADIUS, tileFill } from './theme'
 
 /**
  * The light theme's whites, faintly green (the owner chose a minimal light-green look, 2026-12-05). Pure white (#FFFFFF) next to a dark-on-light interface glares, so surfaces are soft off-whites on a cool grey canvas, the colour washes are muted
@@ -19,24 +19,39 @@ export const LIGHT = {
 } as const
 
 /**
- * The dark side panel of the member profile (a charcoal column with a light-on-dark menu), the same in both themes so it reads as the profile's anchor. `selected` is the open
- * section's row: a light bar with dark text. Text and line colours pass WCAG AA on `bg`.
+ * The colours of the member profile's side panel. They are CSS variables that `sideVars` sets on the panel (`SideFrame`), so everything inside it follows the theme.
+ * `selected` is the open section's row.
  */
 export const SIDE = {
-  bg: '#3A3D42',
-  bgDark: '#141831',   // the navy dark theme
-  bgPlain: '#1F2125',  // the dark theme's Minimal look
-  text: '#F2F3F5',
-  muted: 'rgba(242,243,245,0.72)',
-  line: 'rgba(255,255,255,0.14)',
-  hover: 'rgba(255,255,255,0.08)',
-  selected: '#F3F4F6',
-  selectedText: '#1D1D1F',
-  // status colours for tags on the panel (light tints of the usual green, amber and red, readable on the charcoal)
-  ok: '#8FE0A6',
-  warn: '#FFCB7A',
-  bad: '#FFA3A3',
+  text: 'var(--side-text)',
+  muted: 'var(--side-muted)',
+  line: 'var(--side-line)',
+  hover: 'var(--side-hover)',
+  sub: 'var(--side-sub)',       // behind an open group's sections
+  photo: 'var(--side-photo)',   // behind the figure shown when there is no photo
+  selected: 'var(--side-selected)',
+  selectedText: 'var(--side-selected-text)',
+  // status colours for tags on the panel, readable as text on it
+  ok: 'var(--side-ok)',
+  warn: 'var(--side-warn)',
+  bad: 'var(--side-bad)',
 } as const
+
+/** Light: ink on the same light card as the rest of the profile, the open section filled with the accent. Dark: a navy (Minimal: grey) column with a light bar. All text passes WCAG AA. */
+export const sideVars = (t: Theme) => (t.palette.mode === 'dark'
+  ? {
+      '--side-text': '#F2F3F5', '--side-muted': 'rgba(242,243,245,0.72)', '--side-line': 'rgba(255,255,255,0.14)', '--side-hover': 'rgba(255,255,255,0.08)',
+      '--side-sub': 'rgba(0,0,0,0.16)', '--side-photo': 'rgba(255,255,255,0.14)', '--side-selected': '#F3F4F6', '--side-selected-text': '#1D1D1F',
+      '--side-ok': '#8FE0A6', '--side-warn': '#FFCB7A', '--side-bad': '#FFA3A3',
+    }
+  : {
+      '--side-text': t.palette.text.primary, '--side-muted': t.palette.text.secondary, '--side-line': 'rgba(0,0,0,0.14)', '--side-hover': t.palette.action.hover,
+      '--side-sub': 'rgba(0,0,0,0.025)', '--side-photo': 'rgba(0,0,0,0.05)', '--side-selected': t.palette.primary.main, '--side-selected-text': t.palette.primary.contrastText,
+      '--side-ok': tileFill.green, '--side-warn': t.palette.warning.main, '--side-bad': tileFill.red,
+    })
+
+/** The dark theme's side panel: navy, or plain grey in the Minimal look. */
+export const sideNight = (t: Theme) => (t.minimal ? '#1F2125' : '#141831')
 
 /** The sign-in panel's tint (and its preview in Settings): the chosen colour, faint, from corner to corner. */
 export const brandPanel = (t: Theme) => {
