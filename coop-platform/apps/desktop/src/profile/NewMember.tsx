@@ -24,7 +24,7 @@ function NewMemberIdentity({ photo, prints, signed, canImages, onPhoto, onPrints
   const name = [draft.LName, [draft.FName, draft.MName].filter(Boolean).join(' ')].filter(Boolean).join(', ')
   return (
     <Box sx={{ px: 2, pt: 2.5, pb: 1.5, textAlign: 'center' }}>
-      <Ring color={SIDE.line}>
+      <Ring color={SIDE.accent}>
         <Avatar variant="square" src={photo ?? undefined} alt="New photo" sx={{ width: PHOTO, height: PHOTO, borderRadius: '2px', bgcolor: SIDE.photo, color: SIDE.text }}><FiUser size={72} aria-hidden /></Avatar>
         {canImages && (
           <Tooltip title="Take or upload a photo">

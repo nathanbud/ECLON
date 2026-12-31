@@ -90,8 +90,7 @@ export function SideScroll({ children }: { children: ReactNode }) {
   )
 }
 
-/** The square picture with a coloured frame. */
-/** A photo's frame in the member's status colour; size is the photo's (the ring adds an even 7 px gap and its 1 px line around it). */
+/** A photo's frame in the colour given; size is the photo's (the ring adds an even 7 px gap and its 1 px line around it). */
 export function Ring({ color, children, size = PHOTO }: { color: string; children: ReactNode; size?: number }) {
   return (
     // the photo centred in the ring, so the gap is the same on all four sides (padding left it 5 px at the top and left and 9 px at the right and bottom)
@@ -102,7 +101,7 @@ export function Ring({ color, children, size = PHOTO }: { color: string; childre
 }
 
 /**
- * The member's identity, in the side panel: photo in a status-coloured ring (with the camera to change it in edit mode), the name, member number, and the tags for status,
+ * The member's identity, in the side panel: photo in a frame (the person's chosen colour, or the member's status when not active) (with the camera to change it in edit mode), the name, member number, and the tags for status,
  * alert, fingerprints and the privacy notice. The section menu is passed in as children.
  */
 export function ProfileHeader({ m, lk, canPhoto = false, onNotice, children }: { m: Member; lk?: Lookups; canPhoto?: boolean; onNotice?: (msg: string) => void; children?: ReactNode }) {
@@ -118,7 +117,8 @@ export function ProfileHeader({ m, lk, canPhoto = false, onNotice, children }: {
   const st = statusOf(m, lk)
   const photo = useMemberImage('photo', m.id)
   const signature = useMemberImage('signature', m.id)
-  const ring = st.kind === 'success' ? SIDE.ok : st.kind === 'warning' ? SIDE.warn : SIDE.line
+  // an active member's frame is in the person's chosen colour; amber and grey still say dormant and closed
+  const ring = st.kind === 'success' ? SIDE.accent : st.kind === 'warning' ? SIDE.warn : SIDE.line
   return (
     <SideFrame label="Member">
       {noticeOpen && <PrivacyNoticeDialog branchCode={m.id.branchCode} clientId={m.id.clientId} name={displayName(m)} canRecord={canEdit} onClose={() => setNoticeOpen(false)} onDone={(msg) => { void privacy.refetch(); onNotice?.(msg) }} />}
