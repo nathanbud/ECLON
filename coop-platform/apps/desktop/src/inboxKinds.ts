@@ -1,6 +1,6 @@
 import type { Tint } from './theme'
 
-/** The area of work a waiting item belongs to: its name, shown on the item, and its colour, the same as that area's tiles on the dashboard. */
+/** The area of work a waiting item belongs to: its name, shown on the item, and its colour. */
 export interface InboxFamily { area: string; color: Tint }
 
 const MEMBERS: InboxFamily = { area: 'Members', color: 'orange' }

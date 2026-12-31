@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Inbox, Me } from './api'
 import Dashboard from './Dashboard'
+import { SCREENS } from './nav/screens'
 import { AppThemeProvider } from './theme'
 
 let roles: string[] = []
@@ -25,33 +26,51 @@ vi.mock('./api', async (orig) => ({
   getTdMaturityCount: vi.fn(async () => [2]),
 }))
 
-function renderHome() {
+function renderHome(menu = vi.fn()) {
   const open = vi.fn()
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(<QueryClientProvider client={qc}><AppThemeProvider><Dashboard onOpen={open} /></AppThemeProvider></QueryClientProvider>)
+  render(<QueryClientProvider client={qc}><AppThemeProvider><Dashboard onOpen={open} onMenu={menu} /></AppThemeProvider></QueryClientProvider>)
   return open
 }
 
 describe('the home page', () => {
   beforeEach(() => { roles = []; admin = false; inboxFails = false; inboxPending = false; release = null; inbox = { items: [], total: 0, byKind: {} } })
 
-  it('greets the person and groups tiles by what they are doing', async () => {
+  it('greets the person and puts the daily member work on Quick Access', async () => {
     renderHome()
     expect(await screen.findByRole('heading', { level: 1, name: /Una/ })).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Members' })).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'Members' })).getByRole('button', { name: /Member Profile/ })).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'Teller and cash' })).getByRole('button', { name: /Front Office/ })).toBeInTheDocument()
+    const quick = within(screen.getByRole('region', { name: 'Quick Access' }))
+    for (const name of [/Member Profile/, /Business Day/, /Loan Module/, /Front Office/]) expect(quick.getByRole('button', { name })).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Applications' })).getByRole('button', { name: 'Chart of Accounts' })).toBeInTheDocument()
   })
 
-  it('keeps Member Profile at full size and draws the other tiles a quarter smaller', () => {
-    roles = ['ROLE_ACCOUNTANT']
+  it('narrows Applications by kind of work, and All brings everything back', async () => {
+    admin = true
     renderHome()
-    expect(screen.getByRole('button', { name: 'Member Profile' })).toHaveStyle({ width: '112px', height: '112px' })
-    for (const name of ['KYC review', 'Accounting', 'Reports']) {
-      const tile = screen.queryByRole('button', { name })
-      if (tile) expect(tile).toHaveStyle({ width: '84px', height: '84px' })
-    }
-    expect(screen.getByRole('button', { name: /^Front Office/ })).toHaveStyle({ width: '84px' })
+    const user = userEvent.setup()
+    const apps = within(screen.getByRole('region', { name: 'Applications' }))
+    const all = apps.getAllByRole('button').length
+    expect(apps.getByRole('radio', { name: 'All' })).toBeChecked()
+    await user.click(apps.getByRole('radio', { name: 'Admin' }))
+    expect(apps.getByRole('button', { name: 'Settings' })).toBeInTheDocument()
+    expect(apps.queryByRole('button', { name: 'Accounting' })).not.toBeInTheDocument()
+    await user.click(apps.getByRole('radio', { name: 'Reports' }))
+    expect(apps.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Reports'])
+    await user.click(apps.getByRole('radio', { name: 'All' }))
+    expect(apps.getAllByRole('button')).toHaveLength(all)
+  })
+
+  it('shows every tile of the registry exactly once', () => {
+    admin = true
+    renderHome()
+    for (const s of SCREENS.filter((x) => x.tile && x.id !== 'waiting')) expect(screen.getAllByRole('button', { name: s.label })).toHaveLength(1)
+  })
+
+  it('opens the menu of every screen from View all on Quick Access', async () => {
+    const menu = vi.fn()
+    renderHome(menu)
+    await userEvent.setup().click(screen.getByRole('button', { name: 'View all screens' }))
+    expect(menu).toHaveBeenCalledOnce()
   })
 
   it('offers only the tiles the roles allow, and no tile for what is not built', () => {
@@ -72,7 +91,7 @@ describe('the home page', () => {
     expect(await screen.findByRole('button', { name: 'Front Office, 2 waiting' })).toBeInTheDocument()
   })
 
-  it('shows the person’s roles under the greeting, not a count of what is waiting', async () => {
+  it('shows the person’s roles, not a count of what is waiting', async () => {
     roles = ['ROLE_USER', 'ROLE_ACCOUNTANT']
     renderHome()
     expect(await screen.findByText('Accountant')).toBeInTheDocument()
@@ -94,32 +113,31 @@ describe('the home page', () => {
     expect(screen.getByText('Administrator · Membership Officer +2')).toBeInTheDocument()
   })
 
-  it('says in the waiting area that it could not check, never that nothing waits, when the inbox does not answer', async () => {
+  it('says in Notifications that it could not check, never that nothing waits, when the inbox does not answer', async () => {
     inboxFails = true
     renderHome()
-    const card = screen.getByRole('region', { name: 'Waiting for you' })
+    const card = screen.getByRole('region', { name: 'Notifications' })
     expect(await within(card).findByText(/Couldn't check what is waiting for you/)).toBeInTheDocument()
     expect(within(card).queryByText('Nothing is waiting for you.')).not.toBeInTheDocument()
   })
 
   it('says when nothing is waiting', async () => {
     renderHome()
-    const card = await screen.findByRole('region', { name: 'Waiting for you' })
+    const card = await screen.findByRole('region', { name: 'Notifications' })
     expect(await within(card).findByText('Nothing is waiting for you.')).toBeInTheDocument()
-    expect(within(card).queryByRole('button', { name: 'See all' })).not.toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'View all notifications' })).toBeInTheDocument()
   })
 
-  it('draws the waiting area and every tile from the first frame, before the inbox answers, so nothing moves when it does', async () => {
+  it('draws Notifications and every tile from the first frame, before the inbox answers, so nothing moves when it does', async () => {
     inboxPending = true
     renderHome()
-    // at once, with no waiting: the tiles and the waiting area in its place, marked busy
-    const card = screen.getByRole('region', { name: 'Waiting for you' })
+    // at once, with no waiting: the tiles and Notifications in its place, marked busy
+    const card = screen.getByRole('region', { name: 'Notifications' })
     expect(card).toHaveAttribute('aria-busy', 'true')
     expect(within(card).getByLabelText('Checking what is waiting')).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'Members' })).getByRole('button', { name: /Member Profile/ })).toBeVisible()
-    // the waiting area comes first on the board, before the other areas
+    expect(within(screen.getByRole('region', { name: 'Quick Access' })).getByRole('button', { name: /Member Profile/ })).toBeVisible()
     const regions = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))
-    expect(regions[0]).toBe('Waiting for you')
+    expect(regions).toEqual(['Quick Access', 'Notifications', 'Applications'])
     // the answer fills the same area
     inboxPending = false
     release?.()
@@ -135,16 +153,16 @@ describe('the home page', () => {
     }
     roles = ['ROLE_ACCOUNTANT']
     const open = renderHome()
-    const card = await screen.findByRole('region', { name: 'Waiting for you' })
-    expect(await within(card).findByText(/Waiting for you \(7\)/)).toBeInTheDocument()
+    const card = await screen.findByRole('region', { name: 'Notifications' })
+    expect(await within(card).findByText(/Notifications \(7\)/)).toBeInTheDocument()
     const user = userEvent.setup()
     await user.click(within(card).getByRole('button', { name: /MEMO-2026-0007/ }))
     expect(open).toHaveBeenCalledWith('backoffice', 'Debit/credit memos')
-    await user.click(within(card).getByRole('button', { name: 'See all (6 more)' }))
+    await user.click(within(card).getByRole('button', { name: 'View all notifications (6 more)' }))
     expect(open).toHaveBeenCalledWith('approvals')
   })
 
-  it('shows four waiting items as thin rows, each naming its area of work, and the rest under See all', async () => {
+  it('shows four waiting items as thin rows, each naming its area of work, and the rest under View all', async () => {
     const item = (kind: string, label: string, summary: string) => ({ kind, label, summary, by: 'maker', at: '2026-10-31T09:00:00', view: 'approvals', tab: null })
     inbox = {
       total: 7, byKind: {},
@@ -159,16 +177,16 @@ describe('the home page', () => {
       ],
     }
     renderHome()
-    const card = await screen.findByRole('region', { name: 'Waiting for you' })
+    const card = await screen.findByRole('region', { name: 'Notifications' })
     expect(await within(card).findByRole('button', { name: /^Loans: Loan: approve\. Dela Cruz, Juan/ })).toBeInTheDocument()
     for (const [area, label] of [['Teller', 'Post cash voucher'], ['Accounting', 'Journal to review'], ['Members', 'Profile change']]) {
       expect(within(card).getByRole('button', { name: new RegExp(`^${area}: ${label}`) })).toBeInTheDocument()
     }
-    // the fifth to seventh wait under See all
+    // the fifth to seventh wait under View all
     expect(within(card).queryByText('End the business day')).not.toBeInTheDocument()
     expect(within(card).queryByText('Purchase order')).not.toBeInTheDocument()
-    expect(within(card).getAllByRole('button').filter((b) => !/^See all/.test(b.textContent ?? ''))).toHaveLength(4)
-    expect(within(card).getByRole('button', { name: 'See all (3 more)' })).toBeInTheDocument()
+    expect(within(card).getAllByRole('button').filter((b) => !/^View all/.test(b.textContent ?? ''))).toHaveLength(4)
+    expect(within(card).getByRole('button', { name: 'View all notifications (3 more)' })).toBeInTheDocument()
     // the area is written on the row too, not shown by colour alone
     expect(within(card).getByText('Loans')).toBeInTheDocument()
   })

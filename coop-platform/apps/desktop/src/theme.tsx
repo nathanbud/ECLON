@@ -44,7 +44,7 @@ const inputPad = `${INPUT_PAD.y}px ${INPUT_PAD.x}px`
  * The type scale, in pixels. Every font size in the app is one of these (`typeScale.test.ts` fails on any other), so text on one screen is the same size as the same kind of
  * text on another. 13 is the size of body text, inputs, buttons, menus and table cells.
  */
-export const TYPE = { caption: 11, footnote: 12, body: 13, headline: 15, title3: 17, title2: 20, title1: 22, large: 26, largeTitle: 28, display: 34 } as const
+export const TYPE = { caption: 11, footnote: 12, body: 13, headline: 15, title3: 17, title2: 20, title1: 22, large: 26, largeTitle: 28, display: 34, clock: 44 } as const
 /** The height of a one-line control: an input, a select and a button are all this tall, so they line up in a row. */
 export const CONTROL_H = 32
 const LINE = CONTROL_H - 2 * INPUT_PAD.y // the text line inside a control, at body size

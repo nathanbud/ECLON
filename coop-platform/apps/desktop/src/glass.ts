@@ -55,6 +55,22 @@ export const appBackground = (t: Theme) =>
       ? `radial-gradient(1200px 600px at 15% 0%, ${alpha(t.palette.primary.main, 0.16)} 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, ${alpha(t.palette.primary.main, 0.09)} 0%, transparent 55%), #0a0d0b`
       : `radial-gradient(1200px 600px at 15% 0%, ${alpha(t.palette.primary.main, 0.13)} 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, ${alpha(t.palette.primary.main, 0.07)} 0%, transparent 55%), ${LIGHT.canvas}`
 
+/** The home page's own colours (after `pics/design/main.png`): a navy night in the dark theme, a pale dawn in the light one, and the hills drawn behind the greeting (HomeScene). */
+export const HOME = {
+  night: '#0A0E1F',
+  nightCard: 'linear-gradient(160deg, rgba(38,42,72,0.74), rgba(22,25,46,0.74))',
+  dark: { sky: '#2B3A7E', glow: '#F0B99A', far: '#26326A', hill: '#1D2857', near: '#141C40', trees: '#0C1229' },
+  light: { sky: '#C9D8F0', glow: '#FFD9B8', far: '#C3D0E8', hill: '#AEBFDD', near: '#9FB3CF', trees: '#7F97B0' },
+} as const
+
+/** The home page's canvas: navy in the dark theme; the Minimal look and the light theme keep the app's own. */
+export const homeBackground = (t: Theme) => (t.palette.mode === 'dark' && !t.minimal ? HOME.night : appBackground(t))
+
+/** A panel of the home page: glass with the rounder corners, navy in the dark theme. */
+export const homeCard = (t: Theme) => ({
+  ...glass(t), borderRadius: `${MODERN_RADIUS}px`, ...(t.palette.mode === 'dark' && !t.minimal ? { background: HOME.nightCard } : {}),
+})
+
 /**
  * Frosted-glass surface: translucent fill, background blur, a lit rim and layered shadows for depth.
  * `elevated` adds the deep shadow used for the main card; the default suits smaller cards.

@@ -187,7 +187,7 @@ function Signed() {
         <SideNav view={view} tab={tab} onNavigate={navigate} open={menuOpen} onClose={() => setMenuOpen(false)} />
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <ErrorBoundary resetKey={`${view}/${tab ?? ''}`}>
-            {(view === 'home' || view === 'loanapp') && <Dashboard onOpen={navigate} />}
+            {(view === 'home' || view === 'loanapp') && <Dashboard onOpen={navigate} onMenu={() => setMenuOpen(true)} />}
             {view === 'loanapp' && <LoanApplicationDialog onClose={() => setPlace({ view: 'home' })} />}
             {view === 'members' && <ClientProfilePage selected={client} onSelect={selectClient} />}
             {view === 'accounts' && <AccountsPage />}

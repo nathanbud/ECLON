@@ -76,9 +76,12 @@ colors:
   tile-indigo: "#4F4DC4"
   tile-yellow: "#8A6100"
   tile-gray: "#5A5A5E"
+  # the home page in the dark theme (glass.ts HOME, which also holds the landscape's colours)
+  home-night: "#0A0E1F"
 
 typography:
   family: '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI Variable", "Segoe UI", Inter, Roboto, sans-serif'
+  clock:       { fontSize: 44, fontWeight: 500, lineHeight: 1.05, letterSpacing: "-0.01em" }
   display:     { fontSize: 34, fontWeight: 700, lineHeight: 1.15, letterSpacing: "-0.025em" }
   large-title: { fontSize: 28, fontWeight: 700, lineHeight: 1.2,  letterSpacing: "-0.025em" }
   large:       { fontSize: 26, fontWeight: 700, lineHeight: 1.2,  letterSpacing: "-0.02em" }
@@ -176,7 +179,7 @@ screen holds a member, their balances and the form at once without scrolling.
 
 **Key characteristics**
 - One accent, `{colors.primary}`, for everything that can be pressed or is selected. Colour otherwise means status (green done, amber warning, red The accent is a calm, deep green (`#2F7A4F`, owner's choice 2026-12-05) by default; each person may pick another of the `accent-*` colours in the side menu (Colour, kept on their computer), and an administrator may make one everyone's default. The background washes and the sign-in panel are faint tints of the accent in use; the status green (`{colors.success}`) is brighter and always comes with a word or an icon, so the two are not confused.
-  refused), never decoration. The one exception is the home tiles, which are coloured by area of work.
+  refused), never decoration. The one exception is the home tiles, each with its own colour (`HOME_LOOK` in `Dashboard.tsx`).
 - Every one-line control is `{sizes.controlHeight}` tall, so a field, a select and a button placed in a row line up exactly.
 - Off-white, never pure white: `{colors.paper}` on `{colors.canvas}`, with thin dark hairlines for edges. Pure white is only for print slips and
   signature boxes.
@@ -214,6 +217,9 @@ screen holds a member, their balances and the form at once without scrolling.
 ### Tiles
 - The home tiles use the deep `tile-*` fills so a white label reaches 4.5:1; the bright Apple tints (`tint` in `theme.tsx`) are only for accents on
   neutral surfaces.
+- Quick Access tiles are filled with their colour; Applications tiles are a wash of it with an ink label, the icon on a filled square.
+- The home page alone sits on `homeBackground` (navy `{colors.home-night}` in dark) with `homeCard` panels and a drawn landscape (`HomeScene.tsx`)
+  behind the greeting, after `pics/design/main.png` (owner's request 2026-12-31). The accent stays the person's own colour, not the picture's violet.
 
 ### Looks: Classic, Minimal and Modern
 Each person picks a look in the side menu (Look, above Colour; kept on this computer, `coop.look`); **Classic is the default**. The look is
@@ -221,8 +227,7 @@ Each person picks a look in the side menu (Look, above Colour; kept on this comp
 storage. Minimal (owner's request
 2026-12-06) keeps every control and word, and only quiets the surfaces:
 - the canvas is flat (no wash);
-- home tiles are paper with a divider edge and an ink label, only the icon in the area's colour; hover washes the tile at 6 % of it; a count is a
-  small red badge;
+- the home page has no landscape or navy; its tiles are paper with a divider edge and an ink label, only the icon in its colour;
 - Settings' group and item icons are plain in `{colors.secondary}`, not coloured squares;
 - no icon squares or tinted strips beside titles: a screen title is `ScreenTitle` with its line behind an ⓘ, a section heading (`SectionHeader`) is
   its title, an ⓘ and its commands; tabs carry words only (Back Office so far).
@@ -232,8 +237,7 @@ Modern (owner's request 2026-12-06, after Apple's grouped style) keeps every con
 - `glass()` and `MuiCard` become grouped cards: near-white, no edge, a soft wide shadow, `MODERN_RADIUS` (14) corners;
 - tabs are a segmented control (a grey track, the open tab a raised pill), set once on `MuiTabs`/`MuiTab`;
 - `ScreenTitle` is a large title (`TYPE.largeTitle`, tighter tracking);
-- home tiles are app icons: rounder (24 % of the side), light-to-deep fill with a lit top edge, a soft coloured shadow, a slight spring on hover
-  (stops under reduced motion); counts are the red badge;
+- the home page is the same as in Classic;
 - Settings keeps its coloured icon squares (they are Apple's); section headings are plain, as in Minimal.
 
 ## Typography
@@ -245,6 +249,7 @@ would block them in the installed app anyway).
 ### Hierarchy
 | Token | Size | Weight | Use |
 |---|---|---|---|
+| `clock` | 44 | 500 | the time on the home page, nowhere else |
 | `display` | 34 | 700 | the sign-in screen's name |
 | `large-title` | 28 | 700 | a big figure on a dashboard tile |
 | `large` | 26 | 700 | |
@@ -276,7 +281,7 @@ would block them in the installed app anyway).
 ### Grid & Container
 - A screen is a title row (`ScreenTitle`: title, an ⓘ for its explanation, actions at the right), then its content in cards.
 - Forms flow fields across a grid (`minmax(200px, 1fr)`), grouped in `fieldset` sections whose legend sits in the top border.
-- The home screen is a board of square tiles, areas side by side, two tiles to a column, scrolling down only, never sideways.
+- The home screen is the greeting, then Quick Access beside Notifications (same height), then Applications; it scrolls down only, never sideways.
 
 ### Whitespace Philosophy
 Dense but not crowded: the space between groups is larger than the space inside them, so grouping is visible without boxes inside boxes. Explanations
@@ -422,7 +427,7 @@ inside buttons and fields, 18 px in alerts.
 
 - Desktop first: mouse and keyboard. Every action has a keyboard path (Tab order, Enter, Esc, the shortcuts on Settings > Documentation).
 - Touch targets are not enlarged, but nothing depends on hover alone: a tooltip's text is also the control's accessible description.
-- Tiles fill down, two to a column; the board never scrolls sideways.
+- Home tiles fill across and wrap; below `md` Notifications goes under Quick Access.
 
 ## Iteration Guide
 
