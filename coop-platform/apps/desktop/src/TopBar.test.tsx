@@ -1,13 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { signOut, type Me } from './api'
 import { AppThemeProvider } from './theme'
 import TopBar, { WindowButtons } from './TopBar'
 
-vi.mock('./session', () => ({ useMe: () => ({ username: 'u', name: 'Una', roles: ['ROLE_ACCOUNTANT'], canEdit: false, canApprove: false, admin: false, mustChangePassword: false }) as Me }))
-vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), getInboxCount: vi.fn(async () => ({ count: 2 })), signOut: vi.fn(), getBranding: async () => ({ coopName: 'Sample Coop', tagline: null, hasLogo: false, version: '1' }) }))
+let admin = false
+const setDefault = vi.fn(async (theme: string) => ({ defaultTheme: theme }))
+vi.mock('./session', () => ({ useMe: () => ({ username: 'u', name: 'Una', roles: ['ROLE_ACCOUNTANT'], canEdit: false, canApprove: false, admin, mustChangePassword: false }) as Me }))
+vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), getInboxCount: vi.fn(async () => ({ count: 2 })), signOut: vi.fn(), setDefaultTheme: (t: string) => setDefault(t), getBranding: async () => ({ coopName: 'Sample Coop', tagline: null, hasLogo: false, version: '1' }) }))
 vi.mock('./GlobalSearch', () => ({ default: () => <div /> }))
 
 function show(menuOpen = false, onHome?: () => void) {
@@ -50,7 +52,7 @@ describe('the rest of the title bar', () => {
     await user.click(screen.getByRole('button', { name: 'Account, Una' }))
     expect(screen.getByText('Accountant')).toBeInTheDocument()
     expect(signOut).not.toHaveBeenCalled()
-    await user.click(screen.getByRole('menuitem', { name: 'Sign out' }))
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(signOut).toHaveBeenCalledOnce()
   })
 
@@ -62,5 +64,53 @@ describe('the rest of the title bar', () => {
       await user.click(screen.getByRole('button', { name }))
       expect(fn).toHaveBeenCalledOnce()
     }
+  })
+})
+
+describe('Appearance in the account menu', () => {
+  beforeEach(() => { admin = false; localStorage.clear() })
+  const open = async () => {
+    show()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Account, Una' }))
+    const group = (name: string) => within(within(screen.getByRole('dialog', { name: 'Account' })).getByRole('radiogroup', { name }))
+    return { user, group }
+  }
+
+  it('changes theme and look at once and stays open; Classic unless changed', async () => {
+    const { user, group } = await open()
+    await user.click(group('Theme').getByRole('radio', { name: 'Dark' }))
+    expect(group('Theme').getByRole('radio', { name: 'Dark' })).toBeChecked()
+    expect(group('Theme').getByRole('radio', { name: 'Light' })).not.toBeChecked()
+    expect(group('Look').getByRole('radio', { name: 'Classic' })).toBeChecked()
+    await user.click(group('Look').getByRole('radio', { name: 'Minimal' }))
+    expect(localStorage.getItem('coop.look')).toBe('minimal')
+  })
+
+  it('moves through the choices with the arrow keys', async () => {
+    const { user, group } = await open()
+    await user.click(group('Look').getByRole('radio', { name: 'Classic' }))
+    await user.keyboard('{ArrowRight}')
+    expect(group('Look').getByRole('radio', { name: 'Minimal' })).toHaveFocus()
+    expect(group('Look').getByRole('radio', { name: 'Minimal' })).toBeChecked()
+    await user.keyboard('{ArrowLeft}{ArrowLeft}')
+    expect(group('Look').getByRole('radio', { name: 'Modern' })).toBeChecked()
+  })
+
+  it("picks a colour; only an administrator can make it everyone's default", async () => {
+    const { user, group } = await open()
+    expect(group('Colour').getByRole('radio', { name: 'Green (default)' })).toBeChecked()
+    await user.click(group('Colour').getByRole('radio', { name: 'Blue' }))
+    expect(group('Colour').getByRole('radio', { name: 'Blue' })).toBeChecked()
+    expect(screen.queryByRole('button', { name: /everyone's default/ })).not.toBeInTheDocument()
+  })
+
+  it("lets an administrator make the colour in use everyone's default", async () => {
+    admin = true
+    const { user, group } = await open()
+    await user.click(group('Colour').getByRole('radio', { name: 'Teal' }))
+    await user.click(screen.getByRole('button', { name: "Make Teal everyone's default" }))
+    expect(setDefault).toHaveBeenCalledWith('teal')
+    expect(await group('Colour').findByRole('radio', { name: 'Teal (default)' })).toBeChecked()
   })
 })

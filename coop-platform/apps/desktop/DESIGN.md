@@ -12,7 +12,7 @@ colors:
   primary: "#2F7A4F"
   primary-dark: "#6FCF97"
   on-primary-dark: "#0B1F14"   # text on the dark theme's light accents
-  # the colours a person may pick instead (side menu > Colour, src/accents.ts), light / dark; an administrator sets the default (green)
+  # the colours a person may pick instead (account menu > Colour, src/accents.ts), light / dark; an administrator sets the default (green)
   accent-blue: "#0A6CDC"
   accent-blue-dark: "#4DA3FF"
   accent-teal: "#0F7A8C"
@@ -177,7 +177,7 @@ macOS (system font, soft surfaces, frosted glass, one calm green) but is built f
 screen holds a member, their balances and the form at once without scrolling.
 
 **Key characteristics**
-- One accent, `{colors.primary}`, for everything that can be pressed or is selected. Colour otherwise means status (green done, amber warning, red The accent is a calm, deep green (`#2F7A4F`, owner's choice 2026-12-05) by default; each person may pick another of the `accent-*` colours in the side menu (Colour, kept on their computer), and an administrator may make one everyone's default. The background washes and the sign-in panel are faint tints of the accent in use; the status green (`{colors.success}`) is brighter and always comes with a word or an icon, so the two are not confused.
+- One accent, `{colors.primary}`, for everything that can be pressed or is selected. Colour otherwise means status (green done, amber warning, red The accent is a calm, deep green (`#2F7A4F`, owner's choice 2026-12-05) by default; each person may pick another of the `accent-*` colours in the account menu (Colour, kept on their computer), and an administrator may make one everyone's default. The background washes and the sign-in panel are faint tints of the accent in use; the status green (`{colors.success}`) is brighter and always comes with a word or an icon, so the two are not confused.
   refused), never decoration. The one exception is the home tiles, each with its own colour (`HOME_LOOK` in `Dashboard.tsx`).
 - Every one-line control is `{sizes.controlHeight}` tall, so a field, a select and a button placed in a row line up exactly.
 - Off-white, never pure white: `{colors.paper}` on `{colors.canvas}`, with thin dark hairlines for edges. Pure white is only for print slips and
@@ -221,7 +221,7 @@ screen holds a member, their balances and the form at once without scrolling.
   `{rounded.card}` corners. Only the home page has a backdrop behind the greeting: faint flowing lines in the person's colour (`HomeScene.tsx`; abstract, not the picture's mountains, owner's request 2026-12-31). The accent stays the person's own colour, not the picture's violet.
 
 ### Looks: Classic, Minimal and Modern
-Each person picks a look in the side menu (Look, above Colour; kept on this computer, `coop.look`); **Classic is the default**. The look is
+Each person picks a look in the account menu (their name in the title bar > Appearance, `ui/Appearance.tsx`; kept on this computer, `coop.look`); **Classic is the default**. The look is
 `theme.look` (with `theme.minimal` and `theme.modern`, set in `theme.tsx` from `useThemeMode().look`), so a screen reads it from the theme, never from
 storage. Minimal (owner's request
 2026-12-06) keeps every control and word, and only quiets the surfaces:

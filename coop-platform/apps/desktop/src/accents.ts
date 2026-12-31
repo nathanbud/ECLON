@@ -1,5 +1,5 @@
 /**
- * The colour themes a person can pick in the side menu (Colour). Each is one accent as [light theme, dark theme]: the light one carries white text at 5:1 or more and reads
+ * The colour themes a person can pick in the account menu (Appearance > Colour). Each is one accent as [light theme, dark theme]: the light one carries white text at 5:1 or more and reads
  * as text on the canvas at 4.5:1 or more; the dark one is light and carries dark text. The cooperative's default is set by an administrator (green unless changed);
  * a person's own choice is kept on this computer, per user.
  */

@@ -16,7 +16,7 @@ its Loan menu; the person's account window keeps its own toolbar of the same loo
 something; Esc still asks through `CloseOnEscape`. Pages inside size to the frame (`100%`, not `100dvh`).
 
 **Title bar rebuilt (2026-12-31, after `pics/design/main.png`).** Still 44 px. `TopBar`: the logo (menu), the cooperative's name on Home (`useBranding`), a wider search, the
-business day chip, the time (the date in its tooltip), and `Account` (name and initials) whose menu lists the roles and has Sign out. `WindowButtons` are plain icons, no
+business day chip, the time (the date in its tooltip), and `Account` (name and initials) whose panel shows the sign-in name and roles, Appearance (theme, look, colour; it stays open while they are tried) and Sign out. `WindowButtons` are plain icons, no
 longer on an accent-coloured panel, in every window. There is no photo of a user in the system, so initials are shown. Tested by `TopBar.test.tsx`.
 
 **The home page's look on every screen (2026-12-31, after `pics/design/main.png`).** The dark theme's navy is `NIGHT` in `glass.ts` (canvas, paper, title bar, cards) and reaches

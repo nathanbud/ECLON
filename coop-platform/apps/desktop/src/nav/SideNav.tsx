@@ -1,13 +1,12 @@
 import { Box, ButtonBase, Drawer, Tooltip, Typography } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { FiChevronDown, FiChevronRight, FiLogOut, FiMonitor, FiMoon, FiSun } from 'react-icons/fi'
+import { FiChevronDown, FiChevronRight, FiLogOut } from 'react-icons/fi'
 import { getInboxCount, signOut } from '../api'
 import { Mark, useBranding } from '../BrandBlock'
-import { ColourChoice } from '../ui/ColourChoice'
 import type { View } from '../Dashboard'
 import { useMe } from '../session'
-import { useThemeMode, type AppLook, type ThemeMode, RADIUS, SURFACE_RADIUS } from '../theme'
+import { SURFACE_RADIUS } from '../theme'
 import { nameCase } from '../ui/format'
 import { byDomain, HOME, screenFor, type Screen } from './screens'
 
@@ -15,67 +14,6 @@ const EASE = 'cubic-bezier(.2,.8,.2,1)'
 const WIDTH = 252
 /** Height of the title bar the menu opens under. */
 const BAR = 44
-
-const THEMES: { mode: ThemeMode; label: string; icon: React.ReactNode }[] = [
-  { mode: 'light', label: 'Light', icon: <FiSun /> },
-  { mode: 'dark', label: 'Dark', icon: <FiMoon /> },
-  { mode: 'system', label: 'System', icon: <FiMonitor /> },
-]
-
-const LOOKS: { look: AppLook; label: string }[] = [{ look: 'classic', label: 'Classic' }, { look: 'minimal', label: 'Minimal' }, { look: 'modern', label: 'Modern' }]
-
-/** The look: Classic (coloured tiles and icon squares), Minimal (flat and quiet) or Modern (Apple's grouped style). Kept on this computer. */
-function LookChoice() {
-  const { look, setLook } = useThemeMode()
-  return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, px: 1.5, pt: 1 }}>
-      <Typography variant="caption" color="text.secondary" sx={{ mr: 'auto' }} id="look-label">Look</Typography>
-      <Box role="radiogroup" aria-labelledby="look-label" sx={{ display: 'flex', gap: 0.5 }}>
-        {LOOKS.map((o) => {
-          const on = look === o.look
-          return (
-            <ButtonBase key={o.look} role="radio" aria-checked={on} onClick={() => setLook(o.look)}
-              sx={(t) => ({
-                height: 24, px: 1, borderRadius: `${RADIUS}px`, fontSize: 12, fontWeight: on ? 500 : 400,
-                color: on ? 'text.primary' : 'text.secondary', bgcolor: on ? t.palette.action.selected : 'transparent',
-                '&:hover': { bgcolor: on ? undefined : t.palette.action.hover },
-                '&.Mui-focusVisible': { outline: `2px solid ${t.palette.primary.main}`, outlineOffset: -1 },
-              })}
-            >{o.label}</ButtonBase>
-          )
-        })}
-      </Box>
-    </Box>
-  )
-}
-
-/** The theme choice at the foot of the menu: Light, Dark, or follow the computer's setting, with the look and the colour above it. Stays at the bottom while the menu scrolls. */
-function ThemeChoice() {
-  const { mode, setMode } = useThemeMode()
-  return (
-    <Box sx={(t) => ({ position: 'sticky', bottom: 0, mt: 'auto', borderTop: `1px solid ${t.palette.divider}`, backgroundColor: t.palette.background.paper })}>
-    <LookChoice />
-    <ColourChoice />
-    <Box role="radiogroup" aria-label="Theme" sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 0.5, p: 1 }}>
-      {THEMES.map((o) => {
-        const on = mode === o.mode
-        return (
-          <ButtonBase key={o.mode} role="radio" aria-checked={on} onClick={() => setMode(o.mode)}
-            sx={(t) => ({
-              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5, height: 28, borderRadius: `${RADIUS}px`, fontSize: 12, fontWeight: on ? 500 : 400,
-              color: on ? 'text.primary' : 'text.secondary', bgcolor: on ? t.palette.action.selected : 'transparent',
-              '&:hover': { bgcolor: on ? undefined : t.palette.action.hover },
-              '&.Mui-focusVisible': { outline: `2px solid ${t.palette.primary.main}`, outlineOffset: -1 },
-            })}
-          >
-            <Box aria-hidden sx={{ display: 'flex', fontSize: 13 }}>{o.icon}</Box>{o.label}
-          </ButtonBase>
-        )
-      })}
-    </Box>
-    </Box>
-  )
-}
 
 /** The shape every row of the menu shares. */
 const row = { width: 'calc(100% - 16px)', mx: 1, px: 1.25, display: 'flex', alignItems: 'center', gap: 1.25, justifyContent: 'flex-start', textAlign: 'left', borderRadius: `${SURFACE_RADIUS}px` } as const
@@ -192,7 +130,6 @@ export default function SideNav({ view, tab, onNavigate, open, onClose }: { view
           <Box aria-hidden sx={{ display: 'flex', fontSize: 17, color: 'text.secondary', width: 20, justifyContent: 'center' }}><FiLogOut /></Box>Sign out
         </ButtonBase>
       </Box>
-      <ThemeChoice />
     </Drawer>
   )
 }

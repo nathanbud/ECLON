@@ -1,5 +1,5 @@
 import { flatIcon, titleBar } from './titleBar'
-import { Avatar, Badge, Box, ButtonBase, Divider, IconButton, Menu, MenuItem, Tooltip, Typography } from '@mui/material'
+import { Avatar, Badge, Box, ButtonBase, Divider, IconButton, Popover, Tooltip, Typography } from '@mui/material'
 import { useEffect, useState } from 'react'
 import { FiChevronDown, FiChevronRight, FiHome, FiLogOut } from 'react-icons/fi'
 import { VscChromeClose, VscChromeMaximize, VscChromeMinimize, VscChromeRestore } from 'react-icons/vsc'
@@ -12,6 +12,7 @@ import { BusinessDayChip } from './BusinessDayChip'
 import { useMe } from './session'
 import { tileFill, RADIUS } from './theme'
 import { ToolbarSlotTarget, useHasMenu } from './toolbarSlot'
+import { Appearance } from './ui/Appearance'
 import { nameCase } from './ui/format'
 import { roleTitles } from './ui/roleTitles'
 import { useBranding } from './BrandBlock'
@@ -95,29 +96,44 @@ export function WindowButtons({ maximized, onMinimize, onMaximize, onClose, labe
 /** The thin line between parts of the bar. */
 const Rule = () => <Box aria-hidden {...drag} sx={{ width: '1px', height: 20, bgcolor: 'divider', flexShrink: 0, mx: 0.75 }} />
 
-/** Who is signed in: the name and initials, opening a small menu with their roles and Sign out. */
+/**
+ * Who is signed in: the name and initials, opening a panel with their name, sign-in name and roles, how the app looks (Appearance), and Sign out. A panel, not a menu: a menu may
+ * hold only commands, and closes at the first one.
+ */
 function Account() {
   const me = useMe()
   const [at, setAt] = useState<HTMLElement | null>(null)
   const name = nameCase(me.name)
   const initials = me.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || me.username.slice(0, 2).toUpperCase()
+  const face = (size: number) => <Avatar aria-hidden sx={{ width: size, height: size, borderRadius: '50%', typography: size > 30 ? 'subtitle2' : 'caption', fontWeight: 600, color: 'primary.contrastText', bgcolor: 'primary.main' }}>{initials}</Avatar>
   return (
     <>
-      <ButtonBase onClick={(e) => setAt(e.currentTarget)} aria-label={`Account, ${name}`} aria-haspopup="menu" aria-expanded={!!at}
-        sx={{ gap: 0.75, height: 34, pl: 0.75, pr: 0.5, borderRadius: `${RADIUS}px`, minWidth: 0, color: 'inherit', '&:hover': { bgcolor: 'action.hover' } }}>
+      <ButtonBase onClick={(e) => setAt(e.currentTarget)} aria-label={`Account, ${name}`} aria-haspopup="dialog" aria-expanded={!!at}
+        sx={{ gap: 0.75, height: 34, pl: 0.75, pr: 0.5, borderRadius: `${RADIUS}px`, minWidth: 0, color: 'inherit', bgcolor: at ? 'action.selected' : undefined, '&:hover': { bgcolor: 'action.hover' } }}>
         <Typography variant="body2" component="span" noWrap sx={{ fontWeight: 500, maxWidth: 160, display: { xs: 'none', lg: 'block' } }}>{name}</Typography>
         <FiChevronDown aria-hidden style={{ flexShrink: 0 }} />
-        <Avatar aria-hidden sx={{ width: 28, height: 28, borderRadius: '50%', typography: 'caption', fontWeight: 600, color: 'primary.contrastText', bgcolor: 'primary.main' }}>{initials}</Avatar>
+        {face(28)}
       </ButtonBase>
-      <Menu anchorEl={at} open={!!at} onClose={() => setAt(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-        slotProps={{ list: { 'aria-label': 'Account' } }}>
-        <Box component="li" role="presentation" sx={{ px: 1.5, py: 0.75, maxWidth: 260 }}>
-          <Typography variant="subtitle2" component="p">{name}</Typography>
-          <Typography variant="body2" color="text.secondary">{roleTitles(me.roles).join(' · ')}</Typography>
+      <Popover anchorEl={at} open={!!at} onClose={() => setAt(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        slotProps={{ paper: { role: 'dialog', 'aria-label': 'Account', sx: { width: 336, maxWidth: 'calc(100vw - 32px)', mt: 0.75 } } }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, p: 2 }}>
+          {face(40)}
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="subtitle2" component="p" sx={{ overflowWrap: 'anywhere' }}>{name}</Typography>
+            <Typography variant="body2" color="text.secondary" noWrap>{me.username}</Typography>
+            <Typography variant="body2" color="text.secondary">{roleTitles(me.roles).join(' · ')}</Typography>
+          </Box>
         </Box>
-        <Divider component="li" sx={{ my: 0.5 }} />
-        <MenuItem onClick={() => { setAt(null); signOut() }} sx={{ gap: 1 }}><FiLogOut aria-hidden />Sign out</MenuItem>
-      </Menu>
+        <Divider />
+        <Box sx={{ p: 2 }}><Appearance /></Box>
+        <Divider />
+        <Box sx={{ p: 1 }}>
+          <ButtonBase onClick={() => { setAt(null); signOut() }}
+            sx={{ width: '100%', height: 36, px: 1, gap: 1.25, justifyContent: 'flex-start', borderRadius: `${RADIUS}px`, typography: 'body1', '&:hover, &.Mui-focusVisible': { bgcolor: 'action.hover' } }}>
+            <FiLogOut aria-hidden size={16} />Sign out
+          </ButtonBase>
+        </Box>
+      </Popover>
     </>
   )
 }
@@ -157,7 +173,7 @@ export default function TopBar({ title, onHome, onNavigate, onOpenClient, onMenu
       {/* Centre: search for the whole app. */}
       <GlobalSearch onNavigate={onNavigate} onOpenClient={onOpenClient} />
 
-      {/* Right: business day, clock, who is signed in and window controls (the theme is chosen at the foot of the side menu). */}
+      {/* Right: business day, clock, who is signed in and window controls (the theme is in the account menu). */}
       <Box {...drag} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 0.5, minWidth: 0 }}>
         <BusinessDayChip onOpen={() => onNavigate('businessday')} />
         <Clock />
