@@ -281,7 +281,7 @@ would block them in the installed app anyway).
 ### Grid & Container
 - A screen is a title row (`ScreenTitle`: title, an ⓘ for its explanation, actions at the right), then its content in cards.
 - Forms flow fields across a grid (`minmax(200px, 1fr)`), grouped in `fieldset` sections whose legend sits in the top border.
-- The home screen is the greeting, then Quick Access beside Notifications (same height), then Applications; it scrolls down only, never sideways.
+- The home screen is the greeting, then Quick Access beside Notifications (same height; each person may choose its screens, up to 8, `ui/quickAccess.ts`), then Applications; it scrolls down only, never sideways.
 
 ### Whitespace Philosophy
 Dense but not crowded: the space between groups is larger than the space inside them, so grouping is visible without boxes inside boxes. Explanations

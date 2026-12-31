@@ -34,7 +34,45 @@ function renderHome(menu = vi.fn()) {
 }
 
 describe('the home page', () => {
-  beforeEach(() => { roles = []; admin = false; inboxFails = false; inboxPending = false; release = null; inbox = { items: [], total: 0, byKind: {} } })
+  beforeEach(() => { roles = []; admin = false; inboxFails = false; inboxPending = false; release = null; inbox = { items: [], total: 0, byKind: {} }; localStorage.clear() })
+
+  it('lets a person choose Quick Access, keeps it for them, and never loses a tile', async () => {
+    admin = true
+    renderHome()
+    const user = userEvent.setup()
+    const quick = () => within(screen.getByRole('region', { name: 'Quick Access' }))
+    await user.click(quick().getByRole('button', { name: 'Choose the screens on Quick Access' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Choose Quick Access' }))
+    await user.click(dialog.getByRole('checkbox', { name: 'Loan Module' }))
+    await user.click(dialog.getByRole('checkbox', { name: 'New loan application' }))
+    await user.click(dialog.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(quick().getByRole('button', { name: 'New loan application' })).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Applications' })).getByRole('button', { name: 'Loan Module' })).toBeInTheDocument()
+    // the others keep their places, and the new one goes last
+    expect(JSON.parse(localStorage.getItem('coop.quick.u')!)).toEqual(['members', 'kycreview', 'businessday', 'frontoffice', 'loanapp'])
+  })
+
+  it('stops at eight, and goes back to the usual ones', async () => {
+    admin = true
+    localStorage.setItem('coop.quick.u', JSON.stringify(SCREENS.filter((s) => s.tile && s.id !== 'waiting').slice(0, 8).map((s) => s.id)))
+    renderHome()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Choose the screens on Quick Access' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Choose Quick Access' }))
+    expect(dialog.getByRole('status')).toHaveTextContent('8 of 8 chosen')
+    expect(dialog.getAllByRole('checkbox').filter((c) => !(c as HTMLInputElement).checked).every((c) => (c as HTMLInputElement).disabled)).toBe(true)
+    await user.click(dialog.getByRole('button', { name: 'Use the usual ones' }))
+    expect(localStorage.getItem('coop.quick.u')).toBeNull()
+    expect(dialog.getByRole('checkbox', { name: 'Member Profile' })).toBeChecked()
+  })
+
+  it('leaves out a chosen screen the person may no longer open, and unreadable choices', () => {
+    localStorage.setItem('coop.quick.u', JSON.stringify(['settings', 'members', 'gone']))
+    renderHome()
+    const names = within(screen.getByRole('region', { name: 'Quick Access' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
+    expect(names).toEqual(['Choose the screens on Quick Access', 'View all screens', 'Member Profile'])
+  })
 
   it('greets the person and puts the daily member work on Quick Access', async () => {
     renderHome()

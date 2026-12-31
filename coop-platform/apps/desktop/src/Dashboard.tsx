@@ -1,7 +1,7 @@
 import { Box, Button, ButtonBase, IconButton, Skeleton, Tooltip, Typography, alpha } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
-import { FiArrowRight, FiChevronDown, FiChevronRight } from 'react-icons/fi'
+import { FiArrowRight, FiChevronDown, FiChevronRight, FiEdit2 } from 'react-icons/fi'
 import {
   TbBell, TbBolt, TbBuildingBank, TbBuildingStore, TbCalculator, TbCalendarEvent, TbChartBar, TbChartDonut, TbChartPie, TbClipboardList, TbClock, TbFileDescription, TbFileText, TbLayoutGridFilled, TbMoonStars,
   TbPackages, TbSend, TbSettings, TbShieldCheck, TbShieldCheckFilled, TbShoppingCart, TbSunFilled, TbTag, TbTrendingUp, TbUserCheck, TbUsersGroup,
@@ -11,7 +11,9 @@ import type { InboxItem } from './api/inbox'
 import { inboxFamily } from './inboxKinds'
 import { appBackground, glass } from './glass'
 import HomeScene from './HomeScene'
-import { DOMAINS, visibleScreens, type DomainId, type Screen } from './nav/screens'
+import { DOMAINS, visibleScreens, type Screen } from './nav/screens'
+import QuickAccessDialog from './QuickAccessDialog'
+import { useQuickAccess } from './ui/quickAccess'
 import { useMe } from './session'
 import { MODERN_RADIUS, SURFACE_RADIUS, tileFill, tint, TYPE, type Tint } from './theme'
 import { nameCase } from './ui/format'
@@ -58,9 +60,6 @@ const HOME_LOOK: Record<string, { color: Tint; icon: ReactNode }> = {
 const ORDER = Object.keys(HOME_LOOK)
 const place = (s: Screen) => (s.id in HOME_LOOK ? ORDER.indexOf(s.id) : ORDER.length)
 const lookOf = (s: Screen) => HOME_LOOK[s.id] ?? { color: DOMAINS[s.domain].color, icon: s.icon }
-
-/** The areas of daily member work, on Quick Access; every other tile is under Applications. */
-const QUICK = new Set<DomainId>(['members', 'teller', 'loans'])
 
 type Kind = 'Operations' | 'Reports' | 'Admin'
 const KINDS: Kind[] = ['Operations', 'Reports', 'Admin']
@@ -304,8 +303,10 @@ export default function Dashboard({ onOpen, onMenu }: { onOpen: (v: View, tab?: 
   const { data: tdCount } = useQuery({ queryKey: ['td-maturity-count'], queryFn: getTdMaturityCount, refetchInterval: 60_000, retry: false })
   // What waits is the Notifications panel, so its tile is not repeated
   const tiles = visibleScreens(me).filter((s) => s.tile && s.id !== 'waiting').sort((a, b) => place(a) - place(b))
-  const quick = tiles.filter((s) => QUICK.has(s.domain))
-  const apps = tiles.filter((s) => !QUICK.has(s.domain))
+  // A tile not on Quick Access is under Applications, so none is ever lost.
+  const { screens: quick } = useQuickAccess(me)
+  const apps = tiles.filter((s) => !quick.includes(s))
+  const [choosing, setChoosing] = useState(false)
   const [clock, half] = now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).split(/\s+/)
   const [fadeIn] = useState(() => !shownOnce)
   useEffect(() => { shownOnce = true }, [])
@@ -313,6 +314,7 @@ export default function Dashboard({ onOpen, onMenu }: { onOpen: (v: View, tab?: 
   return (
     <Box component="main" sx={(t) => ({ position: 'relative', height: 'calc(100dvh - 44px)', overflowY: 'auto', overflowX: 'hidden', px: { xs: 2, md: 4 }, py: 1.5, background: appBackground(t) })}>
       <HomeScene />
+      {choosing && <QuickAccessDialog onClose={() => setChoosing(false)} />}
       <Box sx={{ position: 'relative', maxWidth: 1320, mx: 'auto', display: 'grid', gap: 1.5, ...(fadeIn ? boardIn : {}) }}>
         <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 4, rowGap: 1 }}>
           <Box sx={{ minWidth: 0 }}>
@@ -336,7 +338,11 @@ export default function Dashboard({ onOpen, onMenu }: { onOpen: (v: View, tab?: 
         </Box>
 
         <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.47fr) minmax(0, 1fr)' } }}>
-          <Panel title="Quick Access" icon={<TbBolt />} action={<Button size="small" endIcon={<FiArrowRight />} aria-label="View all screens" onClick={onMenu}>View all</Button>}>
+          <Panel title="Quick Access" icon={<TbBolt />} action={<>
+            <Tooltip title="Choose what is here"><IconButton size="small" aria-label="Choose the screens on Quick Access" onClick={() => setChoosing(true)}><FiEdit2 /></IconButton></Tooltip>
+            <Button size="small" endIcon={<FiArrowRight />} aria-label="View all screens" onClick={onMenu}>View all</Button>
+          </>}>
+            {quick.length === 0 && <Typography color="text.secondary">Nothing here yet. Press the pencil to choose the screens you use most.</Typography>}
             <Box sx={{ display: 'grid', gap: `${GAP}px`, gridTemplateColumns: { xs: 'repeat(auto-fill, minmax(130px, 1fr))', md: 'repeat(4, minmax(0, 1fr))' } }}>
               {quick.map((s) => <QuickTile key={s.id} screen={s} onOpen={() => onOpen(s.view, s.tab)} badge={s.view === 'frontoffice' ? tdCount?.[0] : undefined} />)}
             </Box>

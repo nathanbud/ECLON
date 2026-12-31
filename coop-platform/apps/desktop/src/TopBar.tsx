@@ -6,6 +6,7 @@ import { VscChromeClose, VscChromeMaximize, VscChromeMinimize, VscChromeRestore 
 import type { Id } from './clients'
 import type { View } from './Dashboard'
 import GlobalSearch from './GlobalSearch'
+import QuickAccessDialog from './QuickAccessDialog'
 import { signOut } from './api'
 import { useInboxCount } from './nav/SideNav'
 import { BusinessDayChip } from './BusinessDayChip'
@@ -103,6 +104,7 @@ const Rule = () => <Box aria-hidden {...drag} sx={{ width: '1px', height: 20, bg
 function Account() {
   const me = useMe()
   const [at, setAt] = useState<HTMLElement | null>(null)
+  const [quick, setQuick] = useState(false)
   const name = nameCase(me.name)
   const initials = me.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || me.username.slice(0, 2).toUpperCase()
   const face = (size: number) => <Avatar aria-hidden sx={{ width: size, height: size, borderRadius: '50%', typography: size > 30 ? 'subtitle2' : 'caption', fontWeight: 600, color: 'primary.contrastText', bgcolor: 'primary.main' }}>{initials}</Avatar>
@@ -125,7 +127,7 @@ function Account() {
           </Box>
         </Box>
         <Divider />
-        <Box sx={{ p: 2 }}><Appearance /></Box>
+        <Box sx={{ p: 2 }}><Appearance onQuick={() => { setAt(null); setQuick(true) }} /></Box>
         <Divider />
         <Box sx={{ p: 1 }}>
           <ButtonBase onClick={() => { setAt(null); signOut() }}
@@ -134,6 +136,7 @@ function Account() {
           </ButtonBase>
         </Box>
       </Popover>
+      {quick && <QuickAccessDialog onClose={() => setQuick(false)} />}
     </>
   )
 }

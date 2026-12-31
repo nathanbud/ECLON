@@ -1,4 +1,4 @@
-import { Box, ButtonBase, Typography } from '@mui/material'
+import { Box, Button, ButtonBase, Typography } from '@mui/material'
 import type { ReactNode } from 'react'
 import { FiMonitor, FiMoon, FiSun } from 'react-icons/fi'
 import { RADIUS, useThemeMode, type AppLook, type ThemeMode } from '../theme'
@@ -34,9 +34,9 @@ function Choice<T extends string>({ label, value, options, onChange }: { label: 
 
 /**
  * How the app looks, for this person on this computer, in the account menu: the theme (or the computer's own setting), the look and the colour. Each applies at once, and the menu stays
- * open, so they can be tried one after another.
+ * open, so they can be tried one after another. `onQuick` opens the choice of the home page's Quick Access.
  */
-export function Appearance() {
+export function Appearance({ onQuick }: { onQuick: () => void }) {
   const { mode, setMode, look, setLook } = useThemeMode()
   const name = (text: string) => <Typography aria-hidden variant="body1" component="span" color="text.secondary">{text}</Typography>
   return (
@@ -46,6 +46,7 @@ export function Appearance() {
         {name('Theme')}<Choice label="Theme" value={mode} options={THEMES} onChange={setMode} />
         {name('Look')}<Choice label="Look" value={look} options={LOOKS} onChange={setLook} />
         {name('Colour')}<ColourChoice />
+        {name('Quick Access')}<Button variant="outlined" size="small" aria-label="Choose the screens on Quick Access" onClick={onQuick}>Choose screens…</Button>
       </Box>
     </Box>
   )

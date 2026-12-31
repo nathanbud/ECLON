@@ -87,6 +87,12 @@ describe('Appearance in the account menu', () => {
     expect(localStorage.getItem('coop.look')).toBe('minimal')
   })
 
+  it('opens the choice of Quick Access and closes itself', async () => {
+    const { user } = await open()
+    await user.click(screen.getByRole('button', { name: 'Choose the screens on Quick Access' }))
+    expect(await screen.findByRole('dialog', { name: 'Choose Quick Access' })).toBeInTheDocument()
+  })
+
   it('moves through the choices with the arrow keys', async () => {
     const { user, group } = await open()
     await user.click(group('Look').getByRole('radio', { name: 'Classic' }))
