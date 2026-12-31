@@ -10,7 +10,7 @@ import {
 import AmortizationTab from './AmortizationTab'
 import LoanDeductions from './LoanDeductions'
 import { AboutNote, Dot, Hinted, listTable, PageTitle, ReasonDialog, SearchField, SectionLabel, Segmented, Surface } from './appleUi'
-import { LIGHT, appBackground } from './glass'
+import { appBackground } from './glass'
 import { SetupSteps, type Step } from './LoanTypeSteps'
 import { AccountPlan } from './LoanTypeAccountPlan'
 import { useMe } from './session'
@@ -213,7 +213,7 @@ function TermField({ terms, unit, units, onChange }: {
                       '&:hover': { bgcolor: 'transparent', color: t.palette.text.primary },
                     },
                     '& .Mui-selected': {
-                      bgcolor: `${dark ? 'rgba(255,255,255,0.18)' : LIGHT.paper} !important`, color: `${t.palette.text.primary} !important`,
+                      bgcolor: `${dark ? 'rgba(255,255,255,0.18)' : t.day.paper} !important`, color: `${t.palette.text.primary} !important`,
                       boxShadow: dark ? '0 1px 2px rgba(0,0,0,0.45)' : '0 1px 2px rgba(0,0,0,0.12), 0 0 0 0.5px rgba(0,0,0,0.06)',
                     },
                   }

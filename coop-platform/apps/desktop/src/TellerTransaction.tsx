@@ -4,7 +4,6 @@ import { Alert } from './ui/Alert'
 import { heldBack, tellerCode } from './tellerRights'
 import { FiCheckCircle, FiRepeat } from 'react-icons/fi'
 import { IconChip } from './appleUi'
-import { tileFill } from './theme'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { checkLoanPayment, getFoSetup, getLoans, getSavings, getShares, type LoanItem, type SavingsAccount, type ShareAccount } from './api'
@@ -130,7 +129,7 @@ export default function TellerTransaction({ id, preset, only = null, onShowAll }
   return (
     <Box component="section" aria-label="Transaction" sx={(t) => ({ p: 1.75, mb: 1.25, ...glass(t) })}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.25 }}>
-        <IconChip icon={<FiRepeat />} color={tileFill.blue} />
+        <IconChip icon={<FiRepeat />} />
         <Typography variant="h6" component="h2" sx={{ flex: 1 }}>Transaction</Typography>
         {only && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>

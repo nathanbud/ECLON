@@ -6,8 +6,8 @@ import { FiTrash2, FiUpload } from 'react-icons/fi'
 import { apiUrl, getBranding, removeBrandingLogo, setBrandingText, uploadBrandingLogo } from './api'
 import { BrandBlock, SystemLine } from './BrandBlock'
 import { brand } from './brand'
-import { appBackground, brandPanel, glass, LIGHT } from './glass'
-import { tileFill, RADIUS } from './theme'
+import { appBackground, brandPanel, glass } from './glass'
+import { RADIUS } from './theme'
 import { useLeaveGuard } from './leaveGuard'
 import { useMe } from './session'
 import { notifyError, notify } from './ui/notices'
@@ -65,7 +65,7 @@ export default function BrandingPage() {
               <Box>
                 <Typography variant="overline" sx={{ display: 'block', mb: 1 }} color="text.secondary">Logo</Typography>
                 <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
-                  <Box sx={(t) => ({ width: 88, height: 88, flexShrink: 0, display: 'grid', placeItems: 'center', border: 1, borderColor: 'divider', borderRadius: `${RADIUS}px`, bgcolor: t.palette.mode === 'dark' ? 'rgba(255,255,255,0.05)' : LIGHT.field })}>
+                  <Box sx={(t) => ({ width: 88, height: 88, flexShrink: 0, display: 'grid', placeItems: 'center', border: 1, borderColor: 'divider', borderRadius: `${RADIUS}px`, bgcolor: t.palette.mode === 'dark' ? 'rgba(255,255,255,0.05)' : t.day.field })}>
                     {logo ? <Box component="img" src={logo} alt="Current logo" sx={{ maxWidth: 76, maxHeight: 76, objectFit: 'contain' }} /> : <Typography variant="body2" sx={{ textAlign: 'center', px: 1 }} color="text.secondary">No logo</Typography>}
                   </Box>
                   <Box>
@@ -91,8 +91,8 @@ export default function BrandingPage() {
             </Stack>
           </Box>
 
-          <Box aria-label="Preview of the sign-in screen's left side" role="img" sx={(t) => ({ position: 'relative', overflow: 'hidden', minHeight: 360, display: 'grid', placeItems: 'center', p: 3, borderRadius: `${RADIUS}px`, border: `1px solid ${t.palette.mode === 'dark' ? 'rgba(255,255,255,0.1)' : LIGHT.hairline}`, background: tint(t) })}>
-            <Box aria-hidden sx={{ position: 'absolute', width: 300, height: 300, top: -110, left: -90, borderRadius: '50%', filter: 'blur(80px)', opacity: 0.28, bgcolor: tileFill.indigo }} />
+          <Box aria-label="Preview of the sign-in screen's left side" role="img" sx={(t) => ({ position: 'relative', overflow: 'hidden', minHeight: 360, display: 'grid', placeItems: 'center', p: 3, borderRadius: `${RADIUS}px`, border: `1px solid ${t.palette.mode === 'dark' ? 'rgba(255,255,255,0.1)' : t.day.hairline}`, background: tint(t) })}>
+            <Box aria-hidden sx={{ position: 'absolute', width: 300, height: 300, top: -110, left: -90, borderRadius: '50%', filter: 'blur(80px)', opacity: 0.28, bgcolor: 'primary.main' }} />
             <Box sx={{ position: 'relative' }}>
               <BrandBlock name={shownName} tagline={tagline.trim() || null} address={saved.data?.address} tin={saved.data?.tin} cdaRegNo={saved.data?.cdaRegNo} logo={logo} custom={!!name.trim()} size={150} scale={0.62} />
             </Box>

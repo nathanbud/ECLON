@@ -5,7 +5,6 @@ import { FiPlus, FiLink } from 'react-icons/fi'
 import { applyLoanTypeAccountPlan, createChartAccount, getChart, getLoanTypeAccountPlan, type ChartAccount, type LoanTypePlanRow } from './api'
 import { nextCode } from './ui/chartSuggest'
 import { Hinted } from './appleUi'
-import { LIGHT } from './glass'
 import { SURFACE_RADIUS } from './theme'
 import { Explained } from './ui/Explained'
 import { notifyError } from './ui/notices'
@@ -57,7 +56,7 @@ export function AccountPlan({ code }: { code: number }) {
         {rows.map((r) => (
           <Box component="li" key={r.key} sx={(t) => ({
             display: 'grid', gridTemplateColumns: '170px 64px minmax(0, 1fr)', alignItems: 'center', columnGap: 1.5, px: 2, py: 0.9,
-            borderTop: `1px solid ${t.palette.mode === 'dark' ? 'rgba(255,255,255,0.08)' : LIGHT.hairline}`,
+            borderTop: `1px solid ${t.palette.mode === 'dark' ? 'rgba(255,255,255,0.08)' : t.day.hairline}`,
           })}>
             <Typography variant="body2" sx={{ fontWeight: 500 }}>{r.label}</Typography>
             <Badge action={r.action} />
@@ -75,7 +74,7 @@ export function AccountPlan({ code }: { code: number }) {
           </Box>
         ))}
       </Box>
-      <Box sx={(t) => ({ display: 'flex', alignItems: 'flex-start', gap: 1.5, px: 2, py: 1.25, borderTop: `1px solid ${t.palette.mode === 'dark' ? 'rgba(255,255,255,0.08)' : LIGHT.hairline}` })}>
+      <Box sx={(t) => ({ display: 'flex', alignItems: 'flex-start', gap: 1.5, px: 2, py: 1.25, borderTop: `1px solid ${t.palette.mode === 'dark' ? 'rgba(255,255,255,0.08)' : t.day.hairline}` })}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Hinted tip="Kept in the audit log with each account made and each link set.">
             <TextField fullWidth size="small" label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} />

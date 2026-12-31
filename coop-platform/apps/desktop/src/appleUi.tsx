@@ -15,8 +15,9 @@ export const EASE = 'cubic-bezier(.2,.8,.2,1)'
 const fill = (t: Theme) => (t.palette.mode === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)')
 
 /** A small rounded square in a colour with an icon in it, as on the cards' headings and the quick actions. */
-export const IconChip = ({ icon, color, size = 28 }: { icon: React.ReactNode; color: string; size?: number }) => (
-  <Box aria-hidden sx={{ width: size, height: size, flexShrink: 0, borderRadius: `${Math.round(size * 0.28)}px`, display: 'grid', placeItems: 'center', color, bgcolor: `${color}1F`, fontSize: Math.round(size * 0.55), lineHeight: 0 }}>{icon}</Box>
+/** An icon on a faint square of its colour; the person's own colour unless one is given. */
+export const IconChip = ({ icon, color, size = 28 }: { icon: React.ReactNode; color?: string; size?: number }) => (
+  <Box aria-hidden sx={{ width: size, height: size, flexShrink: 0, borderRadius: `${Math.round(size * 0.28)}px`, display: 'grid', placeItems: 'center', color: color ?? 'primary.main', bgcolor: 'color-mix(in srgb, currentColor 12%, transparent)', fontSize: Math.round(size * 0.55), lineHeight: 0 }}>{icon}</Box>
 )
 
 /**

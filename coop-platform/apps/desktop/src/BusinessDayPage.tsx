@@ -9,7 +9,7 @@ import {
 import { checkStartDay, endDay, getBusinessDay, getDayJobs, getDrawerOpen, reopenDay, runDayJobs, setDrawerOpenPolicy, startDay, type BusinessDayState, type DayCheck, type DayJobs, type DayJobStep } from './api'
 import { useMe } from './session'
 import { AboutNote, listTable, ScreenTitle, Surface } from './appleUi'
-import { appBackground, LIGHT } from './glass'
+import { appBackground } from './glass'
 import { RADIUS, SURFACE_RADIUS } from './theme'
 import { CardHead, Mark, StatusTile } from './ui/statusCards'
 import { statusPanel, tileGrid, toneColor, type Tone } from './ui/statusTone'
@@ -42,7 +42,7 @@ function DateLeaf({ iso, tone }: { iso: string; tone: Tone }) {
   return (
     <Box aria-hidden sx={(t) => ({
       width: 64, flex: 'none', textAlign: 'center', overflow: 'hidden', borderRadius: `${SURFACE_RADIUS}px`, border: 1, borderColor: 'divider',
-      bgcolor: t.palette.mode === 'dark' ? 'rgba(255,255,255,0.06)' : LIGHT.paper,
+      bgcolor: t.palette.mode === 'dark' ? 'rgba(255,255,255,0.06)' : t.day.paper,
     })}>
       <Typography variant="overline" component="p" sx={(t) => ({ py: 0.25, color: toneColor(t, tone), bgcolor: alpha(toneColor(t, tone), 0.12) })}>{part({ weekday: 'short' })}</Typography>
       <Typography variant="h3" component="p" sx={{ pt: 0.25 }}>{d.getDate()}</Typography>
@@ -109,7 +109,7 @@ function DayHero({ s }: { s: BusinessDayState }) {
       )}
       {!s.inUse && <Typography color="text.secondary" sx={{ mx: 1.5, mb: 1.5 }}>This server does not require a business day; postings carry the calendar date.</Typography>}
       {!s.open && (
-        <Box sx={(t) => ({ borderTop: 1, borderColor: 'divider', bgcolor: t.palette.mode === 'dark' ? 'rgba(0,0,0,0.12)' : alpha(LIGHT.paper, 0.6) })}>
+        <Box sx={(t) => ({ borderTop: 1, borderColor: 'divider', bgcolor: t.palette.mode === 'dark' ? 'rgba(0,0,0,0.12)' : alpha(t.day.paper, 0.6) })}>
           {s.mayStart ? <StartPanel key={s.suggested ?? ''} s={s} />
             : <Typography sx={{ p: 1.5 }} color="text.secondary">Your account does not have the Start Day right. An administrator gives it in Settings &gt; Users, tab Transactions, Business day.</Typography>}
         </Box>

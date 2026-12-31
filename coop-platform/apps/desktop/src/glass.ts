@@ -2,6 +2,7 @@ import { alpha, type Theme } from '@mui/material'
 import { MODERN_RADIUS, tileFill } from './theme'
 
 /**
+ * Screens read these as `t.day`, in the hue of the person's chosen colour (accents.ts, `inHueOf`); these are the values for green, the default.
  * The light theme's whites, faintly green (the owner chose a minimal light-green look, 2026-12-05). Pure white (#FFFFFF) next to a dark-on-light interface glares, so surfaces are soft off-whites on a cool grey canvas, the colour washes are muted
  * and a thin dark hairline defines the edges instead of a bright rim. Text stays #1D1D1F on these (about 16:1).
  */
@@ -16,6 +17,8 @@ export const LIGHT = {
   card: '#FDFDFE',            // the Modern look's cards: near-white, as Apple's grouped cells
   washMint: '#DDEDE2',
   washSage: '#E8EEE6',
+  glass: 'linear-gradient(145deg, rgba(251,252,251,0.8), rgba(246,249,247,0.6))', // a card (glass())
+  shade: '#143223',           // the tint of soft shadows
 } as const
 
 /**
@@ -51,27 +54,27 @@ export const sideVars = (t: Theme) => (t.palette.mode === 'dark'
     })
 
 /** The dark theme's side panel: navy, or plain grey in the Minimal look. */
-export const sideNight = (t: Theme) => (t.minimal ? '#1F2125' : '#141831')
+export const sideNight = (t: Theme) => (t.minimal ? '#1F2125' : t.night.side)
 
 /** The sign-in panel's tint (and its preview in Settings): the chosen colour, faint, from corner to corner. */
 export const brandPanel = (t: Theme) => {
   const p = t.palette.primary.main
   return t.palette.mode === 'dark'
     ? `linear-gradient(160deg, ${alpha(p, 0.16)} 0%, ${alpha(p, 0.05)} 55%, ${alpha(p, 0.11)} 100%), #101312`
-    : `linear-gradient(160deg, ${alpha(p, 0.15)} 0%, ${alpha(p, 0.05)} 55%, ${alpha(p, 0.1)} 100%), ${LIGHT.canvas}`
+    : `linear-gradient(160deg, ${alpha(p, 0.15)} 0%, ${alpha(p, 0.05)} 55%, ${alpha(p, 0.1)} 100%), ${t.day.canvas}`
 }
 
 /** The soft colour wash behind glass surfaces, so the glass has something to refract: a faint wash of the chosen colour (accents.ts) on the canvas. */
 export const appBackground = (t: Theme) =>
   t.modern
-    ? (t.palette.mode === 'dark' ? NIGHT.canvas : LIGHT.modernCanvas)
+    ? (t.palette.mode === 'dark' ? t.night.canvas : t.day.modernCanvas)
     : t.minimal
-    ? (t.palette.mode === 'dark' ? '#0a0d0b' : LIGHT.canvas)
+    ? (t.palette.mode === 'dark' ? '#0a0d0b' : t.day.canvas)
     : t.palette.mode === 'dark'
-      ? `radial-gradient(1200px 600px at 15% 0%, ${alpha(NIGHT.wash, 0.34)} 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, ${alpha(t.palette.primary.main, 0.06)} 0%, transparent 55%), ${NIGHT.canvas}`
-      : `radial-gradient(1200px 600px at 15% 0%, ${alpha(t.palette.primary.main, 0.13)} 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, ${alpha(t.palette.primary.main, 0.07)} 0%, transparent 55%), ${LIGHT.canvas}`
+      ? `radial-gradient(1200px 600px at 15% 0%, ${alpha(t.night.wash, 0.34)} 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, ${alpha(t.palette.primary.main, 0.06)} 0%, transparent 55%), ${t.night.canvas}`
+      : `radial-gradient(1200px 600px at 15% 0%, ${alpha(t.palette.primary.main, 0.13)} 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, ${alpha(t.palette.primary.main, 0.07)} 0%, transparent 55%), ${t.day.canvas}`
 
-/** The dark theme's navy (after `pics/design/main.png`), on every screen of the Classic and Modern looks; Minimal keeps plain greys. */
+/** The dark theme's navy (after `pics/design/main.png`), on every screen of the Classic and Modern looks; Minimal keeps plain greys. Screens read `t.night`, which is this in the chosen colour's hue. */
 export const NIGHT = {
   canvas: '#0A0E1F',
   wash: '#2B3A7E',                 // the faint light at the top of the page
@@ -82,6 +85,7 @@ export const NIGHT = {
   tip: 'rgba(58,63,98,0.97)',      // a tooltip
   card: 'linear-gradient(160deg, rgba(38,42,72,0.74), rgba(22,25,46,0.74))',
   modernCard: 'rgba(25,29,52,0.92)', // the Modern look's near-solid card
+  side: '#141831',                 // the member profile's side panel
 } as const
 
 /**
@@ -92,7 +96,7 @@ export function glass(t: Theme, { elevated = false }: { elevated?: boolean } = {
   const dark = t.palette.mode === 'dark'
   if (t.modern) return {
     // Modern: an Apple grouped card. Near-solid white (dark: elevated grey), no edge, a soft wide shadow; still frosted where something shows through.
-    background: dark ? NIGHT.modernCard : 'rgba(253,253,254,0.92)',
+    background: dark ? t.night.modernCard : 'rgba(253,253,254,0.92)',
     backdropFilter: 'blur(30px) saturate(180%)',
     border: dark ? '1px solid rgba(255,255,255,0.08)' : '1px solid transparent',
     borderRadius: `${MODERN_RADIUS}px`,
@@ -104,10 +108,10 @@ export function glass(t: Theme, { elevated = false }: { elevated?: boolean } = {
   } as const
   return {
     background: dark
-      ? (t.minimal ? 'linear-gradient(145deg, rgba(58,58,64,0.62), rgba(28,28,32,0.5))' : NIGHT.card)
-      : 'linear-gradient(145deg, rgba(251,252,251,0.8), rgba(246,249,247,0.6))',
+      ? (t.minimal ? 'linear-gradient(145deg, rgba(58,58,64,0.62), rgba(28,28,32,0.5))' : t.night.card)
+      : t.day.glass,
     backdropFilter: 'blur(24px) saturate(180%)',
-    border: `1px solid ${dark ? 'rgba(255,255,255,0.12)' : LIGHT.hairline}`,
+    border: `1px solid ${dark ? 'rgba(255,255,255,0.12)' : t.day.hairline}`,
     borderRadius: `${MODERN_RADIUS}px`,
     // apple-design, Reduced transparency and contrast: a person who asked the system for less transparency gets a solid surface; one who asked for more
     // contrast gets a firm border.
@@ -116,7 +120,7 @@ export function glass(t: Theme, { elevated = false }: { elevated?: boolean } = {
     // A very small shadow and no lit rim (the owner found the glassy edge too strong, 2026-11-30): the border and the frosted fill set the surface apart.
     boxShadow: dark
       ? (elevated ? '0 1px 2px rgba(0,0,0,0.25), 0 4px 12px rgba(0,0,0,0.2)' : '0 1px 1px rgba(0,0,0,0.2)')
-      : (elevated ? '0 1px 2px rgba(20,50,35,0.05), 0 4px 12px rgba(20,50,35,0.05)' : '0 1px 1px rgba(20,50,35,0.04)'),
+      : (elevated ? `0 1px 2px ${alpha(t.day.shade, 0.05)}, 0 4px 12px ${alpha(t.day.shade, 0.05)}` : `0 1px 1px ${alpha(t.day.shade, 0.04)}`),
   } as const
 }
 

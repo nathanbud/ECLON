@@ -13,7 +13,6 @@ import PasswordChip from './PasswordChip'
 import { nameCase } from './ui/format'
 import { notifyError } from './ui/notices'
 import { LoadingBlock } from './ui/Loading'
-import { tileFill } from './theme'
 import { useMe } from './session'
 import UserRolesPanel from './UserRolesPanel'
 import TransactionTypesPanel from './TransactionTypesPanel'
@@ -373,7 +372,7 @@ export default function UserProfileDialog({ user, onClose, onSetPassword, onNoti
 
         {/* Header */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2.5, py: 1.25 }}>
-          <Avatar variant="rounded" sx={{ width: 40, height: 40, typography: 'h6', color: '#fff', bgcolor: tileFill.indigo }}>
+          <Avatar variant="rounded" sx={{ width: 40, height: 40, typography: 'h6', color: 'primary.contrastText', bgcolor: 'primary.main' }}>
             {(profile?.name ?? username).split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase()}
           </Avatar>
           <Box sx={{ flex: 1, minWidth: 0 }}>

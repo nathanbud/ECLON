@@ -6,7 +6,7 @@ import {
 } from 'react-icons/fi'
 import { getStarterSetup, loadStarterLists, type StarterList, type StarterStatus } from './api'
 import { Hinted, ScreenTitle, Surface } from './appleUi'
-import { appBackground, LIGHT } from './glass'
+import { appBackground } from './glass'
 import { SURFACE_RADIUS } from './theme'
 import { ConfirmButton } from './ui/dialogs'
 import { LoadingBlock } from './ui/Loading'
@@ -65,7 +65,7 @@ function CountLeaf({ n, of, tone }: { n: number; of: number; tone: Tone }) {
   return (
     <Box aria-hidden sx={(t) => ({
       width: 72, flex: 'none', textAlign: 'center', overflow: 'hidden', borderRadius: `${SURFACE_RADIUS}px`, border: 1, borderColor: 'divider',
-      bgcolor: t.palette.mode === 'dark' ? 'rgba(255,255,255,0.06)' : LIGHT.paper,
+      bgcolor: t.palette.mode === 'dark' ? 'rgba(255,255,255,0.06)' : t.day.paper,
     })}>
       <Typography variant="overline" component="p" sx={(t) => ({ py: 0.25, color: toneColor(t, tone), bgcolor: alpha(toneColor(t, tone), 0.12) })}>Lists</Typography>
       <Typography variant="h3" component="p" sx={{ pt: 0.25 }}>{n}</Typography>

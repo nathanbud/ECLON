@@ -15,7 +15,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Box, ButtonBase, Skeleton, Tab, Tabs } from '@mui/material'
 import { Alert } from '../ui/Alert'
 import { FiChevronDown, FiChevronRight, FiDatabase, FiList, FiUser } from 'react-icons/fi'
-import { LIGHT, SIDE, glass } from '../glass'
+import { SIDE, glass } from '../glass'
 import { tabIcon } from './navIcons'
 import { ProfileHeader, SideFrame, SideScroll } from './ProfileHeader'
 import { ProfileStrip } from './ProfileStrip'
@@ -195,7 +195,7 @@ export function Profile({ id, lk, canPhoto = false, onNotice, fresh = false, new
         {fresh ? newHeader : <ProfileStrip m={m} lk={lk} title={TABS[tab]} group={groups[group].label} />}
         {/* The balance cards belong to Accounts: they are shown there only, not on every section. */}
         {!fresh && groups[group].label === 'Accounts' && <StatTiles id={m.id} onOpen={setTab} />}
-        <Box role="region" aria-label={TABS[tab]} sx={(t) => ({ flex: 1, minHeight: 0, overflow: 'auto', p: 1.5, ...glass(t), background: t.palette.mode === 'dark' ? 'rgba(255,255,255,0.07)' : LIGHT.panel })}>
+        <Box role="region" aria-label={TABS[tab]} sx={(t) => ({ flex: 1, minHeight: 0, overflow: 'auto', p: 1.5, ...glass(t), background: t.palette.mode === 'dark' ? 'rgba(255,255,255,0.07)' : t.day.panel })}>
           <TabContent tab={tab} m={m} lk={lk} canImages={canPhoto} />
         </Box>
       </Box>

@@ -1,6 +1,5 @@
 import { alpha, Box, LinearProgress, Typography } from '@mui/material'
 import type { ReactNode } from 'react'
-import { LIGHT } from '../glass'
 import { SURFACE_RADIUS } from '../theme'
 import { tabular } from './format'
 
@@ -50,7 +49,7 @@ export function AccountCard({ name, selected, attention, columns, onOpen, action
       sx={(t) => ({
         borderRadius: `${SURFACE_RADIUS}px`, border: 1, overflow: 'hidden',
         borderColor: selected ? 'primary.main' : attention ? alpha(t.palette.error.main, 0.4) : 'divider',
-        bgcolor: selected ? alpha(t.palette.primary.main, 0.08) : t.palette.mode === 'dark' ? 'rgba(255,255,255,0.03)' : LIGHT.paper,
+        bgcolor: selected ? alpha(t.palette.primary.main, 0.08) : t.palette.mode === 'dark' ? 'rgba(255,255,255,0.03)' : t.day.paper,
         transition: 'border-color 120ms, background-color 120ms',
         '&:hover': { borderColor: selected ? 'primary.main' : 'text.disabled' },
         '@media (prefers-reduced-motion: reduce)': { transition: 'none' },

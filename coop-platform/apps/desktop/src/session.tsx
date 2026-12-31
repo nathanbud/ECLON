@@ -51,11 +51,10 @@ function LockScreen({ me, onUnlock }: { me: Me; onUnlock: () => void }) {
       <Box component="form" onSubmit={submit} sx={{ width: '100%', maxWidth: 320, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
         <Box
           aria-hidden
-          sx={(t) => ({
-            width: 96, height: 96, borderRadius: '50%', display: 'grid', placeItems: 'center', mb: 2, fontSize: 34, fontWeight: 500, letterSpacing: '0.02em', color: '#fff',
-            background: t.palette.mode === 'dark' ? 'linear-gradient(160deg,#5f6672,#3a3f48)' : 'linear-gradient(160deg,#a6adbb,#7d8594)',
+          sx={{
+            width: 96, height: 96, borderRadius: '50%', display: 'grid', placeItems: 'center', mb: 2, fontSize: 34, fontWeight: 500, letterSpacing: '0.02em', color: 'primary.contrastText', bgcolor: 'primary.main',
             boxShadow: '0 10px 30px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.35)',
-          })}
+          }}
         >{initials}</Box>
         <Typography variant="h3" component="h1">{nameCase(me.name)}</Typography>
         <Typography sx={{ mt: 0.5, mb: 2.5 }} color="text.secondary">Locked after a while away. Nothing was lost.</Typography>

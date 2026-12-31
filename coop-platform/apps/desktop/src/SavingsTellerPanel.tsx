@@ -134,7 +134,7 @@ function Tab_({ label, side, onClick }: { label: string; side: 'left' | 'right';
   )
 }
 
-const Card = ({ title, icon, color = tileFill.blue, action, children, sx }: { title: string; icon?: React.ReactNode; color?: string; action?: React.ReactNode; children: React.ReactNode; sx?: object }) => (
+const Card = ({ title, icon, color, action, children, sx }: { title: string; icon?: React.ReactNode; color?: string; action?: React.ReactNode; children: React.ReactNode; sx?: object }) => (
   <Box component="section" aria-label={title} sx={(t) => ({ p: 1.75, ...glass(t), ...sx })}>
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.25 }}>
       {icon && <IconChip icon={icon} color={color} />}
@@ -292,7 +292,7 @@ function MemberCard({ id, lk }: { id: Id; lk: ReturnType<typeof getLookups> exte
   const theme = useTheme()
   const loanBalance = loans.data ? (Array.isArray(loans.data) ? loans.data : []).reduce((n, l) => n + (l.outstanding ?? 0), 0) : null
   return (
-    <Card title="Member information" icon={<FiUser />} color={tileFill.blue}>
+    <Card title="Member information" icon={<FiUser />}>
       <Box sx={{ display: 'flex', gap: 1.75, alignItems: 'center', mb: 1.5 }}>
         {/* the profile's frame: the photo centred in a ring in the member's status colour */}
         <Box sx={{ flexShrink: 0 }}>
@@ -440,7 +440,7 @@ export default function MemberAccountsPanel({ setup }: { setup: FoSetup }) {
   if (!id) {
     return (
       <Box component="section" aria-labelledby="teller-start" sx={{ minHeight: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1.5, px: 2, pb: '8vh' }}>
-        <IconChip icon={<FiSearch />} color={tileFill.blue} size={44} />
+        <IconChip icon={<FiSearch />} size={44} />
         <Typography id="teller-start" variant="h5" component="h2">Who is at the window?</Typography>
         <MemberSearchBox lk={lk} onPick={setId} width="min(560px, 100%)" autoFocus />
         <Typography variant="body2" color="text.secondary">Type a name or member number, then ↑ ↓ and Enter to open the member.</Typography>
@@ -487,7 +487,7 @@ export default function MemberAccountsPanel({ setup }: { setup: FoSetup }) {
           {!id ? (
             <Box sx={(t) => ({ ...glass(t), p: 5, display: 'grid', placeItems: 'center', textAlign: 'center', minHeight: 260 })}>
               <Box>
-                <Box sx={{ display: 'flex', justifyContent: 'center', mb: 1.5 }}><IconChip icon={<FiSearch />} color={tileFill.blue} size={52} /></Box>
+                <Box sx={{ display: 'flex', justifyContent: 'center', mb: 1.5 }}><IconChip icon={<FiSearch />} size={52} /></Box>
                 <Typography variant="h5" component="p" sx={{ mb: 0.5 }}>Find a member to begin</Typography>
                 <Typography sx={{ maxWidth: 320, mx: 'auto' }} color="text.secondary">Search by name or member number above. Their accounts, balances and the transaction form open here.</Typography>
               </Box>

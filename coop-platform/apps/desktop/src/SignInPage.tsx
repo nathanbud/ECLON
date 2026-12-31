@@ -1,4 +1,4 @@
-import { AlertTitle, Box, Button, CircularProgress, IconButton, InputAdornment, TextField, Typography, type Theme } from '@mui/material'
+import { AlertTitle, Box, Button, CircularProgress, IconButton, InputAdornment, TextField, Typography, alpha, type Theme } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
@@ -18,7 +18,7 @@ function DisabledNotice({ text }: { text: string }) {
 import { BrandBlock, Mark, SystemLine, useBranding } from './BrandBlock'
 import { brand } from './brand'
 import ConnectionDialog from './ConnectionDialog'
-import { brandPanel, LIGHT } from './glass'
+import { brandPanel } from './glass'
 import { WindowControls } from './TopBar'
 import { REDUCED_MOTION } from './motion'
 
@@ -61,7 +61,7 @@ function BrandPanel() {
       sx={(t) => ({
         position: 'relative', overflow: 'hidden', display: { xs: 'none', md: 'flex' }, flexDirection: 'column', justifyContent: 'center', alignItems: 'center', p: { md: 6, lg: 8 },
         background: brandPanel(t),
-        borderRight: `1px solid ${dark(t) ? 'rgba(255,255,255,0.08)' : LIGHT.hairline}`,
+        borderRight: `1px solid ${dark(t) ? 'rgba(255,255,255,0.08)' : t.day.hairline}`,
       })}
     >
       {/* Soft colour that the panel seems to glow with. Decorative only. */}
@@ -146,7 +146,7 @@ export default function SignInPage({ onSignedIn }: { onSignedIn: (me: Me) => voi
 
       <BrandPanel />
 
-      <Box component="main" sx={(t) => ({ position: 'relative', display: 'grid', gridTemplateRows: '1fr', justifyItems: 'center', alignItems: 'center', p: { xs: 2, md: 6 }, pt: { xs: 8, md: 6 }, background: dark(t) ? 'radial-gradient(900px 600px at 100% 100%, rgba(94,92,230,0.14) 0%, transparent 60%)' : `radial-gradient(900px 600px at 100% 100%, ${LIGHT.washSage} 0%, transparent 60%)` })}>
+      <Box component="main" sx={(t) => ({ position: 'relative', display: 'grid', gridTemplateRows: '1fr', justifyItems: 'center', alignItems: 'center', p: { xs: 2, md: 6 }, pt: { xs: 8, md: 6 }, background: dark(t) ? `radial-gradient(900px 600px at 100% 100%, ${alpha(t.palette.primary.main, 0.1)} 0%, transparent 60%)` : `radial-gradient(900px 600px at 100% 100%, ${t.day.washSage} 0%, transparent 60%)` })}>
         <Box component="form" onSubmit={submit} noValidate sx={{ width: '100%', maxWidth: 400, animation: 'signInRise 460ms cubic-bezier(.2,.8,.2,1) both', ...REDUCED_MOTION }}>
           {/* Shown instead of the left half when the window is narrow. */}
           <Box sx={{ display: { xs: 'flex', md: 'none' }, alignItems: 'center', gap: 1.25, mb: 3 }}>

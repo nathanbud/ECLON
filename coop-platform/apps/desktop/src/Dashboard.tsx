@@ -69,7 +69,7 @@ const kindOf = (s: Screen): Kind => (s.domain === 'reports' ? 'Reports' : s.doma
 /** The page fits the window at its opening height (720) without scrolling, so its heights and gaps are kept tight. */
 const QUICK_H = 78
 const GAP = 12
-const focusRing = { outline: '3px solid rgba(47,122,79,0.55)', outlineOffset: '2px' }
+const focusRing = { outline: '3px solid', outlineColor: 'primary.main', outlineOffset: '2px' }
 const fillOf = (c: string) => `linear-gradient(150deg, color-mix(in srgb, ${c} 86%, white) 0%, ${c} 100%)`
 const still = { '@media (prefers-reduced-motion: reduce)': { transition: 'none', '&:hover': { transform: 'none' }, '&:active': { transform: 'none' } } }
 

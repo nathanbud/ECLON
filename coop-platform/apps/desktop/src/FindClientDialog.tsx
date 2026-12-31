@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { FiCornerDownLeft, FiSearch, FiUser, FiX } from 'react-icons/fi'
 import { searchMembers, type Lookups, type Member } from './api'
 import { displayName, initials, memberNo, statusOf, type Id } from './clients'
-import { glass, LIGHT } from './glass'
+import { glass } from './glass'
 import { tileFill, RADIUS } from './theme'
 import { REDUCED_MOTION } from './motion'
 
@@ -116,8 +116,8 @@ export function FindBody({ onPick, onPickMember, lk, inline = false, wording = M
     <Box sx={{ position: 'relative', isolation: 'isolate' }}>
       {/* Soft colour behind the glass gives it something to refract. Decorative only. */}
       <Box aria-hidden sx={{ position: 'absolute', inset: 0, zIndex: -1, overflow: 'hidden', pointerEvents: 'none' }}>
-        <Box sx={{ position: 'absolute', width: 260, height: 260, top: -90, left: -60, borderRadius: '50%', filter: 'blur(60px)', opacity: 0.3, bgcolor: tileFill.orange }} />
-        <Box sx={{ position: 'absolute', width: 300, height: 300, bottom: -130, right: -80, borderRadius: '50%', filter: 'blur(70px)', opacity: 0.25, bgcolor: tileFill.indigo }} />
+        <Box sx={{ position: 'absolute', width: 260, height: 260, top: -90, left: -60, borderRadius: '50%', filter: 'blur(60px)', opacity: 0.3, bgcolor: 'primary.main' }} />
+        <Box sx={{ position: 'absolute', width: 300, height: 300, bottom: -130, right: -80, borderRadius: '50%', filter: 'blur(70px)', opacity: 0.25, bgcolor: 'primary.main' }} />
       </Box>
 
       <Box sx={{ px: 2.5, pt: 2.25, pb: 2 }}>
@@ -152,7 +152,7 @@ export function FindBody({ onPick, onPickMember, lk, inline = false, wording = M
           sx={(t) => ({
             // A taller field with the icon inside and no floating label: the placeholder says what to type. The corner radius is the app's own.
             '& .MuiOutlinedInput-root': {
-              fontSize: 17, minHeight: 50, backgroundColor: dark(t) ? 'rgba(0,0,0,0.28)' : LIGHT.field,
+              fontSize: 17, minHeight: 50, backgroundColor: dark(t) ? 'rgba(0,0,0,0.28)' : t.day.field,
               boxShadow: dark(t) ? 'inset 0 1px 2px rgba(0,0,0,0.35)' : 'inset 0 1px 2px rgba(0,0,0,0.08)',
               transition: 'box-shadow 160ms ease-out',
               '& .MuiOutlinedInput-notchedOutline': { borderColor: dark(t) ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' },
@@ -280,7 +280,7 @@ export default function FindClientDialog({ open, onClose, onPick, lk }: {
           // A lit top edge, a tight contact shadow and one soft ambient shadow.
           boxShadow: dark(t)
             ? 'inset 0 1px 0 rgba(255,255,255,0.12), 0 1px 2px rgba(0,0,0,0.4), 0 16px 40px rgba(0,0,0,0.5)'
-            : 'inset 0 1px 0 rgba(255,255,255,0.55), 0 1px 2px rgba(20,50,35,0.08), 0 16px 40px rgba(20,50,35,0.14)',
+            : `inset 0 1px 0 rgba(255,255,255,0.55), 0 1px 2px ${alpha(t.day.shade, 0.08)}, 0 16px 40px ${alpha(t.day.shade, 0.14)}`,
           // Fades in with a small drop.
           transformOrigin: '50% 0%',
           animation: 'findIn 220ms cubic-bezier(.2,.8,.2,1) both',
