@@ -13,10 +13,12 @@ const CLOSE_ALL = 'coop:close-detached'
 const KYC_SAVED = 'coop:kyc-saved'
 const OPEN_MENU = 'coop:open-menu'
 const USERS_SAVED = 'coop:users-saved'
+const LOAN_TYPES_SAVED = 'coop:loan-types-saved'
 
 export const LOAN_APP_ROUTE = '#/loan-application'
 export const LOAN_SETUP_ROUTE = '#/loan-setup'
 export const SETUP_SIZE = { w: 1180, h: 800 }
+export const LOAN_TYPE_SIZE = { w: 1000, h: 760 }
 export const LOAN_VIEW_ROUTE = '#/loan'
 export const LOAN_VIEW_SIZE = { w: 1180, h: 820 }
 export const KYC_ROUTE = '#/kyc'
@@ -95,6 +97,26 @@ export function openLoanSetupWindow(tab: 'types' | 'amortization' = 'types'): bo
     w.once('tauri://error', (e) => console.error('Could not open the loan setup window', e))
   })
   return true
+}
+
+/** Opens New loan type in a window of its own, so a click elsewhere does not close it. Returns false when the window could not be opened; the caller then shows it as a pop-up. */
+export function openNewLoanTypeWindow(): boolean {
+  return openAppWindow('loansetup', `${LOAN_SETUP_ROUTE}?new=1`, 'New loan type', LOAN_TYPE_SIZE, { w: 760, h: 520 }, 'new loan type')
+}
+
+/** Tells the Loan Setup window that a loan type was added or changed in a window of its own, so its list refreshes. */
+export function announceLoanTypesSaved() {
+  if (!inTauri) { try { new BroadcastChannel(LOAN_TYPES_SAVED).postMessage(1) } catch { /* not supported */ } return }
+  void import('@tauri-apps/api/event').then(({ emit }) => emit(LOAN_TYPES_SAVED))
+}
+
+/** In the Loan Setup window: calls back when a loan type was added or changed in a window of its own. Returns what stops listening. */
+export function onLoanTypesSaved(saved: () => void): () => void {
+  if (!inTauri) {
+    try { const c = new BroadcastChannel(LOAN_TYPES_SAVED); c.onmessage = saved; return () => c.close() } catch { return () => {} }
+  }
+  const off = import('@tauri-apps/api/event').then(({ listen }) => listen(LOAN_TYPES_SAVED, saved))
+  return () => { void off.then((f) => f()) }
 }
 
 /** Opens one member's loan (its facts, schedule and ledger) in a window of its own, so it can be seen whole. It draws its own title bar (name, Loan menu, window buttons) like the main window. Returns false when the window could not be opened. */

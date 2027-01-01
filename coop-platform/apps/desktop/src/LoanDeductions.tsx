@@ -30,14 +30,14 @@ const draftOf = (l: LoanDeduction): Draft => ({
 
 /**
  * The Deductions tab of a loan type: the lines an application of this type starts with. A line is added, changed or removed with a reason; the net proceeds line always stays
- * last. The amount of each line is typed on the application, so nothing here sets an amount.
+ * last. `given` is the reason while the type is still being added: it is then not asked. The amount of each line is typed on the application, so nothing here sets an amount.
  */
-export default function LoanDeductions({ code }: { code: number }) {
+export default function LoanDeductions({ code, given = '' }: { code: number; given?: string }) {
   const qc = useQueryClient()
   const key = ['loan-type-deductions', code]
   const { data, error, isLoading } = useQuery({ queryKey: key, queryFn: () => getLoanDeductions(code), staleTime: 60_000 })
   const options = useQuery({ queryKey: ['loan-type-deduction-options', code], queryFn: () => getLoanDeductionOptions(code), staleTime: 60_000 })
-  const [reason, setReason] = useState('')
+  const [reason, setReason] = useState(given)
   // a change asked for without a reason: said under the reason field, where it is typed
   const [needReason, setNeedReason] = useState(false)
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -139,9 +139,9 @@ export default function LoanDeductions({ code }: { code: number }) {
         <Button size="small" startIcon={<FiPlus />} sx={{ mt: 1 }} disabled={busy || !data} onClick={() => { setDraft(blank(nextOrder)) }}>Add a deduction</Button>
       )}
 
-      <Hinted tip="Kept in the audit log with the line before and after. The amount of each deduction is typed on the application. Applications already saved keep their own lines; the net proceeds line cannot be removed."><TextField size="small" fullWidth error={needReason} helperText={needReason ? 'Give a reason for the change first.' : undefined} label="Reason for a change (needed for Add, Save and Remove)" value={reason} onChange={(e) => { setReason(e.target.value); setNeedReason(false) }} sx={{ mt: 1.5 }}
+      {!given && <Hinted tip="Kept in the audit log with the line before and after. The amount of each deduction is typed on the application. Applications already saved keep their own lines; the net proceeds line cannot be removed."><TextField size="small" fullWidth error={needReason} helperText={needReason ? 'Give a reason for the change first.' : undefined} label="Reason for a change (needed for Add, Save and Remove)" value={reason} onChange={(e) => { setReason(e.target.value); setNeedReason(false) }} sx={{ mt: 1.5 }}
        
-        slotProps={{ htmlInput: { maxLength: 255 } }} /></Hinted>
+        slotProps={{ htmlInput: { maxLength: 255 } }} /></Hinted>}
     </Box>
   )
 }

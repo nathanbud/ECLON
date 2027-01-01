@@ -14,15 +14,16 @@ import { notifyError } from './ui/notices'
  * other loan types are set up (LoanSetupController.accountPlan): make the type's own account under the usual heading, numbered next and named like its
  * neighbours ("Emergency loan - current"), or use the account most types share (service fee). Where no other type shows the way (a cooperative's first loan
  * type) the heading is chosen here. Nothing is written until Set up is pressed; then the accounts are made and linked in one go, with the reason audited.
+ * `given` is the reason while the type is still being added: it is then not asked.
  */
-export function AccountPlan({ code }: { code: number }) {
+export function AccountPlan({ code, given = '' }: { code: number; given?: string }) {
   const qc = useQueryClient()
   const plan = useQuery({ queryKey: ['loan-type-account-plan', code], queryFn: () => getLoanTypeAccountPlan(code) })
   const rows = (plan.data ?? []).filter((r) => r.action !== 'LINKED')
   const choosing = rows.some((r) => r.action === 'CHOOSE')
   const chart = useQuery({ queryKey: ['chart'], queryFn: getChart, enabled: choosing, staleTime: 60_000 })
   const [headings, setHeadings] = useState<Record<string, string>>({})
-  const [reason, setReason] = useState('')
+  const [reason, setReason] = useState(given)
   const apply = useMutation({
     mutationFn: () => applyLoanTypeAccountPlan(code, { headings, reason: reason.trim() }),
     onError: notifyError,
@@ -30,7 +31,7 @@ export function AccountPlan({ code }: { code: number }) {
     onSuccess: (wired) => {
       qc.setQueryData(['loan-type-accounts', code], wired)
       for (const k of [['loan-type-account-plan', code], ['loan-setup-types'], ['chart'], ['audit-log']]) void qc.invalidateQueries({ queryKey: k })
-      setReason(''); setHeadings({})
+      setReason(given); setHeadings({})
     },
   })
   if (rows.length === 0) return null
@@ -76,9 +77,9 @@ export function AccountPlan({ code }: { code: number }) {
       </Box>
       <Box sx={(t) => ({ display: 'flex', alignItems: 'flex-start', gap: 1.5, px: 2, py: 1.25, borderTop: `1px solid ${t.palette.mode === 'dark' ? 'rgba(255,255,255,0.08)' : t.day.hairline}` })}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Hinted tip="Kept in the audit log with each account made and each link set.">
+          {!given && <Hinted tip="Kept in the audit log with each account made and each link set.">
             <TextField fullWidth size="small" label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }} />
-          </Hinted>
+          </Hinted>}
         </Box>
         <Explained id={`plan-why-not-${code}`} why={why}>
           <Button variant="contained" disabled={!!why || apply.isPending} aria-describedby={why ? `plan-why-not-${code}` : undefined} onClick={() => apply.mutate()} sx={{ mt: 0.25 }}>

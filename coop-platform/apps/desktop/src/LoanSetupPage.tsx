@@ -1,7 +1,7 @@
 import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, InputAdornment, MenuItem, Radio, Switch, Table, TableBody, TableCell, Tab, TableHead, TableRow, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography, alpha } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { FiAlertTriangle, FiChevronRight, FiCopy, FiFile, FiPlus } from 'react-icons/fi'
 import {
   addNetProceedsLine, createLoanType, getChart, deleteSetupNamed, getHoldSetup, setHoldable, setHoldDefault, addLoanTypeLink, changeLoanTypeLink, getLoanSetupLists, getLoanSetupTypes, getLoanTypeAccounts, removeLoanTypeLink, getSetupCollateral, getSetupPurposes, saveSetupNamed, updateLoanType,
@@ -10,7 +10,9 @@ import {
 import AmortizationTab from './AmortizationTab'
 import LoanDeductions from './LoanDeductions'
 import { AboutNote, Dot, Hinted, listTable, PageTitle, ReasonDialog, SearchField, SectionLabel, Segmented, Surface } from './appleUi'
+import { announceLoanTypesSaved, closeThisWindow, onLoanTypesSaved, openNewLoanTypeWindow } from './detachedWindow'
 import { appBackground } from './glass'
+import { useLeaveGuard } from './leaveGuard'
 import { SetupSteps, type Step } from './LoanTypeSteps'
 import { AccountPlan } from './LoanTypeAccountPlan'
 import { useMe } from './session'
@@ -64,13 +66,15 @@ const LINK_KINDS: { event: number; status: number | null; label: string }[] = [
 const kindOfEvent = (event: number): number | null =>
   event === 11 || event === 21 ? 1 : event === 22 ? 2 : [23, 24, 31, 36, 41].includes(event) ? 4 : null
 
-/** Where this loan type posts principal, interest, penalties, fees and the rest in the chart of accounts. An administrator can point a link at another account, add one that is missing or remove one that is not needed for posting. */
-function WiredAccounts({ code }: { code: number }) {
+interface Ask { title: string; intro: string; confirm: string; danger?: boolean; job: (reason: string) => Promise<WiredAccount[]> }
+
+/** Where this loan type posts principal, interest, penalties, fees and the rest in the chart of accounts. An administrator can point a link at another account, add one that is missing or remove one that is not needed for posting. `given` is the reason while the type is still being added: only Remove then asks, and only to confirm. */
+function WiredAccounts({ code, given }: { code: number; given?: string }) {
   const qc = useQueryClient()
   const { data, error, isLoading } = useQuery({ queryKey: ['loan-type-accounts', code], queryFn: () => getLoanTypeAccounts(code), staleTime: 60_000 })
   // Save, Remove and Add ask for the reason in a dialog of their own, saying what will change, so the press always shows something (a reason field at the foot
   // of the step was easy to miss, and Save then seemed to do nothing).
-  const [asking, setAsking] = useState<{ title: string; intro: string; confirm: string; danger?: boolean; job: (reason: string) => Promise<WiredAccount[]> } | null>(null)
+  const [asking, setAsking] = useState<Ask | null>(null)
   const [editKey, setEditKey] = useState<string | null>(null)
   const [account, setAccount] = useState('')
   const [adding, setAdding] = useState('')
@@ -89,6 +93,7 @@ function WiredAccounts({ code }: { code: number }) {
       notify(done)
     } catch (e) { notifyError((e as Error).message) } finally { setBusy(false) }
   }
+  const ask = (a: Ask) => { if (given && !a.danger) void run(a.job, given, `${a.title}: saved`); else setAsking(a) }
   const nameOf = (c: string) => { const a = chart.data?.find((x) => x.code === c); return a ? `${a.code} ${a.name ?? ''}`.trim() : c }
   const missing = LINK_KINDS.filter((k) => !data?.some((a) => keyOf(a.event, a.status) === keyOf(k.event, k.status)))
   // Accounts the copy brought from the type copied that no other type posts to: that type's own, so this one usually needs its own (marked Check, in amber).
@@ -132,7 +137,7 @@ function WiredAccounts({ code }: { code: number }) {
                         <Explained id={`link-why-${k}`} why={!account.trim() ? 'Choose the account first.' : account === a.account ? 'Choose a different account: this is the one it posts to now.' : ''}>
                           <Button size="small" variant="contained" disabled={busy || !account.trim() || account === a.account}
                             aria-describedby={!account.trim() || account === a.account ? `link-why-${k}` : undefined}
-                            onClick={() => setAsking({
+                            onClick={() => ask({
                               title: `Change ${a.what}${a.statusName ? ` · ${a.statusName}` : ''}`, confirm: 'Save',
                               intro: `New postings go to ${nameOf(account)} instead of ${nameOf(a.account)}. Entries already posted stay where they are.`,
                               job: (r) => changeLoanTypeLink(code, { event: a.event, status: a.status, account, reason: r }),
@@ -144,7 +149,7 @@ function WiredAccounts({ code }: { code: number }) {
                       <>
                         <Button size="small" disabled={busy} variant={check ? 'outlined' : 'text'} color={check ? 'warning' : 'primary'} onClick={() => { setEditKey(k); setAccount(a.account) }}
                           aria-label={check ? `Change ${a.what}${a.statusName ? ` · ${a.statusName}` : ''}, only ${a.copiedFromAlone} also posts there` : undefined}>Change</Button>
-                        {a.removable && <Button size="small" color="error" disabled={busy} onClick={() => setAsking({
+                        {a.removable && <Button size="small" color="error" disabled={busy} onClick={() => ask({
                           title: `Remove ${a.what}${a.statusName ? ` · ${a.statusName}` : ''}`, confirm: 'Remove', danger: true,
                           intro: `This loan type will no longer post ${a.what.toLowerCase()} to ${nameOf(a.account)}.`,
                           job: (r) => removeLoanTypeLink(code, a.event, a.status, r),
@@ -167,13 +172,13 @@ function WiredAccounts({ code }: { code: number }) {
           {adding && (
             <Button size="small" variant="outlined" disabled={busy || !account.trim()} onClick={() => {
               const k = missing.find((m) => keyOf(m.event, m.status) === adding)!
-              setAsking({ title: `Add ${k.label}`, confirm: 'Add', intro: `${k.label} will post to ${nameOf(account)}.`, job: (r) => addLoanTypeLink(code, { event: k.event, status: k.status, account, reason: r }) })
+              ask({ title: `Add ${k.label}`, confirm: 'Add', intro: `${k.label} will post to ${nameOf(account)}.`, job: (r) => addLoanTypeLink(code, { event: k.event, status: k.status, account, reason: r }) })
             }}>Add</Button>
           )}
         </Box>
       )}
-      <ReasonDialog open={asking != null} title={asking?.title ?? ''} intro={asking?.intro} confirm={asking?.confirm ?? 'Save'} danger={asking?.danger} busy={busy} error={null}
-        onCancel={() => setAsking(null)} onConfirm={(r) => { if (asking) void run(asking.job, r, `${asking.title}: saved`) }} />
+      <ReasonDialog open={asking != null} noReason={!!given} title={asking?.title ?? ''} intro={asking?.intro} confirm={asking?.confirm ?? 'Save'} danger={asking?.danger} busy={busy} error={null}
+        onCancel={() => setAsking(null)} onConfirm={(r) => { if (asking) void run(asking.job, given ?? r, `${asking.title}: saved`) }} />
     </Box>
   )
 }
@@ -226,6 +231,9 @@ function TermField({ terms, unit, units, onChange }: {
       }} />
   )
 }
+
+/** Kept in the audit log for what is set while a new type is being added: adding asks no reason, only changing a type opened from the list does. */
+const WHILE_ADDING = 'Set up while adding the loan type'
 
 type Pane = 'setup' | 'coa' | 'deductions'
 
@@ -305,8 +313,11 @@ function StartChoice({ types, mode, copyFrom, onMode, onCopyFrom }: {
  * Deductions (the lines an application starts with, ending with net proceeds). A new type is created on step 1 and the window then moves on to step 2, so
  * nothing is left for later by accident; each step is ticked when it is complete and marked in amber with what is missing when it is not. Done closes
  * when all three are complete; until then the button says Finish later, and the list marks the type Needs setup.
+ * `adding`: the type is new and still being set up, so no step asks for a reason; only a type opened from the list does.
+ * `own`: it fills a window of its own (NewLoanTypePage) instead of a pop-up over the list. A click outside the pop-up does not close it: what was typed would be lost.
  */
-function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDone, onCreated }: {
+function TypeDialog({ own = false, adding: fresh, editing, creating, startPane, types, lists, onClose, onDone, onCreated }: {
+  own?: boolean; adding: boolean
   editing: LoanSetupType | null; creating: boolean; startPane: Pane; types: LoanSetupType[]; lists: LoanSetupLists | undefined
   onClose: () => void; onDone: (message: string) => void; onCreated: (made: LoanSetupType) => void
 }) {
@@ -340,6 +351,11 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
   const copying = !editing && !first && mode === 'copy' && copyFrom !== ''
   const source = copying ? types.find((t) => t.code === copyFrom) ?? null : null
   const choice = copying ? `c${copyFrom}` : 'blank'
+  // Closing the window it is in asks first while something typed is not saved (what the steps still need is not typed here).
+  const start: LoanSetupForm = editing ? toForm(editing) : source ? { ...toForm(source), fullName: '', name: '', disabled: false } : blank
+  const typed = (f: LoanSetupForm) => JSON.stringify({ ...f, missingLinks: null, netProceeds: null })
+  const dirty = open && seeded === key && (editing != null || phase === 'fields') && typed(form) !== typed(start)
+  useLeaveGuard(dirty ? (editing ? `The changes to ${editing.name} have not been saved.` : 'The new loan type has not been created yet.') : null)
   // Continue from the choice: fill the form from the type copied, or empty it for a blank start (the name and reason typed so far stay).
   const startFields = () => {
     if (applied !== choice) {
@@ -348,11 +364,13 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
     }
     setPhase('fields')
   }
+  const askReason = editing != null && !fresh
+  const given = fresh ? WHILE_ADDING : undefined
   const submit = async () => {
     setBusy(true)
     try {
       // a unit chosen with no term is not sent: the server takes both or neither
-      const out = form.terms == null ? { ...form, termUnit: null } : form
+      const out = { ...form, termUnit: form.terms == null ? null : form.termUnit, reason: askReason || !editing ? form.reason : WHILE_ADDING }
       if (editing) { await updateLoanType(editing.code, out); onDone(`${form.name} was saved`) }
       else { onCreated(await createLoanType(copying ? Number(copyFrom) : null, out)) }
     } catch (e) {
@@ -364,13 +382,13 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
   // What is still missing before Create or Save can be pressed, said on the greyed-out button.
   const missing = [
     form.name.trim() === '' ? 'give the name' : null,
-    editing && form.reason.trim() === '' ? 'give the reason for this change (beside the buttons)' : null,
+    askReason && form.reason.trim() === '' ? 'give the reason for this change (beside the buttons)' : null,
   ].filter((m): m is string => m != null)
   const ready = missing.length === 0
   // Guiding a new type: the cursor starts on Name, the first empty required field says it is next, and Enter with something missing moves the cursor to it.
   const nameRef = useRef<HTMLInputElement>(null)
   const reasonRef = useRef<HTMLInputElement>(null)
-  const nextField = form.name.trim() === '' ? 'name' : editing && form.reason.trim() === '' ? 'reason' : null
+  const nextField = form.name.trim() === '' ? 'name' : askReason && form.reason.trim() === '' ? 'reason' : null
   const goToMissing = () => (nextField === 'name' ? nameRef : nextField === 'reason' ? reasonRef : null)?.current?.focus()
   const whyNot = ready ? '' : `To ${editing ? 'save' : 'create'} it, ${missing.join(', ')}.`
 
@@ -412,14 +430,13 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
 
   const used = editing && (editing.loans > 0 || editing.applications > 0)
 
-  return (
-    <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="md" aria-labelledby="type-title">
-      <form onSubmit={(e) => { e.preventDefault(); if (!editing && phase === 'choose') { if (mode === 'blank' || copyFrom !== '') startFields() } else if (ready) void submit(); else goToMissing() }}>
-        <DialogTitle id="type-title" sx={{ pb: 0.25 }}>{editing ? editing.name : 'New loan type'}</DialogTitle>
+  const body = (
+      <form style={own ? { display: 'flex', flexDirection: 'column', height: '100%' } : undefined} onSubmit={(e) => { e.preventDefault(); if (!editing && phase === 'choose') { if (mode === 'blank' || copyFrom !== '') startFields() } else if (ready) void submit(); else goToMissing() }}>
+        <DialogTitle id="type-title" component={own ? 'h1' : 'h2'} sx={{ pb: 0.25 }}>{editing ? editing.name : 'New loan type'}</DialogTitle>
         <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
           <SetupSteps label="Loan type setup" steps={steps} current={pane} onSelect={setPane} />
         </Box>
-        <DialogContent sx={{ pt: 0.5, pb: 1, overflow: 'visible' }}>
+        <DialogContent sx={{ pt: 0.5, pb: 1, overflow: own ? 'auto' : 'visible' }}>
           {!editing && phase === 'choose' && (
             <StartChoice types={types} mode={mode} copyFrom={copyFrom} onMode={setMode} onCopyFrom={setCopyFrom} />
           )}
@@ -496,8 +513,8 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
             <>
               <StepIntro title="Where this loan type posts" needed={editing.missingLinks}
                 text="Principal, interest paid, service fee and penalty each need an account in the chart before a loan of this type can be released or paid." />
-              <AccountPlan code={editing.code} />
-              <WiredAccounts code={editing.code} />
+              <AccountPlan code={editing.code} given={given} />
+              <WiredAccounts code={editing.code} given={given} />
             </>
           )}
           {editing && pane === 'deductions' && (
@@ -505,7 +522,7 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
               <StepIntro title="What an application starts with" needed={editing.netProceeds ? [] : ['Net proceeds']}
                 text="The lines taken from the loan when it is released. The last is always net proceeds: what the member receives, credited to their vouchers payable."
                 action={editing.netProceeds ? undefined : <Button size="small" variant="outlined" disabled={adding} onClick={() => void addNet()}>Add the net proceeds line</Button>} />
-              <LoanDeductions code={editing.code} />
+              <LoanDeductions code={editing.code} given={given} />
             </>
           )}
         </DialogContent>
@@ -526,10 +543,10 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
             <Button type="submit" variant="contained" disabled={mode === 'copy' && copyFrom === ''}>Continue</Button>
           </DialogActions>
         ) : (
-        <DialogActions sx={{ px: 3, pb: 2, pt: 1, gap: 1.5, alignItems: 'flex-start' }}>
+        <DialogActions sx={{ px: 3, pb: 2, pt: 1.25, gap: 1.5, alignItems: 'flex-start', borderTop: 1, borderColor: 'divider' }}>
           <Box sx={{ flex: 1, minWidth: 0 }}>
             {/* a new type asks no reason: nothing existing changes, and the audit log says it was added; a change to a saved type does */}
-            {editing && <Hinted tip="Kept in the audit log with the values before and after"><TextField required fullWidth size="small" label="Reason for this change" inputRef={reasonRef} value={form.reason} onChange={(e) => set('reason', e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }}
+            {askReason && <Hinted tip="Kept in the audit log with the values before and after"><TextField required fullWidth size="small" label="Reason for this change" inputRef={reasonRef} value={form.reason} onChange={(e) => set('reason', e.target.value)} slotProps={{ htmlInput: { maxLength: 255 } }}
               helperText={nextField === 'reason' ? 'Next: say why, then press Enter or Save' : undefined}
               /></Hinted>}
           </Box>
@@ -540,7 +557,42 @@ function TypeDialog({ editing, creating, startPane, types, lists, onClose, onDon
         </DialogActions>
         )}
       </form>
-    </Dialog>
+  )
+  if (own) return <Box component="main" aria-labelledby="type-title" sx={{ height: '100%' }}>{body}</Box>
+  return (
+    <Dialog open={open} onClose={(_, why) => { if (!busy && why !== 'backdropClick') onClose() }} fullWidth maxWidth="md" aria-labelledby="type-title">{body}</Dialog>
+  )
+}
+
+/**
+ * New loan type in a window of its own, opened from the list in Loan Setup: the same three steps, staying open from the first to the last. The list there
+ * refreshes as the type is created and its steps are completed.
+ */
+export function NewLoanTypePage() {
+  const me = useMe()
+  const qc = useQueryClient()
+  const types = useQuery({ queryKey: ['loan-setup-types'], queryFn: getLoanSetupTypes, enabled: me.admin })
+  const lists = useQuery({ queryKey: ['loan-setup-lists'], queryFn: getLoanSetupLists, enabled: me.admin, staleTime: 5 * 60_000 })
+  const [madeCode, setMadeCode] = useState<number | null>(null)
+  const [saves, setSaves] = useState(0) // a save opens the form afresh on what was saved
+  const made = madeCode == null ? null : types.data?.find((t) => t.code === madeCode) ?? null
+  const title = made ? `Loan type: ${made.name}` : 'New loan type'
+  useEffect(() => { document.title = title }, [title])
+  useEffect(() => { if (made) announceLoanTypesSaved() }, [made])
+  const refresh = () => { void qc.invalidateQueries({ queryKey: ['loan-type-deductions'] }); return qc.invalidateQueries({ queryKey: ['loan-setup-types'] }) }
+  if (!me.admin) return <Box component="main" sx={{ p: 2 }}><Alert severity="info">Only administrators can change the loan setup.</Alert></Box>
+  // the first question depends on which types there are to copy, so it waits for them
+  if (!types.data) return <Box component="main" sx={{ p: 2 }}>{types.error ? <Alert severity="error">{(types.error as Error).message}</Alert> : <Loading what="the loan types" />}</Box>
+  return (
+    <TypeDialog key={saves} own adding editing={made} creating={made == null} startPane={saves === 0 ? 'coa' : (made && stepNeeded(made)) ?? 'setup'} types={types.data} lists={lists.data}
+      onClose={() => { void closeThisWindow() }}
+      onDone={(m) => { void refresh().then(() => { if (m) { notify(m); setSaves((n) => n + 1) } }) }}
+      onCreated={(t) => {
+        qc.setQueryData<LoanSetupType[]>(['loan-setup-types'], (all) => [...(all ?? []), t])
+        setMadeCode(t.code)
+        void refresh()
+        notify(`${t.name} was created. Now set where it posts, then its deductions.`)
+      }} />
   )
 }
 
@@ -549,6 +601,7 @@ function TypesTab({ lists, onNotice }: { lists: LoanSetupLists | undefined; onNo
   const { data, error, isLoading } = useQuery({ queryKey: ['loan-setup-types'], queryFn: getLoanSetupTypes })
   const [editingCode, setEditingCode] = useState<number | null>(null)
   const [creating, setCreating] = useState(false)
+  const [justMade, setJustMade] = useState(false) // the type open was created in this pop-up and is still being set up
   const [startPane, setStartPane] = useState<Pane>('setup')
   // the open type as the list has it now, so its steps follow every change made on them
   const editing = editingCode == null ? null : (data ?? []).find((t) => t.code === editingCode) ?? null
@@ -557,7 +610,10 @@ function TypesTab({ lists, onNotice }: { lists: LoanSetupLists | undefined; onNo
   const [q, setQ] = useState('')
   const [showOff, setShowOff] = useState(true)
   const unit = (id: number | null) => lists?.termUnits.find((u) => u.id === id)?.name ?? ''
-  const close = () => { setEditingCode(null); setCreating(false); void qc.invalidateQueries({ queryKey: ['loan-types'] }) }
+  const close = () => { setEditingCode(null); setCreating(false); setJustMade(false); void qc.invalidateQueries({ queryKey: ['loan-types'] }) }
+
+  // a type made in the New loan type window shows in this list at once
+  useEffect(() => onLoanTypesSaved(() => { for (const k of ['loan-setup-types', 'loan-types', 'audit-log']) void qc.invalidateQueries({ queryKey: [k] }) }), [qc])
 
   const rows = useMemo(() => {
     const f = q.trim().toLowerCase()
@@ -579,7 +635,7 @@ function TypesTab({ lists, onNotice }: { lists: LoanSetupLists | undefined; onNo
         <SearchField value={q} onChange={setQ} placeholder="Search loan types" />
         <FormControlLabel control={<Switch size="small" checked={showOff} onChange={(e) => setShowOff(e.target.checked)} />} label={<Typography>Show disabled</Typography>} />
         <Box sx={{ flex: 1 }} />
-        <Button variant="contained" startIcon={<FiPlus />} onClick={() => setCreating(true)}>New loan type</Button>
+        <Button variant="contained" startIcon={<FiPlus />} onClick={() => { if (!openNewLoanTypeWindow()) setCreating(true) }}>New loan type</Button>
       </Box>
       {error && <Alert severity="error" sx={{ mb: 1.5 }}>{(error as Error).message}</Alert>}
       <Surface>
@@ -620,7 +676,7 @@ function TypesTab({ lists, onNotice }: { lists: LoanSetupLists | undefined; onNo
       <Typography variant="body2" color="text.secondary" sx={{ mt: 1.25, px: 0.5 }}>
         {counts.active} active{counts.setup > 0 ? ` · ${counts.setup} need setup` : ''} · {counts.pending} not yet in the application screen · {counts.off} disabled. A change applies to new applications; loans already made keep the setup they were made with.
       </Typography>
-      <TypeDialog editing={editing} creating={creating} startPane={startPane} types={data ?? []} lists={lists} onClose={close}
+      <TypeDialog adding={creating || justMade} editing={editing} creating={creating} startPane={startPane} types={data ?? []} lists={lists} onClose={close}
         onDone={(m) => {
           // '' refreshes the open type's steps without closing (the net proceeds line was added)
           if (m) { close(); onNotice(m) }
@@ -630,7 +686,7 @@ function TypesTab({ lists, onNotice }: { lists: LoanSetupLists | undefined; onNo
           // the new type stays open and moves on to its ledger accounts
           qc.setQueryData<LoanSetupType[]>(['loan-setup-types'], (all) => [...(all ?? []), made])
           void qc.invalidateQueries({ queryKey: ['loan-setup-types'] }); void qc.invalidateQueries({ queryKey: ['audit-log'] })
-          setCreating(false); setStartPane('coa'); setEditingCode(made.code)
+          setCreating(false); setJustMade(true); setStartPane('coa'); setEditingCode(made.code)
           onNotice(`${made.name} was created. Now set where it posts, then its deductions.`)
         }} />
     </>

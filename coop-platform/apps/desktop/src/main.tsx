@@ -23,6 +23,7 @@ installArrowNavigation()
 const queryClient = new QueryClient({ mutationCache: noticeMutationCache() })
 
 const isSetup = window.location.hash.startsWith(LOAN_SETUP_ROUTE)
+const isNewLoanType = window.location.hash.startsWith(`${LOAN_SETUP_ROUTE}?new=`)
 // '#/loan?' (one loan) is told from '#/loan-application' and '#/loan-setup' by its '?'.
 const isLoanView = window.location.hash.startsWith(`${LOAN_VIEW_ROUTE}?`)
 const isKyc = window.location.hash.startsWith(`${KYC_ROUTE}?`)
@@ -40,7 +41,7 @@ if (detached) document.documentElement.dataset.win = 'pre'
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <AppThemeProvider>
-          {detached ? <SessionGate>{isUser ? <UserWindow /> : isLoanView ? <LoanWindow /> : <WindowFrame>{isSetup ? <LoanSetupWindow /> : isKyc ? <KycWindow /> : isPar ? <ParWindow /> : isLoanFind ? <LoanFoundWindow /> : isReport ? <ReportWindow /> : <LoanApplicationWindow />}</WindowFrame>}{!isUser && <CloseOnEscape what={isSetup ? 'Loan Setup' : isLoanView ? 'loan' : isKyc ? 'KYC' : isPar ? 'Portfolio at Risk' : isLoanFind ? 'loan applications found' : isReport ? 'report' : 'loan application'} />}</SessionGate> : <App />}
+          {detached ? <SessionGate>{isUser ? <UserWindow /> : isLoanView ? <LoanWindow /> : <WindowFrame>{isSetup ? <LoanSetupWindow /> : isKyc ? <KycWindow /> : isPar ? <ParWindow /> : isLoanFind ? <LoanFoundWindow /> : isReport ? <ReportWindow /> : <LoanApplicationWindow />}</WindowFrame>}{!isUser && <CloseOnEscape what={isNewLoanType ? 'new loan type' : isSetup ? 'Loan Setup' : isLoanView ? 'loan' : isKyc ? 'KYC' : isPar ? 'Portfolio at Risk' : isLoanFind ? 'loan applications found' : isReport ? 'report' : 'loan application'} />}</SessionGate> : <App />}
           <Notices />
           <DownloadProgress />
         </AppThemeProvider>

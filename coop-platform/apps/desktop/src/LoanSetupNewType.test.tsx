@@ -2,7 +2,9 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import LoanSetupPage from './LoanSetupPage'
+import LoanSetupPage, { NewLoanTypePage } from './LoanSetupPage'
+import { openNewLoanTypeWindow } from './detachedWindow'
+import { unsavedWork } from './leaveGuard'
 import type { LoanSetupForm, LoanSetupType, Me } from './api'
 import { AppThemeProvider } from './theme'
 import { SessionCtx } from './sessionContext'
@@ -25,13 +27,16 @@ vi.mock('./api', async (orig) => ({
   getLoanTypeAccounts: vi.fn(async () => []),
   getLoanDeductions: vi.fn(async () => []),
   changeLoanTypeLink: vi.fn(async () => []),
+  addLoanTypeLink: vi.fn(async () => []),
+  addLoanDeduction: vi.fn(async () => []),
+  getLoanTypeAccountPlan: vi.fn(async () => []),
   getChart: vi.fn(async () => [
     { code: '1011001', name: 'Salary loan - current', type: 1, summary: false, disabled: false },
     { code: '1011002', name: 'Car loan - current', type: 1, summary: false, disabled: false },
     { code: '1010000', name: 'Loans receivable', type: 1, summary: true, disabled: false },
     { code: '4010101', name: 'Interest income', type: 4, summary: false, disabled: false },
   ]),
-  getLoanDeductionOptions: vi.fn(async () => ({ memberTypes: [], charges: [] })),
+  getLoanDeductionOptions: vi.fn(async () => ({ memberTypes: [{ classId: 31, typeCode: 1, name: 'Paid up Share Cap' }], charges: [] })),
   createLoanType: vi.fn(async (copyFrom: number | null, form: LoanSetupForm) => {
     made.push({ copyFrom, form })
     // a type made from scratch: no ledger links yet, and (here) no net proceeds line either
@@ -46,11 +51,16 @@ vi.mock('./api', async (orig) => ({
   }),
 }))
 
+const closeWindow = vi.fn()
+const announced = vi.fn()
+// false: no window could be opened, so New loan type shows as a pop-up over the list (most tests here); the window itself is tested below
+vi.mock('./detachedWindow', async (orig) => ({ ...(await orig<typeof import('./detachedWindow')>()), openNewLoanTypeWindow: vi.fn(() => false), closeThisWindow: () => closeWindow(), announceLoanTypesSaved: () => announced() }))
+
 const me = { username: 'a', name: 'A', roles: ['ADMIN'], canEdit: true, canApprove: false, admin: true, mustChangePassword: false } as Me
 
-function page() {
+function page(what = <LoanSetupPage />) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(<SessionCtx.Provider value={me}><QueryClientProvider client={qc}><AppThemeProvider><LoanSetupPage /></AppThemeProvider></QueryClientProvider></SessionCtx.Provider>)
+  return render(<SessionCtx.Provider value={me}><QueryClientProvider client={qc}><AppThemeProvider>{what}</AppThemeProvider></QueryClientProvider></SessionCtx.Provider>)
 }
 
 async function openNew() {
@@ -165,6 +175,9 @@ describe('Loan Setup > New loan type', () => {
     await userEvent.click(row)
     const open = await screen.findByRole('dialog', { name: 'CAR LOAN' })
     expect(step(open, 2)).toHaveAttribute('aria-current', 'step')
+    await userEvent.click(step(open, 1))
+    expect(within(open).getByLabelText(/Reason for this change/)).toBeInTheDocument() // a saved type does ask
+    await userEvent.click(step(open, 2))
     expect(step(open, 2)).toHaveAccessibleName(/1 of 4 still needed/)
     expect(step(open, 3)).toHaveAccessibleName(/Ends with net proceeds/)
   })
@@ -236,5 +249,64 @@ describe('Loan Setup > New loan type', () => {
     expect(within(dialog).queryByLabelText(/Reason for this change/)).toBeNull() // adding asks no reason
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create and continue' }))
     expect(made[0].form).toMatchObject({ terms: 12, termUnit: 4 })
+  })
+
+  it('opens in a window of its own, with no pop-up over the list', async () => {
+    types = [salary]
+    vi.mocked(openNewLoanTypeWindow).mockReturnValueOnce(true)
+    page()
+    await userEvent.click(await screen.findByRole('button', { name: 'New loan type' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('the pop-up stays open, with what was typed, on a click outside it', async () => {
+    types = []
+    const dialog = await openNew()
+    await userEvent.type(within(dialog).getByLabelText(/^Name/), 'CALAMITY LOAN')
+    await userEvent.click(document.querySelector('.MuiDialog-container')!)
+    expect(screen.getByRole('dialog', { name: 'New loan type' })).toBeInTheDocument()
+    expect(within(dialog).getByLabelText(/^Name/)).toHaveValue('CALAMITY LOAN')
+  })
+
+  it('the window goes from the first step to the last, guards what is typed, and tells the list', async () => {
+    types = [salary]
+    closeWindow.mockClear(); announced.mockClear()
+    page(<NewLoanTypePage />)
+    const main = await screen.findByRole('main', { name: 'New loan type' })
+    await userEvent.click(within(main).getByRole('radio', { name: 'Start blank' }))
+    await userEvent.click(within(main).getByRole('button', { name: 'Continue' }))
+    expect(unsavedWork()).toBeNull()
+    await userEvent.type(within(main).getByLabelText(/^Name/), 'CALAMITY LOAN')
+    expect(unsavedWork()).toBe('The new loan type has not been created yet.')
+    await userEvent.click(within(main).getByRole('button', { name: 'Create and continue' }))
+    const made = await screen.findByRole('main', { name: 'CALAMITY LOAN' })
+    expect(step(made, 2)).toHaveAttribute('aria-current', 'step')
+    expect(unsavedWork()).toBeNull()
+    expect(announced).toHaveBeenCalled()
+
+    // still being added: no step asks a reason, and the audit log is told why
+    const { addLoanTypeLink, addLoanDeduction } = await import('./api')
+    expect(within(made).queryByLabelText(/Reason/)).toBeNull()
+    await userEvent.click(within(made).getByRole('combobox', { name: 'Add a link' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Penalty / fines' }))
+    await userEvent.type(within(made).getByRole('combobox', { name: 'Account' }), '4010101')
+    await userEvent.tab()
+    await userEvent.click(within(made).getByRole('button', { name: 'Add' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(addLoanTypeLink).toHaveBeenCalledWith(40, { event: 41, status: null, account: '4010101', reason: 'Set up while adding the loan type' })
+    await userEvent.click(within(made).getByRole('button', { name: 'Continue' }))
+    expect(within(made).queryByLabelText(/Reason/)).toBeNull()
+    await userEvent.click(await within(made).findByRole('button', { name: 'Add a deduction' }))
+    await userEvent.type(within(made).getByLabelText(/^Description/), 'CBU')
+    await userEvent.click(within(made).getByLabelText(/^Kind of account/))
+    await userEvent.click(await screen.findByRole('option', { name: 'Paid up Share Cap' }))
+    await userEvent.click(within(made).getByRole('button', { name: 'Add deduction' }))
+    expect(addLoanDeduction).toHaveBeenCalledWith(40, expect.objectContaining({ description: 'CBU', reason: 'Set up while adding the loan type' }))
+    await userEvent.click(step(made, 1))
+    expect(within(made).queryByLabelText(/Reason/)).toBeNull()
+    expect(within(made).getByRole('button', { name: 'Save' })).toBeEnabled()
+    await userEvent.click(step(made, 3))
+    await userEvent.click(within(made).getByRole('button', { name: 'Finish later' }))
+    expect(closeWindow).toHaveBeenCalledOnce()
   })
 })
