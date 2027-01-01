@@ -125,7 +125,7 @@ Built (see [loans….md](state/loans-phase-10-read-only-so-far.md) and [loan-pos
 - Release voucher approve and post (three different people); release status followed in the list.
 - Loan payments in cash or cheque with interest first and a suggested penalty (other figures need a supervisor); penalty waiver journals.
 - Yearly insurance with each payment for chosen loan types (calamity loan): on the schedule, the disclosure and collected at the teller window ([note](state/loan-setup.md)).
-- Loan Setup: types, purposes, collateral, deductions, COA links, co-maker hold types, amortization reference and calculator. See [loan-setup-window-and-coa-links.md](state/loan-setup-window-and-coa-links.md).
+- Loan Setup: types, purposes, collateral, deductions, COA links, co-maker hold types (share capital, savings, time deposits), amortization reference and calculator. See [loan-setup-window-and-coa-links.md](state/loan-setup-window-and-coa-links.md).
 - Diminishing-balance and annuity schedules.
 - Loan adjustments: a payment's split, a payment on the wrong loan, reclassification (current, past due, litigation, restructured), write-off; three people, reversible; End Day moves overdue loans to past due and caught-up ones back to current by policy (off to start).
 - Interest taken in advance: the advance-interest deduction line is filled from the schedule; End Day earns it month by month (type 51, like the old Unearned Amortization) and rebates the rest to the member's vouchers payable on early payoff; the payment window counts it as interest paid up to the instalment it covers. See [business-day.md](state/business-day.md). See [loan-adjustments.md](state/loan-adjustments.md).

@@ -32,7 +32,7 @@ import ph.coop.core.db.Db;
 @PreAuthorize("hasRole('ADMIN')")
 class HoldSetupController {
 
-    private static final int SAVINGS = 22, SHARE_CAPITAL = 31;
+    private static final int SAVINGS = 22, TIME_DEPOSIT = 24, SHARE_CAPITAL = 31;
 
     private final JdbcTemplate jdbc;
     private final Db db;
@@ -57,7 +57,7 @@ class HoldSetupController {
         return r.get(0);
     }
 
-    /** Every enabled savings and share capital type, with whether it can take a hold and how many holds sit on it now. */
+    /** Every enabled savings, time deposit and share capital type, with whether it can take a hold and how many holds sit on it now. */
     @GetMapping
     List<Row> list(Authentication auth) {
         return rows(branch(auth));
@@ -69,15 +69,15 @@ class HoldSetupController {
                        (SELECT COUNT(*) FROM hold h WHERE h.HBR_CODE = t.SLTypeBR_CODE AND h.HSLC_CODE = t.SLTypeSLC_CODE AND h.HSLT_CODE = t.SLTypeSLT_CODE)
                 FROM sltype t
                 LEFT JOIN ecis_hold_setting hs ON hs.branch_code = t.SLTypeBR_CODE AND hs.slc_code = t.SLTypeSLC_CODE AND hs.slt_code = t.SLTypeSLT_CODE
-                WHERE t.SLTypeBR_CODE = ? AND t.SLTypeSLC_CODE IN (?, ?) AND COALESCE(t.SLTypeIsDisabled, 0) = 0
+                WHERE t.SLTypeBR_CODE = ? AND t.SLTypeSLC_CODE IN (?, ?, ?) AND COALESCE(t.SLTypeIsDisabled, 0) = 0
                 ORDER BY t.SLTypeSLC_CODE DESC, t.SLTypeSLT_CODE
-                """, (rs, i) -> new Row(rs.getInt(1), rs.getInt(2), rs.getInt(1) == SHARE_CAPITAL ? "Share capital" : "Savings", rs.getString(3), rs.getInt(4) == 1, rs.getInt(5) == 1, rs.getLong(6)),
-            branch, SAVINGS, SHARE_CAPITAL);
+                """, (rs, i) -> new Row(rs.getInt(1), rs.getInt(2), rs.getInt(1) == SHARE_CAPITAL ? "Share capital" : rs.getInt(1) == TIME_DEPOSIT ? "Time deposits" : "Savings", rs.getString(3), rs.getInt(4) == 1, rs.getInt(5) == 1, rs.getLong(6)),
+            branch, SAVINGS, TIME_DEPOSIT, SHARE_CAPITAL);
     }
 
     private Row find(int branch, int slc, int slt) {
         return rows(branch).stream().filter((r) -> r.slc() == slc && r.slt() == slt).findFirst()
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such savings or share capital type."));
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such savings, time deposit or share capital type."));
     }
 
     private static String reason(String r) {

@@ -58,6 +58,7 @@ class TimeDepositClosureTest {
     @Autowired TimeDepositClosureController closures;
     @Autowired TimeDepositMaturityController maturity;
     @Autowired LoanReleaseController release;
+    @Autowired ph.coop.core.loan.CoMakerHolds coMakerHolds;
     @Autowired JdbcTemplate jdbc;
     @Autowired Db db;
 
@@ -140,14 +141,21 @@ class TimeDepositClosureTest {
         assumeTrue(!owner.isEmpty(), "no active member with a vouchers-payable account");
         int client = ((Number) owner.get(0).get("c")).intValue();
         int top = jdbc.queryForObject("SELECT COALESCE(MAX(TDREF_NO), 0) FROM td WHERE TDBR_CODE = 1 AND TDSLC_CODE = 24 AND TDSLT_CODE = 2", Integer.class);
-        int c1 = client, r1 = top + 1, c2 = client, r2 = top + 2;
-        for (int r : new int[] {r1, r2}) {
+        int c1 = client, r1 = top + 1, c2 = client, r2 = top + 2, onHold = top + 3;
+        for (int r : new int[] {r1, r2, onHold}) {
             jdbc.update("INSERT INTO slmastersum (MBR_CODE, MSLC_CODE, MSLT_CODE, MREF_NO, MCLIENTID) VALUES (1, 24, 2, ?, ?)", r, client);
             jdbc.update("INSERT INTO td (TDBR_CODE, TDSLC_CODE, TDSLT_CODE, TDREF_NO, ClientIDTD, TDPAMT, TDTR_DATE, TDSTATUS, TDINT_RATE, TDTERMS, TDTERM_PERD, TDMAT_DATE, TDCERT_NUM) VALUES (1, 24, 2, ?, ?, 100000.00, '2023-04-01', 15, 4, 1096, 1, '2026-04-01', ?)", r, client, String.valueOf(r));
             for (int ev : new int[] {11, 71}) jdbc.update("INSERT INTO slsum (SL_BRCODE, SL_CLIENTID, SLC_CODE, SLT_CODE, REF_NO, SLE_CODE, TR_DATE) VALUES (1, ?, 24, 2, ?, ?, '2023-04-01')", client, r, ev);
             jdbc.update("INSERT INTO sldtl (SL_BRCODE, SL_CLIENTID, SLC_CODE, SLT_CODE, REF_NO, SLE_CODE, TR_DATE, SEQNO, GL_DATE, TR_CODE, TR_CTLNO, TR_DOCNO, AMT, ADJ_FLAG) VALUES (1, ?, 24, 2, ?, 11, '2023-04-01', 1, '2023-04-01', 96, 1, '00000001', -100000.00, 1)", client, r);
             jdbc.update("INSERT INTO sldtl (SL_BRCODE, SL_CLIENTID, SLC_CODE, SLT_CODE, REF_NO, SLE_CODE, TR_DATE, SEQNO, GL_DATE, TR_CODE, TR_CTLNO, TR_DOCNO, AMT, ADJ_FLAG) VALUES (1, ?, 24, 2, ?, 71, '2026-03-31', 2, '2026-03-31', 52, 1, '00000001', -700.00, 1)", client, r);
         }
+
+        db.upsert("ecis_hold_setting", new java.util.LinkedHashMap<>(Map.of("branch_code", 1, "slc_code", 24, "slt_code", 2)), new java.util.LinkedHashMap<>(Map.of("holdable", 1)));
+        assertTrue(coMakerHolds.accounts(1, c1).stream().anyMatch((x) -> x.slc() == 24 && x.refNo() == r1), "a certificate of an allowed type can be held");
+        // a hold on the certificate stops both the payout and the renewal, so nothing is voided under a co-maker's promise
+        jdbc.update("INSERT INTO hold (HBR_CODE, HSLC_CODE, HSLT_CODE, HREF_NO, ClientIDH, HHELD_AMT, HHOLD_CODE, HHOLDDESCR, HHOLDDATE, HOL_REFNO) VALUES (1, 24, 2, ?, ?, 500.00, 1, 'CM to Juan Cruz', '2026-04-24', 'CV#9')", onHold, client);
+        for (String mode : new String[] {"PAYOUT", "RENEW"})
+            assertTrue(closures.quote(new Request(client, 2, onHold, mode, null, null, null, null, null, null, 1), as(encoder)).problems().stream().anyMatch((x) -> x.startsWith("500.00 of this certificate is on hold")), mode);
 
         // payout of one year of interest: debits the certificate, the accrual and 50105 (a credit when over-accrued), credits vouchers payable with principal plus interest
         Request pay = new Request(c1, 2, r1, "PAYOUT", null, null, null, null, null, null, 1);
@@ -159,6 +167,7 @@ class TimeDepositClosureTest {
         assertEquals(0, q.interest().compareTo(q.principal().multiply(q.ratePercent()).divide(d("100"), 2, java.math.RoundingMode.HALF_UP)));
         Encoded e = closures.encode(pay, as(encoder));
         List<Map<String, Object>> dt = jdbc.queryForList("SELECT * FROM transdt WHERE DTTR_BRCODE = 1 AND DTTR_YEAR = ? AND DTTR_MODULE = 2 AND DTTR_CODE = 21 AND DTTR_CTLNO = ? ORDER BY DTSEQ_NO", e.year(), e.controlNo());
+        assertTrue(coMakerHolds.accounts(1, c1).stream().noneMatch((x) -> x.slc() == 24 && x.refNo() == r1), "nothing more is held on a certificate that is being paid out");
         BigDecimal sum = BigDecimal.ZERO;
         for (Map<String, Object> l : dt) sum = sum.add((BigDecimal) l.get("DTAMT"));
         assertEquals(0, sum.signum(), "the voucher balances");

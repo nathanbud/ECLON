@@ -2,6 +2,7 @@ package ph.coop.core.loan;
 
 
 import static ph.coop.core.web.ApiErrors.bad;import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -17,7 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
  * The amount each co-maker agreed to cover on a loan application, and the hold that protects it.
  * <p>
  * The amount is recorded with the application ({@code ecis_loan_comaker}) together with the co-maker's own account it will be held on: a savings
- * account (class 22) or share capital (class 31), which is where the old system's holds of this kind sit. The hold itself is written when the
+ * account (class 22), time deposit (class 24) or share capital (class 31), which is where the old system's holds of this kind sit. The hold itself is written when the
  * release voucher is posted, like the old system's: a {@code hold} row of reason 1 (Collateral), described "CM to &lt;borrower&gt;" and
  * referencing "CV#&lt;voucher number&gt;". An amount can only be held if the account's balance, less holds already on it, covers it, and this is
  * checked again at posting. Releasing a hold when the loan is paid is not built.
@@ -25,7 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 public class CoMakerHolds {
 
-    private static final int SAVINGS = 22, SHARE_CAPITAL = 31, ACTIVE = 15, COLLATERAL = 1;
+    private static final int SAVINGS = 22, TIME_DEPOSIT = 24, SHARE_CAPITAL = 31, ACTIVE = 15, COLLATERAL = 1;
 
     /** What the clerk typed for one co-maker. */
     public record Request(int clientId, BigDecimal amount, int slc, int slt, int refNo) {}
@@ -38,37 +39,39 @@ public class CoMakerHolds {
 
     private final JdbcTemplate jdbc;
 
-    CoMakerHolds(JdbcTemplate jdbc) {
+    private final Clock clock;
+
+    CoMakerHolds(JdbcTemplate jdbc, Clock clock) {
         this.jdbc = jdbc;
+        this.clock = clock;
     }
 
 
     /** The active accounts of a member of a type the administrator allows holds on (see {@code ecis_hold_setting}), with what is on hold and what is free. */
     public List<HoldAccount> accounts(int branch, int client) {
-        List<HoldAccount> out = new ArrayList<>();
-        out.addAll(jdbc.query("""
-                SELECT s.SDSLC_CODE, s.SDSLT_CODE, s.SDREF_NO, t.SLTypeM_DESC,
-                       (SELECT COALESCE(-SUM(d.AMT), 0) FROM sldtl d WHERE d.SL_BRCODE = s.SDBR_CODE AND d.SL_CLIENTID = s.ClientIDSD AND d.SLC_CODE = s.SDSLC_CODE
-                          AND d.SLT_CODE = s.SDSLT_CODE AND d.REF_NO = s.SDREF_NO AND d.SLE_CODE = 11),
-                       (SELECT COALESCE(SUM(h.HHELD_AMT), 0) FROM hold h WHERE h.HBR_CODE = s.SDBR_CODE AND h.ClientIDH = s.ClientIDSD AND h.HSLC_CODE = s.SDSLC_CODE
-                          AND h.HSLT_CODE = s.SDSLT_CODE AND h.HREF_NO = s.SDREF_NO),
-                       hs.is_default
-                FROM sd s LEFT JOIN sltype t ON t.SLTypeBR_CODE = s.SDBR_CODE AND t.SLTypeSLC_CODE = s.SDSLC_CODE AND t.SLTypeSLT_CODE = s.SDSLT_CODE
-                JOIN ecis_hold_setting hs ON hs.branch_code = s.SDBR_CODE AND hs.slc_code = s.SDSLC_CODE AND hs.slt_code = s.SDSLT_CODE AND hs.holdable = 1
-                WHERE s.SDBR_CODE = ? AND s.ClientIDSD = ? AND s.SDSLC_CODE = ? AND s.SDSTATUS = ?
-                """, (rs, i) -> account(rs), branch, client, SAVINGS, ACTIVE));
-        out.addAll(jdbc.query("""
-                SELECT s.SCSLC_CODE, s.SCSLT_CODE, s.SCREF_NO, t.SLTypeM_DESC,
-                       (SELECT COALESCE(-SUM(d.AMT), 0) FROM sldtl d WHERE d.SL_BRCODE = s.SCBR_CODE AND d.SL_CLIENTID = s.ClientIDSC AND d.SLC_CODE = s.SCSLC_CODE
-                          AND d.SLT_CODE = s.SCSLT_CODE AND d.REF_NO = s.SCREF_NO AND d.SLE_CODE = 11),
-                       (SELECT COALESCE(SUM(h.HHELD_AMT), 0) FROM hold h WHERE h.HBR_CODE = s.SCBR_CODE AND h.ClientIDH = s.ClientIDSC AND h.HSLC_CODE = s.SCSLC_CODE
-                          AND h.HSLT_CODE = s.SCSLT_CODE AND h.HREF_NO = s.SCREF_NO),
-                       hs.is_default
-                FROM sc s LEFT JOIN sltype t ON t.SLTypeBR_CODE = s.SCBR_CODE AND t.SLTypeSLC_CODE = s.SCSLC_CODE AND t.SLTypeSLT_CODE = s.SCSLT_CODE
-                JOIN ecis_hold_setting hs ON hs.branch_code = s.SCBR_CODE AND hs.slc_code = s.SCSLC_CODE AND hs.slt_code = s.SCSLT_CODE AND hs.holdable = 1
-                WHERE s.SCBR_CODE = ? AND s.ClientIDSC = ? AND s.SCSLC_CODE = ? AND s.SCSTATUS = ?
-                """, (rs, i) -> account(rs), branch, client, SHARE_CAPITAL, ACTIVE));
+        List<HoldAccount> out = new ArrayList<>(accounts("sd", "SD", SAVINGS, "", branch, client));
+        out.addAll(accounts("sc", "SC", SHARE_CAPITAL, "", branch, client));
+        // a certificate already on a voucher that pays it out or renews it is leaving, so nothing more can be held on it
+        accounts("td", "TD", TIME_DEPOSIT, """
+                 AND NOT EXISTS (SELECT 1 FROM transdt w WHERE w.DTTR_BRCODE = s.TDBR_CODE AND w.DTTR_YEAR >= %d AND w.DTTR_MODULE = 2 AND w.DTTR_CODE = 21 AND w.DTUPD_TAG = 2
+                   AND w.ClientIDDT = s.ClientIDTD AND w.DTSLC_CODE = s.TDSLC_CODE AND w.DTSLT_CODE = s.TDSLT_CODE AND w.DTREF_NO = s.TDREF_NO AND w.DTSLE_CODE = 11 AND w.DTAMT > 0)
+                """.formatted(LocalDate.now(clock).getYear() - 1), branch, client).stream().filter((a) -> a.balance().signum() > 0).forEach(out::add); // a paid-out certificate keeps its active row
         return out;
+    }
+
+    /** {@code p} is the prefix of the master table's columns (sd: SD, sc: SC, td: TD). */
+    private List<HoldAccount> accounts(String table, String p, int slc, String and, int branch, int client) {
+        return jdbc.query("""
+                SELECT s.@SLC_CODE, s.@SLT_CODE, s.@REF_NO, t.SLTypeM_DESC,
+                       (SELECT COALESCE(-SUM(d.AMT), 0) FROM sldtl d WHERE d.SL_BRCODE = s.@BR_CODE AND d.SL_CLIENTID = s.ClientID@ AND d.SLC_CODE = s.@SLC_CODE
+                          AND d.SLT_CODE = s.@SLT_CODE AND d.REF_NO = s.@REF_NO AND d.SLE_CODE = 11),
+                       (SELECT COALESCE(SUM(h.HHELD_AMT), 0) FROM hold h WHERE h.HBR_CODE = s.@BR_CODE AND h.ClientIDH = s.ClientID@ AND h.HSLC_CODE = s.@SLC_CODE
+                          AND h.HSLT_CODE = s.@SLT_CODE AND h.HREF_NO = s.@REF_NO),
+                       hs.is_default
+                FROM %s s LEFT JOIN sltype t ON t.SLTypeBR_CODE = s.@BR_CODE AND t.SLTypeSLC_CODE = s.@SLC_CODE AND t.SLTypeSLT_CODE = s.@SLT_CODE
+                JOIN ecis_hold_setting hs ON hs.branch_code = s.@BR_CODE AND hs.slc_code = s.@SLC_CODE AND hs.slt_code = s.@SLT_CODE AND hs.holdable = 1
+                WHERE s.@BR_CODE = ? AND s.ClientID@ = ? AND s.@SLC_CODE = ? AND s.@STATUS = ?
+                """.formatted(table).replace("@", p) + and + " ORDER BY s." + p + "SLT_CODE, s." + p + "REF_NO", (rs, i) -> account(rs), branch, client, slc, ACTIVE);
     }
 
     private static HoldAccount account(java.sql.ResultSet rs) throws java.sql.SQLException {
@@ -90,7 +93,7 @@ public class CoMakerHolds {
             if (r.clientId() == borrower) throw bad("A borrower cannot be their own co-maker.");
             if (!seen.add(r.clientId())) throw bad("Member " + r.clientId() + " is listed twice.");
             if (r.amount() == null || r.amount().signum() <= 0 || r.amount().scale() > 2) throw bad("The amount co-made by member " + r.clientId() + " must be more than zero, with at most 2 decimals.");
-            if (r.slc() != SAVINGS && r.slc() != SHARE_CAPITAL) throw bad("A hold can only go on a savings or share capital account.");
+            if (r.slc() != SAVINGS && r.slc() != TIME_DEPOSIT && r.slc() != SHARE_CAPITAL) throw bad("A hold can only go on a savings, time deposit or share capital account.");
             HoldAccount a = find(branch, r.clientId(), r.slc(), r.slt(), r.refNo())
                 .orElseThrow(() -> bad("Member " + r.clientId() + " has no active account " + r.slc() + "/" + r.slt() + "/" + r.refNo() + " to hold the amount on."));
             if (r.amount().compareTo(a.available()) > 0) throw bad("Member " + r.clientId() + " has only " + a.available().toPlainString() + " free on that account, not " + r.amount().toPlainString() + ".");
@@ -157,7 +160,7 @@ public class CoMakerHolds {
 
     /**
      * What the member is bound to as a co-maker: holds placed for it (the old system's own "CM to ..." holds included) and amounts agreed on
-     * applications that are not released yet. Shown on the member's share capital and savings tabs.
+     * applications that are not released yet. Shown on the member's share capital, savings and time deposit tabs.
      */
     public Notice noticeFor(int branch, int client) {
         List<PlacedNotice> placed = jdbc.query("""

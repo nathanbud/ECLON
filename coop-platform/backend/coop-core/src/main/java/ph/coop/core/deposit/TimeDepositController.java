@@ -34,7 +34,8 @@ class TimeDepositController {
      * SHORT_TERM as the cooperative named the type (Settings > Policies), null for a type of neither kind, which the window does not pay out or renew.
      */
     record Deposit(int typeCode, String type, int refNo, String certificate, LocalDate placed, LocalDate maturity, int termDays, BigDecimal ratePercent, BigDecimal principal,
-                   BigDecimal balance, BigDecimal accruedInterest, BigDecimal estimatedInterest, String status, String remarks, String kind) {}
+                   BigDecimal balance, BigDecimal accruedInterest, BigDecimal estimatedInterest, String status, String remarks, String kind,
+                   /** On hold on the certificate, for example for a loan the member co-makes: it cannot be paid out or renewed meanwhile. */ BigDecimal held) {}
 
     record Summary(List<Deposit> deposits, BigDecimal totalBalance, BigDecimal totalAccrued, LocalDate asOf) {}
 
@@ -62,7 +63,9 @@ class TimeDepositController {
                    (SELECT COALESCE(-SUM(l.AMT), 0) FROM sldtl l WHERE l.SL_BRCODE = d.TDBR_CODE AND l.SL_CLIENTID = d.ClientIDTD AND l.SLC_CODE = d.TDSLC_CODE
                       AND l.SLT_CODE = d.TDSLT_CODE AND l.REF_NO = d.TDREF_NO AND l.SLE_CODE = 71),
                    (SELECT COUNT(*) FROM sldtl l WHERE l.SL_BRCODE = d.TDBR_CODE AND l.SL_CLIENTID = d.ClientIDTD AND l.SLC_CODE = d.TDSLC_CODE
-                      AND l.SLT_CODE = d.TDSLT_CODE AND l.REF_NO = d.TDREF_NO)
+                      AND l.SLT_CODE = d.TDSLT_CODE AND l.REF_NO = d.TDREF_NO),
+                   (SELECT COALESCE(SUM(h.HHELD_AMT), 0) FROM hold h WHERE h.HBR_CODE = d.TDBR_CODE AND h.ClientIDH = d.ClientIDTD AND h.HSLC_CODE = d.TDSLC_CODE
+                      AND h.HSLT_CODE = d.TDSLT_CODE AND h.HREF_NO = d.TDREF_NO)
             FROM td d
             LEFT JOIN sltype t ON t.SLTypeBR_CODE = d.TDBR_CODE AND t.SLTypeSLC_CODE = d.TDSLC_CODE AND t.SLTypeSLT_CODE = d.TDSLT_CODE
             WHERE d.TDBR_CODE = ? AND d.ClientIDTD = ? AND d.TDSLC_CODE = ?
@@ -85,7 +88,7 @@ class TimeDepositController {
         BigDecimal estimate = status == Status.CLOSED || basis == null ? null : TimeDepositRules.termInterest(basis, rate, rs.getInt(7));
         java.sql.Date placed = rs.getDate(5);
         return new Deposit(rs.getInt(1), rs.getString(2), rs.getInt(3), rs.getString(4), placed == null ? null : placed.toLocalDate(), mat, rs.getInt(7), rate, rs.getBigDecimal(9),
-            balance, accrued, estimate, status.name(), rs.getString(11), kindName(rs.getInt(1)));
+            balance, accrued, estimate, status.name(), rs.getString(11), kindName(rs.getInt(1)), rs.getBigDecimal(15));
     }
 
     @GetMapping

@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Box, Button, Chip, FormControlLabel, Switch, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
 import { Alert } from '../ui/Alert'
 import { FiInfo, FiPlus } from 'react-icons/fi'
+import { CoMakerNote } from './CoMakerNote'
 import { DetailPanel, EmptyState } from './fields'
 import { fmtDate, peso } from './format'
 import TimeDepositPlaceDialog from '../TimeDepositPlaceDialog'
@@ -52,7 +53,7 @@ function DepositCard({ d, today, selected, onOpen, actions }: { d: TimeDeposit; 
             {d.status === 'ACTIVE' && left != null && left > 0 ? `Matures ${fmtDate(d.maturity)} · ${left} ${left === 1 ? 'day' : 'days'} left` : `Matured ${fmtDate(d.maturity)}`}
           </CardBar>
         : <Typography variant="caption" component="p" color="text.secondary">No maturity date</Typography>}
-      <CardFigure label="Balance" value={balance} sub={d.accruedInterest ? `${peso(d.accruedInterest)} accrued` : undefined} />
+      <CardFigure label="Balance" value={balance} sub={[d.held > 0 && `${peso(d.held)} on hold`, d.accruedInterest && `${peso(d.accruedInterest)} accrued`].filter(Boolean).join(' · ') || undefined} />
       <CardFigure label="Interest at maturity" value={d.estimatedInterest == null ? '—' : peso(d.estimatedInterest)} sub="estimate" />
     </AccountCard>
   )
@@ -85,6 +86,7 @@ export function TimeDepositsTab({ id, teller = false }: { id: Id; teller?: boole
   }
   return (
     <>
+      <CoMakerNote id={id} />
       <FigureRow end={
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           {teller && <RightButton code={CASH_RECEIPT} size="small" variant="outlined" startIcon={<FiPlus />} onClick={() => setPlacing(true)}>Place a time deposit</RightButton>}

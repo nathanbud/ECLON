@@ -106,6 +106,8 @@ export interface TimeDeposit {
   principal: number | null; balance: number; accruedInterest: number; estimatedInterest: number | null; status: 'ACTIVE' | 'MATURED' | 'CLOSED' | 'NO_LEDGER'; remarks: string | null
   /** LOCK_IN or SHORT_TERM as the cooperative named the type (Settings > Policies); null: not paid out or renewed at the window. */
   kind: 'LOCK_IN' | 'SHORT_TERM' | null
+  /** On hold on the certificate (a co-maker's agreed amount): it cannot be paid out or renewed meanwhile. */
+  held: number
 }
 export interface TimeDepositSummary { deposits: TimeDeposit[]; totalBalance: number; totalAccrued: number; asOf: string }
 export interface TimeDepositEntry { date: string; glDate: string | null; transactionCode: number; transaction: string | null; documentNo: string | null; event: number; eventName: string; amount: number; balanceAfter: number

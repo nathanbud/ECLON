@@ -2,38 +2,56 @@ import { Autocomplete, Box, Button, Chip, MenuItem, TextField, Tab, Table, Table
 import { Alert } from './ui/Alert'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
-import { getCoMakerAccounts, getLoans, getMember, getSavings, searchMembers, type Member } from './api'
+import { getCoMakerAccounts, getLoans, getMember, getSavings, getShares, getTimeDeposits, searchMembers, type Member } from './api'
 import { displayName, memberNo, statusOf } from './clients'
 import { money } from './FoTransactionForm'
 import MoneyField from './MoneyField'
 import { Loading } from './ui/Loading'
 import { SURFACE_RADIUS } from './theme'
+import { featureOn, useFeaturesOff } from './ui/features'
 import { tabular } from './ui/format'
 
 const num = tabular
 
-/** What the member has on hold: the savings holds that reduce what they can use. */
+/** What the member has on hold on their share capital, savings and time deposits, and what is left free. */
 function HoldsTab({ branchCode, clientId }: { branchCode: number; clientId: number }) {
-  const { data, error, isLoading } = useQuery({ queryKey: ['member-savings', branchCode, clientId], queryFn: () => getSavings(branchCode, clientId), staleTime: 60_000 })
-  if (isLoading) return <Loading what="the co-makers" />
+  const off = useFeaturesOff()
+  const shares = useQuery({ queryKey: ['member-shares', branchCode, clientId], queryFn: () => getShares(branchCode, clientId), staleTime: 60_000 })
+  const savings = useQuery({ queryKey: ['member-savings', branchCode, clientId], queryFn: () => getSavings(branchCode, clientId), staleTime: 60_000, enabled: featureOn(off, 'savings') })
+  const deposits = useQuery({ queryKey: ['member-time-deposits', branchCode, clientId, false], queryFn: () => getTimeDeposits(branchCode, clientId, false), staleTime: 60_000, enabled: featureOn(off, 'timedeposits') })
+  if (shares.isLoading || savings.isLoading || deposits.isLoading) return <Loading what="what is on hold" />
+  // a total that leaves out the accounts that did not load would read as less on hold than there is
+  const error = shares.error ?? savings.error ?? deposits.error
   if (error) return <Alert severity="info">{(error as Error).message}</Alert>
-  const rows = data?.accounts.filter((a) => a.statusName !== 'Closed') ?? []
-  if (rows.length === 0) return <Typography color="text.secondary">This member has no open savings accounts.</Typography>
+  const free = (balance: number, held: number) => Math.max(0, balance - held)
+  const groups = [
+    { name: 'Share capital', rows: (shares.data?.accounts ?? []).filter((a) => a.statusName !== 'Closed')
+      .map((a) => ({ key: `${a.typeCode}-${a.refNo}`, label: `${a.type ?? a.typeCode} · ${a.refNoText ?? a.refNo}`, balance: a.balance, held: a.held, available: free(a.balance, a.held) })) },
+    { name: 'Savings', rows: (savings.data?.accounts ?? []).filter((a) => a.statusName !== 'Closed')
+      .map((a) => ({ key: `${a.typeCode}-${a.refNo}`, label: `${a.type ?? a.typeCode} · ${a.refNoText ?? a.refNo}`, balance: a.balance, held: a.held, available: a.available })) },
+    { name: 'Time deposits', rows: (deposits.data?.deposits ?? []).filter((d) => d.status === 'ACTIVE' || d.status === 'MATURED')
+      .map((d) => ({ key: `${d.typeCode}-${d.refNo}`, label: `${d.type ?? d.typeCode} · ${d.certificate ?? d.refNo}`, balance: d.balance, held: d.held, available: free(d.balance, d.held) })) },
+  ].filter((g) => g.rows.length > 0)
+  if (groups.length === 0) return <Typography color="text.secondary">This member has no open share capital, savings or time deposits.</Typography>
+  const total = groups.flatMap((g) => g.rows).reduce((sum, r) => sum + r.held, 0)
   return (
     <>
-      <Typography sx={{ mb: 1, ...num }}>Total on hold <strong>{money(data?.totalHeld ?? 0)}</strong></Typography>
-      <Table size="small" aria-label="Savings holds">
+      <Typography sx={{ mb: 1, ...num }}>Total on hold <strong>{money(total)}</strong></Typography>
+      <Table size="small" aria-label="Accounts and what is on hold">
         <TableHead><TableRow><TableCell>Account</TableCell><TableCell align="right">Balance</TableCell><TableCell align="right">On hold</TableCell><TableCell align="right">Available</TableCell></TableRow></TableHead>
-        <TableBody>
-          {rows.map((a) => (
-            <TableRow key={`${a.typeCode}-${a.refNo}`}>
-              <TableCell>{a.type ?? a.typeCode} · {a.refNoText ?? a.refNo}</TableCell>
-              <TableCell align="right" sx={num}>{money(a.balance)}</TableCell>
-              <TableCell align="right" sx={num}>{money(a.held)}</TableCell>
-              <TableCell align="right" sx={num}>{money(a.available)}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
+        {groups.map((g) => (
+          <TableBody key={g.name}>
+            <TableRow><TableCell component="th" scope="rowgroup" colSpan={4}><Typography variant="overline" component="span" color="text.secondary">{g.name}</Typography></TableCell></TableRow>
+            {g.rows.map((r) => (
+              <TableRow key={r.key}>
+                <TableCell>{r.label}</TableCell>
+                <TableCell align="right" sx={num}>{money(r.balance)}</TableCell>
+                <TableCell align="right" sx={num}>{money(r.held)}</TableCell>
+                <TableCell align="right" sx={num}>{money(r.available)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        ))}
       </Table>
     </>
   )
@@ -102,7 +120,7 @@ export function CoMakerRows({ branchCode, applicant, ids, holds, onChange, onRem
               <Box sx={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 1, mt: 1 }}>
                 <TextField size="small" select label="Hold on account" value={key} disabled={list.length === 0}
                   onChange={(e) => onChange(id, { ...h, account: e.target.value })}
-                  helperText={list.length === 0 ? 'No active savings or share capital account' : acct ? `Free to hold: ${money(acct.available)}` : undefined}>
+                  helperText={list.length === 0 ? 'No active account that can take a hold' : acct ? `Free to hold: ${money(acct.available)}` : undefined}>
                   {list.map((x) => <MenuItem key={`${x.slc}/${x.slt}/${x.refNo}`} value={`${x.slc}/${x.slt}/${x.refNo}`}>{x.type ?? x.slt} · {x.refNo} · free {money(x.available)}</MenuItem>)}
                 </TextField>
                 <MoneyField size="small" label="Amount agreed" value={h.amount} disabled={list.length === 0} error={over}

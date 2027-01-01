@@ -726,7 +726,7 @@ function NamedTab({ kind, noun, lists, onNotice }: { kind: 'purposes' | 'collate
 }
 
 /**
- * Which savings and share capital types a co-maker's agreed amount may be held on, and which one the loan application suggests first. A type
+ * Which savings, time deposit and share capital types a co-maker's agreed amount may be held on, and which one the loan application suggests first. A type
  * switched off is not offered for new holds; holds already placed stay.
  */
 function HoldsTab({ onNotice }: { onNotice: (m: string) => void }) {

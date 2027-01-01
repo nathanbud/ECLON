@@ -140,6 +140,12 @@ class TimeDepositClosureController {
             Integer.class, branch, CLASS_TD, typeCode, java.sql.Date.valueOf(LocalDate.now(clock))).stream().filter((d) -> d <= 365).toList();
     }
 
+    /** What is on hold on the certificate. Paying it out or renewing it ends the certificate, and the hold with it, so both wait until nothing is held. */
+    private BigDecimal held(int branch, Request r) {
+        return jdbc.queryForObject("SELECT COALESCE(SUM(HHELD_AMT), 0) FROM hold WHERE HBR_CODE = ? AND ClientIDH = ? AND HSLC_CODE = ? AND HSLT_CODE = ? AND HREF_NO = ?",
+            BigDecimal.class, branch, r.clientId(), CLASS_TD, r.typeCode(), r.refNo());
+    }
+
     private int newType(Request r) {
         return TimeDepositClosureRules.isLockIn(kinds.kindOf(r.typeCode())) && r.newTypeCode() != null ? r.newTypeCode() : r.typeCode();
     }
@@ -167,6 +173,8 @@ class TimeDepositClosureController {
         String status = c.status() == 17 ? "CLOSED" : !c.hasLedger() ? "NO_LEDGER" : balance.compareTo(new BigDecimal("0.005")) < 0 ? "CLOSED" : c.maturity() != null && c.maturity().isBefore(today) ? "MATURED" : "ACTIVE";
         List<String> problems = new ArrayList<>(TimeDepositClosureRules.problems(kinds.kindOf(r.typeCode()), status, c.maturity(), today, a, payableAccount(p.branch(), r.clientId()) != null, voucherWaiting(p.branch(), today.getYear(), r)));
         if (client.status() == 3 || client.status() == 98 || client.status() == 99) problems.add("This member's account is closed, disapproved or not yet approved.");
+        BigDecimal held = held(p.branch(), r);
+        if (held.signum() > 0) problems.add(held.setScale(2, RoundingMode.HALF_UP).toPlainString() + " of this certificate is on hold (for example for a loan this member co-makes), so it cannot be paid out or renewed until the hold is released.");
         problems.addAll(pre ? TimeDepositClosureRules.pretermProblems(kinds.kindOf(r.typeCode()), c.rate(), r.pretermRate(), r.interestPaid(), c.accrued(), c.placed(), today)
             : TimeDepositClosureRules.yearsProblems(kinds.kindOf(r.typeCode()), years, c.termDays()));
         int nt = newType(r);
