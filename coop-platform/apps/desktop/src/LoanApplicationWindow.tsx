@@ -58,7 +58,7 @@ function Summary({ d }: { d: LoanApplicationDetail }) {
           <Typography variant="caption" sx={{ fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase' }} color="text.secondary">Co-maker holds</Typography>
           {d.coMakerHolds.map((h) => (
             <Typography key={h.clientId} sx={{ ...cell }}>
-              {h.name ?? `Member ${h.clientId}`} · {money(h.amount)} on {h.accountType ?? h.slt} {h.refNo} · {h.placed ? 'held' : 'held when the release is posted'}
+              {h.name ?? `Member ${h.clientId}`} · {money(h.amount)} on {h.accountType ?? h.slt} {h.refNo} · {h.released ? 'released' : h.placed ? 'held' : 'held when the release is posted'}
             </Typography>
           ))}
         </Box>

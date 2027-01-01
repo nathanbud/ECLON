@@ -98,6 +98,7 @@ export const SCREENS: Screen[] = [
   // loans
   { id: 'loans', label: 'Loan Module', note: 'Start loan applications and take them through Profiling, Deduction, Verification and Approval', domain: 'loans', icon: <FiBriefcase />, view: 'loans', who: 'anyone', tile: true, keywords: 'loan loans application applications apply borrow profiling deduction verify verification approve approval module' },
   { id: 'loanapp', label: 'New loan application', note: 'Find a member and start a loan application', domain: 'loans', icon: <FiFilePlus />, view: 'loanapp', who: 'anyone', keywords: 'loan apply new application borrow release' },
+  { id: 'holdreleases', label: 'Co-maker holds', note: 'What is on hold for co-makers, and releasing it once the loan is paid', domain: 'loans', icon: <FiLock />, view: 'holdreleases', who: 'anyone', keywords: 'release hold on hold co-maker comaker collateral savings share capital time deposit unlock free' },
   { id: 'loanpolicies', label: 'Loan policies', note: 'The loan switches and limits: credit investigation and borrower’s counselling before approval, and the rest', domain: 'loans', icon: <FiSliders />, view: 'policies', tab: 'Loans', who: 'admin', keywords: 'loan policies credit investigation ci counselling counseling borrower approval require switch' },
 
   // accounting

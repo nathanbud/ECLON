@@ -26,7 +26,7 @@ public final class FeatureRules {
             List.of("/api/front-office/time-deposits/**", "/api/front-office/time-deposit-accruals/**", "/api/front-office/time-deposit-closures/**", "/api/members/*/*/time-deposits/**"),
             Set.of(24)),
         new Feature("loans", "Loans", "Loan applications, releases, payments, penalty waivers and the loan setup.",
-            List.of("/api/loan-applications/**", "/api/members/*/*/loan-applications/**", "/api/members/*/*/loans/**", "/api/members/*/*/comaker-holds/**",
+            List.of("/api/loan-applications/**", "/api/loan-hold-releases/**", "/api/members/*/*/loan-applications/**", "/api/members/*/*/loans/**", "/api/members/*/*/comaker-holds/**",
                 "/api/front-office/loan-payments/**", "/api/front-office/loan-releases/**", "/api/loan-penalty-waivers/**", "/api/admin/loan-setup/**", "/api/admin/single-hand-loans/**"),
             Set.of(12)),
         new Feature("dividends", "Dividends and patronage refund", "The yearly dividend on share capital and patronage refund.", List.of("/api/front-office/dividends/**"), Set.of()),

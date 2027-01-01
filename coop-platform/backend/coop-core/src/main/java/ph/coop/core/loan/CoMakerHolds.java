@@ -21,7 +21,8 @@ import org.springframework.web.server.ResponseStatusException;
  * account (class 22), time deposit (class 24) or share capital (class 31), which is where the old system's holds of this kind sit. The hold itself is written when the
  * release voucher is posted, like the old system's: a {@code hold} row of reason 1 (Collateral), described "CM to &lt;borrower&gt;" and
  * referencing "CV#&lt;voucher number&gt;". An amount can only be held if the account's balance, less holds already on it, covers it, and this is
- * checked again at posting. Releasing a hold when the loan is paid is not built.
+ * checked again at posting. {@link #release} lifts it once the loan is paid (see {@link HoldReleaseController}): an opposite row is
+ * added, as posted holds are never changed, so every sum of an account's holds counts it at once.
  */
 @Component
 public class CoMakerHolds {
@@ -35,13 +36,15 @@ public class CoMakerHolds {
     public record HoldAccount(int slc, int slt, int refNo, String type, BigDecimal balance, BigDecimal held, BigDecimal available, boolean preferred) {}
 
     /** A saved co-maker amount, with the hold's state. */
-    public record Saved(int clientId, String name, BigDecimal amount, int slc, int slt, int refNo, String accountType, boolean placed) {}
+    public record Saved(int clientId, String name, BigDecimal amount, int slc, int slt, int refNo, String accountType, boolean placed, boolean released) {}
 
     private final JdbcTemplate jdbc;
 
     private final Clock clock;
+    private final ph.coop.core.db.Db db;
 
-    CoMakerHolds(JdbcTemplate jdbc, Clock clock) {
+    CoMakerHolds(JdbcTemplate jdbc, Clock clock, ph.coop.core.db.Db db) {
+        this.db = db;
         this.jdbc = jdbc;
         this.clock = clock;
     }
@@ -112,12 +115,12 @@ public class CoMakerHolds {
     /** The amounts saved for an application. */
     public List<Saved> forApplication(int branch, long applicationId) {
         return jdbc.query("""
-                SELECT c.comaker_client, CONCAT_WS(' ', k.FName, k.LName), c.amount, c.hold_slc, c.hold_slt, c.hold_ref_no, t.SLTypeM_DESC, c.placed_at
+                SELECT c.comaker_client, CONCAT_WS(' ', k.FName, k.LName), c.amount, c.hold_slc, c.hold_slt, c.hold_ref_no, t.SLTypeM_DESC, c.placed_at, %s
                 FROM ecis_loan_comaker c
                 LEFT JOIN client k ON k.ClientIDBrCode = c.branch_code AND k.ClientID = c.comaker_client
                 LEFT JOIN sltype t ON t.SLTypeBR_CODE = c.branch_code AND t.SLTypeSLC_CODE = c.hold_slc AND t.SLTypeSLT_CODE = c.hold_slt
                 WHERE c.branch_code = ? AND c.application_id = ? ORDER BY c.id
-                """, (rs, i) -> new Saved(rs.getInt(1), rs.getString(2), rs.getBigDecimal(3), rs.getInt(4), rs.getInt(5), rs.getInt(6), rs.getString(7), rs.getTimestamp(8) != null),
+                """.formatted(db.tableExists("ecis_hold_release") ? "(SELECT COUNT(*) FROM ecis_hold_release r WHERE r.comaker_id = c.id AND r.status = 'APPROVED')" : "0"), (rs, i) -> new Saved(rs.getInt(1), rs.getString(2), rs.getBigDecimal(3), rs.getInt(4), rs.getInt(5), rs.getInt(6), rs.getString(7), rs.getTimestamp(8) != null, rs.getInt(9) > 0),
             branch, applicationId);
     }
 
@@ -150,6 +153,40 @@ public class CoMakerHolds {
         return placed;
     }
 
+    /** How a release row names the hold it lifts: the same account and reference, and the hold's own words and date (voucher numbers start again each year). */
+    private static String releaseText(String holdText, LocalDate heldOn) {
+        String end = " (held " + heldOn + ")", text = "Released " + holdText.replaceAll("\\s+", " ").strip();
+        return (text.length() + end.length() > 200 ? text.substring(0, 200 - end.length()) : text) + end;
+    }
+
+    private record Held(String text, LocalDate on, String reference) {}
+
+    /** Lifts the placed hold of one co-maker entry by adding its opposite row. The caller has checked the loan and holds the request's lock. */
+    void release(int branch, long coMakerId, LocalDate day) {
+        Object[] c = jdbc.query("""
+                SELECT c.comaker_client, c.amount, c.hold_slc, c.hold_slt, c.hold_ref_no, a.TR_CTLNO, a.APPRV_DATE
+                FROM ecis_loan_comaker c JOIN loanapp a ON a.BR_CODE = c.branch_code AND a.ID = c.application_id
+                WHERE c.branch_code = ? AND c.id = ? AND c.placed_at IS NOT NULL
+                """, (rs, i) -> new Object[] { rs.getInt(1), rs.getBigDecimal(2), rs.getInt(3), rs.getInt(4), rs.getInt(5), rs.getLong(6), rs.getDate(7) }, branch, coMakerId).stream().findFirst()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Nothing is on hold for this co-maker, so nothing was released."));
+        BigDecimal amount = (BigDecimal) c[1];
+        // the account's rows with this voucher's reference: the hold, and its release if there is one
+        List<Held> on = new ArrayList<>();
+        Set<String> gone = new HashSet<>();
+        jdbc.query("""
+                SELECT HHELD_AMT, HHOLDDESCR, HHOLDDATE, HOL_REFNO FROM hold
+                WHERE HBR_CODE = ? AND ClientIDH = ? AND HSLC_CODE = ? AND HSLT_CODE = ? AND HREF_NO = ? AND HOL_REFNO = ? AND HHOLD_CODE = ? AND HHOLDDATE >= ? ORDER BY HHOLDDATE
+                """, (rs) -> {
+                BigDecimal held = rs.getBigDecimal(1);
+                if (held.signum() < 0) gone.add(rs.getString(2));
+                else if (held.compareTo(amount) == 0) on.add(new Held(rs.getString(2), rs.getDate(3).toLocalDate(), rs.getString(4)));
+            }, branch, c[0], c[2], c[3], c[4], "CV#" + c[5], COLLATERAL, c[6]);
+        Held h = on.stream().filter((x) -> !gone.contains(releaseText(x.text(), x.on()))).findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+            "The hold of " + amount.toPlainString() + " for voucher " + c[5] + " was not found on the co-maker's account, so nothing was released. Ask an administrator to check the account's holds."));
+        jdbc.update("INSERT INTO hold (HBR_CODE, HSLC_CODE, HSLT_CODE, HREF_NO, ClientIDH, HHELD_AMT, HHOLD_CODE, HHOLDDESCR, HHOLDDATE, HOL_REFNO) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            branch, c[2], c[3], c[4], c[0], amount.negate(), COLLATERAL, releaseText(h.text(), h.on()), java.sql.Date.valueOf(day), h.reference());
+    }
+
     /** An amount already on hold on the member's account because they are a co-maker. */
     public record PlacedNotice(BigDecimal amount, int slc, int slt, int refNo, String accountType, String borrower, String reference, java.time.LocalDate since) {}
 
@@ -163,13 +200,17 @@ public class CoMakerHolds {
      * applications that are not released yet. Shown on the member's share capital, savings and time deposit tabs.
      */
     public Notice noticeFor(int branch, int client) {
+        Set<String> gone = new HashSet<>(jdbc.query("""
+                SELECT HSLC_CODE, HSLT_CODE, HREF_NO, HOL_REFNO, HHOLDDESCR FROM hold WHERE HBR_CODE = ? AND ClientIDH = ? AND HHOLD_CODE = ? AND HHELD_AMT < 0 ORDER BY HHOLDDATE
+                """, (rs, i) -> rs.getInt(1) + "/" + rs.getInt(2) + "/" + rs.getInt(3) + "/" + rs.getString(4) + "/" + rs.getString(5), branch, client, COLLATERAL));
         List<PlacedNotice> placed = jdbc.query("""
                 SELECT h.HHELD_AMT, h.HSLC_CODE, h.HSLT_CODE, h.HREF_NO, t.SLTypeM_DESC, h.HHOLDDESCR, h.HOL_REFNO, h.HHOLDDATE
                 FROM hold h LEFT JOIN sltype t ON t.SLTypeBR_CODE = h.HBR_CODE AND t.SLTypeSLC_CODE = h.HSLC_CODE AND t.SLTypeSLT_CODE = h.HSLT_CODE
                 WHERE h.HBR_CODE = ? AND h.ClientIDH = ? AND h.HHOLD_CODE = ? AND h.HHOLDDESCR LIKE 'CM to %' AND h.HHELD_AMT > 0
                 ORDER BY h.HHOLDDATE DESC
                 """, (rs, i) -> new PlacedNotice(rs.getBigDecimal(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getString(5), rs.getString(6).substring(6).trim(), rs.getString(7),
-                    rs.getDate(8) == null ? null : rs.getDate(8).toLocalDate()), branch, client, COLLATERAL);
+                    rs.getDate(8) == null ? null : rs.getDate(8).toLocalDate()), branch, client, COLLATERAL)
+            .stream().filter((p) -> p.since() == null || !gone.contains(p.slc() + "/" + p.slt() + "/" + p.refNo() + "/" + p.reference() + "/" + releaseText("CM to " + p.borrower(), p.since()))).toList();
         List<PendingNotice> pending = jdbc.query("""
                 SELECT c.amount, c.hold_slc, c.hold_slt, c.hold_ref_no, t.SLTypeM_DESC, CONCAT_WS(' ', k.FName, k.LName), c.application_id
                 FROM ecis_loan_comaker c

@@ -155,7 +155,7 @@ export interface LoanApplicationItem { id: number; documentNo: string; clientId:
   approvedOn?: string | null; releaseStatus?: 'WAITING FOR APPROVAL' | 'APPROVED' | 'POSTED' | null; releasedOn?: string | null
   /** Who approved it and the department it was encoded under (missing from an older server). */
   approvedByName?: string | null; department?: string | null }
-export interface CoMakerHoldSaved { clientId: number; name: string | null; amount: number; slc: number; slt: number; refNo: number; accountType: string | null; placed: boolean }
+export interface CoMakerHoldSaved { clientId: number; name: string | null; amount: number; slc: number; slt: number; refNo: number; accountType: string | null; placed: boolean; released?: boolean }
 /** One step done on an application or its release voucher (audit log): what, who, when. */
 export interface LoanAppStep { step: string; by: string | null; at: string | null }
 export interface LoanApplicationDetail { item: LoanApplicationItem; lines: { account: string | null; title?: string | null; description: string; amount: number }[]; totalDeductions: number; netProceeds: number; problems: string[]; coMakerHolds: CoMakerHoldSaved[]
@@ -268,6 +268,19 @@ export interface CoMakerPlaced { amount: number; slc: number; slt: number; refNo
 export interface CoMakerPending { amount: number; slc: number; slt: number; refNo: number; accountType: string | null; borrower: string | null; applicationId: number }
 export interface CoMakerNotice { placed: CoMakerPlaced[]; pending: CoMakerPending[]; totalHeld: number; totalPending: number }
 export const getCoMakerNotice = (b: number, c: number) => getJson<CoMakerNotice>(`/api/members/${b}/${c}/comaker-holds`)
+
+/** One co-maker hold and where its release stands; HELD: the loan is not paid yet, READY: it is, so the release can be asked for. */
+export interface HoldRelease {
+  id: number; clientId: number; name: string | null; amount: number; accountType: string | null; refNo: number; borrowerId: number; borrower: string | null; loanType: string | null; loanRefNo: number
+  outstanding: number; state: 'HELD' | 'WRITTEN_OFF' | 'READY' | 'PENDING' | 'RELEASED'; requestId: number | null; reason: string | null; requestedBy: string | null; requestedAt: string | null
+  decidedBy: string | null; decidedAt: string | null; rejectedWhy: string | null; mine: boolean
+}
+export interface HoldReleases { setUp: boolean; canApprove: boolean; rows: HoldRelease[]; more: boolean }
+export const getHoldReleases = (released: boolean, q: string) => getJson<HoldReleases>(`/api/loan-hold-releases?released=${released}&q=${encodeURIComponent(q)}`)
+export const askHoldRelease = (id: number, reason: string) => send<HoldRelease>('POST', `/api/loan-hold-releases/${id}/request`, { reason })
+export const approveHoldRelease = (requestId: number) => send<HoldRelease>('POST', `/api/loan-hold-releases/requests/${requestId}/approve`)
+export const rejectHoldRelease = (requestId: number, reason: string) => send<HoldRelease>('POST', `/api/loan-hold-releases/requests/${requestId}/reject`, { reason })
+export const withdrawHoldRelease = (requestId: number, reason: string) => send<HoldRelease>('POST', `/api/loan-hold-releases/requests/${requestId}/withdraw`, { reason })
 
 export interface HoldSetupRow { slc: number; slt: number; group: string; name: string; holdable: boolean; isDefault: boolean; holds: number }
 export const getHoldSetup = () => getJson<HoldSetupRow[]>('/api/admin/hold-setup')

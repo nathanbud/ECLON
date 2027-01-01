@@ -210,6 +210,16 @@ class InboxController implements ph.coop.core.connection.OnConnectionSwitch {
                 }, st.branch(), java.sql.Date.valueOf(since)).stream().filter(java.util.Objects::nonNull).toList());
         }
 
+        // co-maker holds someone asked to release, for another person with the Approval step
+        if (st != null && st.loans().approve() && has("ecis_hold_release")) {
+            out.addAll(jdbc.query("""
+                    SELECT r.requested_by, r.requested_at, c.amount, c.comaker_client, CONCAT_WS(', ', k.LName, k.FName)
+                    FROM ecis_hold_release r JOIN ecis_loan_comaker c ON c.id = r.comaker_id LEFT JOIN client k ON k.ClientIDBrCode = c.branch_code AND k.ClientID = c.comaker_client
+                    WHERE r.status = 'PENDING' AND r.branch_code = ? AND LOWER(r.requested_by) <> LOWER(?) ORDER BY r.requested_at, r.id LIMIT 100
+                    """, (rs, i) -> new Item("HOLD_RELEASE", "Release a co-maker hold", clean(rs.getString(5), "member " + rs.getInt(4)) + " · " + money(rs.getBigDecimal(3)),
+                        rs.getString(1), iso(rs.getTimestamp(2)), "holdreleases", null), st.branch(), me));
+        }
+
         // release vouchers (Cash Voucher, type 21: loan releases, share withdrawals, time deposit pay-outs) approved by one person and posted by another
         if (st != null && st.frontOffice() && st.mayNew().contains(21)) {
             out.addAll(vouchers(st, 2, 21, "release voucher", "frontoffice", "disburse", "AND NOT (1 = 1 " + GENERAL + ")"));

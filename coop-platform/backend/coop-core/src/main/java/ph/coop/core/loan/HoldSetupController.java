@@ -66,7 +66,7 @@ class HoldSetupController {
     private List<Row> rows(int branch) {
         return jdbc.query("""
                 SELECT t.SLTypeSLC_CODE, t.SLTypeSLT_CODE, t.SLTypeM_DESC, COALESCE(hs.holdable, 0), COALESCE(hs.is_default, 0),
-                       (SELECT COUNT(*) FROM hold h WHERE h.HBR_CODE = t.SLTypeBR_CODE AND h.HSLC_CODE = t.SLTypeSLC_CODE AND h.HSLT_CODE = t.SLTypeSLT_CODE)
+                       (SELECT COALESCE(SUM(CASE WHEN h.HHELD_AMT > 0 THEN 1 WHEN h.HHELD_AMT < 0 THEN -1 ELSE 0 END), 0) FROM hold h WHERE h.HBR_CODE = t.SLTypeBR_CODE AND h.HSLC_CODE = t.SLTypeSLC_CODE AND h.HSLT_CODE = t.SLTypeSLT_CODE)
                 FROM sltype t
                 LEFT JOIN ecis_hold_setting hs ON hs.branch_code = t.SLTypeBR_CODE AND hs.slc_code = t.SLTypeSLC_CODE AND hs.slt_code = t.SLTypeSLT_CODE
                 WHERE t.SLTypeBR_CODE = ? AND t.SLTypeSLC_CODE IN (?, ?, ?) AND COALESCE(t.SLTypeIsDisabled, 0) = 0

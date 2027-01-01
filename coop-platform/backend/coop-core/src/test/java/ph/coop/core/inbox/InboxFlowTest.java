@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -142,5 +143,18 @@ class InboxFlowTest {
         assertTrue(has(accountant, "PENALTY_WAIVER", "zzinbox waiver"));
         assertEquals("Penalty waivers", accountant.items().stream().filter((i) -> i.summary().contains("zzinbox waiver")).findFirst().orElseThrow().tab());
         assertFalse(has(accountant, "SUPERVISOR", "zzinbox rate"), "an accountant does not decide teller limits");
+    }
+
+    @Test
+    void aHoldToReleaseWaitsOnSomeoneElseWithTheApprovalStep() {
+        assumeTrue(db.tableExists("ecis_hold_release"), "V087 has not been applied");
+        List<String> staff = jdbc.queryForList("SELECT AccessUserName FROM access WHERE AccessBR_CODE = 1 AND COALESCE(AccessIsDisabled, 0) = 0 ORDER BY AccessID LIMIT 2", String.class);
+        assumeTrue(staff.size() == 2, "needs two staff in branch 1");
+        jdbc.update("UPDATE access SET AccessCanApproveLoanApplication = 1 WHERE AccessUserName IN (?, ?)", staff.get(0), staff.get(1));
+        jdbc.update("INSERT INTO ecis_loan_comaker (branch_code, application_id, comaker_client, amount, hold_slc, hold_slt, hold_ref_no) VALUES (1, 99000002, 99000002, 1234.56, 31, 1, 1)");
+        jdbc.update("INSERT INTO ecis_hold_release (branch_code, comaker_id, reason, status, requested_by, requested_at) SELECT 1, id, 'paid', 'PENDING', ?, CURRENT_TIMESTAMP FROM ecis_loan_comaker WHERE application_id = 99000002",
+            staff.get(0));
+        assertTrue(has(inbox.inbox(as(staff.get(1))), "HOLD_RELEASE", "1,234.56"));
+        assertFalse(has(inbox.inbox(as(staff.get(0))), "HOLD_RELEASE", "1,234.56"), "nobody decides their own request");
     }
 }
