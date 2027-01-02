@@ -6,7 +6,7 @@ import { Avatar, Box, Button, ButtonBase, Chip, IconButton, Popover, useTheme, T
 import { Alert } from './ui/Alert'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FiActivity, FiAlertTriangle, FiArrowDownCircle, FiExternalLink, FiBriefcase, FiChevronDown, FiChevronLeft, FiChevronRight, FiChevronUp, FiClock, FiCreditCard, FiGrid, FiInfo, FiPercent, FiSearch, FiUser } from 'react-icons/fi'
+import { FiActivity, FiAlertTriangle, FiArrowDownCircle, FiExternalLink, FiBriefcase, FiChevronDown, FiChevronLeft, FiChevronRight, FiChevronUp, FiClock, FiCreditCard, FiGrid, FiInfo, FiPercent, FiSearch, FiShoppingBag, FiUser } from 'react-icons/fi'
 import { PesoIcon } from './ui/moneyIcons'
 import { getFoTellerTotals, getKyc, getLoans, getLookups, getMember, getMembershipPolicy, getSavings, getShares, listFoTransactions, type FoSetup, type KycStatus } from './api'
 import { fullName, memberNo, statusOf, type Id } from './clients'
@@ -20,13 +20,14 @@ import { SECTION_FEATURE, featureOn, useFeaturesOff } from './ui/features'
 import { fmtDate } from './profile/format'
 import { SavingsTab } from './profile/Savings'
 import TellerTransaction, { type TellerOnly, type TellerPreset } from './TellerTransaction'
+import { OwesChip, ReceivablesTab, useReceivables } from './profile/Receivables'
 import { ShareCapitalTab } from './profile/ShareCapital'
 import { TimeDepositsTab } from './profile/TimeDeposits'
 import { LoadingBlock } from './ui/Loading'
 import { tileFill, SURFACE_RADIUS, RADIUS } from './theme'
 import { Ring } from './profile/ProfileHeader'
 
-const SECTIONS = ['Savings', 'Share Capital', 'Loans', 'Time Deposits'] as const
+const SECTIONS = ['Savings', 'Share Capital', 'Loans', 'Time Deposits', 'Receivables'] as const
 type Section = (typeof SECTIONS)[number]
 
 /** What a teller does most, each one opening the account type it belongs to (the posting itself, with its limits, holds and approvals, is in the section below). */
@@ -35,6 +36,8 @@ const QUICK: { label: string; section: Section; only: Exclude<TellerOnly, null>;
   { label: 'Share capital', section: 'Share Capital', only: 'share', preset: { kind: 'share', mode: 'payment' }, icon: <FiPercent />, color: tileFill.blue },
   { label: 'Loan', section: 'Loans', only: 'loan', preset: { kind: 'loan', mode: 'payment' }, icon: <PesoIcon />, color: tileFill.orange },
   { label: 'Time deposit', section: 'Time Deposits', only: 'td', icon: <FiClock />, color: tileFill.purple },
+  // only offered to a member who has such an account
+  { label: 'Receivable', section: 'Receivables', only: 'receivable', preset: { kind: 'receivable', mode: 'payment' }, icon: <FiShoppingBag />, color: tileFill.indigo },
 ]
 
 const REMINDERS = [
@@ -306,6 +309,7 @@ function MemberCard({ id, lk }: { id: Id; lk: ReturnType<typeof getLookups> exte
             <Typography variant="h5" component="p" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{m ? fullName(m) : '…'}</Typography>
             {status && <Chip size="small" label={status.label} color={status.kind === 'default' ? 'default' : status.kind} variant="outlined" sx={{ flexShrink: 0 }} />}
             <KycNotice id={id} />
+            <OwesChip id={id} />
           </Box>
           <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', columnGap: 1.5, rowGap: 0.25 }}>
             <Fact label="Member no.">{memberNo(id)}</Fact>
@@ -427,8 +431,11 @@ export default function MemberAccountsPanel({ setup }: { setup: FoSetup }) {
   const setId = (next: Id | null) => { setIdState(next); setOnly(null) }
   const off = useFeaturesOff()
   // the sections and quick tiles of an area this cooperative switched off (Settings > System > Features) are left out
-  const sections = SECTIONS.filter((x) => featureOn(off, SECTION_FEATURE[x]))
-  const quick = QUICK.filter((q) => featureOn(off, SECTION_FEATURE[q.section]))
+  // receivables (the canteen) only for a member who has such an account
+  const receivables = useReceivables(id)
+  const offered = (x: Section) => featureOn(off, SECTION_FEATURE[x]) && (x !== 'Receivables' || (receivables.data?.accounts.length ?? 0) > 0)
+  const sections = SECTIONS.filter(offered)
+  const quick = QUICK.filter((q) => offered(q.section))
   const [picked, setSection] = useState<Section>(sections[0] ?? 'Share Capital')
   const section = sections.includes(picked) ? picked : (sections[0] ?? 'Share Capital')
   const [preset, setPreset] = useState<TellerPreset | null>(null)
@@ -511,6 +518,7 @@ export default function MemberAccountsPanel({ setup }: { setup: FoSetup }) {
               {section === 'Share Capital' && <ShareCapitalTab id={id} teller />}
               {section === 'Loans' && <LoansTab branchCode={id.branchCode} clientId={id.clientId} teller />}
               {section === 'Time Deposits' && <TimeDepositsTab id={id} teller />}
+              {section === 'Receivables' && <ReceivablesTab id={id} teller />}
             </>
           )}
         </Box>

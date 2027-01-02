@@ -2,7 +2,7 @@ import { Box, CircularProgress, ClickAwayListener, FormControlLabel, IconButton,
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useState } from 'react'
 import { FiSearch, FiX } from 'react-icons/fi'
-import { searchMembers, type Lookups } from './api'
+import { searchMembers, type Lookups, type Member } from './api'
 import { RADIUS } from './theme'
 import { displayName, memberNo, statusOf, type Id } from './clients'
 
@@ -14,7 +14,7 @@ const searchable = (q: string) => q.length >= 2 || /^\d+$/.test(q)
  * A search field that finds the member where it stands: type a name or member ID and the matches drop down under the field; Enter or a click picks one. Used on the teller
  * window so no second search window opens. Active members only unless the switch is on, as in Find Client.
  */
-export default function MemberSearchBox({ onPick, lk, width = '100%', autoFocus = false }: { onPick: (id: Id) => void; lk?: Lookups; width?: string | number | object; autoFocus?: boolean }) {
+export default function MemberSearchBox({ onPick, lk, width = '100%', autoFocus = false }: { onPick: (id: Id, m: Member) => void; lk?: Lookups; width?: string | number | object; autoFocus?: boolean }) {
   const listId = useId()
   const [input, setInput] = useState('')
   const [q, setQ] = useState('')
@@ -38,12 +38,12 @@ export default function MemberSearchBox({ onPick, lk, width = '100%', autoFocus 
   const results = enabled ? data?.content ?? [] : []
   const showList = open && enabled
 
-  const pick = (id: Id) => { setOpen(false); setInput(''); setQ(''); setActive(0); onPick(id) }
+  const pick = (m: Member) => { setOpen(false); setInput(''); setQ(''); setActive(0); onPick(m.id, m) }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive((a) => Math.min(a + 1, Math.max(results.length - 1, 0))) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)) }
-    else if (e.key === 'Enter' && showList && results[active]) { e.preventDefault(); pick(results[active].id) }
+    else if (e.key === 'Enter' && showList && results[active]) { e.preventDefault(); pick(results[active]) }
     else if (e.key === 'Escape') { e.stopPropagation(); if (open) setOpen(false); else setInput('') }
   }
 
@@ -78,7 +78,7 @@ export default function MemberSearchBox({ onPick, lk, width = '100%', autoFocus 
               {results.map((m, i) => (
                 <Box
                   component="li" key={`${m.id.branchCode}-${m.id.clientId}`} id={`${listId}-${i}`} role="option" aria-selected={i === active}
-                  onClick={() => pick(m.id)} onMouseMove={() => setActive(i)}
+                  onClick={() => pick(m)} onMouseMove={() => setActive(i)}
                   sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 1.5, px: 1.25, py: 0.75, borderRadius: `${RADIUS}px`, cursor: 'pointer', bgcolor: i === active ? t.palette.action.selected : 'transparent' })}
                 >
                   <Box sx={{ minWidth: 0, flex: 1 }}>

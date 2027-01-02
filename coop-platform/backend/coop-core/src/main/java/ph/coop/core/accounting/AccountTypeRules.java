@@ -18,6 +18,7 @@ final class AccountTypeRules {
 
     static final int CASH = 11;
     static final int LOANS = 12;
+    static final int RECEIVABLES = 13;
     static final int SAVINGS = 22;
     static final int TIME_DEPOSIT = 24;
     static final int SHARE_CAPITAL = 31;
@@ -68,6 +69,8 @@ final class AccountTypeRules {
             // how long without a deposit or withdrawal before the account is offered for marking dormant
             case SAVINGS -> List.of(RATE, MIN_BALANCE, MAX_BALANCE, DORMANCY);
             case TIME_DEPOSIT, SHARE_CAPITAL -> List.of(MIN_BALANCE); // the smallest placement; the share capital a member must hold
+            // the credit limit: a charge over it is shown to the person who approves the charges
+            case RECEIVABLES -> List.of(MAX_BALANCE);
             default -> List.of();
         };
     }

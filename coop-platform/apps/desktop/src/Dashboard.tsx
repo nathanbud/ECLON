@@ -20,7 +20,7 @@ import { nameCase } from './ui/format'
 import { roleTitles } from './ui/roleTitles'
 import { REDUCED_MOTION } from './motion'
 
-export type View = 'home' | 'accessrequests' | 'jobroles' | 'productroles' | 'members' | 'accounts' | 'cdacodes' | 'accounting' | 'backoffice' | 'approvals' | 'users' | 'audit' | 'loansetup' | 'amortization' | 'settings' | 'frontoffice' | 'loanapp' | 'loans' | 'holdreleases' | 'procurement' | 'inventory' | 'pos' | 'assets' | 'reports' | 'documents' | 'workflows' | 'membershippolicy' | 'tellerlimits' | 'policies' | 'documentation' | 'branding' | 'coopinfo' | 'connections' | 'backup' | 'privacy' | 'cic' | 'dividends' | 'kycreview' | 'accounttypes' | 'dormancy' | 'businessday' | 'slcontrols' | 'errors' | 'startersetup'  | 'departments' | 'memberdefaults' | 'features' | 'cicsettings'
+export type View = 'home' | 'accessrequests' | 'jobroles' | 'productroles' | 'members' | 'accounts' | 'cdacodes' | 'accounting' | 'backoffice' | 'approvals' | 'users' | 'audit' | 'loansetup' | 'amortization' | 'settings' | 'frontoffice' | 'loanapp' | 'loans' | 'holdreleases' | 'charges' | 'procurement' | 'inventory' | 'pos' | 'assets' | 'reports' | 'documents' | 'workflows' | 'membershippolicy' | 'tellerlimits' | 'policies' | 'documentation' | 'branding' | 'coopinfo' | 'connections' | 'backup' | 'privacy' | 'cic' | 'dividends' | 'kycreview' | 'accounttypes' | 'dormancy' | 'businessday' | 'slcontrols' | 'errors' | 'startersetup'  | 'departments' | 'memberdefaults' | 'features' | 'cicsettings'
 
 const EASE = 'cubic-bezier(.2,.8,.2,1)'
 

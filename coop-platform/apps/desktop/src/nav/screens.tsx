@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import {
   FiBarChart2, FiBook, FiBookOpen, FiBriefcase, FiClipboard, FiEdit, FiCreditCard, FiDatabase, FiDownloadCloud, FiFilePlus, FiFileText, FiGitMerge, FiImage, FiInbox, FiLayers, FiList, FiMoon, FiPercent, FiRepeat,
-  FiSend, FiSettings, FiShield, FiShoppingCart, FiSliders, FiPieChart, FiTrendingUp, FiUserCheck, FiUserPlus, FiUsers, FiLock, FiCalendar, FiHome,
+  FiSend, FiSettings, FiShield, FiShoppingBag, FiShoppingCart, FiSliders, FiPieChart, FiTrendingUp, FiUserCheck, FiUserPlus, FiUsers, FiLock, FiCalendar, FiHome,
   FiClock, FiToggleRight, FiCheckSquare, FiAlertTriangle, FiPackage, FiTarget, FiKey,
 } from 'react-icons/fi'
 import { CoinIcon } from '../ui/moneyIcons'
@@ -114,6 +114,7 @@ export const SCREENS: Screen[] = [
   { id: 'backoffice', label: 'Back Office', note: 'General journal, debit/credit memos and penalty waivers', domain: 'accounting', icon: <FiEdit />, view: 'backoffice', who: 'bookkeeping', tile: true, keywords: 'back office entries entry journal gj memo dcm debit credit adjustment waiver' },
   { id: 'acc-journals', label: 'General journal', note: 'General journal entries and their approval', domain: 'accounting', icon: <FiClipboard />, view: 'backoffice', tab: 'General journal', who: 'bookkeeping', keywords: 'journal entry gj post approve' },
   { id: 'acc-memos', label: 'Debit/credit memos', note: 'Adjustments and transfers between members’ accounts', domain: 'accounting', icon: <FiRepeat />, view: 'backoffice', tab: 'Debit/credit memos', who: 'bookkeeping', keywords: 'memo dcm debit credit transfer adjustment beneficiary' },
+  { id: 'charges', label: 'Member charges', note: 'What members took on credit, such as the canteen: entered as one total per member, then approved', domain: 'accounting', icon: <FiShoppingBag />, view: 'charges', who: 'bookkeeping', keywords: 'canteen store credit utang debt owe receivable charge meals food' },
   { id: 'acc-loan-adjustments', label: 'Loan adjustments', note: 'Correct a loan: a payment’s split, the wrong loan, reclassify, write off', domain: 'accounting', icon: <FiRepeat />, view: 'backoffice', tab: 'Loan adjustments', who: 'accountant', keywords: 'loan adjustment correction reclassify past due write off reallocate wrong loan' },
   { id: 'acc-glsl-adjustments', label: 'GL/SL adjustments', note: 'Controlled exception: a correction that must move a control account by itself', domain: 'accounting', icon: <FiRepeat />, view: 'backoffice', tab: 'GL/SL adjustments', who: 'accountant', keywords: 'gl sl adjustment exception control account difference reconcile variance correction' },
   { id: 'acc-waivers', label: 'Penalty waivers', note: 'Loan payments where less penalty was charged', domain: 'accounting', icon: <FiPercent />, view: 'backoffice', tab: 'Penalty waivers', who: 'bookkeeping', keywords: 'penalty waiver loan' },

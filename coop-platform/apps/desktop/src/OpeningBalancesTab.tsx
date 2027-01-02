@@ -19,14 +19,16 @@ import { LoadingBlock, LoadingRow } from './ui/Loading'
 import { notifyError } from './ui/notices'
 import { useLeaveGuard } from './leaveGuard'
 
-const KIND_WORDS: Record<OpeningKind, string> = { GL: 'Ledger account', SAVINGS: 'Savings', SHARE: 'Share capital', LOAN: 'Loan', TD: 'Time deposit' }
+const KIND_WORDS: Record<OpeningKind, string> = { GL: 'Ledger account', SAVINGS: 'Savings', SHARE: 'Share capital', LOAN: 'Loan', TD: 'Time deposit', AR: 'Receivable' }
 /** Kinds that open their account when the batch is posted. */
-const opens = (k: OpeningKind) => k === 'LOAN' || k === 'TD'
+const opens = (k: OpeningKind) => k === 'LOAN' || k === 'TD' || k === 'AR'
+/** Kinds whose line is a debit: what the member owes. */
+const owed = (k: OpeningKind) => k === 'LOAN' || k === 'AR'
 
 /** A loan's or time deposit's terms in a line of words, for the list of lines. */
 function termsText(l: OpeningLine): string | null {
   const t = l.line
-  if (!t) return null
+  if (!t || l.kind === 'AR') return null
   if (l.kind === 'LOAN') {
     return [LOAN_STATUSES[t.status ?? 11], t.terms != null ? `${t.terms} months to run` : null, t.startDate ? `next due ${t.startDate}` : null,
       t.rate != null ? `${t.rate}% a year` : 'the loan type’s rate', t.originalAmount ? `granted ${money(t.originalAmount)}${t.grantedOn ? ` on ${t.grantedOn}` : ''}` : null]
@@ -58,7 +60,7 @@ export default function OpeningBalancesTab({ branchCode, canEdit }: { branchCode
         loans receivable, time deposits): they come out as the sum of the members, so the members’ accounts and the books agree from the first day. A loan line is what the
         member still owes, with the months still to run and the next due date: posting opens the loan with its remaining schedule. A time deposit line is the
         certificate’s principal with its placement date, term and rate, and the interest it earned up to the opening date: posting opens the certificate, numbered by
-        the system. Prepare a batch, send it for review; another person approves it and a third posts it as one General Journal. Large lists are easiest from a file:
+        the system. A receivable line is what a member still owes the canteen or another store credit. Prepare a batch, send it for review; another person approves it and a third posts it as one General Journal. Large lists are easiest from a file:
         download the template, fill it in, and import it.
       </AboutNote>
       {posted.length > 0 && (
@@ -252,6 +254,7 @@ function toIn(l: Draft): OpeningLineIn {
   if (l.kind === 'LOAN') {
     return { ...base, refNo: null, credit: null, status: l.t.status, rate: num(l.t.rate), terms: num(l.t.terms), startDate: l.t.start || null, originalAmount: num(l.t.granted), grantedOn: l.t.grantedOn || null }
   }
+  if (l.kind === 'AR') return { ...base, refNo: null, credit: null }
   if (l.kind === 'TD') return { ...base, refNo: null, debit: null, rate: num(l.t.rate), terms: num(l.t.terms), startDate: l.t.start || null, accrued: num(l.t.accrued) }
   return { ...base, refNo: l.refNo }
 }
@@ -332,12 +335,12 @@ function Editor({ branchCode, id, detail, onClose, onSaved }: { branchCode: numb
               <TableBody>
                 {lines.map((l, i) => (
                   <Fragment key={i}>
-                  <TableRow sx={opens(l.kind) ? { '& > td': { borderBottom: 0 } } : undefined}>
+                  <TableRow sx={opens(l.kind) && l.kind !== 'AR' ? { '& > td': { borderBottom: 0 } } : undefined}>
                     <TableCell>
                       <TextField select size="small" fullWidth value={l.kind} aria-label={`Kind of line ${i + 1}`}
                         onChange={(e) => {
                           const k = e.target.value as OpeningKind
-                          set(i, { ...blank(k), debit: k === 'GL' || k === 'LOAN' ? l.debit : '', credit: k === 'LOAN' ? '' : l.credit, note: l.note })
+                          set(i, { ...blank(k), debit: k === 'GL' || owed(k) ? l.debit : '', credit: owed(k) ? '' : l.credit, note: l.note })
                         }}>
                         {(Object.keys(KIND_WORDS) as OpeningKind[]).map((k) => <MenuItem key={k} value={k}>{KIND_WORDS[k]}</MenuItem>)}
                       </TextField>
@@ -351,12 +354,12 @@ function Editor({ branchCode, id, detail, onClose, onSaved }: { branchCode: numb
                               onChange={(p, terms) => set(i, { ...p, ...(terms ? { t: { ...l.t, ...terms } } : {}) })} />
                           : <MemberAccount branchCode={branchCode} line={l} onChange={(p) => set(i, p)} />}
                     </TableCell>
-                    <TableCell><TextField size="small" value={l.debit} disabled={l.kind !== 'GL' && l.kind !== 'LOAN'} onChange={(e) => set(i, { debit: e.target.value })} slotProps={{ htmlInput: { 'aria-label': `Debit of line ${i + 1}`, inputMode: 'decimal', style: { textAlign: 'right' } } }} /></TableCell>
-                    <TableCell><TextField size="small" value={l.credit} disabled={l.kind === 'LOAN'} onChange={(e) => set(i, { credit: e.target.value })} slotProps={{ htmlInput: { 'aria-label': `Credit of line ${i + 1}`, inputMode: 'decimal', style: { textAlign: 'right' } } }} /></TableCell>
+                    <TableCell><TextField size="small" value={l.debit} disabled={l.kind !== 'GL' && !owed(l.kind)} onChange={(e) => set(i, { debit: e.target.value })} slotProps={{ htmlInput: { 'aria-label': `Debit of line ${i + 1}`, inputMode: 'decimal', style: { textAlign: 'right' } } }} /></TableCell>
+                    <TableCell><TextField size="small" value={l.credit} disabled={owed(l.kind)} onChange={(e) => set(i, { credit: e.target.value })} slotProps={{ htmlInput: { 'aria-label': `Credit of line ${i + 1}`, inputMode: 'decimal', style: { textAlign: 'right' } } }} /></TableCell>
                     <TableCell><TextField size="small" value={l.note} onChange={(e) => set(i, { note: e.target.value })} slotProps={{ htmlInput: { 'aria-label': `Note of line ${i + 1}`, maxLength: 100 } }} /></TableCell>
                     <TableCell><IconButton size="small" aria-label={`Remove line ${i + 1}`} onClick={() => { setDirty(true); setLines((ls) => ls.filter((_, j) => j !== i)) }}><FiTrash2 /></IconButton></TableCell>
                   </TableRow>
-                  {opens(l.kind) && (
+                  {opens(l.kind) && l.kind !== 'AR' && (
                     <TableRow>
                       <TableCell />
                       <TableCell colSpan={5}><TermsFields line={l} index={i} onChange={(p) => setTerms(i, p)} /></TableCell>
@@ -390,7 +393,7 @@ function Editor({ branchCode, id, detail, onClose, onSaved }: { branchCode: numb
 function OpenedAccount({ line, index, types, onChange }: {
   line: Draft; index: number; types: OpeningType[]; onChange: (patch: Partial<Draft>, terms?: Partial<DraftTerms>) => void
 }) {
-  const what = line.kind === 'LOAN' ? 'Loan type' : 'Time deposit type'
+  const what = line.kind === 'LOAN' ? 'Loan type' : line.kind === 'AR' ? 'Receivable type' : 'Time deposit type'
   const pick = (code: number) => {
     const t = types.find((x) => x.typeCode === code)
     onChange({ typeCode: code }, {

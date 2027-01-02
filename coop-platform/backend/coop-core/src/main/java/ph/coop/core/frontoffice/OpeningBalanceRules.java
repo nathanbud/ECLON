@@ -32,8 +32,10 @@ final class OpeningBalanceRules {
     static final String SHARE = "SHARE";
     static final String LOAN = "LOAN";
     static final String TD = "TD";
-    /** The subsidiary ledger class of each kind of member account: savings 22, share capital 31, loans 12, time deposits 24. */
-    static final Map<String, Integer> CLASS = Map.of(SAVINGS, 22, SHARE, 31, LOAN, 12, TD, 24);
+    /** What a member owes apart from loans, such as the canteen; it opens the member's account like a loan line does, without terms. */
+    static final String RECEIVABLE = "AR";
+    /** The subsidiary ledger class of each kind of member account: savings 22, share capital 31, loans 12, time deposits 24, receivables 13. */
+    static final Map<String, Integer> CLASS = Map.of(SAVINGS, 22, SHARE, 31, LOAN, 12, TD, 24, RECEIVABLE, 13);
     /** Loan statuses (`cts_type`) a loan can be opened with: current, past due, in litigation, restructured. */
     static final Map<Integer, String> LOAN_STATUS = Map.of(11, "current", 12, "past due", 13, "in litigation", 14, "restructured");
     static final int LOAN_CURRENT = 11;
@@ -63,11 +65,11 @@ final class OpeningBalanceRules {
             this(kind, clientId, typeCode, refNo, accountCode, debit, credit, note, null);
         }
 
-        /** A line on a member's account: savings, share capital, a loan or a time deposit. */
+        /** A line on a member's account: savings, share capital, a loan, a time deposit or a receivable. */
         boolean member() { return SAVINGS.equals(kind) || SHARE.equals(kind) || opens(); }
 
-        /** A loan or time deposit line, which opens its account when the batch is posted. */
-        boolean opens() { return LOAN.equals(kind) || TD.equals(kind); }
+        /** A loan, time deposit or receivable line, which opens its account when the batch is posted. */
+        boolean opens() { return LOAN.equals(kind) || TD.equals(kind) || RECEIVABLE.equals(kind); }
 
         /** The time deposit's accrued interest, a second credit on the same certificate; zero for every other line. */
         BigDecimal accrued() { return TD.equals(kind) && terms != null ? amount(terms.accrued()) : BigDecimal.ZERO; }
@@ -117,7 +119,7 @@ final class OpeningBalanceRules {
             Line l = lines.get(i);
             String at = "Line " + (i + 1) + ": ";
             if (l == null || l.kind() == null || !(l.member() || GL.equals(l.kind()))) {
-                out.add(at + "choose a ledger account, or a member's savings, share capital, loan or time deposit.");
+                out.add(at + "choose a ledger account, or a member's savings, share capital, loan, time deposit or receivable.");
                 continue;
             }
             BigDecimal dr = amount(l.debit()), cr = amount(l.credit());
@@ -126,13 +128,17 @@ final class OpeningBalanceRules {
             else if (tooPrecise(dr) || tooPrecise(cr)) out.add(at + "an amount can have at most two decimals.");
             else if (dr.compareTo(MAX_AMOUNT) > 0 || cr.compareTo(MAX_AMOUNT) > 0) out.add(at + "the amount is too large.");
             if (l.opens()) {
-                String what = LOAN.equals(l.kind()) ? "loan" : "time deposit";
+                String what = opensWhat(l.kind());
                 if (l.clientId() == null || l.clientId() <= 0 || l.typeCode() == null) out.add(at + "give the member and the " + what + " type.");
                 if (l.accountCode() != null && !l.accountCode().isBlank()) out.add(at + "a member line takes no ledger account; the system posts it to the account type's control account.");
                 if (l.refNo() != null) out.add(at + "a " + what + " is opened when the batch is posted and gets its number then; leave the account number empty.");
                 if (LOAN.equals(l.kind())) {
                     if (cr.signum() > 0) out.add(at + "a loan's opening balance is a debit: the principal the member still owes.");
                     out.addAll(loanTerms(at, l, dr, date));
+                } else if (RECEIVABLE.equals(l.kind())) {
+                    if (cr.signum() > 0) out.add(at + "a receivable's opening balance is a debit: what the member still owes.");
+                    if (l.clientId() != null && !seenMember.add(l.kind() + "/" + l.clientId() + "/" + l.typeCode()))
+                        out.add(at + "member " + l.clientId() + " already has an earlier line for this receivable. Add the amounts into one line.");
                 } else {
                     if (dr.signum() > 0) out.add(at + "a time deposit's opening balance is a credit: the principal the member placed.");
                     out.addAll(depositTerms(at, l, date));
@@ -162,6 +168,11 @@ final class OpeningBalanceRules {
                 + (gap.signum() > 0 ? "debit" : "credit") + " side. Check the trial balance it comes from; the difference is often a missing equity or members' line.");
         }
         return out;
+    }
+
+    /** What a line that opens its account opens, in words. */
+    static String opensWhat(String kind) {
+        return LOAN.equals(kind) ? "loan" : TD.equals(kind) ? "time deposit" : "receivable";
     }
 
     /** What is wrong with a loan line's terms. */
@@ -304,7 +315,7 @@ final class OpeningBalanceRules {
     // ---- reading a file -----------------------------------------------------------------------------------------
 
     /**
-     * Reads the lines of a CSV or Excel file whose first row names the columns: Kind (GL, Savings, Share capital, Loan or Time deposit), Member (the member number),
+     * Reads the lines of a CSV or Excel file whose first row names the columns: Kind (GL, Savings, Share capital, Loan, Time deposit or Receivable), Member (the member number),
      * Type (the account type's number), Account no (the member account's number, when the member has more than one of that type), Ledger account, Debit, Credit and
      * Note; for a loan also Status, Rate, Term (months still to run), Next due, Amount granted and Granted on; for a time deposit Rate, Term (days), Placed on,
      * Accrued interest and Certificate no (the paper certificate's old number, kept in the note: the system numbers the certificate itself). Names are matched without regard to case, spaces or punctuation. A row that cannot be read is reported with its file
@@ -319,7 +330,7 @@ final class OpeningBalanceRules {
             String at = "File line " + r.line() + ": ";
             String kind = kind(first(v, "kind", "linekind", "for"));
             if (kind == null) {
-                problems.add(at + "say in the Kind column whether the line is GL, Savings, Share capital, Loan or Time deposit.");
+                problems.add(at + "say in the Kind column whether the line is GL, Savings, Share capital, Loan, Time deposit or Receivable.");
                 continue;
             }
             try {
@@ -372,6 +383,7 @@ final class OpeningBalanceRules {
             case "share", "shares", "sharecapital", "sc", "capital" -> SHARE;
             case "loan", "loans", "loanreceivable", "loansreceivable" -> LOAN;
             case "td", "timedeposit", "timedeposits" -> TD;
+            case "ar", "receivable", "receivables", "accountsreceivable", "canteen" -> RECEIVABLE;
             default -> null;
         };
     }

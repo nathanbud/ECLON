@@ -4,6 +4,7 @@ import { SECTION_FEATURE, featureOn, useFeaturesOff } from '../ui/features'
 import { BillingTab, DetailsTab, HistoryTab, MembershipTab, PersonalTab } from './InfoTabs'
 import { BeneficiariesTab } from './Beneficiaries'
 import { KycTab } from './Kyc'
+import { ReceivablesTab } from './Receivables'
 import { ShareCapitalTab } from './ShareCapital'
 import { SavingsTab } from './Savings'
 import { TimeDepositsTab } from './TimeDeposits'
@@ -33,6 +34,7 @@ function TabContent({ tab, m, lk, canImages }: { tab: number; m: Member; lk?: Lo
   if (key === 'billing') return <BillingTab id={m.id} />
   if (key === 'shares') return <ShareCapitalTab id={m.id} />
   if (key === 'savings') return <SavingsTab id={m.id} />
+  if (key === 'receivables') return <ReceivablesTab id={m.id} />
   if (key === 'timedeposits') return <TimeDepositsTab id={m.id} />
   if (key === 'documents') return <DocumentsPanel entityType="MEMBER" entityId={String(m.id.clientId)} />
   if (key === 'loans') return <LoansTab branchCode={m.id.branchCode} clientId={m.id.clientId} />
@@ -148,7 +150,7 @@ export function Profile({ id, lk, canPhoto = false, onNotice, fresh = false, new
     if (want !== null && groups.some((g) => g.tabs.includes(want))) setTab(want)
   }, [id, groups])
 
-  // I, A and O open Member info, Accounts and Other (their first section); C, S, T, L, B and P open an Accounts section directly. Like H and M, they do nothing while typing or with a dialog or menu open.
+  // I, A and O open Member info, Accounts and Other (their first section); C, S, T, L, R, B and P open an Accounts section directly. Like H and M, they do nothing while typing or with a dialog or menu open.
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const g = groupForKey(e, groups)
@@ -189,7 +191,7 @@ export function Profile({ id, lk, canPhoto = false, onNotice, fresh = false, new
             <SideScroll>{nav}</SideScroll>
           </SideFrame>
         )
-        : <ProfileHeader m={m} lk={lk} canPhoto={canPhoto} onNotice={onNotice}>{nav}</ProfileHeader>}
+        : <ProfileHeader m={m} lk={lk} canPhoto={canPhoto} onNotice={onNotice} onReceivables={() => setTab(TABS.indexOf('Receivables'))}>{nav}</ProfileHeader>}
 
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minHeight: 0, minWidth: 0 }}>
         {fresh ? newHeader : <ProfileStrip m={m} lk={lk} title={TABS[tab]} group={groups[group].label} />}

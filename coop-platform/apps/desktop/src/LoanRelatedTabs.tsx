@@ -7,6 +7,7 @@ import { getCoMakerAccounts, getLoans, getMember, getSavings, getShares, getTime
 import { displayName, memberNo, statusOf } from './clients'
 import { money } from './FoTransactionForm'
 import MoneyField from './MoneyField'
+import { useReceivables } from './profile/Receivables'
 import { Loading } from './ui/Loading'
 import { SURFACE_RADIUS } from './theme'
 import { featureOn, useFeaturesOff } from './ui/features'
@@ -58,8 +59,21 @@ function HoldsTab({ branchCode, clientId }: { branchCode: number; clientId: numb
   )
 }
 
-/** The member's other loans with a balance, so the clerk sees what they already owe. */
+/** The member's other loans with a balance and what they owe apart from loans (the canteen), so the clerk sees what they already owe. */
 function ExistingLoansTab({ branchCode, clientId }: { branchCode: number; clientId: number }) {
+  return <><OtherDebt branchCode={branchCode} clientId={clientId} /><ExistingLoans branchCode={branchCode} clientId={clientId} /></>
+}
+
+function OtherDebt({ branchCode, clientId }: { branchCode: number; clientId: number }) {
+  const { data, error } = useReceivables({ branchCode, clientId })
+  // said, not hidden: a clerk who sees nothing here would read it as nothing owed
+  if (error) return <Alert severity="info" sx={{ mb: 1 }}>What this member owes apart from loans could not be read: {(error as Error).message}</Alert>
+  const owing = (data?.accounts ?? []).filter((a) => a.balance > 0)
+  if (owing.length === 0) return null
+  return <Typography sx={{ mb: 1, ...num }}>Also owes {owing.map((a, i) => <span key={`${a.typeCode}-${a.refNo}`}>{i > 0 && ', '}<strong>{money(a.balance)}</strong> on {a.type ?? `type ${a.typeCode}`}</span>)}</Typography>
+}
+
+function ExistingLoans({ branchCode, clientId }: { branchCode: number; clientId: number }) {
   const { data, error, isLoading } = useQuery({ queryKey: ['member-loans', branchCode, clientId, false], queryFn: () => getLoans(branchCode, clientId, false), staleTime: 60_000 })
   if (isLoading) return <Loading what="the collateral" />
   if (error) return <Alert severity="info">{(error as Error).message}</Alert>

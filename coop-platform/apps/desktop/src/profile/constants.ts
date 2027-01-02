@@ -3,12 +3,12 @@ import { type Member } from '../api'
 
 export const TABS = [
   'Membership', 'Personal', 'Business / Employment', 'Education', 'Contacts & IDs', 'Spouse Info', 'Beneficiaries', 'Groups',
-  'History', 'Pledges / Insurances', 'Others', 'Billing', 'Share Capital', 'Savings', 'Time Deposits', 'Loans', 'Documents', 'KYC',
+  'History', 'Pledges / Insurances', 'Others', 'Billing', 'Share Capital', 'Savings', 'Time Deposits', 'Loans', 'Receivables', 'Documents', 'KYC',
 ]
 
 /** The two main tabs and the sub-tabs under each; anything not named in Info or Accounts is under Other so nothing is lost. */
 const INFO_TABS = ['Membership', 'Personal', 'Business / Employment', 'Education', 'Contacts & IDs', 'KYC', 'Spouse Info', 'Beneficiaries']
-const ACCOUNT_TABS = ['Share Capital', 'Savings', 'Time Deposits', 'Loans', 'Billing', 'Pledges / Insurances']
+const ACCOUNT_TABS = ['Share Capital', 'Savings', 'Time Deposits', 'Loans', 'Receivables', 'Billing', 'Pledges / Insurances']
 export const FRESH_GROUPS: { label: string; tabs: number[] }[] = [
   // A member who is not registered yet has no beneficiaries to list.
   { label: 'Info', tabs: INFO_TABS.filter((n) => n !== 'Beneficiaries' && n !== 'KYC').map((n) => TABS.indexOf(n)) },
@@ -31,11 +31,11 @@ export const GROUPS: { label: string; tabs: number[] }[] = [
 export const GROUP_KEYS: Record<string, string> = { Info: 'I', Accounts: 'A', Other: 'O' }
 
 /**
- * The key that opens each Accounts section directly, by the section's name: C Share Capital, S Savings, T Time Deposits, L Loans, B Billing, P Pledges / Insurances.
+ * The key that opens each Accounts section directly, by the section's name: C Share Capital, S Savings, T Time Deposits, L Loans, R Receivables, B Billing, P Pledges / Insurances.
  * None may repeat a group key (I, A, O) or the app's own H and M.
  */
 export const SECTION_KEYS: Record<string, string> = {
-  'Share Capital': 'C', Savings: 'S', 'Time Deposits': 'T', Loans: 'L', Billing: 'B', 'Pledges / Insurances': 'P',
+  'Share Capital': 'C', Savings: 'S', 'Time Deposits': 'T', Loans: 'L', Receivables: 'R', Billing: 'B', 'Pledges / Insurances': 'P',
 }
 
 type KeyPress = { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean }
@@ -60,4 +60,4 @@ export function sectionForKey(e: KeyPress, groups: { tabs: number[] }[]): number
 // ---- the other tabs -----------------------------------------------------------------------------------------------
 
 // Same order as TABS. A key names a tab of the details endpoint; the rest have their own content.
-export const TAB_KEYS = ['membership', 'personal', 'business', 'education', 'contacts', 'spouse', 'beneficiaries', 'groups', 'history', 'pledges', 'others', 'billing', 'shares', 'savings', 'timedeposits', 'loans', 'documents', 'kyc']
+export const TAB_KEYS = ['membership', 'personal', 'business', 'education', 'contacts', 'spouse', 'beneficiaries', 'groups', 'history', 'pledges', 'others', 'billing', 'shares', 'savings', 'timedeposits', 'loans', 'receivables', 'documents', 'kyc']

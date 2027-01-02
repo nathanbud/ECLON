@@ -30,6 +30,8 @@ const formOf = (f: Fields, reason: string): AccountTypeForm => ({
   name: f.name.trim(), fullName: '', priority: number(f.priority), interestRate: number(f.interestRate), minBalance: number(f.minBalance), maxBalance: number(f.maxBalance),
   dormantAfterMonths: number(f.dormantAfterMonths), disabled: f.disabled, reason,
 })
+/** The class of what members owe apart from loans, such as the canteen. */
+const RECEIVABLES = 13
 const NUMERIC = ['priority', 'interestRate', 'minBalance', 'maxBalance', 'dormantAfterMonths'] as const
 const same = (a: Fields, b: Fields) =>
   a.name.trim() === b.name.trim() && a.disabled === b.disabled && NUMERIC.every((k) => number(a[k]) === number(b[k]))
@@ -191,7 +193,7 @@ function TypeFields({ cls, f, set, disabled, oneColumn = false, withoutName = fa
         <Hinted tip={help.minBalance}><TextField fullWidth={oneColumn || withoutName} label="Minimum balance" value={f.minBalance} disabled={disabled} onChange={(e) => set({ minBalance: amount(e.target.value) })} slotProps={{ htmlInput: { inputMode: 'decimal' } }} /></Hinted>
       )}
       {cls.fields.includes('maxBalance') && (
-        <Hinted tip="The most an account may hold; a deposit that would go over it is refused. Empty for no limit."><TextField fullWidth={oneColumn || withoutName} label="Maximum balance" value={f.maxBalance} disabled={disabled} onChange={(e) => set({ maxBalance: amount(e.target.value) })} slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+        <Hinted tip={cls.id === RECEIVABLES ? 'The most a member may owe. A charge over it is pointed out to the person who approves it, not refused. Empty for no limit.' : 'The most an account may hold; a deposit that would go over it is refused. Empty for no limit.'}><TextField fullWidth={oneColumn || withoutName} label={cls.id === RECEIVABLES ? 'Credit limit' : 'Maximum balance'} value={f.maxBalance} disabled={disabled} onChange={(e) => set({ maxBalance: amount(e.target.value) })} slotProps={{ htmlInput: { inputMode: 'decimal' } }}
           /></Hinted>
       )}
       {cls.fields.includes('dormantAfterMonths') && (
@@ -349,7 +351,7 @@ function summary(cls: AccountTypeClass, was: Fields, now: Fields): string {
   if (cls.fields.includes('interestRate') && number(was.interestRate) !== number(now.interestRate)) parts.push(`interest rate from ${was.interestRate || 'none'} to ${now.interestRate || 'none'} percent`)
   const amount = (v: string, none: string) => (v ? money(Number(v)) : none)
   if (cls.fields.includes('minBalance') && number(was.minBalance) !== number(now.minBalance)) parts.push(`minimum balance from ${amount(was.minBalance, 'none')} to ${amount(now.minBalance, 'none')}`)
-  if (cls.fields.includes('maxBalance') && number(was.maxBalance) !== number(now.maxBalance)) parts.push(`maximum balance from ${amount(was.maxBalance, 'no limit')} to ${amount(now.maxBalance, 'no limit')}`)
+  if (cls.fields.includes('maxBalance') && number(was.maxBalance) !== number(now.maxBalance)) parts.push(`${cls.id === RECEIVABLES ? 'credit limit' : 'maximum balance'} from ${amount(was.maxBalance, 'no limit')} to ${amount(now.maxBalance, 'no limit')}`)
   if (cls.fields.includes('dormantAfterMonths') && number(was.dormantAfterMonths) !== number(now.dormantAfterMonths)) parts.push(`dormant after ${was.dormantAfterMonths || 'never'} to ${now.dormantAfterMonths ? `${now.dormantAfterMonths} months` : 'never'}`)
   if (was.disabled !== now.disabled) parts.push(now.disabled ? 'switched off' : 'switched on')
   return parts.length ? `Changing: ${parts.join('; ')}.` : 'Nothing has changed.'

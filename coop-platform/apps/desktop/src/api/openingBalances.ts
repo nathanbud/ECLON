@@ -5,9 +5,10 @@ import { saveDownload } from '../ui/download'
 export type OpeningStatus = 'DRAFT' | 'FOR_REVIEW' | 'APPROVED' | 'POSTED' | 'CANCELLED'
 /**
  * GL is a general ledger account; SAVINGS and SHARE are a member's savings or share capital account, posted to its type's control account; LOAN and TD are a
- * member's loan still being paid and time deposit still running, opened with their terms when the batch is posted.
+ * member's loan still being paid and time deposit still running, opened with their terms when the batch is posted; AR is what a member owes apart from
+ * loans, such as the canteen, whose account opens the same way without terms.
  */
-export type OpeningKind = 'GL' | 'SAVINGS' | 'SHARE' | 'LOAN' | 'TD'
+export type OpeningKind = 'GL' | 'SAVINGS' | 'SHARE' | 'LOAN' | 'TD' | 'AR'
 /** Loan statuses a loan can be opened with (cts_type). */
 export const LOAN_STATUSES: Record<number, string> = { 11: 'Current', 12: 'Past due', 13: 'In litigation', 14: 'Restructured' }
 
@@ -29,7 +30,7 @@ export interface OpeningLineIn {
   status?: number | null; rate?: number | null; terms?: number | null; startDate?: string | null; originalAmount?: number | null; grantedOn?: string | null; accrued?: number | null
 }
 /** A loan or time deposit type a line can open, with the rate (and for a loan the term in months and payment mode) the screen fills in. */
-export interface OpeningType { kind: 'LOAN' | 'TD'; typeCode: number; name: string | null; rate: number | null; termMonths: number | null; paymentMode: string | null }
+export interface OpeningType { kind: 'LOAN' | 'TD' | 'AR'; typeCode: number; name: string | null; rate: number | null; termMonths: number | null; paymentMode: string | null }
 export interface OpeningBatchIn { branchCode: number; openingDate: string; description: string; lines: OpeningLineIn[] }
 export interface OpeningImport { lines: OpeningLineIn[]; problems: string[] }
 
@@ -61,6 +62,7 @@ export const OPENING_TEMPLATE = [
   'Share capital,1,1,,,,10000.00,,,,,,,,,,',
   'Loan,1,10,,,30000.00,,Balance per loan ledger,Current,12,12,2027-01-15,50000.00,2026-01-15,,,',
   'Time deposit,1,2,,,,100000.00,,,5,360,,,,2026-10-01,1250.00,0457',
+  'Receivable,1,1,,,850.00,,Canteen per notebook,,,,,,,,,',
 ].join('\r\n') + '\r\n'
 
 export async function downloadOpeningTemplate(): Promise<void> {

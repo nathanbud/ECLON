@@ -23,7 +23,7 @@ class AccountTypeRulesTest {
         assertEquals(List.of("interestRate", "minBalance", "maxBalance", "dormantAfterMonths"), AccountTypeRules.fields(22));
         assertEquals(List.of("minBalance"), AccountTypeRules.fields(24));
         assertEquals(List.of("minBalance"), AccountTypeRules.fields(31));
-        assertTrue(AccountTypeRules.fields(13).isEmpty());
+        assertEquals(List.of("maxBalance"), AccountTypeRules.fields(13)); // the credit limit
         assertTrue(AccountTypeRules.fields(26).isEmpty());
     }
 

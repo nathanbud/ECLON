@@ -27,10 +27,12 @@ class OpeningAccounts {
 
     private final JdbcTemplate jdbc;
     private final MemberLedgerPoster poster;
+    private final ReceivableAccounts receivables;
 
-    OpeningAccounts(JdbcTemplate jdbc, MemberLedgerPoster poster) {
+    OpeningAccounts(JdbcTemplate jdbc, MemberLedgerPoster poster, ReceivableAccounts receivables) {
         this.jdbc = jdbc;
         this.poster = poster;
+        this.receivables = receivables;
     }
 
     /**
@@ -39,7 +41,7 @@ class OpeningAccounts {
      * or the type cannot be found at all.
      */
     Found check(int branch, Line l, LocalDate opening, String at, List<String> out) {
-        String what = OpeningBalanceRules.LOAN.equals(l.kind()) ? "loan" : "time deposit";
+        String what = OpeningBalanceRules.opensWhat(l.kind());
         MemberLedgerPoster.Client client;
         try {
             client = poster.client(branch, l.clientId());
@@ -57,7 +59,7 @@ class OpeningAccounts {
         String typeName = text(type.get("SLTypeM_DESC"), what);
         if (num(type.get("SLTypeIsDisabled")) != 0) out.add(at + typeName + " (type " + l.typeCode() + ") is switched off. Switch it on in Settings > Products, or use another type.");
         Terms t = l.terms();
-        int status = slc == 12 ? (t != null && t.status() != null ? t.status() : OpeningBalanceRules.LOAN_CURRENT) : OpeningBalanceRules.TD_ACTIVE;
+        int status = slc == 12 ? (t != null && t.status() != null ? t.status() : OpeningBalanceRules.LOAN_CURRENT) : slc == 13 ? ReceivableRules.CURRENT : OpeningBalanceRules.TD_ACTIVE;
         String control = control(branch, slc, l.typeCode(), 11, status, at, out);
         String accrual = null;
         if (slc == 12) {
@@ -69,6 +71,10 @@ class OpeningAccounts {
                     out.add(at + typeName + ": " + e.getMessage());
                 }
             }
+        } else if (slc == 13) {
+            if (!receivables.setUp()) out.add(at + ph.coop.core.connection.DatabaseChanges.notSetUp("members' receivables"));
+            else if (receivables.find(branch, l.clientId(), l.typeCode()) != null) out.add(at + client.name() + " already has a " + typeName
+                + " account, and an opening balance is an account's first entry. Take the line out, and correct the account with a debit/credit memo instead.");
         } else {
             if (l.accrued().signum() > 0) accrual = control(branch, slc, l.typeCode(), OpeningBalanceRules.ACCRUED_EVENT, OpeningBalanceRules.ACCRUED_STATUS, at, out);
         }
@@ -86,7 +92,7 @@ class OpeningAccounts {
         }
         Map<String, Object> type = type(branch, slc, l.typeCode());
         Terms t = l.terms();
-        int status = slc == 12 ? (t != null && t.status() != null ? t.status() : OpeningBalanceRules.LOAN_CURRENT) : OpeningBalanceRules.TD_ACTIVE;
+        int status = slc == 12 ? (t != null && t.status() != null ? t.status() : OpeningBalanceRules.LOAN_CURRENT) : slc == 13 ? ReceivableRules.CURRENT : OpeningBalanceRules.TD_ACTIVE;
         return new Found(name, type == null ? null : text(type.get("SLTypeM_DESC"), null), status, quietControl(branch, slc, l.typeCode(), 11, status),
             l.accrued().signum() > 0 ? quietControl(branch, slc, l.typeCode(), OpeningBalanceRules.ACCRUED_EVENT, OpeningBalanceRules.ACCRUED_STATUS) : null);
     }
@@ -101,6 +107,7 @@ class OpeningAccounts {
         if (d == null) throw new IllegalStateException("type " + slc + "/" + l.typeCode() + " vanished while posting");
         Terms t = l.terms();
         int ref;
+        if (slc == 13) return receivables.findOrOpen(branch, l.clientId(), l.typeCode(), opening);
         if (slc == 12) {
             List<Integer> top = jdbc.queryForList("SELECT LoanREF_NO FROM loan WHERE LoanBR_CODE = ? AND LoanSLC_CODE = 12 AND LoanSLT_CODE = ? ORDER BY LoanREF_NO DESC LIMIT 1 FOR UPDATE",
                 Integer.class, branch, l.typeCode());
@@ -169,7 +176,7 @@ class OpeningAccounts {
         try {
             return poster.glAccount(branch, slc, type, event, status);
         } catch (ResponseStatusException e) {
-            String which = event == OpeningBalanceRules.ACCRUED_EVENT ? "its accrued interest" : slc == 12 ? "a " + OpeningBalanceRules.LOAN_STATUS.getOrDefault(status, "") + " loan" : "an active certificate";
+            String which = event == OpeningBalanceRules.ACCRUED_EVENT ? "its accrued interest" : slc == 12 ? "a " + OpeningBalanceRules.LOAN_STATUS.getOrDefault(status, "") + " loan" : slc == 13 ? "a current balance" : "an active certificate";
             out.add(at + "account type " + slc + "/" + type + " has no chart account for " + which + ". An administrator links it in Settings > Products (the account type's ledger links), then check again.");
             return null;
         }

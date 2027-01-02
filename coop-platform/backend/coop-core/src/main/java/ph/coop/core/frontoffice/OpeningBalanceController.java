@@ -191,14 +191,14 @@ class OpeningBalanceController {
     /** A loan or time deposit type a line can open, with what the screen fills in from it: the yearly rate and, for a loan, its term in months and payment mode. */
     record OpeningType(String kind, int typeCode, String name, BigDecimal rate, Integer termMonths, String paymentMode) {}
 
-    /** The loan and time deposit types that are switched on, for choosing on a loan or time deposit line. */
+    /** The loan, time deposit and receivable types that are switched on, for choosing on a line that opens its account. */
     @GetMapping("/types")
     @PreAuthorize("hasAnyRole('ACCOUNTANT','ADMIN','AUDITOR','BOOKKEEPER')")
     List<OpeningType> types(@RequestParam int branchCode) {
         return jdbc.query("""
                 SELECT t.SLTypeSLC_CODE, t.SLTypeSLT_CODE, t.SLTypeM_DESC, t.SLTypeINT_RATE, t.SLTypeTERMS, t.SLTypeTERM_PERD, p.PaymentModeDesc
                 FROM sltype t LEFT JOIN paymentmode p ON p.PaymentModeID = t.SLTypePPMT_MODE
-                WHERE t.SLTypeBR_CODE = ? AND t.SLTypeSLC_CODE IN (12, 24) AND COALESCE(t.SLTypeIsDisabled, 0) = 0
+                WHERE t.SLTypeBR_CODE = ? AND t.SLTypeSLC_CODE IN (12, 13, 24) AND COALESCE(t.SLTypeIsDisabled, 0) = 0
                 ORDER BY t.SLTypeSLC_CODE, t.SLTypeSLT_CODE
                 """, (rs, i) -> {
                 boolean loan = rs.getInt(1) == 12;
@@ -206,7 +206,7 @@ class OpeningBalanceController {
                 Integer months = !loan || rs.wasNull() || terms <= 0 ? null : rs.getInt(6) == 7 ? terms * 12 : terms;
                 String name = rs.getString(3);
                 String mode = rs.getString(7);
-                return new OpeningType(loan ? OpeningBalanceRules.LOAN : OpeningBalanceRules.TD, rs.getInt(2), name == null ? null : name.trim(), rs.getBigDecimal(4), months,
+                return new OpeningType(loan ? OpeningBalanceRules.LOAN : rs.getInt(1) == 13 ? OpeningBalanceRules.RECEIVABLE : OpeningBalanceRules.TD, rs.getInt(2), name == null ? null : name.trim(), rs.getBigDecimal(4), months,
                     loan && mode != null ? mode.trim() : null);
             }, branchCode);
     }
@@ -341,7 +341,7 @@ class OpeningBalanceController {
                         new Voucher.Member(l.clientId(), slc, l.typeCode(), ref, OpeningBalanceRules.ACCRUED_EVENT, OpeningBalanceRules.ACCRUED_STATUS)));
                 }
                 if (slc == 12) loans++;
-                else deposits++;
+                else if (slc == 24) deposits++;
             } else if (l.member()) {
                 Found f = c.found().get(i);
                 int slc = OpeningBalanceRules.CLASS.get(l.kind());
@@ -389,7 +389,7 @@ class OpeningBalanceController {
         for (int i = 0; i < raw.size(); i++) {
             LineIn l = raw.get(i);
             String kind = OpeningBalanceRules.kind(l == null ? null : l.kind());
-            if (kind == null) throw bad("Line " + (i + 1) + " does not say whether it is a ledger account, savings, share capital, a loan or a time deposit. Choose one, then save again. Nothing was saved.");
+            if (kind == null) throw bad("Line " + (i + 1) + " does not say whether it is a ledger account, savings, share capital, a loan, a time deposit or a receivable. Choose one, then save again. Nothing was saved.");
             String account = l.accountCode() == null || l.accountCode().isBlank() ? null : l.accountCode().trim();
             String note = l.note() == null || l.note().isBlank() ? null : l.note().trim();
             if (note != null && note.length() > 100) note = note.substring(0, 100);

@@ -29,10 +29,11 @@ import ph.coop.core.accounting.ledger.RequestKeys;
 @Component
 class MemberLedgerPoster {
 
-    /** The account master table of a class: share capital (31) in sc, savings (22) in sd. */
+    /** The account master table of a class: share capital (31) in sc, savings (22) in sd, receivables such as the canteen (13) in ar. */
     record Master(String table, String prefix, int slc) {
         static final Master SHARE_CAPITAL = new Master("sc", "SC", 31);
         static final Master SAVINGS = new Master("sd", "SD", 22);
+        static final Master RECEIVABLE = new Master("ar", "AR", 13);
     }
 
     /**
@@ -94,21 +95,23 @@ class MemberLedgerPoster {
         return rows.get(0);
     }
 
+    /** One account of a member. The balance is the member's money in it (share capital, savings) or what the member owes on it (a receivable). */
     Account account(Master m, int branch, int clientId, int typeCode, int refNo) {
         String p = m.prefix();
+        boolean owes = m.slc() == 13; // a debit account; ar has no minimum balance and no second number
         // share capital carries its own limit on the account; a savings account takes the limit of its type (Settings > Products)
         String maxCol = m.slc() == 31 ? "s.SCMAX_BAL" : m.slc() == 22 ? "t.SLTypeMAXBAL" : "NULL";
         // savings and share capital both carry holds (a co-maker's agreed amount sits on share capital)
         String uncleared = m.slc() == 22 ? " + " + ChequeRules.unclearedSql("s") : "";
         String holds = "((SELECT COALESCE(SUM(h.HHELD_AMT), 0) FROM hold h WHERE h.HBR_CODE = s." + p + "BR_CODE AND h.ClientID" + "H = s.ClientID" + p + " AND h.HSLC_CODE = s." + p + "SLC_CODE AND h.HSLT_CODE = s." + p + "SLT_CODE AND h.HREF_NO = s." + p + "REF_NO)" + uncleared + ")";
-        List<Account> found = jdbc.query("SELECT s." + p + "STATUS, s." + p + "MIN_BAL, " + maxCol + ", t.SLTypeM_DESC, s." + p + "REF_NOX, "
-            + "(SELECT COALESCE(-SUM(d.AMT), 0) FROM sldtl d WHERE d.SL_BRCODE = s." + p + "BR_CODE AND d.SL_CLIENTID = s.ClientID" + p + " AND d.SLC_CODE = s." + p + "SLC_CODE"
+        List<Account> found = jdbc.query("SELECT s." + p + "STATUS, " + (owes ? "NULL" : "s." + p + "MIN_BAL") + ", " + maxCol + ", t.SLTypeM_DESC, " + (owes ? "NULL" : "s." + p + "REF_NOX") + ", "
+            + "(SELECT COALESCE(" + (owes ? "" : "-") + "SUM(d.AMT), 0) FROM sldtl d WHERE d.SL_BRCODE = s." + p + "BR_CODE AND d.SL_CLIENTID = s.ClientID" + p + " AND d.SLC_CODE = s." + p + "SLC_CODE"
             + " AND d.SLT_CODE = s." + p + "SLT_CODE AND d.REF_NO = s." + p + "REF_NO AND d.SLE_CODE = 11), " + holds
             + " FROM " + m.table() + " s LEFT JOIN sltype t ON t.SLTypeBR_CODE = s." + p + "BR_CODE AND t.SLTypeSLC_CODE = s." + p + "SLC_CODE AND t.SLTypeSLT_CODE = s." + p + "SLT_CODE"
             + " WHERE s." + p + "BR_CODE = ? AND s.ClientID" + p + " = ? AND s." + p + "SLC_CODE = ? AND s." + p + "SLT_CODE = ? AND s." + p + "REF_NO = ?",
-            (rs, i) -> new Account(rs.getInt(1), rs.getBigDecimal(2), rs.getBigDecimal(3), rs.getString(4), rs.getString(5), rs.getBigDecimal(6), rs.getBigDecimal(7)),
+            (rs, i) -> new Account(rs.getInt(1), rs.getBigDecimal(2), rs.getBigDecimal(3), rs.getString(4), owes ? String.valueOf(refNo) : rs.getString(5), rs.getBigDecimal(6), rs.getBigDecimal(7)),
             branch, clientId, m.slc(), typeCode, refNo);
-        if (found.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That member has no such " + (m.slc() == 31 ? "share capital" : "savings") + " account.");
+        if (found.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That member has no such " + (m.slc() == 31 ? "share capital" : owes ? "receivable" : "savings") + " account.");
         return found.get(0);
     }
 

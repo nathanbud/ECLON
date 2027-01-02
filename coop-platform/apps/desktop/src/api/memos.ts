@@ -1,8 +1,8 @@
 import { getJson, send } from './http'
 
 export type MemoStatus = 'DRAFT' | 'FOR_REVIEW' | 'APPROVED' | 'POSTED' | 'CANCELLED'
-/** SAVINGS and SHARE are on a member's account; LEDGER is on a general ledger account. */
-export type MemoKind = 'SAVINGS' | 'SHARE' | 'LEDGER'
+/** SAVINGS, SHARE and AR (what the member owes apart from loans, such as the canteen) are on a member's account; LEDGER is on a general ledger account. */
+export type MemoKind = 'SAVINGS' | 'SHARE' | 'AR' | 'LEDGER'
 
 export interface MemoSummary {
   id: number; branchCode: number; reference: string; memoDate: string; description: string; status: MemoStatus; createdBy: string; approvedBy: string | null; postedBy: string | null
@@ -14,7 +14,7 @@ export interface MemoLine {
 }
 export interface MemoDetail { summary: MemoSummary; lines: MemoLine[]; cancelReason: string | null }
 export interface MemoLineIn { kind: MemoKind; clientId: number | null; typeCode: number | null; refNo: number | null; accountCode: string | null; debit: number; credit: number; note: string | null }
-export interface MemoAccount { kind: 'SAVINGS' | 'SHARE'; typeCode: number; type: string | null; refNo: number; refText: string | null; status: number; balance: number }
+export interface MemoAccount { kind: 'SAVINGS' | 'SHARE' | 'AR'; typeCode: number; type: string | null; refNo: number; refText: string | null; status: number; balance: number }
 export interface MemoAccounts { clientId: number; clientName: string; clientStatus: number; accounts: MemoAccount[] }
 
 export const listMemos = (branchCode: number, status?: MemoStatus) => getJson<MemoSummary[]>(`/api/memos?branchCode=${branchCode}${status ? `&status=${status}` : ''}`)

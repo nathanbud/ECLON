@@ -62,7 +62,7 @@ const FALLBACK: BackOfficeType[] = [
   { id: 2, name: 'Debit/Credit Memo', code: 'DCM', entries: 0, lastUsed: null, entry: 'DCM', madeElsewhere: null },
 ]
 const LABEL: Record<TypeId, string> = { GJ: 'general journal', DCM: 'debit/credit memo', WAIVER: 'penalty waiver', LOAN_ADJ: 'loan adjustment', GLSL_ADJ: 'GL/SL adjustment' }
-const KINDS: [MemoKind, string][] = [['LEDGER', 'Ledger account'], ['SAVINGS', 'Member savings'], ['SHARE', 'Member share capital']]
+const KINDS: [MemoKind, string][] = [['LEDGER', 'Ledger account'], ['SAVINGS', 'Member savings'], ['SHARE', 'Member share capital'], ['AR', 'Member receivable']]
 const today = () => new Date().toLocaleDateString('en-CA')
 const hashIcon = <InputAdornment position="start" sx={{ color: 'text.secondary' }}><FiHash aria-hidden /></InputAdornment>
 const dateText = (d: string) => fmtDate(d) ?? d
@@ -88,7 +88,7 @@ const detailOf = async (type: TypeId, id: number): Promise<{ lines: ShownLine[];
   const d = await getMemo(id)
   return {
     lines: d.lines.map((l) => ({
-      account: l.kind === 'LEDGER' ? l.accountCode ?? '' : `${l.type ?? (l.kind === 'SHARE' ? 'Share capital' : 'Savings')} ${l.refText ?? l.refNo ?? ''}`,
+      account: l.kind === 'LEDGER' ? l.accountCode ?? '' : `${l.type ?? (l.kind === 'SHARE' ? 'Share capital' : l.kind === 'AR' ? 'Receivable' : 'Savings')} ${l.refText ?? l.refNo ?? ''}`,
       title: l.kind === 'LEDGER' ? l.accountTitle : null, clientId: l.clientId, clientName: l.clientName, debit: l.debit, credit: l.credit,
     })),
     cancelReason: d.cancelReason,
@@ -371,7 +371,7 @@ function NewEntry({ type, branchCode, onDirty, onSaved, onCancel }: { type: Type
         {minimal
           ? <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center', px: 1.5, pt: 1.25, pb: 0.5 }}>
               <Typography variant="subtitle2" component="h3">{memo ? 'GL/SL Entries' : 'GL Entries'}</Typography>
-              {memo && <InfoTip label="About GL/SL entries">On a member’s account a debit takes money out and a credit puts it in.</InfoTip>}
+              {memo && <InfoTip label="About GL/SL entries">On a member’s savings or share capital a debit takes money out and a credit puts it in. On a receivable, such as the canteen, a debit adds to what the member owes and a credit takes from it.</InfoTip>}
             </Stack>
           : <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', p: 1.5 }}>
               <IconTile icon={<FiList />} size={32} />

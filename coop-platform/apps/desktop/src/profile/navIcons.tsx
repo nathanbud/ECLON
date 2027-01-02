@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import {
-  FiBriefcase, FiClipboard, FiClock, FiCreditCard, FiFileText, FiHeart, FiHome, FiLayers, FiList, FiPhone, FiShield, FiTrendingUp, FiUserCheck, FiUser, FiUsers, FiBook, FiDatabase,
+  FiBriefcase, FiClipboard, FiClock, FiCreditCard, FiFileText, FiHeart, FiHome, FiLayers, FiList, FiPhone, FiShield, FiShoppingBag, FiTrendingUp, FiUserCheck, FiUser, FiUsers, FiBook, FiDatabase,
 } from 'react-icons/fi'
 import { CoinIcon } from '../ui/moneyIcons'
 
@@ -22,6 +22,7 @@ const ICONS: Record<string, ReactElement> = {
   savings: <CoinIcon />,
   timedeposits: <FiTrendingUp />,
   loans: <FiCreditCard />,
+  receivables: <FiShoppingBag />,
   documents: <FiFileText />,
   kyc: <FiUserCheck />,
 }

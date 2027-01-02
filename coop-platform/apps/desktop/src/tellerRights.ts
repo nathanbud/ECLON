@@ -8,7 +8,7 @@ export const VOUCHER_PAYOUT = 24
 
 /** What the teller does, in their words, and the type it is posted as. */
 export const TELLER_ACTIONS: { code: number; what: string }[] = [
-  { code: CASH_RECEIPT, what: 'take deposits and payments (savings, share capital, loans, time deposits)' },
+  { code: CASH_RECEIPT, what: 'take deposits and payments (savings, share capital, loans, time deposits, receivables)' },
   { code: SAVINGS_WITHDRAWAL, what: 'pay savings withdrawals' },
   { code: CASH_VOUCHER, what: 'pay share capital withdrawals and matured time deposits' },
   { code: VOUCHER_PAYOUT, what: 'pay out vouchers payable' },
@@ -51,7 +51,7 @@ export function missingTellerRights(setup: FoSetup | undefined) {
 }
 
 /** The type a teller form posts as. */
-export function tellerCode(kind: 'savings' | 'share' | 'loan', mode: 'deposit' | 'withdraw' | 'payment'): number {
+export function tellerCode(kind: 'savings' | 'share' | 'loan' | 'receivable', mode: 'deposit' | 'withdraw' | 'payment'): number {
   if (mode !== 'withdraw') return CASH_RECEIPT
   return kind === 'savings' ? SAVINGS_WITHDRAWAL : CASH_VOUCHER
 }

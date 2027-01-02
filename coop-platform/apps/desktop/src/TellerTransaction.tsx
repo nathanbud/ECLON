@@ -6,7 +6,7 @@ import { FiCheckCircle, FiRepeat } from 'react-icons/fi'
 import { IconChip } from './appleUi'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
-import { checkLoanPayment, getFoSetup, getLoans, getSavings, getShares, type LoanItem, type SavingsAccount, type ShareAccount } from './api'
+import { checkLoanPayment, getFoSetup, getLoans, getSavings, getShares, type LoanItem, type SavingsAccount, type ReceivableAccount, type ShareAccount } from './api'
 import { loanDue, loanQuickAmounts } from './tellerLoanDue'
 import { fmtDate } from './profile/format'
 import type { Id } from './clients'
@@ -14,22 +14,24 @@ import { glass } from './glass'
 import { LoanPaymentDialog } from './LoansTab'
 import MoneyField from './MoneyField'
 import { SavingsCashDialog } from './profile/Savings'
+import { ReceivablePaymentDialog, useReceivables } from './profile/Receivables'
 import { SharePaymentDialog, ShareWithdrawalDialog } from './profile/ShareCapital'
 import { money } from './ui/format'
 
-export type TellerKind = 'savings' | 'share' | 'loan'
+export type TellerKind = 'savings' | 'share' | 'loan' | 'receivable'
 export type TellerMode = 'deposit' | 'withdraw' | 'payment'
 export interface TellerPreset { kind: TellerKind; mode: TellerMode; seq: number }
 /** Which accounts the panel offers: one kind (chosen under Go to account), time deposits (posted in their own section), or all. */
 export type TellerOnly = TellerKind | 'td' | null
 
-const KIND_NAMES: Record<TellerKind | 'td', string> = { savings: 'Savings accounts', share: 'Share capital accounts', loan: 'Loans', td: 'Time deposits' }
-const NONE_OF_KIND: Record<TellerKind, string> = { savings: 'This member has no active savings account.', share: 'This member has no active share capital account.', loan: 'This member has no loan with a balance to pay.' }
+const KIND_NAMES: Record<TellerKind | 'td', string> = { savings: 'Savings accounts', share: 'Share capital accounts', loan: 'Loans', receivable: 'Receivables', td: 'Time deposits' }
+const NONE_OF_KIND: Record<TellerKind, string> = { savings: 'This member has no active savings account.', share: 'This member has no active share capital account.', loan: 'This member has no loan with a balance to pay.', receivable: 'This member owes nothing on a receivable.' }
 
 const MODES: Record<TellerKind, { value: TellerMode; label: string }[]> = {
   savings: [{ value: 'deposit', label: 'Deposit' }, { value: 'withdraw', label: 'Withdraw' }],
   share: [{ value: 'payment', label: 'Payment' }, { value: 'withdraw', label: 'Withdraw' }],
   loan: [{ value: 'payment', label: 'Payment' }],
+  receivable: [{ value: 'payment', label: 'Payment' }],
 }
 const QUICK = [500, 1000, 5000, 10000]
 
@@ -38,9 +40,10 @@ const REMARK_EXAMPLE: Record<TellerKind, Partial<Record<TellerMode, string>>> = 
   savings: { deposit: 'e.g. monthly savings deposit', withdraw: 'e.g. withdrawal for tuition fees' },
   share: { payment: 'e.g. additional share capital', withdraw: 'e.g. partial withdrawal of share capital' },
   loan: { payment: 'e.g. amortization for this month' },
+  receivable: { payment: 'e.g. canteen for last week' },
 }
 
-interface Option { key: string; kind: TellerKind; label: string; sub: string; savings?: SavingsAccount; share?: ShareAccount; loan?: LoanItem }
+interface Option { key: string; kind: TellerKind; label: string; sub: string; savings?: SavingsAccount; share?: ShareAccount; loan?: LoanItem; receivable?: ReceivableAccount }
 
 /**
  * One panel for the teller's cash transactions on a member: choose the account, what to do with it, the amount (quick buttons for the usual ones) and a remark, then Post.
@@ -79,12 +82,14 @@ export default function TellerTransaction({ id, preset, only = null, onShowAll }
   const savings = useQuery({ queryKey: ['member-savings', id], queryFn: () => getSavings(id.branchCode, id.clientId), staleTime: 60_000 })
   const shares = useQuery({ queryKey: ['member-shares', id], queryFn: () => getShares(id.branchCode, id.clientId), staleTime: 60_000 })
   const loans = useQuery({ queryKey: ['member-loans', id.branchCode, id.clientId, false], queryFn: () => getLoans(id.branchCode, id.clientId, false), staleTime: 60_000 })
+  const receivables = useReceivables(id)
 
   const options = useMemo<Option[]>(() => [
     ...(savings.data?.accounts ?? []).filter((a) => a.status === 15).map((a): Option => ({ key: `s-${a.typeCode}-${a.refNo}`, kind: 'savings', label: `${a.type ?? 'Savings'} ${a.refNoText ?? a.refNo}`, sub: `Available ${money(a.available)}`, savings: a })),
     ...(shares.data?.accounts ?? []).filter((a) => a.status === 15).map((a): Option => ({ key: `c-${a.typeCode}-${a.refNo}`, kind: 'share', label: `${a.type ?? 'Share capital'} ${a.refNoText ?? a.refNo}`, sub: `Balance ${money(a.balance)}`, share: a })),
     ...(loans.data?.loans ?? []).filter((l) => l.outstanding > 0 && l.status !== 13).map((l): Option => ({ key: `l-${l.typeCode}-${l.refNo}`, kind: 'loan', label: `${l.type ?? 'Loan'} #${l.refNo}`, sub: `Outstanding ${money(l.outstanding)}`, loan: l })),
-  ], [savings.data, shares.data, loans.data])
+    ...(receivables.data?.accounts ?? []).filter((a) => a.balance > 0).map((a): Option => ({ key: `r-${a.typeCode}-${a.refNo}`, kind: 'receivable', label: a.type ?? 'Receivable', sub: `Owes ${money(a.balance)}`, receivable: a })),
+  ], [savings.data, shares.data, loans.data, receivables.data])
 
   const [optKey, setOptKey] = useState('')
   const [mode, setMode] = useState<TellerMode>('deposit')
@@ -122,8 +127,9 @@ export default function TellerTransaction({ id, preset, only = null, onShowAll }
     enabled: !!payingLoan && allowed, staleTime: 30_000, retry: false,
   })
   const due = payingLoan ? loanDue(payingLoan, check.data) : null
-  const quick = due ? loanQuickAmounts(due) : null
-  const ok = allowed && !!option && !!activeMode && Number.isFinite(value) && value > 0
+  const owing = option?.receivable?.balance
+  const quick = due ? loanQuickAmounts(due) : owing ? [{ label: 'All owed', amount: owing }] : null
+  const ok = allowed && !!option && !!activeMode && Number.isFinite(value) && value > 0 && !(owing && value > owing)
   const loading = savings.isLoading || shares.isLoading || loans.isLoading
 
   return (
@@ -170,9 +176,10 @@ export default function TellerTransaction({ id, preset, only = null, onShowAll }
             slotProps={{ input: { startAdornment: <InputAdornment position="start">₱</InputAdornment> }, htmlInput: { 'aria-label': 'Amount' } }}
           />
           {due && <LoanDueLine due={due} value={value} />}
+          {owing && value > owing ? <Typography variant="caption" color="error.main" sx={{ fontWeight: 600 }}>More than the ₱{money(owing)} owed.</Typography> : null}
           <Box sx={{ display: 'grid', gap: 0.75, gridTemplateColumns: quick && quick.length > 0 ? `repeat(${quick.length}, minmax(0, 1fr)) auto` : `repeat(${QUICK.length + 1}, minmax(0, 1fr))` }}>
             {quick && quick.length > 0
-              // a loan: the figures the member owes, so the teller picks one instead of typing it
+              // a loan or receivable: the figures the member owes, so the teller picks one instead of typing it
               ? quick.map((q) => (
                 <Button key={q.label} size="small" variant={Number(amount) === q.amount ? 'contained' : 'outlined'} onClick={() => setAmount(q.amount.toFixed(2))}
                   aria-label={`${q.label}, ₱${money(q.amount)}`} sx={{ minWidth: 0, px: 0.75, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -204,6 +211,9 @@ export default function TellerTransaction({ id, preset, only = null, onShowAll }
       )}
       {dialog?.option.share && dialog.mode === 'withdraw' && (
         <ShareWithdrawalDialog id={id} account={dialog.option.share} initialAmount={dialog.amount} initialExplanation={dialog.remarks} onClose={() => { setDialog(null); setAmount(''); setRemarks('') }} />
+      )}
+      {dialog?.option.receivable && (
+        <ReceivablePaymentDialog id={id} account={dialog.option.receivable} initialAmount={dialog.amount} initialExplanation={dialog.remarks} onClose={() => { setDialog(null); setAmount(''); setRemarks('') }} />
       )}
       {dialog?.option.loan && (
         <LoanPaymentDialog clientId={id.clientId} loan={dialog.option.loan} initialAmount={dialog.amount} initialExplanation={dialog.remarks} onClose={() => { setDialog(null); setAmount(''); setRemarks('') }} />

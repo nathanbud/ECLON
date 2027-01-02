@@ -32,7 +32,7 @@ import ph.coop.core.db.Db;
 import ph.coop.core.frontoffice.MemberLedgerPoster.Master;
 
 /**
- * Debit/credit memos: one balanced entry that moves money between members' savings or share capital accounts and general ledger accounts (the old system's DCM, transsum module 1
+ * Debit/credit memos: one balanced entry that moves money between members' savings, share capital or receivable accounts and general ledger accounts (the old system's DCM, transsum module 1
  * type 2). It goes DRAFT, FOR_REVIEW, APPROVED, POSTED like a journal, and the maker, approver and poster must be three different people. Posting writes what the old system wrote
  * (see documentation/debit-credit-memo-map.md): the header, one transdt line per entry, the member's sldtl rows and the gltrans lines, in one transaction. A posted memo is never
  * edited; it is reversed by a new memo that goes through the same steps. Accountants and administrators only. Rules that need no database are in {@link MemoRules}.
@@ -120,7 +120,7 @@ class MemoController {
                 clientName = first(jdbc.queryForList("SELECT COALESCE(NULLIF(AccountName, ''), CONCAT_WS(', ', LName, FName)) FROM client WHERE ClientIDBrCode = ? AND ClientID = ?", String.class, r.branch(), client));
                 Master m = master(kind);
                 typeName = first(jdbc.queryForList("SELECT SLTypeM_DESC FROM sltype WHERE SLTypeBR_CODE = ? AND SLTypeSLC_CODE = ? AND SLTypeSLT_CODE = ?", String.class, r.branch(), m.slc(), type));
-                refText = first(jdbc.queryForList("SELECT " + m.prefix() + "REF_NOX FROM " + m.table() + " WHERE " + m.prefix() + "BR_CODE = ? AND ClientID" + m.prefix() + " = ? AND " + m.prefix() + "SLC_CODE = ? AND "
+                refText = m == Master.RECEIVABLE ? String.valueOf(ref) : first(jdbc.queryForList("SELECT " + m.prefix() + "REF_NOX FROM " + m.table() + " WHERE " + m.prefix() + "BR_CODE = ? AND ClientID" + m.prefix() + " = ? AND " + m.prefix() + "SLC_CODE = ? AND "
                     + m.prefix() + "SLT_CODE = ? AND " + m.prefix() + "REF_NO = ?", String.class, r.branch(), client, m.slc(), type, ref));
             } else if (code != null) {
                 title = first(jdbc.queryForList("SELECT COADesc FROM coa WHERE COABR_CODE = ? AND COAID = ?", String.class, r.branch(), code));
@@ -137,11 +137,12 @@ class MemoController {
     Accounts accounts(@RequestParam int branchCode, @RequestParam int clientId) {
         MemberLedgerPoster.Client c = poster.client(branchCode, clientId);
         List<AccountOut> out = new ArrayList<>();
-        for (var e : Map.of(MemoRules.SAVINGS, Master.SAVINGS, MemoRules.SHARE, Master.SHARE_CAPITAL).entrySet()) {
+        for (var e : Map.of(MemoRules.SAVINGS, Master.SAVINGS, MemoRules.SHARE, Master.SHARE_CAPITAL, MemoRules.RECEIVABLE, Master.RECEIVABLE).entrySet()) {
             Master m = e.getValue();
             String p = m.prefix();
-            out.addAll(jdbc.query("SELECT s." + p + "SLT_CODE, t.SLTypeM_DESC, s." + p + "REF_NO, s." + p + "REF_NOX, s." + p + "STATUS, "
-                + "(SELECT COALESCE(-SUM(d.AMT), 0) FROM sldtl d WHERE d.SL_BRCODE = s." + p + "BR_CODE AND d.SL_CLIENTID = s.ClientID" + p + " AND d.SLC_CODE = s." + p + "SLC_CODE AND d.SLT_CODE = s." + p + "SLT_CODE"
+            boolean owes = m == Master.RECEIVABLE;
+            out.addAll(jdbc.query("SELECT s." + p + "SLT_CODE, t.SLTypeM_DESC, s." + p + "REF_NO, " + (owes ? "NULL" : "s." + p + "REF_NOX") + ", s." + p + "STATUS, "
+                + "(SELECT COALESCE(" + (owes ? "" : "-") + "SUM(d.AMT), 0) FROM sldtl d WHERE d.SL_BRCODE = s." + p + "BR_CODE AND d.SL_CLIENTID = s.ClientID" + p + " AND d.SLC_CODE = s." + p + "SLC_CODE AND d.SLT_CODE = s." + p + "SLT_CODE"
                 + " AND d.REF_NO = s." + p + "REF_NO AND d.SLE_CODE = 11) FROM " + m.table() + " s LEFT JOIN sltype t ON t.SLTypeBR_CODE = s." + p + "BR_CODE AND t.SLTypeSLC_CODE = s." + p + "SLC_CODE AND t.SLTypeSLT_CODE = s." + p + "SLT_CODE"
                 + " WHERE s." + p + "BR_CODE = ? AND s.ClientID" + p + " = ? AND s." + p + "SLC_CODE = ? ORDER BY s." + p + "SLT_CODE, s." + p + "REF_NO",
                 (rs, i) -> new AccountOut(e.getKey(), rs.getInt(1), rs.getString(2), rs.getInt(3), rs.getString(4), rs.getInt(5), rs.getBigDecimal(6)), branchCode, clientId, m.slc()));
@@ -309,13 +310,14 @@ class MemoController {
                 continue;
             }
             String key = m.slc() + "/" + l.typeCode() + "/" + l.refNo() + "/" + l.clientId();
-            // a credit puts money into the account, a debit takes it out
-            net.merge(key, l.signed().negate(), BigDecimal::add);
+            // a credit puts money into the account, a debit takes it out; on a receivable a debit adds to what is owed
+            net.merge(key, m == Master.RECEIVABLE ? l.signed() : l.signed().negate(), BigDecimal::add);
             who.putIfAbsent(key, (a.type() == null ? "The account" : a.type()) + " " + a.refText() + " of " + name);
             balance.putIfAbsent(key, a.balance());
         }
         for (var e : net.entrySet()) {
-            String p = MemoRules.balanceProblem(who.get(e.getKey()), balance.get(e.getKey()).add(e.getValue()));
+            BigDecimal after = balance.get(e.getKey()).add(e.getValue());
+            String p = e.getKey().startsWith("13/") ? MemoRules.owedProblem(who.get(e.getKey()), after) : MemoRules.balanceProblem(who.get(e.getKey()), after);
             if (p != null) out.add(p);
         }
         return out;
@@ -358,7 +360,7 @@ class MemoController {
     }
 
     private static Master master(String kind) {
-        return MemoRules.SHARE.equals(kind) ? Master.SHARE_CAPITAL : Master.SAVINGS;
+        return MemoRules.SHARE.equals(kind) ? Master.SHARE_CAPITAL : MemoRules.RECEIVABLE.equals(kind) ? Master.RECEIVABLE : Master.SAVINGS;
     }
 
     private static LocalDate parse(String s) {

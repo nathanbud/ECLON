@@ -7,6 +7,8 @@ import TellerTransaction, { type TellerOnly } from './TellerTransaction'
 
 let rights: Record<number, boolean> | null = null
 let extra: object = {}
+let owes = 0
+const payReceivable = vi.fn()
 let check: () => Promise<unknown> = async () => ({ pastDuePrincipal: 1000, daysPastDue: 12, interestDue: 152.4, suggestedPenalty: 25, payoff: 18652.4 })
 vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
@@ -20,6 +22,8 @@ vi.mock('./api', async (orig) => ({
   getShares: async () => ({ totalBalance: 20257.31, accounts: [{ typeCode: 1, refNo: 5, refNoText: null, type: 'Paid up Share Cap', status: 15, balance: 20257.31 }] }),
   getLoans: async () => ({ loans: [{ typeCode: 2, refNo: 77, type: 'Regular Loan', status: 15, outstanding: 18500, pastDuePrincipal: 1000, daysPastDue: 12, nextDueDate: '2026-12-15', nextDuePrincipal: 1000, nextDueInterest: 185 }] }),
   checkLoanPayment: async () => check(),
+  getReceivables: async () => ({ totalOwed: owes, accounts: owes ? [{ typeCode: 1, type: 'Canteen', refNo: 3, opened: '2026-12-01', status: 11, balance: owes, limit: null, oldestUnpaid: '2026-12-01', lastActivity: '2026-12-01' }] : [] }),
+  postReceivablePayment: (...a: unknown[]) => payReceivable(...a),
 }))
 
 function show(only: TellerOnly, onShowAll = vi.fn()) {
@@ -50,6 +54,24 @@ describe('teller transaction accounts', () => {
     expect(screen.getByText('Savings accounts')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Show all' }))
     expect(showAll).toHaveBeenCalled()
+  })
+
+  it('takes a payment on the canteen, and not more than is owed', async () => {
+    owes = 850
+    payReceivable.mockRejectedValue(new Error('Not posted.'))
+    try {
+      show('receivable')
+      expect(await offered()).toEqual([expect.stringMatching(/^Canteen.*850\.00/)])
+      const amount = screen.getByLabelText(/Amount/)
+      await userEvent.type(amount, '900')
+      expect(screen.getByText('More than the ₱850.00 owed.')).toBeInTheDocument()
+      await userEvent.clear(amount)
+      await userEvent.type(amount, '350')
+      await userEvent.click(screen.getByRole('button', { name: /^Post payment of/ }))
+      const dialog = await screen.findByRole('dialog')
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Post payment' }))
+      expect(payReceivable).toHaveBeenCalledWith(expect.objectContaining({ clientId: 9735, typeCode: 1, refNo: 3, amount: 350, confirmDuplicate: false }), expect.any(String))
+    } finally { owes = 0 }
   })
 
   it('offers only loans once Loan is chosen, with payment as the only action', async () => {

@@ -1,5 +1,6 @@
 import { getFingerprints, getKyc, getMemberPrivacy, type Lookups, type Member } from '../api'
 import { useEdit } from './editing'
+import { OwesChip } from './Receivables'
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { displayName, memberNo, statusOf } from '../clients'
@@ -104,7 +105,7 @@ export function Ring({ color, children, size = PHOTO }: { color: string; childre
  * The member's identity, in the side panel: photo in a frame (the person's chosen colour, or the member's status when not active) (with the camera to change it in edit mode), the name, member number, and the tags for status,
  * alert, fingerprints and the privacy notice. The section menu is passed in as children.
  */
-export function ProfileHeader({ m, lk, canPhoto = false, onNotice, children }: { m: Member; lk?: Lookups; canPhoto?: boolean; onNotice?: (msg: string) => void; children?: ReactNode }) {
+export function ProfileHeader({ m, lk, canPhoto = false, onNotice, onReceivables, children }: { m: Member; lk?: Lookups; canPhoto?: boolean; onNotice?: (msg: string) => void; onReceivables?: () => void; children?: ReactNode }) {
   const { editing } = useEdit()
   const [photoOpen, setPhotoOpen] = useState(false)
   const [fingerOpen, setFingerOpen] = useState(false)
@@ -154,6 +155,7 @@ export function ProfileHeader({ m, lk, canPhoto = false, onNotice, children }: {
           <RecordTag icon={<FiShield />} onClick={() => setNoticeOpen(true)} kind={privacy.data?.upToDate ? 'success' : 'default'} label={privacy.data?.upToDate ? 'Privacy notice given' : 'Privacy notice'} />
         </Box>
         {/* Always in words: these change how the member is handled */}
+        <Box sx={{ display: 'flex', justifyContent: 'center', '&:not(:empty)': { mt: 1 } }}><OwesChip id={m.id} onOpen={onReceivables} /></Box>
         {(editing || m.dosriTag != null) && (
           <Box sx={{ display: 'flex', gap: 0.75, mt: 1, flexWrap: 'wrap', justifyContent: 'center' }}>
             {editing && <Chip size="small" variant="outlined" label="Editing" icon={<FiEdit2 />} sx={tag('default')} />}

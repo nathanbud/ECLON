@@ -15,9 +15,11 @@ final class MemoRules {
 
     static final String SAVINGS = "SAVINGS";
     static final String SHARE = "SHARE";
+    /** What a member owes apart from loans, such as the canteen: a debit adds to it, a credit takes from it. */
+    static final String RECEIVABLE = "AR";
     static final String LEDGER = "LEDGER";
-    /** The subsidiary ledger class of each kind of member account: savings 22, share capital 31. */
-    static final Map<String, Integer> CLASS = Map.of(SAVINGS, 22, SHARE, 31);
+    /** The subsidiary ledger class of each kind of member account: savings 22, share capital 31, receivables 13. */
+    static final Map<String, Integer> CLASS = Map.of(SAVINGS, 22, SHARE, 31, RECEIVABLE, 13);
     static final int MAX_LINES = 200;
     static final int DESCRIPTION_MIN = 5;
     static final int DESCRIPTION_MAX = 200;
@@ -25,7 +27,7 @@ final class MemoRules {
 
     /** One line as typed. Exactly one of debit and credit is more than zero. */
     record Line(String kind, Integer clientId, Integer typeCode, Integer refNo, String accountCode, BigDecimal debit, BigDecimal credit, String note) {
-        boolean member() { return SAVINGS.equals(kind) || SHARE.equals(kind); }
+        boolean member() { return SAVINGS.equals(kind) || SHARE.equals(kind) || RECEIVABLE.equals(kind); }
 
         /** Debit positive, credit negative, as the ledger stores it. */
         BigDecimal signed() { return amount(debit).signum() > 0 ? amount(debit) : amount(credit).negate(); }
@@ -63,7 +65,7 @@ final class MemoRules {
             Line l = lines.get(i);
             String at = "Line " + (i + 1) + ": ";
             if (l == null || l.kind() == null || !(l.member() || LEDGER.equals(l.kind()))) {
-                out.add(at + "choose savings, share capital or a ledger account.");
+                out.add(at + "choose savings, share capital, a receivable or a ledger account.");
                 continue;
             }
             BigDecimal dr = amount(l.debit()), cr = amount(l.credit());
@@ -95,6 +97,11 @@ final class MemoRules {
         if (poster != null && poster.equalsIgnoreCase(creator)) return "The person who posts a memo cannot be the person who made it.";
         if (poster != null && approver != null && poster.equalsIgnoreCase(approver)) return "The person who posts a memo cannot be the person who approved it.";
         return null;
+    }
+
+    /** What a member owes may not be taken below zero by a memo either. Null when what is owed after is fine. */
+    static String owedProblem(String who, BigDecimal owedAfter) {
+        return owedAfter.signum() < 0 ? who + " would be credited " + owedAfter.negate().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString() + " more than is owed." : null;
     }
 
     /** A member's account may not be taken below zero by a memo. Null when the balance after is fine. */

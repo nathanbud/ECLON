@@ -26,6 +26,8 @@ post; auditors read. `OpeningBalanceController` (`/api/opening-balances`), rules
 - **Trial balance it makes**: the detail view shows, per account, the debit and credit the batch will post and how many member accounts make up each control
   account, so the accountant compares it with the statements the balances come from.
 
+- **Receivable lines** (kind `AR`, a debit): what a member owes the canteen or another store credit; posting opens the account. Needs `V088`. See `member-receivables.md`.
+
 ## Loans and time deposits
 
 A loan or time deposit line **opens its account when the batch is posted** (there is no account to choose yet), so it names the member and the type and carries

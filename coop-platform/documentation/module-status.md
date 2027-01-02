@@ -159,6 +159,7 @@ Built:
 - Financial statements and trial balance from the general ledger.
 - Year-end close (prepare and post by two people). See [year-end-close.md](state/year-end-close.md).
 - Opening balances for a new cooperative: ledger accounts, members' savings and share capital, loans still being paid (opened with their remaining schedule) and time deposits still running (opened with their accrued interest), typed or imported from CSV/Excel, posted once as a General Journal by three people, the members' totals going to their control accounts. Member funds and payables not yet. See [opening-balances.md](state/opening-balances.md).
+- Member receivables (canteen and other store credit): charge sheets entered by one person and posted when another approves, cash payment at the teller window, balances and history in the profile, starting balances; Charge to member in the point of sale not built ([note](state/member-receivables.md)).
 Not built: tax and CDA reports (waiting for their official formats).
 
 ## Dividends and patronage refund

@@ -210,6 +210,15 @@ class InboxController implements ph.coop.core.connection.OnConnectionSwitch {
                 }, st.branch(), java.sql.Date.valueOf(since)).stream().filter(java.util.Objects::nonNull).toList());
         }
 
+        // charges to members (canteen) entered by someone else, for an accountant or administrator
+        if ((roles.contains("ACCOUNTANT") || roles.contains("ADMIN")) && has("ecis_charge_sheet")) {
+            out.addAll(jdbc.query("""
+                    SELECT s.created_by, s.created_at, s.description, (SELECT COALESCE(SUM(l.amount), 0) FROM ecis_charge_line l WHERE l.sheet_id = s.id)
+                    FROM ecis_charge_sheet s WHERE s.status = 'PENDING' AND s.branch_code = ? AND LOWER(s.created_by) <> LOWER(?) ORDER BY s.created_at, s.id LIMIT 100
+                    """, (rs, i) -> new Item("CHARGE_SHEET", "Approve member charges", rs.getString(3) + " · " + money(rs.getBigDecimal(4)), rs.getString(1), iso(rs.getTimestamp(2)), "charges", null),
+                ph.coop.core.db.HomeBranch.code(), me));
+        }
+
         // co-maker holds someone asked to release, for another person with the Approval step
         if (st != null && st.loans().approve() && has("ecis_hold_release")) {
             out.addAll(jdbc.query("""

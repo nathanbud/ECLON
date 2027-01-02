@@ -13,6 +13,7 @@ import Dashboard, { type View } from './Dashboard'
 import ErrorBoundary from './ErrorBoundary'
 import FrontOfficePage from './FrontOfficePage'
 import LoanModulePage from './LoanModulePage'
+import ChargesPage from './ChargesPage'
 import HoldReleasesPage from './HoldReleasesPage'
 import LoanApplicationDialog from './LoanApplicationDialog'
 import TopBar from './TopBar'
@@ -66,7 +67,7 @@ import { OverridePopup } from './Overrides'
 import { ToolbarSlotProvider } from './toolbarSlot'
 
 const titles: Record<View, string> = {
-  home: 'Coop Platform', productroles: 'Product roles', jobroles: 'Roles', loans: 'Loan Module', holdreleases: 'Co-maker holds', members: 'Member Profile', accounts: 'Chart of Accounts', cdacodes: 'CDA codes', accounting: 'Accounting', backoffice: 'Back Office', approvals: 'Waiting for you', users: 'Users', accessrequests: 'Access requests', audit: 'Audit Log', loansetup: 'Loan Setup', amortization: 'Loan Setup', settings: 'Settings', frontoffice: 'Front Office', loanapp: 'Coop Platform', procurement: 'Purchasing', inventory: 'Inventory', pos: 'Point of Sale', assets: 'Fixed Assets', reports: 'Reports', documents: 'Documents', workflows: 'Approval workflows', membershippolicy: 'Membership policy', tellerlimits: 'Teller Limits', policies: 'Policies', slcontrols: 'SL Controls', departments: 'Departments', memberdefaults: 'Member defaults', features: 'Features', documentation: 'Documentation', branding: 'Sign-in screen', coopinfo: 'Coop Information', connections: 'Database connection', backup: 'Backup', privacy: 'Data privacy', cic: 'CIC submission', cicsettings: 'CIC settings', dividends: 'Dividends', kycreview: 'KYC review', accounttypes: 'Account Types', dormancy: 'Savings Dormancy', businessday: 'Business Day', errors: 'Error log', startersetup: 'Starter setup',
+  home: 'Coop Platform', productroles: 'Product roles', jobroles: 'Roles', loans: 'Loan Module', holdreleases: 'Co-maker holds', charges: 'Member charges', members: 'Member Profile', accounts: 'Chart of Accounts', cdacodes: 'CDA codes', accounting: 'Accounting', backoffice: 'Back Office', approvals: 'Waiting for you', users: 'Users', accessrequests: 'Access requests', audit: 'Audit Log', loansetup: 'Loan Setup', amortization: 'Loan Setup', settings: 'Settings', frontoffice: 'Front Office', loanapp: 'Coop Platform', procurement: 'Purchasing', inventory: 'Inventory', pos: 'Point of Sale', assets: 'Fixed Assets', reports: 'Reports', documents: 'Documents', workflows: 'Approval workflows', membershippolicy: 'Membership policy', tellerlimits: 'Teller Limits', policies: 'Policies', slcontrols: 'SL Controls', departments: 'Departments', memberdefaults: 'Member defaults', features: 'Features', documentation: 'Documentation', branding: 'Sign-in screen', coopinfo: 'Coop Information', connections: 'Database connection', backup: 'Backup', privacy: 'Data privacy', cic: 'CIC submission', cicsettings: 'CIC settings', dividends: 'Dividends', kycreview: 'KYC review', accounttypes: 'Account Types', dormancy: 'Savings Dormancy', businessday: 'Business Day', errors: 'Error log', startersetup: 'Starter setup',
 }
 
 /** Where the person is: a screen, and the tab inside it when the menu or the search named one. */
@@ -211,6 +212,7 @@ function Signed() {
             {view === 'frontoffice' && <FrontOfficePage key={tab ?? ''} initialTab={tab} onBusinessDay={() => navigate('businessday')} />}
             {view === 'loans' && <LoanModulePage />}
             {view === 'holdreleases' && <HoldReleasesPage />}
+            {view === 'charges' && <ChargesPage />}
             {view === 'procurement' && <ProcurementPage key={tab ?? ''} initialTab={tab} />}
             {view === 'inventory' && <InventoryPage key={tab ?? ''} initialTab={tab} />}
             {view === 'pos' && <PosPage />}
