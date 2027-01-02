@@ -46,6 +46,9 @@ public class LoanApplicationController {
     /** The interest of a schedule, for the advance-interest line. */
     public record Interest(BigDecimal totalInterest) {}
 
+    /** What the schedule of the form comes to, for the summary beside it. The first payment includes insurance, when the loan type collects it with the payments. */
+    public record FormSchedule(BigDecimal totalInterest, BigDecimal totalToPay, BigDecimal firstPayment, int payments, LocalDate firstDue, LocalDate maturity) {}
+
     static boolean advanceInterest(Map<String, Object> line) {
         return line.get("DSLC_CODE") == null && (line.get("DACCT_CODE") == null || line.get("DACCT_CODE").toString().isBlank())
             && line.get("DSLE_CODE") != null && ((Number) line.get("DSLE_CODE")).intValue() == UNEARNED_INTEREST;
@@ -201,14 +204,17 @@ public class LoanApplicationController {
             penalty == null ? null : (BigDecimal) penalty, days == null ? null : ((Number) days).intValue(), coll != null && ((Number) coll).intValue() != 0, unsupported(d));
     }
 
-    /** The total interest of the schedule of what is on the form (nothing saved), for the advance-interest line of the Deduction step. */
+    /** The schedule of what is on the form in figures (nothing saved): for the form's summary, and the advance-interest line of the Deduction step. */
     @PostMapping("/interest")
-    public Interest interest(@PathVariable int branchCode, @PathVariable int clientId, @RequestBody Create in, Authentication auth) {
+    public FormSchedule interest(@PathVariable int branchCode, @PathVariable int clientId, @RequestBody Create in, Authentication auth) {
         Encoder enc = encoder(auth.getName());
         if (!enc.mayAdd() && !enc.mayDeduct()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You may not encode loan applications, so the schedule's interest is not shown. An administrator gives the right in Settings > Users.");
         if (in.amount() == null || in.amount().signum() <= 0) throw bad("No interest was worked out: type a loan amount above zero first.");
         Planned p = plan(type(branchCode, in.typeCode()), in, LocalDate.now(clock));
-        return new Interest(p.rows().stream().map(LoanSchedule.Row::interestDue).reduce(BigDecimal.ZERO, BigDecimal::add));
+        LoanSchedule.Row first = p.rows().get(1); // row 0 is the release
+        BigDecimal interest = LoanSchedule.totalInterest(p.rows());
+        return new FormSchedule(interest, in.amount().add(interest).add(LoanSchedule.totalInsurance(p.rows())),
+            first.principalDue().add(first.interestDue()).add(first.insuranceDue()), p.rows().size() - 1, first.dueDate(), p.rows().get(p.rows().size() - 1).dueDate());
     }
 
     /** The total interest of a saved application's schedule, for the advance-interest line of its Deduction step. */

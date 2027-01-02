@@ -98,8 +98,10 @@ export const getLoanTypes = (b: number, c: number) => getJson<LoanTypeOption[]>(
 export interface CoMakerAccount { slc: number; slt: number; refNo: number; type: string | null; balance: number; held: number; available: number; preferred: boolean }
 export const getCoMakerAccounts = (b: number, c: number, comaker: number) => getJson<CoMakerAccount[]>(`/api/members/${b}/${c}/loan-applications/comaker-accounts?comaker=${comaker}`)
 export const getLoanAppTemplate = (b: number, c: number, type: number) => getJson<LoanAppTemplate>(`/api/members/${b}/${c}/loan-applications/template?type=${type}`)
-/** The total interest of the schedule of what is on the form (nothing saved), for an advance-interest deduction line. */
-export const getFormInterest = (b: number, c: number, body: LoanAppIn) => send<{ totalInterest: number }>('POST', `/api/members/${b}/${c}/loan-applications/interest`, body)
+/** The schedule of what is on the form, in figures. */
+export interface LoanFormSchedule { totalInterest: number; totalToPay: number; firstPayment: number; payments: number; firstDue: string; maturity: string }
+/** Works out the schedule of what is on the form (nothing saved), for its summary and an advance-interest deduction line. */
+export const getFormInterest = (b: number, c: number, body: LoanAppIn) => send<LoanFormSchedule>('POST', `/api/members/${b}/${c}/loan-applications/interest`, body)
 /** The total interest of a saved application's schedule. */
 export const getSavedInterest = (b: number, c: number, applicationId: number) => getJson<{ totalInterest: number }>(`/api/members/${b}/${c}/loan-applications/${applicationId}/interest`)
 /** The Deduction step of an application saved without it. */

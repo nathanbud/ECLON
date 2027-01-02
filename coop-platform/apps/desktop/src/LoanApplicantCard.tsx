@@ -1,13 +1,22 @@
-import { Avatar, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Skeleton, Typography } from '@mui/material'
+import { alpha, Avatar, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Skeleton, Typography } from '@mui/material'
 import { Alert } from './ui/Alert'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { FiUser } from 'react-icons/fi'
+import { FiCheckCircle, FiRepeat, FiUser } from 'react-icons/fi'
 import { getMember, type Member } from './api'
 import { displayName, memberNo, statusOf, type Id } from './clients'
 import { glass } from './glass'
 import { useMemberImage } from './memberImage'
 import { tileFill, RADIUS } from './theme'
+import type { Theme } from '@mui/material'
+
+/** The banner's wash in the person's colour, from corner to corner; text on it stays ink (light) or white (dark). Minimal keeps the plain card. */
+const wash = (t: Theme) => {
+  if (t.minimal) return {}
+  const p = t.palette.primary.main
+  const [from, mid, to] = t.palette.mode === 'dark' ? [0.34, 0.14, 0.28] : [0.24, 0.08, 0.18]
+  return { background: `linear-gradient(115deg, ${alpha(p, from)} 0%, ${alpha(p, mid)} 55%, ${alpha(p, to)} 100%), ${t.palette.background.paper}`, borderColor: alpha(p, 0.35) }
+}
 
 /**
  * The applicant of a loan application, in a box of their own: photo, name, member number and status, as on the client profile.
@@ -22,23 +31,24 @@ export default function LoanApplicantCard({ id, member, onChange }: { id: Id; me
   const st = statusOf(m)
   return (
     <Box sx={{ mb: 1.5 }}>
-      <Box component="section" aria-label="Applicant" sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 2, p: 1.5, ...glass(t) })}>
+      <Box component="section" aria-label="Applicant" sx={(t) => ({ display: 'flex', alignItems: 'center', gap: 2, p: 1.5, ...glass(t), ...wash(t) })}>
         <Avatar variant="rounded" src={photo ?? undefined} alt={`Photo of ${displayName(m)}`} sx={{
           width: 68, height: 68, fontSize: 22, fontWeight: 600, color: '#fff', borderRadius: `${RADIUS}px`, flexShrink: 0,
           background: `linear-gradient(160deg, ${tileFill.orange}F2, ${tileFill.orange})`, boxShadow: '0 1px 2px rgba(0,0,0,0.14)',
         }}>{/* No photo on file: a plain person mark, not initials. */}<FiUser size={34} aria-hidden /></Avatar>
         <Box sx={{ minWidth: 0, flex: 1 }}>
-          <Typography variant="caption" sx={{ fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase' }} color="text.secondary">Applicant</Typography>
+          <Typography variant="caption" sx={{ fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase' }}>Applicant</Typography>
           <Typography variant="h5" component="p" noWrap sx={{ lineHeight: 1.25 }}>{displayName(m)}</Typography>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.25, flexWrap: 'wrap' }}>
-            <Typography sx={{ fontVariantNumeric: 'tabular-nums' }} color="text.secondary">
+            <Typography sx={{ fontVariantNumeric: 'tabular-nums' }}>
               ID {memberNo(id)}{m.referenceId ? ` · Ref ${m.referenceId}` : ''}{m.city ? ` · ${m.city}` : ''}
             </Typography>
-            <Chip size="small" variant="outlined" color={st.kind === 'default' ? undefined : st.kind} label={st.label} sx={{ height: 20, fontSize: 11 }} />
+            <Chip size="small" variant="outlined" color={st.kind === 'default' ? undefined : st.kind} label={st.label}
+              icon={st.kind === 'success' ? <FiCheckCircle size={12} aria-hidden /> : undefined} sx={{ height: 20, fontSize: 11, bgcolor: 'background.paper' }} />
           </Box>
         </Box>
         {signature && <Button size="small" onClick={() => setShowSignature(true)} sx={{ flexShrink: 0 }}>View signature</Button>}
-        {onChange && <Button size="small" onClick={onChange} sx={{ flexShrink: 0 }}>Change member</Button>}
+        {onChange && <Button variant="outlined" startIcon={<FiRepeat aria-hidden />} onClick={onChange} sx={{ flexShrink: 0 }}>Change member</Button>}
       </Box>
       <Dialog open={showSignature} onClose={() => setShowSignature(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Signature · {displayName(m)}</DialogTitle>

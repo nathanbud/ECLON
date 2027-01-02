@@ -37,7 +37,7 @@ export { REPORT_ROUTE } from './reports/window/route'
 export const REPORT_SIZE = { w: 1280, h: 820 }
 
 export const SEARCH_SIZE = { w: 560, h: 640 }
-export const FORM_SIZE = { w: 1120, h: 780 }
+export const FORM_SIZE = { w: 1280, h: 860 }
 
 interface Size { w: number; h: number }
 

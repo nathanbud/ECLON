@@ -9,6 +9,7 @@ import {
 } from './api'
 import { announceLoanApplicationSaved, closeThisWindow, FORM_SIZE, resizeThisWindow, SEARCH_SIZE } from './detachedWindow'
 import { appear } from './motion'
+import { glass } from './glass'
 import { money } from './FoTransactionForm'
 import LoanApplicationDialog from './LoanApplicationDialog'
 import LoanApplicantCard from './LoanApplicantCard'
@@ -70,15 +71,15 @@ function Summary({ d }: { d: LoanApplicationDetail }) {
 /** One step: a heading that says what this person is deciding, the content, and the actions at the foot. */
 function StepPage({ title, hint, children, actions }: { title: string; hint: string; children: ReactNode; actions?: ReactNode }) {
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      <Box sx={{ flex: 1, overflow: 'auto', px: 3, py: 1 }}>
+    <Box sx={(t) => ({ ...glass(t), display: 'flex', flexDirection: 'column', mx: 3, mb: 2, height: 'calc(100% - 16px)', minHeight: 0 })}>
+      <Box sx={{ flex: 1, overflow: 'auto', px: 2, py: 1.5 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, mb: 1.5 }}>
           <Typography component="h2" sx={{ fontSize: 20, fontWeight: 600, letterSpacing: '-0.01em' }}>{title}</Typography>
           <InfoTip label={`About ${title}`}>{hint}</InfoTip>
         </Box>
         {children}
       </Box>
-      {actions && <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 1, p: 2, flexWrap: 'wrap' }}>{actions}</Box>}
+      {actions && <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 1, px: 2, py: 1.5, borderTop: 1, borderColor: 'divider', flexWrap: 'wrap' }}>{actions}</Box>}
     </Box>
   )
 }
@@ -317,13 +318,9 @@ export default function LoanApplicationWindow() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       {applicant && (
-        <Box sx={{ ...appear, px: 3, pt: 2, display: 'grid', gridTemplateColumns: canChangeMember ? '3fr 1fr' : '1fr', gap: 1.5, alignItems: 'stretch' }}>
-          <LoanApplicantCard key={`${applicant.branchCode}-${applicant.clientId}`} id={applicant} />
-          {canChangeMember && (
-            <Box sx={{ mb: 1.5, display: 'flex' }}>
-              <Button variant="outlined" fullWidth onClick={() => { setFormKey((k) => k + 1); setPicked(null); setProfiled(false); setViewStep(null) }}>Change member</Button>
-            </Box>
-          )}
+        <Box sx={{ ...appear, px: 3, pt: 2, display: 'grid', }}>
+          <LoanApplicantCard key={`${applicant.branchCode}-${applicant.clientId}`} id={applicant}
+            onChange={canChangeMember ? () => { setFormKey((k) => k + 1); setPicked(null); setProfiled(false); setViewStep(null) } : undefined} />
         </Box>
       )}
       {/* The member search comes first and has no steps; the indicator appears once there is an applicant. */}

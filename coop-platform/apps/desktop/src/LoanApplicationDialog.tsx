@@ -1,8 +1,12 @@
-import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, InputAdornment, MenuItem, Select, TextField, Tooltip, Typography } from '@mui/material'
+import { alpha, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, InputAdornment, MenuItem, Select, TextField, Tooltip, Typography } from '@mui/material'
+import { FiArrowRight, FiBarChart2, FiCalendar, FiClock, FiLayers, FiPercent, FiPrinter, FiShield } from 'react-icons/fi'
 import { Alert } from './ui/Alert'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { createLoanApplication, getAmortizationPdf, getFormInterest, getLoanAppPermissions, getLoanAppTemplate, getLoanTypes, type LoanAppCreated, type Member } from './api'
+import LoanSummaryCard from './LoanSummaryCard'
+import { InfoTip } from './appleUi'
+import { glass } from './glass'
 import LoanDeductionFields, { deductionInput, type DeductionAmounts, type Payoffs } from './LoanDeductionFields'
 import { FindBody, type FindWording } from './FindClientDialog'
 import LoanApplicantCard from './LoanApplicantCard'
@@ -10,6 +14,7 @@ import LoanRelatedTabs, { CoMakerPicker, CoMakerRows, type CoMakerHoldInput } fr
 import { appear } from './motion'
 import { announceLoanApplicationSaved, openLoanApplicationWindow } from './detachedWindow'
 import type { ReactNode } from 'react'
+import type { IconType } from 'react-icons'
 import MoneyField from './MoneyField'
 import { missingText, mostTerm, profileChecks, termLimitText, type ProfileField } from './loanProfileChecks'
 import { money } from './ui/format'
@@ -159,12 +164,18 @@ export default function LoanApplicationDialog({ branchCode: givenBranch, clientI
       }),
       ...(mayDeduct ? deductionInput(ded, paid) : { deductions: [], payoffs: [] }),
   })
-  // the schedule's interest for what is on the form, for a deduction line that takes interest in advance
+  // The schedule of what is on the form, worked out by the server once typing pauses: for the summary, and for a deduction line that takes interest in advance.
+  const [calc, setCalc] = useState({ typeCode, amount, terms, unit })
+  useEffect(() => {
+    const h = setTimeout(() => setCalc({ typeCode, amount, terms, unit }), 300)
+    return () => clearTimeout(h)
+  }, [typeCode, amount, terms, unit])
+  const settled = calc.typeCode === typeCode && calc.amount === amount && calc.terms === terms && calc.unit === unit
+  const canWork = (mayAdd || mayDeduct) && !!t && !t.setup.unsupported && Number(amount) > 0 && Number(terms) > 0 && !termOver
   const interest = useQuery({
-    queryKey: ['loan-app-interest', branchCode, clientId, typeCode, amount, terms, unit],
-    queryFn: () => getFormInterest(branchCode, clientId, formBody()),
-    enabled: mayDeduct && !!t && !t.setup.unsupported && Number(amount) > 0 && t.deductions.some((x) => x.advanceInterest),
-    placeholderData: keepPreviousData, retry: false,
+    queryKey: ['loan-app-interest', branchCode, clientId, calc.typeCode, calc.amount, calc.terms, calc.unit],
+    queryFn: () => getFormInterest(branchCode, clientId, { ...formBody(), typeCode: calc.typeCode!, amount: Number(calc.amount), terms: Number(calc.terms), termUnit: calc.unit ? Number(calc.unit) : null }),
+    enabled: canWork && settled, placeholderData: keepPreviousData, retry: false,
   })
   const save = useMutation({
     mutationFn: () => createLoanApplication(branchCode, clientId, formBody()),
@@ -184,11 +195,21 @@ export default function LoanApplicationDialog({ branchCode: givenBranch, clientI
   const title = `New loan application${t ? ` · ${t.typeName}` : ''}`
   // Inside the app it is a dialog that can be detached; in its own window it fills that window.
   const detach = () => { if (openLoanApplicationWindow(ready ? { branchCode, clientId, typeCode: typeCode ?? undefined } : {})) onClose() }
+  const summary = t && !done && (
+    <LoanSummaryCard typeName={t.typeName} amount={Number(amount) || 0} term={terms ? `${terms} ${unitOf(t) === 7 ? 'years' : 'months'}` : ''} rate={t.interestRate}
+      schedule={canWork && !interest.isError ? interest.data : undefined} stale={canWork && (!settled || interest.isFetching)}
+      problem={canWork && settled && interest.isError ? (interest.error as Error).message : undefined} />
+  )
   // A plain function, not a component: a component defined here would remount, and lose focus, on every keystroke.
   const shell = (children: ReactNode, actions: ReactNode) => embedded ? (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      <Box sx={{ flex: 1, overflow: 'auto', px: 3, py: 1 }}>{children}</Box>
-      <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, p: 2 }}>{actions}</Box>
+    // Once there is a member: one card that scrolls inside with its buttons always in view, and the summary beside it. In a narrow window the whole page scrolls and the summary comes last.
+    <Box sx={{ height: '100%', minHeight: 0, px: ready ? 3 : 0, pb: ready ? 2 : 0, display: 'grid', gap: 2, overflow: { xs: 'auto', lg: 'hidden' },
+      gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: summary ? 'minmax(0, 1fr) 264px' : 'minmax(0, 1fr)' }, gridTemplateRows: { xs: ready ? 'auto' : 'minmax(0, 1fr)', lg: 'minmax(0, 1fr)' } }}>
+      <Box sx={(th) => ({ ...(ready ? glass(th) : {}), display: 'flex', flexDirection: 'column', minHeight: { xs: ready ? 'auto' : 0, lg: 0 }, overflow: { xs: ready ? 'visible' : 'hidden', lg: 'hidden' } })}>
+        <Box sx={{ flex: 1, overflow: { xs: ready ? 'visible' : 'auto', lg: 'auto' }, px: ready ? 2 : 3, py: ready ? 1.5 : 1 }}>{children}</Box>
+        <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, px: 2, py: 1.5, borderTop: ready ? 1 : 0, borderColor: 'divider' }}>{actions}</Box>
+      </Box>
+      {summary && <Box sx={{ ...appear, overflow: { lg: 'auto' }, minHeight: 0 }}>{summary}</Box>}
     </Box>
   ) : (
     <Dialog open onClose={onClose} maxWidth="md" fullWidth>
@@ -196,7 +217,7 @@ export default function LoanApplicationDialog({ branchCode: givenBranch, clientI
         <Box sx={{ flex: 1 }}>{title}</Box>
         <Button size="small" onClick={detach} disabled={!!done}>Open in own window</Button>
       </DialogTitle>
-      <DialogContent>{children}</DialogContent>
+      <DialogContent>{children}{summary && <Box sx={{ mt: 2 }}>{summary}</Box>}</DialogContent>
       <DialogActions>{actions}</DialogActions>
     </Dialog>
   )
@@ -217,8 +238,8 @@ export default function LoanApplicationDialog({ branchCode: givenBranch, clientI
         )}
         {ready && !embedded && <LoanApplicantCard id={{ branchCode, clientId }} member={picked} onChange={showProfile && searching && !done ? () => pick(null) : undefined} />}
         {showProfile && searching && picked && (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5 }}>
-            <TextField size="small" select required label="Loan type" value={types.data && typeCode != null ? typeCode : ''} ref={spot('type')} onChange={(e) => { clear(); setPickType(e.target.value === '' ? null : Number(e.target.value)) }} sx={{ minWidth: 240 }} disabled={!!done || !types.data}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1, pt: 1 }}>
+            <TextField size="small" select required label="Loan type" value={types.data && typeCode != null ? typeCode : ''} ref={spot('type')} onChange={(e) => { clear(); setPickType(e.target.value === '' ? null : Number(e.target.value)) }} sx={{ width: '100%', maxWidth: 460 }} disabled={!!done || !types.data}
               slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
               helperText={types.error ? (types.error as Error).message : problem('type')} error={!!types.error || !!problem('type')}>
               <MenuItem value="" disabled>-- Select Loan Type --</MenuItem>
@@ -233,18 +254,27 @@ export default function LoanApplicationDialog({ branchCode: givenBranch, clientI
         {t && !done && (
           <Box sx={{ display: 'grid', gap: 1.5, pt: 1 }}>
             {showProfile && <>
-            <Box component="section" aria-label="Loan setup" sx={{ border: 1, borderColor: 'divider', borderRadius: `${SURFACE_RADIUS - 2}px`, p: 1.5 }}>
-              <Typography variant="caption" sx={{ fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', mb: 1 }} color="text.secondary">Loan setup · {t.typeName}</Typography>
-              <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(4, 1fr)' }, gap: 1.25 }}>
+            <Box component="section" aria-label="Loan setup" sx={{ border: 1, borderColor: 'divider', borderRadius: `${SURFACE_RADIUS}px`, overflow: 'hidden' }}>
+              <Box sx={(th) => ({ display: 'flex', alignItems: 'center', gap: 0.25, pl: 1.5, pr: 0.5, minHeight: 34, borderBottom: 1, borderColor: 'divider', bgcolor: alpha(th.palette.primary.main, 0.08) })}>
+                <Typography variant="caption" component="h2" sx={{ fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', flex: 1 }}>Loan setup · {t.typeName}</Typography>
+                <Typography variant="caption" color="text.secondary">Filled in from the loan type</Typography>
+                <InfoTip label="About the loan setup">These come from the loan type and cannot be changed here. An administrator changes them in Loan Setup.</InfoTip>
+              </Box>
+              <Box component="dl" sx={{ m: 0, px: 1.5, py: 1, display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(4, 1fr)' } }}>
                 {([
-                  ['Based on', t.setup.basedOn], ['Diminishing', t.setup.diminish], ['Term', `${t.terms} ${t.setup.termUnit?.toLowerCase() ?? ''}`.trim()], ['Interest rate', `${t.interestRate.toFixed(2)}% p.a.`],
-                  ['Principal payment', t.setup.principalPayment], ['Interest payment', t.setup.interestPayment], ['Penalty rate', t.setup.penaltyRate == null ? null : `${t.setup.penaltyRate}%`],
-                  ['Days in a year', t.setup.yearDays == null ? null : String(t.setup.yearDays)], ['Collateral', t.setup.collateralRequired ? 'Required' : 'Not required'],
-                ] as [string, string | null][]).map(([k, v]) => (
-                  <Box key={k}><Typography variant="caption" component="dt" color="text.secondary">{k}</Typography><Typography component="dd" sx={{ m: 0, fontWeight: 500 }}>{v ?? '—'}</Typography></Box>
+                  ['Based on', t.setup.basedOn, FiLayers], ['Diminishing', t.setup.diminish, FiBarChart2], ['Term', `${t.terms} ${t.setup.termUnit?.toLowerCase() ?? ''}`.trim(), FiClock], ['Interest rate', `${t.interestRate.toFixed(2)}% p.a.`, FiPercent],
+                  ['Principal payment', t.setup.principalPayment, FiCalendar], ['Interest payment', t.setup.interestPayment, FiCalendar], ['Penalty rate', t.setup.penaltyRate == null ? null : `${t.setup.penaltyRate}%`, FiPercent],
+                  ['Days in a year', t.setup.yearDays == null ? null : String(t.setup.yearDays), FiCalendar], ['Collateral', t.setup.collateralRequired ? 'Required' : 'Not required', FiShield],
+                ] as [string, string | null, IconType][]).map(([k, v, Icon], i) => (
+                  <Box key={k} sx={{ position: 'relative', py: 0.5, pl: { xs: 3.5, sm: i % 4 ? 5 : 3.5 }, borderLeft: { sm: i % 4 ? 1 : 0 }, borderColor: { sm: 'divider' } }}>
+                    <Typography variant="caption" component="dt" color="text.secondary">
+                      <Box component="span" aria-hidden sx={{ position: 'absolute', left: { xs: 0, sm: i % 4 ? 12 : 0 }, top: 12, fontSize: 20, lineHeight: 0, color: 'primary.main' }}><Icon /></Box>{k}
+                    </Typography>
+                    <Typography component="dd" sx={{ m: 0, fontWeight: 600 }}>{v ?? '—'}</Typography>
+                  </Box>
                 ))}
               </Box>
-              {t.setup.unsupported && <Alert severity="warning" sx={{ mt: 1.25 }}>{t.setup.unsupported}</Alert>}
+              {t.setup.unsupported && <Alert severity="warning" sx={{ m: 1.5, mt: 0 }}>{t.setup.unsupported}</Alert>}
             </Box>
             <Box component="section" aria-label="What Profiling needs" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
               <Typography variant="body2" sx={{ mr: 0.5 }} color="text.secondary">
@@ -334,15 +364,15 @@ export default function LoanApplicationDialog({ branchCode: givenBranch, clientI
         )}
       </>,
     <>
-      {part === 'deduction' && !done ? <Button onClick={onBack}>Back</Button> : <Button onClick={onClose}>{done ? 'Close' : 'Cancel'}</Button>}
+      {part === 'deduction' && !done ? <Button variant="outlined" color="inherit" onClick={onBack}>Back</Button> : <Button variant="outlined" color="inherit" onClick={onClose}>{done ? 'Close' : 'Cancel'}</Button>}
       {/* Printing, going on and saving show once the member applying has been chosen; until then only Cancel. */}
       {ready && (<>
         {showProfile && gate(!done && incomplete,
-          <Button disabled={!t || !!t.setup.unsupported || print.isPending || (!done && incomplete)} title={done || !incomplete ? 'The schedule of this loan as it is on the form, for the member to sign' : undefined}
+          <Button variant="outlined" color="inherit" startIcon={<FiPrinter aria-hidden />} disabled={!t || !!t.setup.unsupported || print.isPending || (!done && incomplete)} title={done || !incomplete ? 'The schedule of this loan as it is on the form, for the member to sign' : undefined}
             onClick={() => print.mutate()}>{print.isPending ? 'Preparing…' : 'Print amortization'}</Button>,
         )}
         {part === 'profile' && !done && mayDeduct && gate(incomplete,
-          <Button variant="contained" ref={spot('next')} disabled={!t || !!t.setup.unsupported || incomplete} onClick={() => onNext?.()}>Next: Deduction</Button>,
+          <Button variant="contained" endIcon={<FiArrowRight aria-hidden />} ref={spot('next')} disabled={!t || !!t.setup.unsupported || incomplete} onClick={() => onNext?.()}>Next: Deduction</Button>,
         )}
         {/* why it cannot be pressed shows in the tooltip (hover and keyboard focus), not a title the keyboard never reaches */}
         {part === 'profile' && !done && !mayDeduct && (

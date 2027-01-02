@@ -119,9 +119,14 @@ class LoanApplicationCreateTest {
     @Test
     void theAdvanceInterestLineIsFilledFromTheScheduleBeforeAndAfterSaving() {
         Create form = new Create(48, new BigDecimal("5000.00"), 5, 5, 1, 1, null, null, null, null, List.of(), List.of());
-        BigDecimal before = applications.interest(1, client, form, clerk).totalInterest();
+        LoanApplicationController.FormSchedule shown = applications.interest(1, client, form, clerk);
+        BigDecimal before = shown.totalInterest();
         assertTrue(before.signum() > 0);
         Created c = applications.create(1, client, form, clerk);
+        assertEquals(List.of(c.firstDue(), c.maturity(), c.scheduleRows() - 1), List.of(shown.firstDue(), shown.maturity(), shown.payments()), "the form's summary is the saved schedule");
+        BigDecimal first = jdbc.queryForObject("SELECT PRINDUE + INTDUE + COALESCE(INSDUE, 0) FROM amortsched WHERE BR_CODE = 1 AND CLIENTID = ? AND SLC_CODE = 12 AND SLT_CODE = 48 AND REF_NO = ? AND DUEDATE = ?", BigDecimal.class, client, c.refNo(), c.firstDue());
+        assertEquals(0, shown.firstPayment().compareTo(first), "the first payment is the saved one");
+        assertTrue(shown.totalToPay().compareTo(new BigDecimal("5000.00").add(before)) >= 0);
         assertEquals(0, before.compareTo(applications.savedInterest(1, client, c.applicationId(), clerk).totalInterest()), "the saved schedule has the same interest");
         assertEquals(0, applications.savedInterest(1, client + 1, c.applicationId(), clerk).totalInterest().signum(), "another member's application gives nothing");
     }

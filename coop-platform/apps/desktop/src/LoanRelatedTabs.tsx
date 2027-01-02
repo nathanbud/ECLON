@@ -1,4 +1,5 @@
-import { Autocomplete, Box, Button, Chip, MenuItem, TextField, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, Typography } from '@mui/material'
+import { alpha, Autocomplete, Box, Button, Chip, InputAdornment, MenuItem, TextField, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, Typography } from '@mui/material'
+import { FiInfo, FiSearch } from 'react-icons/fi'
 import { Alert } from './ui/Alert'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -94,7 +95,7 @@ export function CoMakerRows({ branchCode, applicant, ids, holds, onChange, onRem
 }) {
   const members = useQueries({ queries: ids.map((id) => ({ queryKey: ['member', branchCode, id], queryFn: () => getMember(branchCode, id), staleTime: 60_000, retry: false })) })
   const accounts = useQueries({ queries: ids.map((id) => ({ queryKey: ['comaker-accounts', branchCode, id], queryFn: () => getCoMakerAccounts(branchCode, applicant, id), staleTime: 30_000, retry: false })) })
-  if (ids.length === 0) return <Typography sx={{ mt: 1 }} color="text.secondary">No co-makers yet. Search above to add one.</Typography>
+  if (ids.length === 0) return <Typography sx={{ mt: 1.25, display: 'flex', alignItems: 'center', gap: 1 }} color="text.secondary"><FiInfo size={16} aria-hidden />No co-makers yet. Search above to add one.</Typography>
   return (
     <Box sx={{ display: 'grid', gap: 1.25, mt: 1.25 }}>
       {ids.map((id, i) => {
@@ -156,7 +157,10 @@ export function CoMakerPicker({ applicant, ids, onAdd }: { applicant: number; id
             <Typography variant="body2" color="text.secondary">{memberNo(m.id)}{m.city ? ` · ${m.city}` : ''}</Typography></Box>
         </li>
       )}
-      renderInput={(params) => <TextField {...params} label="Search a member to add as co-maker" />} />
+      renderInput={(params) => (
+        <TextField {...params} label="Search a member to add as co-maker"
+          slotProps={{ ...params.slotProps, input: { ...params.slotProps.input, startAdornment: <InputAdornment position="start" sx={{ ml: 0.5 }}><FiSearch aria-hidden /></InputAdornment> } }} />
+      )} />
   )
 }
 
@@ -179,15 +183,20 @@ export default function LoanRelatedTabs({ branchCode, clientId, coMakers, collat
     ['Existing loans', <ExistingLoansTab key="l" branchCode={branchCode} clientId={clientId} />],
   ]
   return (
-    <Box component="section" aria-label="Related to the loan" sx={{ border: 1, borderColor: 'divider', borderRadius: `${SURFACE_RADIUS - 2}px`, minHeight: 280 }}>
-      <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons={false} sx={{ borderBottom: 1, borderColor: 'divider', minHeight: 40, '& .MuiTab-root': { minHeight: 40, textTransform: 'none', fontSize: 13 } }}>
+    <Box component="section" aria-label="Related to the loan" sx={{ minWidth: 0, pl: { md: 2 }, borderLeft: { md: 1 }, borderColor: { md: 'divider' }, minHeight: 240 }}>
+      <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons={false}
+        // a pill whose open part is filled with the accent, as Segmented; still tabs to the keyboard and screen readers
+        slotProps={{ indicator: { sx: { display: 'none' } } }}
+        sx={(t) => ({ minHeight: 0, p: '3px', width: 'fit-content', maxWidth: '100%', borderRadius: `${SURFACE_RADIUS}px`, border: 1, borderColor: 'divider', bgcolor: alpha(t.palette.primary.main, 0.08),
+          '& .MuiTab-root': { minHeight: 32, minWidth: 0, px: 1.75, py: 0, textTransform: 'none', borderRadius: `${SURFACE_RADIUS - 3}px` },
+          '& .MuiTab-root.Mui-selected': { bgcolor: 'primary.main', color: 'primary.contrastText' } })}>
         {tabs.map(([label]) => (
           <Tab key={label} label={label === 'Collateral' && collateralRequired
             ? <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>Collateral *{collateralMissing && <Box component="span" aria-label="needs filling in" sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: 'error.main' }} />}</Box>
             : label} />
         ))}
       </Tabs>
-      <Box role="tabpanel" sx={{ p: 1.5 }}>{tabs[tab][1]}</Box>
+      <Box role="tabpanel" sx={{ pt: 1.75 }}>{tabs[tab][1]}</Box>
     </Box>
   )
 }

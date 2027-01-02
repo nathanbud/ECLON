@@ -396,6 +396,7 @@ inside buttons and fields, 18 px in alerts.
 
 ### Tabs
 - 34 px, body text in the secondary colour, the open one in 600 with a 2 px accent bar.
+- Inside a form card (the loan application's Co-makers, Collateral, On hold, Existing loans) they are a pill whose open part is filled with the accent, as `Segmented`.
 
 ## Do's and Don'ts
 

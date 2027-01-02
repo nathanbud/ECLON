@@ -1,12 +1,12 @@
-import { Box, ButtonBase, Typography } from '@mui/material'
+import { alpha, Box, ButtonBase, Typography } from '@mui/material'
 import { FiCheck } from 'react-icons/fi'
 import { SURFACE_RADIUS } from './theme'
 
 export interface Step { label: string }
 
 /**
- * Progress through the loan application, in the manner of Apple's setup flows: one quiet row, a filled check for what is finished, an accent
- * ring on the step in hand and grey for what is still ahead. Finished steps can be clicked to look back; nothing ahead can be.
+ * Progress through the loan application, in the manner of Apple's setup flows: one quiet row, a filled check for what is finished, the step
+ * in hand filled with a soft ring, and a quiet tint for what is still ahead. Finished steps can be clicked to look back; nothing ahead can be.
  * Colour is never the only signal: each state also changes the mark (check, number) and is announced to screen readers.
  */
 export default function LoanStepper({ steps, current, viewing, onView, stopped }: {
@@ -32,17 +32,16 @@ export default function LoanStepper({ steps, current, viewing, onView, stopped }
                 '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
                 ...(done && { bgcolor: t.palette.primary.main, color: t.palette.primary.contrastText, border: '2px solid transparent' }),
                 ...(active && {
-                  bgcolor: 'transparent', color: stopped ? t.palette.error.main : t.palette.primary.main,
-                  border: `2px solid ${stopped ? t.palette.error.main : t.palette.primary.main}`,
+                  bgcolor: stopped ? t.palette.error.main : t.palette.primary.main, color: stopped ? t.palette.error.contrastText : t.palette.primary.contrastText, border: '2px solid transparent',
                   boxShadow: `0 0 0 4px ${stopped ? t.palette.error.main : t.palette.primary.main}26`,
                 }),
-                ...(!done && !active && { bgcolor: 'transparent', color: t.palette.text.disabled, border: `2px solid ${t.palette.divider}` }),
+                ...(!done && !active && { bgcolor: alpha(t.palette.primary.main, 0.12), color: t.palette.text.secondary, border: `1px solid ${alpha(t.palette.primary.main, 0.3)}` }),
               })}>
                 {done ? <FiCheck size={15} strokeWidth={3} aria-hidden /> : i + 1}
               </Box>
               <Typography sx={(t) => ({
                 fontSize: 12, fontWeight: active || viewing === i ? 600 : 500, whiteSpace: 'nowrap',
-                color: done || active ? t.palette.text.primary : t.palette.text.disabled,
+                color: done || active ? t.palette.text.primary : t.palette.text.secondary,
               })}>{s.label}</Typography>
             </ButtonBase>
             {i < steps.length - 1 && (
